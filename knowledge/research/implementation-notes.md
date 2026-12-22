@@ -848,6 +848,22 @@ the API facts behind it, checked on macOS 27 with the installed layouts
   The early read is also taken once: reading again when notifications
   arrive during it, as `quick` does, would hold the reply for another
   read, and the loop reports whatever it missed.
+- **App Nap makes every action on a covered native app about half again
+  as slow, from about 35 s after the app's launch.** Measured by the
+  owner's Mac session on 22 December 2026 (M3 Pro, macOS 27.2, a7a844d),
+  pressing a fixture button the usual way, with `quick` and with `live`
+  in turn for 36 rounds: for the first 11 rounds the usual wait settled
+  in 405 ms, `quick` in 201 and live replied at 210 (early read 116,
+  `done` 421); from the twelfth on, 601, 304 and 371 (235, 761), all
+  three together. Launched with App Nap off
+  (`open -g -a "Harness Fixture" --args -NSAppSleepDisabled YES`, which
+  lasts for that launch only), 30 rounds over 73 s stayed at 401 to 408,
+  205 and 210 to 212 throughout. So when timing on the Mac, launch the
+  app that way and take the things being compared in turn: timed one
+  after another, whichever came last looks slower. Otto starts Chromium
+  apps so that they keep working when covered, and does nothing of the
+  kind for native apps yet, so an agent driving a covered native app
+  pays this on every action.
 
 # The 2.0 folder rename
 

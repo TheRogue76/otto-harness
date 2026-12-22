@@ -23,7 +23,7 @@ sources:
     title: Step 1 measured on Linux
     author: claude-code/claude-fable-5-2
   - id: step1-mac
-    resource: "`live/reply-early` at 37744cf on the owner's MacBook Pro (M3 Pro, macOS 27.2), 22 December 2026, the dev helper built from it, after a wake from hibernation and on the charger: each action 7 times by default and with `quick` through `otto mcp` and with `--live --json`; a native app and a Chrome page that change one thing at once and another after a delay, 3 or 4 presses per delay; a pop-up menu closed with Escape 6 times; a window that closes; a button that only changes colour; two requests on one connection through a small socket client; the change lists of ten fixture actions against the released 2.3.0; the fixture, app, Mac, Catalyst and iOS flows"
+    resource: "`live/reply-early` at 37744cf and then a7a844d on the owner's MacBook Pro (M3 Pro, macOS 27.2), 22 December 2026, the dev helper built from each, on the charger: each action 7 times by default and with `quick` through `otto mcp` and with `--live --json`, at a7a844d taken in turn on apps launched with `-NSAppSleepDisabled YES`; a native app and a Chrome page that change one thing at once and another after a delay, 3 to 10 presses per delay; a pop-up menu closed with Escape 6 times; a window that closes; a button that only changes colour; two requests on one connection through a small socket client (37744cf only); the change lists of ten fixture actions against the released 2.3.0; the fixture, app, Mac, Catalyst and iOS flows on both commits"
     title: Step 1 measured on the Mac
     author: claude-code (the owner's Mac session)
 ---
@@ -244,65 +244,80 @@ an open connection, medians of 7 in milliseconds:[^step1-linux]
 
 ## Measured on the Mac
 
-On the owner's MacBook Pro at 37744cf, where the early read still waited
-for 120 ms of quiet as `quick` does. Usual and `quick` through
-`otto mcp`, live through `--live --json`, medians of 7 in
-milliseconds:[^step1-mac]
+On the owner's MacBook Pro at a7a844d, the three ways taken in turn on
+an app launched with App Nap off (see the last point). Usual and `quick`
+are whole `otto mcp` calls, live is `--live --json` on an open
+connection, medians of 7 in milliseconds:[^step1-mac]
 
 | App | Action | Usual wait | `quick` | Live: reply | Live: done |
 |---|---|---:|---:|---:|---:|
-| Fixture | press a button | 578 | 346 | 255 | 435 |
-| Fixture | set a field's value | 573 | 362 | 264 | 442 |
-| Fixture | press a switch | 573 | 348 | 305 | 483 |
-| Fixture | `key tab` | 1209 | 1228 | 317 | 1159 |
-| Calculator | press a digit | 472 | 297 | 288 | 479 |
-| Calculator | press + | 486 | 290 | 270 | 452 |
-| Calculator | `key 5` | 488 | 322 | 300 | 489 |
+| Fixture | press a button | 513 | 309 | 205 | 423 |
+| Fixture | set a field's value | 518 | 311 | 212 | 421 |
+| Fixture | press a switch | 513 | 313 | 204 | 426 |
+| Fixture | `key tab` | 1144 | 1174 | 209 | 1091 |
+| Calculator | press a digit | 495 | 302 | 200 | 416 |
+| Calculator | press + | 499 | 305 | 195 | 416 |
+| Calculator | `key 5` | 483 | 321 | 226 | 431 |
 
-- It built as written, with no errors or warnings, though the Mac half
-  was written on Linux without a Mac to compile it.
-- In every one of these the changes were in the reply, the later lines
-  added none, and `done` confirmed the effect.
-- The two instruments differ: a press timed by the CLI's wall clock all
-  three ways took 650 ms by default (settled in 442), 413 with `quick`
-  and 587 with live (`done` at 489), against 42 for a bare `windows`
-  call. So `done` lands near the usual time. The usual times were a
-  little higher after the wake than before it, when a default press
-  took 413 ms (410 on the released 2.3.0).
-- Where the reply's time went: the early read ended 184 to 222 ms after
-  the action (120 ms of quiet, then 60 to 70 ms to read the window), and
-  the reply reached the client 65 to 100 ms after that (finding the
-  element, the picture taken before the action, the socket). That made
-  the reply 45 to 60% of the usual time but only 10 to 90 ms ahead of
-  `quick`, which is why the early read moved to 50 ms of quiet in the
-  commit after 37744cf.
+- The Mac half was written on Linux without a Mac to compile it, and
+  built as written both times, with no errors or warnings.
+- The changes were in the reply in all 21 fixture runs that have a
+  change and in 18 of 21 in Calculator; the other three were one round
+  in which Calculator changed nothing for the usual wait and `quick`
+  either. `done` confirmed the effect.
+- By the helper's own clock a usual press settled 401 to 408 ms after
+  the action and a `quick` one after 205; live's early read ended after
+  101 to 140 ms, the reply reached the client about 90 ms later (finding
+  the element, the picture taken before the action, the socket), and
+  `done` came 409 to 439 ms after the request. So `done` lands where the
+  usual wait answers.
+- Why 50 ms of quiet: at 37744cf the early read waited for 120 ms of
+  quiet, as `quick` does. It ended 184 to 222 ms after the action and
+  the reply came at 255 to 305 ms, only 10 to 90 ms ahead of `quick`.
+  With 50 ms the reply is about 50 ms sooner (205 from 255) and the read
+  about 75 ms sooner (112 from 189), no change moved out of the reply,
+  and `done` is where it was (423 against 435).
 - A native app whose second label changes 0 to 300 ms after the first,
-  4 presses per delay: live reported the late label wherever the usual
-  wait did, 20 of 20: in the reply up to 150 ms, in a later line (at 321
-  to 352 ms) for 200 and 250 ms. At 300 ms neither reports it.
+  the usual wait and live taken in turn, 4 to 10 presses per delay: live
+  reported the late label wherever the usual wait did, 36 of 36. At 0 ms
+  it was in the reply; at 100 ms in a later line at 177 ms; at 150, 200
+  and 250 ms in a later line at 325 to 333 ms. At 300 ms neither reports
+  it, 0 of 6. The first label was in the reply 42 of 42, at 133 to
+  140 ms, and `done` came 12 to 25 ms after the usual wait's own settle
+  time at each delay: the loop's reads stayed where the usual wait's
+  are.
 - Chrome, a page whose text changes after a delay, 3 presses each: the
-  reply came at 167 to 203 ms with the focus change or nothing, and the
-  page's text in a later line at 322 to 352 ms for 100, 200 and 250 ms,
+  reply came at 106 to 207 ms with the focus change or nothing, and the
+  page's text in a later line at 318 to 362 ms for 100, 200 and 250 ms,
   9 of 9. At 400 ms neither reports it.
 - A pop-up menu closed with Escape, the menu confirmed in the tree
-  first, 6 of 6: an empty reply at 291 to 313 ms, the menu's removal in
-  a later line at 472 to 501 ms, `done` at 653 to 711 ms.
-- A window that closes on the action: `windowClosed` in the reply, and
-  `done` at the same moment.
+  first, 6 of 6: an empty reply at 186 to 216 ms, the menu's removal in
+  a later line at 407 to 443 ms, `done` at 592 to 631 ms.
+- A window that closes on the action: `windowClosed` in the reply at
+  162 ms, and `done` a millisecond later.
 - The pixel watch: a Chrome button whose only effect is a colour change
-  450 ms later gave an empty reply at 178 to 185 ms and `pixelsOnly` on
-  the `done` line at 882 to 914 ms, 3 of 3; the usual wait says the same
+  450 ms later gave an empty reply at 179 to 188 ms and `pixelsOnly` on
+  the `done` line at 876 to 930 ms, 3 of 3; the usual wait says the same
   at about 920 ms.
-- A cut: a live press and at once a `windows` request on one connection
-  gave the press's response at 278 to 293 ms, its `done` line with
-  `cut` at 319 to 336 ms and then the `windows` response at 346 to
-  354 ms. With the second request a second later, `done` came without
-  `cut`.
-- Without `live`: ten fixture actions, the delay app, the Chrome page
-  and the pop-up menu report what the released 2.3.0 reports, and the
-  fixture, app, Mac, Catalyst and iOS flows pass.
-
-The times with the 50 ms read go here when the Mac session has run them.
+- A cut, measured at 37744cf: a live press and at once a `windows`
+  request on one connection gave the press's response at 278 to 293 ms,
+  its `done` line with `cut` at 319 to 336 ms and then the `windows`
+  response at 346 to 354 ms. With the second request a second later,
+  `done` came without `cut`.
+- Without `live`: ten fixture actions report what the released 2.3.0
+  reports; a `quick` press reports the same and settles in 201 ms
+  against 205; the delay app, the Chrome page and the pop-up menu
+  matched 2.3.0 at 37744cf; the fixture, app, Mac, Catalyst and iOS
+  flows pass on both commits.
+- App Nap skews Mac timings. About 35 s after a native app is launched,
+  macOS slows it while it sits covered in the background, and every
+  action on it takes about half again as long, whichever way it is
+  sent. A first table taken at 37744cf, one way after another, had the
+  usual wait at 573 to 578 ms and `quick` at 346 to 362 on the fixture,
+  probably napped, and a first run at a7a844d read as a regression for
+  the same reason. The
+  [quirks](/research/implementation-notes.md) have the numbers and how
+  to time around it.
 
 [^interview]: The owner's decisions on otto live
 [^mac-runs]: Model runs on the Mac
