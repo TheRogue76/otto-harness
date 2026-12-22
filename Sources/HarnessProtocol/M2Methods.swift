@@ -107,6 +107,9 @@ public struct ActionResult: Codable, Sendable {
     public var effect: String?
     /// What to try next when the effect isn't confirmed.
     public var suggestion: String?
+    /// True on an early reply to a `live` action when `changes` notifications follow for this
+    /// request; absent otherwise.
+    public var following: Bool?
 
     /// The window a drag ended in, when it isn't the one it started in. Refs in `changes` belong
     /// to that window's app.
@@ -163,10 +166,14 @@ public enum ActMethod: RPCMethod {
         /// Wait only until the app's own change events pause instead of the full settle, so a
         /// change that lands a moment later isn't reported. Nil means off.
         public var quick: Bool?
+        /// Answer as soon as the first read after the action shows what changed so far, and send
+        /// what the rest of the wait adds as `changes` notifications on the same connection. Nil
+        /// means off.
+        public var live: Bool?
 
         public init(
             target: Target, element: ElementSelector?, action: ElementAction, value: String? = nil,
-            count: Int = 1, diff: Bool = true, real: Bool = false, quick: Bool? = nil
+            count: Int = 1, diff: Bool = true, real: Bool = false, quick: Bool? = nil, live: Bool? = nil
         ) {
             self.target = target
             self.element = element
@@ -176,6 +183,7 @@ public enum ActMethod: RPCMethod {
             self.diff = diff
             self.real = real
             self.quick = quick
+            self.live = live
         }
 
         public init(from decoder: Decoder) throws {
@@ -188,6 +196,7 @@ public enum ActMethod: RPCMethod {
             diff = try container.decodeIfPresent(Bool.self, forKey: .diff) ?? true
             real = try container.decodeIfPresent(Bool.self, forKey: .real) ?? false
             quick = try container.decodeIfPresent(Bool.self, forKey: .quick)
+            live = try container.decodeIfPresent(Bool.self, forKey: .live)
         }
     }
 

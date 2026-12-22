@@ -2,6 +2,8 @@
 
 ## 2026-12-22
 
+* **Update**: [Otto live](/design/live.md), [Actions](/design/actions.md) and [Platform quirks](/research/implementation-notes.md): step 1 is built, `live` on `act` answers after the first read and sends the rest as notifications; on Linux the reply comes in about 69 ms against 321 and reports every late change the usual wait does. The Mac's run is pending.
+* **New**: [Otto live](/design/live.md): one line per command with replies before the window settles, planned in eight steps for one experimental release after 2.3.0, with the owner's decisions and the model runs on the Mac and the PC behind it; step 1 is the reply before the wait ends.
 * **Update**: 2.3.0 released with #206, #207 and #208: `quick`, shared window lookups and reused text recognition for Mac pictures, and one read for a Mac action given a selector.
 * **Update**: [Actions](/design/actions.md) and [Skyfall compared with Otto](/research/skyfall-comparison.md): a Mac action given a selector reads the window once, for both the search and its "before" picture, which is cut from that read; it saves a picture's read (13 to 220 ms by app) and reports the same changes. Keeping a read across calls was dropped. A Finder list's icons flip between two frames from one read to the next.
 * **Update**: [Skyfall compared with Otto](/research/skyfall-comparison.md) and [Platform quirks](/research/implementation-notes.md): the fifth change, pictures of a Mac window taken in a run share one lookup of it, and text recognition reuses what it read in identical pictures; the pixel watch starts no look after its 0.5 s.

@@ -31,7 +31,7 @@ extension LinuxDesktop {
             throw RPCError(code: RPCErrorCode.disabled, message: "\(name) is disabled, so nothing happened.")
         }
         let element = Element(bus: place.app.bus, item: item, connection: place.connection, name: name)
-        let changes = await watch(place, quick: params.quick)
+        let changes = await watch(place, quick: params.quick, live: context.live != nil)
         let performed: String
         switch params.action {
         case .press:
@@ -89,7 +89,7 @@ extension LinuxDesktop {
             result.screenPoint = Point(x: placed.frame.minX + frame.midX, y: placed.frame.minY + frame.midY)
         }
         if params.diff {
-            let after = await settle(&result, before: before, place: place, changes: changes)
+            let after = await settle(&result, before: before, place: place, changes: changes, live: context.live)
             if let notice = typedTextNotice(typed, pasted: false, into: target, name: name, after: after) { result.notices.append(notice) }
         }
         return result
@@ -155,18 +155,28 @@ extension LinuxDesktop {
     /// listened for, or it reports none.
     static let fixedSettle = Duration.milliseconds(300)
     static let settlePacer = SettlePacer(quiet: .milliseconds(50), silent: fixedSettle)
+    /// When a `live` action reads the window for its early reply: once the app's changes pause,
+    /// or after the same time with none.
+    static let earlyPacer = SettlePacer(quiet: .milliseconds(50), silent: .milliseconds(50))
+    /// How much later than the usual wait's read a live action's last read comes, so that waking
+    /// sooner never makes it report less.
+    static let liveMargin = Duration.milliseconds(10)
 
     /// A watch on the changes the place's app reports from now, for `settle`; nil unless the
-    /// call asked for `quick`, or when its events can't be listened for.
-    static func watch(_ place: Place, quick: Bool?) async -> ChangeWatch? {
-        guard quick == true else { return nil }
+    /// call asked for `quick` or is `live`, or when its events can't be listened for.
+    static func watch(_ place: Place, quick: Bool?, live: Bool = false) async -> ChangeWatch? {
+        guard quick == true || live else { return nil }
         return await ATSPIChanges.shared.watch(place.app.bus, on: place.connection)
     }
 
     /// Waits for the window to settle after an action and reports what changed: until the app's
-    /// changes pause when `changes` watches them, else for a fixed time.
+    /// changes pause when `changes` watches them, else for a fixed time. With `live`, it replies
+    /// early with what the first read shows, still reads at the end of the fixed time (or when the
+    /// wait is cut), and sends what that read adds.
     @discardableResult
-    static func settle(_ result: inout ActionResult, before: RawNode, place: Place, changes: ChangeWatch?) async -> RawNode? {
+    static func settle(
+        _ result: inout ActionResult, before: RawNode, place: Place, changes: ChangeWatch?, live: LiveReply? = nil
+    ) async -> RawNode? {
         let started = Date()
         let read: () async -> RawNode? = {
             guard let items = try? await ATSPI.items(of: place.app.bus, on: place.connection) else { return nil }
@@ -181,7 +191,23 @@ extension LinuxDesktop {
             return Settle.showsEffect(before: original, after: flatten(tree, place: place))
         }
         let settled: RawNode?
-        if let changes {
+        if let live {
+            let wait = Task { await live.sleep(for: fixedSettle + liveMargin) }
+            var early: [(ref: String, node: UINode)]?
+            if let tree = await earlyRead(changes, read: read) {
+                let nodes = flatten(tree, place: place)
+                var reply = result
+                reply.settledMilliseconds = Int(Date().timeIntervalSince(started) * 1000)
+                let shown = Settle.diff(before: original, after: nodes)
+                reply.changes = Array(shown.prefix(40))
+                reply.moreChanges = max(0, shown.count - 40)
+                live.reply(reply)
+                early = nodes
+            }
+            await wait.value
+            settled = await read()
+            if let early, let settled { live.send(Settle.diff(before: early, after: flatten(settled, place: place))) }
+        } else if let changes {
             settled = await settlePacer.settle(changes, read: read, changed: changed).reading
         } else {
             try? await Task.sleep(for: fixedSettle)
@@ -193,6 +219,14 @@ extension LinuxDesktop {
         result.changes = Array(changes.prefix(40))
         result.moreChanges = max(0, changes.count - 40)
         return tree
+    }
+
+    /// The window's tree once the app's changes pause after an action, or after 50 ms when it
+    /// reports none or can't be listened to; nil when it can't be read.
+    static func earlyRead(_ changes: ChangeWatch?, read: () async -> RawNode?) async -> RawNode? {
+        if let changes { return await earlyPacer.settle(changes, read: read).reading }
+        try? await Task.sleep(for: earlyPacer.silent)
+        return await read()
     }
 
     /// A notice when text typed or pasted into `field` isn't all in its value in `after`, the

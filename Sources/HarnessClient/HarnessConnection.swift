@@ -32,6 +32,10 @@ public final class HarnessConnection {
     private var nextID = 1
     /// Requests that timed out here; the helper still answers them, late, before the next reply.
     private var abandoned: Set<Int> = []
+    /// Notifications that arrived while a response was awaited, oldest first.
+    private var queued: [RPCNotification] = []
+    /// The id of the request sent last.
+    public private(set) var lastRequestID: Int?
 
     init(location: HelperLocation, socket: LineSocket) {
         self.location = location
@@ -170,6 +174,7 @@ public final class HarnessConnection {
     public func call<M: RPCMethod>(_ method: M.Type, _ params: M.Params, timeout: TimeInterval? = nil) throws -> M.Result {
         let id = nextID
         nextID += 1
+        lastRequestID = id
         let request = RPCRequest(id: id, method: M.name, params: try JSONValue(encoding: params))
         try socket.writeLine(try HarnessJSON.encoder.encode(request))
         let deadline = timeout.map { Date().addingTimeInterval($0) }
@@ -188,23 +193,66 @@ public final class HarnessConnection {
     }
 
     /// The next response on the connection, waiting until `deadline` (nil waits forever); when
-    /// that passes, request `id` counts as abandoned.
+    /// that passes, request `id` counts as abandoned. Notifications that come first are queued.
     private func readResponse(to id: Int, until deadline: Date?) throws -> RPCResponse {
-        do {
-            if let deadline {
-                let left = deadline.timeIntervalSinceNow
-                guard left > 0 else { throw SocketError.timedOut }
-                socket.setReadTimeout(max(left, 0.001))
-            } else {
-                socket.setReadTimeout(nil)
+        while true {
+            let line: Data
+            do {
+                line = try readLine(until: deadline)
+            } catch SocketError.timedOut {
+                abandoned.insert(id)
+                throw SocketError.timedOut
             }
-            guard let line = try socket.readLine() else {
-                throw HarnessClientError.protocolError("the helper closed the connection")
+            if let notification = Self.notification(in: line) {
+                queued.append(notification)
+                continue
             }
             return try HarnessJSON.decoder.decode(RPCResponse.self, from: line)
-        } catch SocketError.timedOut {
-            abandoned.insert(id)
-            throw SocketError.timedOut
         }
+    }
+
+    /// The next notification: one queued while a response was awaited, or the next to arrive
+    /// within `timeout` (nil waits forever). Nil when none arrives in time. Late responses to
+    /// requests that timed out are skipped.
+    public func nextNotification(timeout: TimeInterval?) throws -> RPCNotification? {
+        if !queued.isEmpty { return queued.removeFirst() }
+        let deadline = timeout.map { Date().addingTimeInterval($0) }
+        while true {
+            let line: Data
+            do {
+                line = try readLine(until: deadline)
+            } catch SocketError.timedOut {
+                return nil
+            }
+            if let notification = Self.notification(in: line) { return notification }
+            if let late = try? HarnessJSON.decoder.decode(RPCResponse.self, from: line), let id = late.id { abandoned.remove(id) }
+        }
+    }
+
+    /// The next line on the connection, waiting until `deadline` (nil waits forever).
+    private func readLine(until deadline: Date?) throws -> Data {
+        if let deadline {
+            let left = deadline.timeIntervalSinceNow
+            guard left > 0 else { throw SocketError.timedOut }
+            socket.setReadTimeout(max(left, 0.001))
+        } else {
+            socket.setReadTimeout(nil)
+        }
+        guard let line = try socket.readLine() else {
+            throw HarnessClientError.protocolError("the helper closed the connection")
+        }
+        return line
+    }
+
+    /// The notification a line holds, when it has a method and no id.
+    static func notification(in line: Data) -> RPCNotification? {
+        guard let probe = try? HarnessJSON.decoder.decode(LineKind.self, from: line), probe.method != nil, probe.id == nil else { return nil }
+        return try? HarnessJSON.decoder.decode(RPCNotification.self, from: line)
+    }
+
+    /// The fields that tell a notification from a response.
+    private struct LineKind: Decodable {
+        var id: Int?
+        var method: String?
     }
 }

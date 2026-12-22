@@ -36,19 +36,74 @@ struct DiffOptions: ParsableArguments {
     var quick = false
 }
 
+/// The hidden `--live` flag of the commands that go through `act`.
+struct LiveOptions: ParsableArguments {
+    @Flag(help: .hidden)
+    var live = false
+}
+
 /// Shared runner for the element actions.
 struct ElementActionRunner {
     static func run(
         _ action: ElementAction, target: TargetOptions, element: ElementSelector?, value: String? = nil,
-        count: Int = 1, real: Bool = false, diff: DiffOptions, output: OutputOptions
+        count: Int = 1, real: Bool = false, diff: DiffOptions, live: LiveOptions, output: OutputOptions
     ) throws {
         try reportingErrors(json: output.json) {
-            let result = try HarnessConnection.openAnnouncingPairing().call(
-                ActMethod.self,
-                .init(target: target.target, element: element, action: action, value: value, count: count, diff: !diff.noDiff, real: real, quick: diff.quick ? true : nil)
+            let connection = try HarnessConnection.openAnnouncingPairing()
+            let params = ActMethod.Params(
+                target: target.target, element: element, action: action, value: value, count: count, diff: !diff.noDiff, real: real,
+                quick: diff.quick && !live.live ? true : nil, live: live.live ? true : nil
             )
-            output.json ? try Output.json(result) : print(Render.action(result))
+            guard live.live else {
+                let result = try connection.call(ActMethod.self, params)
+                return output.json ? try Output.json(result) : print(Render.action(result))
+            }
+            try LiveRun.run(params, on: connection, json: output.json)
         }
+    }
+}
+
+/// An action run with `--live`: its reply and the lines that follow it, each with when it arrived.
+enum LiveRun {
+    /// How long to wait for the last line after the reply.
+    static let patience: TimeInterval = 10
+
+    /// The JSON `--live --json` prints.
+    struct Printed: Encodable {
+        var reply: ActionResult
+        var replyMilliseconds: Int
+        var later: [JSONValue]
+    }
+
+    static func run(_ params: ActMethod.Params, on connection: HarnessConnection, json: Bool) throws {
+        let sent = Date()
+        func since() -> Int { Int(Date().timeIntervalSince(sent) * 1000) }
+        let result = try connection.call(ActMethod.self, params)
+        let replyMilliseconds = since()
+        if !json { print(Render.liveReply(result, milliseconds: replyMilliseconds)) }
+        var later: [JSONValue] = []
+        if result.following == true {
+            let deadline = Date().addingTimeInterval(patience)
+            var done = false
+            while !done, let notification = try connection.nextNotification(timeout: max(deadline.timeIntervalSinceNow, 0.001)) {
+                guard notification.method == LaterChanges.method, let line = try? notification.params?.decode(as: LaterChanges.self),
+                      line.request == connection.lastRequestID else { continue }
+                let received = since()
+                done = line.done
+                if json {
+                    var object = try JSONValue(encoding: line)
+                    if case .object(var fields) = object {
+                        fields["receivedMilliseconds"] = .number(Double(received))
+                        object = .object(fields)
+                    }
+                    later.append(object)
+                } else {
+                    print(Render.laterChanges(line, receivedMilliseconds: received))
+                }
+            }
+            if !done, !json { Output.note("Gave up waiting for the last line after \(Int(patience)) s.") }
+        }
+        if json { try Output.json(Printed(reply: result, replyMilliseconds: replyMilliseconds, later: later)) }
     }
 }
 
@@ -59,10 +114,11 @@ struct Press: ParsableCommand {
     @OptionGroup var element: ElementOptions
     @OptionGroup var target: TargetOptions
     @OptionGroup var diff: DiffOptions
+    @OptionGroup var live: LiveOptions
     @OptionGroup var output: OutputOptions
 
     func run() throws {
-        try ElementActionRunner.run(.press, target: target, element: element.selector, diff: diff, output: output)
+        try ElementActionRunner.run(.press, target: target, element: element.selector, diff: diff, live: live, output: output)
     }
 }
 
@@ -76,10 +132,11 @@ struct SetValue: ParsableCommand {
     var value: String
     @OptionGroup var target: TargetOptions
     @OptionGroup var diff: DiffOptions
+    @OptionGroup var live: LiveOptions
     @OptionGroup var output: OutputOptions
 
     func run() throws {
-        try ElementActionRunner.run(.setValue, target: target, element: element.selector, value: value, diff: diff, output: output)
+        try ElementActionRunner.run(.setValue, target: target, element: element.selector, value: value, diff: diff, live: live, output: output)
     }
 }
 
@@ -88,10 +145,11 @@ struct Focus: ParsableCommand {
     @OptionGroup var element: ElementOptions
     @OptionGroup var target: TargetOptions
     @OptionGroup var diff: DiffOptions
+    @OptionGroup var live: LiveOptions
     @OptionGroup var output: OutputOptions
 
     func run() throws {
-        try ElementActionRunner.run(.focus, target: target, element: element.selector, diff: diff, output: output)
+        try ElementActionRunner.run(.focus, target: target, element: element.selector, diff: diff, live: live, output: output)
     }
 }
 
@@ -100,10 +158,11 @@ struct Select: ParsableCommand {
     @OptionGroup var element: ElementOptions
     @OptionGroup var target: TargetOptions
     @OptionGroup var diff: DiffOptions
+    @OptionGroup var live: LiveOptions
     @OptionGroup var output: OutputOptions
 
     func run() throws {
-        try ElementActionRunner.run(.select, target: target, element: element.selector, diff: diff, output: output)
+        try ElementActionRunner.run(.select, target: target, element: element.selector, diff: diff, live: live, output: output)
     }
 }
 
@@ -112,10 +171,11 @@ struct ScrollTo: ParsableCommand {
     @OptionGroup var element: ElementOptions
     @OptionGroup var target: TargetOptions
     @OptionGroup var diff: DiffOptions
+    @OptionGroup var live: LiveOptions
     @OptionGroup var output: OutputOptions
 
     func run() throws {
-        try ElementActionRunner.run(.scrollTo, target: target, element: element.selector, diff: diff, output: output)
+        try ElementActionRunner.run(.scrollTo, target: target, element: element.selector, diff: diff, live: live, output: output)
     }
 }
 
@@ -126,10 +186,11 @@ struct Increment: ParsableCommand {
     var count = 1
     @OptionGroup var target: TargetOptions
     @OptionGroup var diff: DiffOptions
+    @OptionGroup var live: LiveOptions
     @OptionGroup var output: OutputOptions
 
     func run() throws {
-        try ElementActionRunner.run(.increment, target: target, element: element.selector, count: count, diff: diff, output: output)
+        try ElementActionRunner.run(.increment, target: target, element: element.selector, count: count, diff: diff, live: live, output: output)
     }
 }
 
@@ -140,10 +201,11 @@ struct Decrement: ParsableCommand {
     var count = 1
     @OptionGroup var target: TargetOptions
     @OptionGroup var diff: DiffOptions
+    @OptionGroup var live: LiveOptions
     @OptionGroup var output: OutputOptions
 
     func run() throws {
-        try ElementActionRunner.run(.decrement, target: target, element: element.selector, count: count, diff: diff, output: output)
+        try ElementActionRunner.run(.decrement, target: target, element: element.selector, count: count, diff: diff, live: live, output: output)
     }
 }
 
@@ -160,11 +222,12 @@ struct TypeText: ParsableCommand {
     var real = false
     @OptionGroup var target: TargetOptions
     @OptionGroup var diff: DiffOptions
+    @OptionGroup var live: LiveOptions
     @OptionGroup var output: OutputOptions
 
     func run() throws {
         try ElementActionRunner.run(
-            .type, target: target, element: into.map { ElementSelector(ref: $0) }, value: text, real: real, diff: diff, output: output
+            .type, target: target, element: into.map { ElementSelector(ref: $0) }, value: text, real: real, diff: diff, live: live, output: output
         )
     }
 }
@@ -181,11 +244,12 @@ struct Paste: ParsableCommand {
     var real = false
     @OptionGroup var target: TargetOptions
     @OptionGroup var diff: DiffOptions
+    @OptionGroup var live: LiveOptions
     @OptionGroup var output: OutputOptions
 
     func run() throws {
         try ElementActionRunner.run(
-            .paste, target: target, element: into.map { ElementSelector(ref: $0) }, value: text, real: real, diff: diff, output: output
+            .paste, target: target, element: into.map { ElementSelector(ref: $0) }, value: text, real: real, diff: diff, live: live, output: output
         )
     }
 }
@@ -215,10 +279,11 @@ struct Key: ParsableCommand {
     var real = false
     @OptionGroup var target: TargetOptions
     @OptionGroup var diff: DiffOptions
+    @OptionGroup var live: LiveOptions
     @OptionGroup var output: OutputOptions
 
     func run() throws {
-        try ElementActionRunner.run(.key, target: target, element: nil, value: combo, real: real, diff: diff, output: output)
+        try ElementActionRunner.run(.key, target: target, element: nil, value: combo, real: real, diff: diff, live: live, output: output)
     }
 }
 

@@ -9,6 +9,8 @@ public struct ActionContext: Sendable {
     public var shouldAbort: @Sendable () async -> Bool
     /// The agent works in the background only: no real mouse or keyboard, no bringing apps forward.
     public var backgroundOnly: Bool
+    /// Where a `live` action sends its early reply and what it sees after; nil otherwise.
+    public var live: LiveReply?
 
     public init(
         owner: String, ownerName: String, backgroundOnly: Bool = false, shouldAbort: @escaping @Sendable () async -> Bool

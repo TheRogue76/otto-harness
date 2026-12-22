@@ -812,6 +812,27 @@ the API facts behind it, checked on macOS 27 with the installed layouts
   taken off the run loop on that thread, so no callback is running when the
   observer goes. An app that refuses the observer (it may only have been
   busy) is asked again after a minute.
+- **A live action's lines have an order the server keeps**
+  ([otto live](/design/live.md)). For each request on a connection the
+  socket server first ends the live action still running for the request
+  before it, with notifications going straight out, and only then holds
+  notifications, handles the request, writes its response and lets them
+  go. Holding first would put request N's last lines after the response
+  to N+1; not holding at all would let a line reach the wire before the
+  response of its own request, since the action carries on the moment it
+  has handed over its early reply.
+- **A notification decodes as a response.** Every field of `RPCResponse`
+  is optional, so a line with a `method` and no `id` decodes without
+  error. The client looks for those two things before it takes a line
+  for a response.
+- **A live action's last read on Linux comes 10 ms after the usual
+  wait's would.** With the same 300 ms sleep started at the same point,
+  a label that landed right at 300 ms after a press was reported 14 of 20
+  times by the usual wait and 8 of 20 by live: the helper is idle through
+  the usual wait and wakes a little late, while live's check for a cut
+  keeps it awake, so its read began a fraction of a millisecond sooner.
+  With the margin live reported it 20 of 20 times. The Mac needs none,
+  since its loop reads until two reads match.
 
 # The 2.0 folder rename
 
