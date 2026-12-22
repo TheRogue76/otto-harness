@@ -4,12 +4,14 @@ import Synchronization
 
 /// What a `live` action's settle code talks to: it hands over the early reply, sends what the
 /// rest of the wait sees as `changes` notifications, and learns when the next request cuts the
-/// wait short.
+/// wait short (a request that acts) or hurries it (a request that only reads, which lets the wait
+/// read the window as usual but skips what comes after).
 public final class LiveReply: Sendable {
     private struct State {
         var answer: CheckedContinuation<ActionResult, any Error>?
         var early: ActionResult?
         var cut = false
+        var hurried = false
         var finished = false
         var waiters: [CheckedContinuation<Void, Never>] = []
     }
@@ -48,6 +50,10 @@ public final class LiveReply: Sendable {
     /// Whether the next request ended the wait.
     public var isCut: Bool { state.withLock { $0.cut } }
 
+    /// Whether the next request only reads and waits for the action to finish reading the window,
+    /// so whatever follows the usual wait's reads is to be skipped.
+    public var isHurried: Bool { state.withLock { $0.hurried } }
+
     /// Sends changes seen since the last reply or line; nothing when there are none or there was
     /// no early reply.
     public func send(_ changes: [UIChange]) {
@@ -58,18 +64,23 @@ public final class LiveReply: Sendable {
         ))
     }
 
-    /// Waits for `duration`, returning as soon as the wait is cut.
-    public func sleep(for duration: Duration) async {
+    /// Waits for `duration`, returning as soon as the wait is cut, or hurried too when
+    /// `wakingWhenHurried`.
+    public func sleep(for duration: Duration, wakingWhenHurried: Bool = false) async {
         await withTaskGroup(of: Void.self) { group in
             group.addTask { try? await Task.sleep(for: duration) }
             group.addTask {
-                while !self.isCut, !Task.isCancelled {
+                while !self.wakes(hurried: wakingWhenHurried), !Task.isCancelled {
                     try? await Task.sleep(for: .milliseconds(2))
                 }
             }
             await group.next()
             group.cancelAll()
         }
+    }
+
+    private func wakes(hurried: Bool) -> Bool {
+        state.withLock { $0.cut || (hurried && $0.hurried) }
     }
 
     private var elapsed: Int { Int((ContinuousClock.now - started) / .milliseconds(1)) }
@@ -88,6 +99,11 @@ public final class LiveReply: Sendable {
     /// Ends the wait: the action reads once more and finishes.
     func cut() {
         state.withLock { $0.cut = true }
+    }
+
+    /// Asks the action to finish its usual reads of the window and skip what comes after them.
+    func hurry() {
+        state.withLock { $0.hurried = true }
     }
 
     /// Returns once the action has finished and sent its last line.

@@ -30,7 +30,7 @@ struct JournalCommand: ParsableCommand {
             guard let id, let entries = try? JournalReader.entries(of: id, in: directory) else {
                 throw RPCError(code: RPCErrorCode.failed, message: "No journal session \(session) in \(directory).")
             }
-            output.json ? try Output.json(entries) : print(entries.map(Render.journalEntry).joined(separator: "\n"))
+            output.json ? try Output.json(entries, encoder: JournalEntry.lineEncoder) : print(entries.map(Render.journalEntry).joined(separator: "\n"))
         }
     }
 }

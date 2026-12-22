@@ -31,8 +31,8 @@ package struct HelperObserver: RequestObserver {
         return await PolicyEnforcer.refusal(for: request, store: policy, restrictions: context.connection.restrictions)
     }
 
-    package func didHandle(_ request: RPCRequest, context: RequestContext, response: RPCResponse, milliseconds: Int) async {
-        await journal.record(request, response: response, caller: context.caller, milliseconds: milliseconds)
+    package func didHandle(_ request: RPCRequest, context: RequestContext, response: RPCResponse, started: Date, milliseconds: Int) async {
+        await journal.record(request, response: response, caller: context.caller, milliseconds: milliseconds, at: started)
         if let window = response.result?["window"].flatMap({ try? $0.decode(as: WindowInfo.self) }) {
             await WindowClaims.shared.renew(WindowClaims.key(for: window), owner: context.caller.instanceKey)
         }

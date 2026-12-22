@@ -229,6 +229,13 @@ public final class HarnessConnection {
         }
     }
 
+    /// The notifications that arrived while a response was awaited, oldest first, without reading
+    /// the connection; they are no longer queued afterwards.
+    public func takeQueuedNotifications() -> [RPCNotification] {
+        defer { queued = [] }
+        return queued
+    }
+
     /// The next line on the connection, waiting until `deadline` (nil waits forever).
     private func readLine(until deadline: Date?) throws -> Data {
         if let deadline {

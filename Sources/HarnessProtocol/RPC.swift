@@ -90,10 +90,14 @@ public protocol RPCMethod: RPCMethodBase {
     static var name: String { get }
     /// Whether the caller must be paired before the helper runs this method.
     static var requiresPairing: Bool { get }
+    /// Whether the method only reads, so a `live` action still running before it on the
+    /// connection finishes reading the window instead of being cut short.
+    static var letsLiveWaitFinish: Bool { get }
 }
 
 extension RPCMethod {
     public static var requiresPairing: Bool { true }
+    public static var letsLiveWaitFinish: Bool { false }
 }
 
 public struct EmptyParams: Codable, Sendable, Equatable {

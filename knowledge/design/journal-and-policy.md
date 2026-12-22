@@ -77,6 +77,14 @@ the duration. It also keeps the request's parameters (click points, drag
 destinations, scroll amounts), which `flow export` turns back into steps
 (see [flows](/design/flows.md)).
 
+The time is the moment the helper took the request, written to the
+millisecond, and the duration runs from there to the response; for a
+`live` action that is its early reply (see [otto live](/design/live.md)).
+So the gap an agent left between two requests is the next entry's time
+less this one's time and duration. Until the second step of otto live
+the time was when the entry was written, after the response, to the
+second; files written then still read.
+
 **Typed and set text is never written**, only its length
 (`redactedLength`), per the owner's decision.[^roadmap] Neither are
 change details or the `performed` text, which can quote it, nor the

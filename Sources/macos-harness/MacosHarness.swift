@@ -15,7 +15,7 @@ struct MacosHarness: ParsableCommand {
             Press.self, SetValue.self, TypeText.self, Paste.self, Key.self, Focus.self, Select.self, ScrollTo.self,
             Increment.self, Decrement.self, MenuSelect.self, WindowCommand.self, Launch.self, Quit.self, Wait.self,
             Click.self, Hover.self, Drag.self, Scroll.self, Swipe.self, LongPress.self, SimCommand.self, AndroidCommand.self, BuildCommand.self, JournalCommand.self,
-            Steps.self, ClipboardCommand.self, FlowCommand.self, RecordCommand.self, Setup.self, PermissionsCommand.self, Stop.self, Resume.self, MCP.self, Spike.self,
+            Steps.self, ClipboardCommand.self, FlowCommand.self, RecordCommand.self, Setup.self, PermissionsCommand.self, Stop.self, Resume.self, MCP.self, Spike.self, LiveCommand.self,
         ]
     )
 
@@ -41,8 +41,7 @@ struct OutputOptions: ParsableArguments {
 }
 
 enum Output {
-    static func json<T: Encodable>(_ value: T) throws {
-        let encoder = HarnessJSON.encoder
+    static func json<T: Encodable>(_ value: T, encoder: JSONEncoder = HarnessJSON.encoder) throws {
         encoder.outputFormatting.insert(.prettyPrinted)
         print(String(decoding: try encoder.encode(value), as: UTF8.self))
     }

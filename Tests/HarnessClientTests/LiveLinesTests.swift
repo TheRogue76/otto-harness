@@ -1,0 +1,330 @@
+import Foundation
+import HarnessClient
+import HarnessProtocol
+import Testing
+
+private func command(_ line: String) -> LiveLines.Command? {
+    if case .command(let command) = LiveLines.parse(line) { return command }
+    return nil
+}
+
+private func problem(_ line: String) -> String? {
+    if case .problem(let message) = LiveLines.parse(line) { return message }
+    return nil
+}
+
+private let app = AppRef(name: "Fixture", bundleIdentifier: nil, pid: 1)
+private let window = WindowInfo(
+    id: 7, app: app, title: "Fixture", frame: Rect(x: 0, y: 0, width: 400, height: 300), onScreen: true, minimized: false,
+    focused: true, main: true, subrole: nil, hasSheet: false
+)
+
+private func text(_ ref: String, _ label: String) -> UINode {
+    UINode(ref: ref, role: "AXStaticText", label: label)
+}
+
+private func changed(_ ref: String, from: String, to: String) -> UIChange {
+    UIChange(kind: "changed", node: UINode(ref: ref, role: "AXStaticText", value: to), before: UINode(ref: ref, role: "AXStaticText", value: from))
+}
+
+private func action(changes: [UIChange] = [], more: Int = 0, notices: [Notice] = []) -> ActionResult {
+    ActionResult(app: app, window: nil, element: nil, performed: "pressed", via: "AX", changes: changes, moreChanges: more, notices: notices)
+}
+
+private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.Result {
+    SnapshotMethod.Result(window: window, root: root, notices: notices, shownCount: 0, readCount: 0, milliseconds: 1)
+}
+
+@Suite struct LiveParsingTests {
+    @Test func blankLinesAreBlank() {
+        for line in ["", "   ", "\r", " \t \r"] {
+            #expect(LiveLines.parse(line) == .blank)
+        }
+    }
+
+    @Test func everyCommandForm() {
+        #expect(command("look") == .look(root: nil))
+        #expect(command("look e4") == .look(root: "e4"))
+        #expect(command("press e12") == .act(.press, element: .ref("e12"), text: nil))
+        #expect(command("  PRESS \"Save\"\r") == .act(.press, element: .label("Save"), text: nil))
+        #expect(command("select k7") == .act(.select, element: .ref("k7"), text: nil))
+        #expect(command("set e3 hello world") == .act(.setValue, element: .ref("e3"), text: "hello world"))
+        #expect(command("set \"Name\" Ada") == .act(.setValue, element: .label("Name"), text: "Ada"))
+        #expect(command("set e3 \"\"") == .act(.setValue, element: .ref("e3"), text: ""))
+        #expect(command("type hello") == .act(.type, element: nil, text: "hello"))
+        #expect(command("key  cmd+s ") == .act(.key, element: nil, text: "cmd+s"))
+        #expect(command("menu File > Save As…") == .menu(["File", "Save As…"]))
+        #expect(command("read e9") == .read(.ref("e9")))
+        #expect(command("read \"Notes\"") == .read(.label("Notes")))
+        #expect(command("wait Saved") == .waitFor("Saved"))
+        #expect(command("wait") == .waitUntilSettled)
+        #expect(command("Wait") == .waitUntilSettled)
+    }
+
+    @Test func anUnquotedElementThatIsntARefIsALabel() {
+        #expect(command("press Increment") == .act(.press, element: .label("Increment"), text: nil))
+        #expect(command("press  Save As…  ") == .act(.press, element: .label("Save As…"), text: nil))
+        #expect(command("select Row 3") == .act(.select, element: .label("Row 3"), text: nil))
+        #expect(command("read Body text") == .read(.label("Body text")))
+    }
+
+    @Test func labelsUnescapeQuotesAndBackslashes() {
+        #expect(command(#"press "Say \"hi\"""#) == .act(.press, element: .label(#"Say "hi""#), text: nil))
+        #expect(command(#"press "a\\b\n""#) == .act(.press, element: .label(#"a\b\n"#), text: nil))
+    }
+
+    @Test func theTextRules() {
+        #expect(command("type  two spaces") == .act(.type, element: nil, text: " two spaces"))
+        #expect(command("type trailing ") == .act(.type, element: nil, text: "trailing "))
+        #expect(command(#"type " padded ""#) == .act(.type, element: nil, text: " padded "))
+        #expect(command(#"type line\nnext\tcell"#) == .act(.type, element: nil, text: "line\nnext\tcell"))
+        #expect(command(#"type say \"hi\" \\ done"#) == .act(.type, element: nil, text: #"say "hi" \ done"#))
+        #expect(command(#"type C:\path\x"#) == .act(.type, element: nil, text: #"C:\path\x"#))
+        #expect(command(#"type ""#) == .act(.type, element: nil, text: "\""))
+        #expect(command(#"set e3 "a\nb""#) == .act(.setValue, element: .ref("e3"), text: "a\nb"))
+        #expect(command(#"wait "Saved ""#) == .waitFor("Saved "))
+    }
+
+    @Test func everyProblem() {
+        #expect(problem("press") == "press needs an element: a ref like e12 or a label in double quotes")
+        #expect(problem("select   ") == "select needs an element: a ref like e12 or a label in double quotes")
+        #expect(problem("read") == "read needs an element: a ref like e12 or a label in double quotes")
+        #expect(problem("press \"Save") == "press needs a closing double quote after the label")
+        #expect(problem("press \"Save\" now") == "press takes one element; nothing goes after the label's closing quote")
+        #expect(problem("press e12 now") == "press takes one element; nothing goes after e12")
+        #expect(problem("set e3") == "set needs text after the element, like set e3 hello, or set e3 \"\" to empty it")
+        #expect(problem("set e3 ") == "set needs text after the element, like set e3 hello, or set e3 \"\" to empty it")
+        #expect(problem("set Name Ada") == "set needs an element first, a ref like e12 or a label in double quotes, then the text")
+        #expect(problem("set") == "set needs an element first, a ref like e12 or a label in double quotes, then the text")
+        #expect(problem("set \"Name") == "set needs a closing double quote after the label")
+        #expect(problem("type") == "type needs the text to type, like type hello")
+        #expect(problem("type ") == "type needs the text to type, like type hello")
+        #expect(problem("key")?.hasPrefix("key needs a key or shortcut, like return or ") == true)
+        #expect(problem("menu") == "menu needs menu titles separated by >, like menu File > Save")
+        #expect(problem("menu File >") == "menu needs menu titles separated by >, like menu File > Save")
+        #expect(problem("menu > Save") == "menu needs menu titles separated by >, like menu File > Save")
+        #expect(problem("look Save") == "look takes nothing, or a ref like e12 to list inside one element")
+        #expect(problem("wait \"\"") == "wait needs the text to wait for, like wait Saved")
+    }
+
+    @Test func aKeyAfterPressIsAProblem() {
+        for word in ["tab", "Return", "ENTER", "escape", "esc"] {
+            #expect(problem("press \(word)") == "\(word) is a key: write key \(word), or press \"\(word)\" for an element with that label")
+        }
+        #expect(problem("press cmd+s") == "cmd+s is a key: write key cmd+s, or press \"cmd+s\" for an element with that label")
+        #expect(problem("press Ctrl+Shift+T") == "Ctrl+Shift+T is a key: write key Ctrl+Shift+T, or press \"Ctrl+Shift+T\" for an element with that label")
+        #expect(command("press Delete") == .act(.press, element: .label("Delete"), text: nil))
+        #expect(command("press \"tab\"") == .act(.press, element: .label("tab"), text: nil))
+        #expect(command("press C++") == .act(.press, element: .label("C++"), text: nil))
+        #expect(command("select tab") == .act(.select, element: .label("tab"), text: nil))
+    }
+
+    @Test func angleBracketsAreForgiven() {
+        #expect(command("menu <Format>") == .menu(["Format"]))
+        #expect(command("menu <Format > Make Plain Text>") == .menu(["Format", "Make Plain Text"]))
+        #expect(problem("menu <>") == "menu needs menu titles separated by >, like menu File > Save")
+        #expect(command("press <e12>") == .act(.press, element: .ref("e12"), text: nil))
+        #expect(command(#"press <"Save">"#) == .act(.press, element: .label("Save"), text: nil))
+        #expect(command("press <Back>") == .act(.press, element: .label("<Back>"), text: nil))
+        #expect(command("select <r2>") == .act(.select, element: .ref("r2"), text: nil))
+        #expect(command(#"read <"Notes">"#) == .read(.label("Notes")))
+        #expect(command("look <e4>") == .look(root: "e4"))
+        #expect(command("set <e3> Ada") == .act(.setValue, element: .ref("e3"), text: "Ada"))
+        #expect(command(#"set <"Name"> Ada"#) == .act(.setValue, element: .label("Name"), text: "Ada"))
+    }
+
+    @Test func anUnknownWordListsTheCommands() {
+        let message = problem("I will now press the button")
+        #expect(message == "\"I\" isn't a command; the commands are look, press, select, set, type, key, menu, read and wait")
+        #expect(problem("click e3")?.hasPrefix("\"click\" isn't a command") == true)
+    }
+
+    @Test func targetsBecomeSelectors() {
+        #expect(LiveLines.Target.ref("e1").selector == ElementSelector(ref: "e1"))
+        #expect(LiveLines.Target.label("Save").selector == ElementSelector(text: "Save"))
+    }
+}
+
+@Suite struct LiveWritingTests {
+    @Test func aLineIsAlwaysOneLine() {
+        #expect(LiveLines.line(.reply, "ok") == "= ok")
+        #expect(LiveLines.line(.later, "a\nb\r\nc\rd") == #"~ a\nb\nc\nd"#)
+        #expect(LiveLines.line(.failure, "x") == "! x")
+    }
+
+    @Test func aLeanElementHasNoClickPointActionsOrURL() {
+        let button = UINode(
+            ref: "e4", role: "AXButton", label: "Increment", identifier: "increment-button", url: "https://example.com", enabled: false,
+            actions: ["AXPress", "AXShowMenu"], hit: Point(x: 69, y: 105)
+        )
+        #expect(LiveLines.element(button) == #"e4 button "Increment" disabled"#)
+        let bare = UINode(ref: "e5", role: "AXButton", identifier: "close", hit: Point(x: 1, y: 2))
+        #expect(LiveLines.element(bare) == "e5 button id=close")
+        #expect(Render.node(button) == #"e4 button "Increment" id=increment-button url=https://example.com disabled actions: showmenu @69,105"#)
+    }
+
+    @Test func aListingLeavesOutBareContainers() {
+        let root = UINode(ref: "e1", role: "AXWindow", label: "Fixture", children: [
+            UINode(ref: "e2", role: "AXGroup", children: [text("e3", "Count"), UINode(ref: "e4", role: "AXButton", label: "Add")]),
+            UINode(ref: "e5", role: "AXGroup"),
+        ])
+        #expect(LiveLines.listing(snapshot(root)) == #"e1 window "Fixture" | e3 text "Count" | e4 button "Add" | e5 group"#)
+    }
+
+    @Test func aListingIsCappedAndCarriesNotices() {
+        let root = UINode(ref: "e0", role: "AXGroup", children: (1...205).map { text("e\($0)", "\($0)") })
+        let notices = [Notice(kind: "notFrontmost", message: "Not in front."), Notice(kind: "sheet", message: "A sheet is open.")]
+        let listing = LiveLines.listing(snapshot(root, notices: notices))
+        let parts = listing.components(separatedBy: " | ")
+        #expect(parts.count == 202)
+        #expect(parts[0] == #"e1 text "1""#)
+        #expect(parts[199] == #"e200 text "200""#)
+        #expect(parts[200] == "(+5 more; look <ref> lists inside one element)")
+        #expect(parts[201] == "(note: A sheet is open.)")
+        #expect(!listing.contains("Not in front"))
+        #expect(LiveLines.listing(snapshot(UINode(ref: "e0", role: "AXGroup", children: [UINode(ref: "e1", role: "AXGroup", children: [UINode(ref: "e2", role: "AXGroup", label: "x")])]))) == #"e2 group "x""#)
+    }
+
+    @Test func theThreeKindsOfChange() {
+        let added = UIChange(kind: "added", node: UINode(ref: "e45", role: "AXSheet", label: "Save", hit: Point(x: 3, y: 4)))
+        let removed = UIChange(kind: "removed", node: UINode(ref: "e12", role: "AXButton", label: "OK", identifier: "ok"))
+        #expect(LiveLines.change(changed("e7", from: "0", to: "1")) == #"e7 text "0" → "1""#)
+        #expect(LiveLines.change(added) == #"+ e45 sheet "Save""#)
+        #expect(LiveLines.change(removed) == #"- e12 button "OK""#)
+        #expect(LiveLines.changes([changed("e7", from: "0", to: "1"), added], more: 0) == #"e7 text "0" → "1"; + e45 sheet "Save""#)
+        #expect(LiveLines.changes([], more: 0) == nil)
+    }
+
+    @Test func changesAreCappedCountingMoreChanges() {
+        let many = (1...15).map { changed("e\($0)", from: "0", to: "1") }
+        let text = LiveLines.changes(many, more: 4) ?? ""
+        #expect(text.components(separatedBy: " → ").count == 13)
+        #expect(text.hasSuffix(#"e12 text "0" → "1" (+7 more; look)"#))
+        #expect(LiveLines.changes([], more: 2) == "(+2 more; look)")
+    }
+
+    @Test func anActionThatAnsweredOnceGivesItsVerdict() {
+        var once = action()
+        once.effect = "noChange"
+        once.suggestion = "Try again."
+        #expect(LiveLines.reply(once) == "no change seen in the window")
+        once.effect = "unverifiable"
+        #expect(LiveLines.reply(once) == "no change seen in the window; it may still have worked")
+        once.effect = "confirmed"
+        #expect(LiveLines.reply(once) == "ok")
+        once.effect = nil
+        #expect(LiveLines.reply(once) == "ok")
+        var early = action()
+        early.effect = "noChange"
+        early.following = true
+        #expect(LiveLines.reply(early) == "ok")
+        var changedOnce = action(changes: [changed("e7", from: "0", to: "1")])
+        changedOnce.effect = "unverifiable"
+        #expect(LiveLines.reply(changedOnce) == #"e7 text "0" → "1""#)
+    }
+
+    @Test func theHelpersAdviceTakesTheLiveWording() {
+        let none = RPCError(code: RPCErrorCode.notFound, message: "Nothing matches “No Such Button”. \(SelectorAdvice.nothingMatches)")
+        #expect(LiveLines.failure(none) == "Nothing matches “No Such Button”. look lists what is there.")
+        let several = RPCError(code: RPCErrorCode.ambiguous, message: "2 elements match “Save”: e3; e9. \(SelectorAdvice.severalMatch)")
+        #expect(LiveLines.failure(several) == "2 elements match “Save”: e3; e9. Use one of these refs.")
+        let other = RPCError(code: RPCErrorCode.failed, message: "The button refused the action. Try `find` first.")
+        #expect(LiveLines.failure(other) == "The button refused the action. Try `find` first.")
+    }
+
+    @Test func anActionsReply() {
+        #expect(LiveLines.reply(action()) == "ok")
+        #expect(LiveLines.reply(action(notices: [Notice(kind: "notFrontmost", message: "Behind.")])) == "ok")
+        let reply = action(changes: [changed("e7", from: "0", to: "1")], notices: [Notice(kind: "sheet", message: "A sheet opened.")])
+        #expect(LiveLines.reply(reply) == #"e7 text "0" → "1"; A sheet opened."#)
+        #expect(LiveLines.reports(reply))
+        #expect(!LiveLines.reports(action()))
+    }
+
+    @Test func laterLines() {
+        let line = LaterChanges(request: 1, changes: [changed("e7", from: "1", to: "2")], notices: [Notice(kind: "x", message: "Late.")], milliseconds: 300)
+        #expect(LiveLines.later(line, reported: true) == #"e7 text "1" → "2"; Late."#)
+        #expect(LiveLines.reports(line))
+        let quiet = LaterChanges(request: 1, milliseconds: 300)
+        #expect(LiveLines.later(quiet, reported: false) == nil)
+        #expect(!LiveLines.reports(quiet))
+    }
+
+    @Test func theVerdictOnlyWhenNothingWasReportedAndTheWaitWasntCut() {
+        let noChange = LaterChanges(request: 1, milliseconds: 900, done: true, effect: "noChange", suggestion: "Try again.")
+        #expect(LiveLines.later(noChange, reported: false) == "no change seen in the window")
+        #expect(LiveLines.later(noChange, reported: true) == nil)
+        var cut = noChange
+        cut.cut = true
+        #expect(LiveLines.later(cut, reported: false) == nil)
+        let unverifiable = LaterChanges(request: 1, milliseconds: 900, done: true, effect: "unverifiable")
+        #expect(LiveLines.later(unverifiable, reported: false) == "no change seen in the window; it may still have worked")
+        #expect(LiveLines.later(LaterChanges(request: 1, milliseconds: 900, done: true), reported: false) == "no change seen in the window")
+        #expect(LiveLines.later(LaterChanges(request: 1, milliseconds: 900, done: true, suggestion: "Look."), reported: false) == "no change seen in the window")
+        #expect(LiveLines.later(LaterChanges(request: 1, milliseconds: 900, done: true, effect: "confirmed"), reported: false) == nil)
+        let failed = LaterChanges(request: 1, notices: [Notice(kind: "failed", message: "Gone.")], milliseconds: 900, done: true, effect: "noChange")
+        #expect(LiveLines.later(failed, reported: false) == "Gone.")
+    }
+
+    @Test func readGivesTextThenTableThenElement() {
+        let element = UINode(ref: "e3", role: "AXTextArea", label: "Notes", hit: Point(x: 1, y: 1))
+        let withText = ReadMethod.Result(app: app, window: window, element: element, text: "one\ntwo", links: [], notices: [])
+        #expect(LiveLines.read(withText) == "one\ntwo")
+        let table = ReadMethod.Table(columns: ["Name", "Size"], rows: [["a", "1"], ["b", "2"]], first: 0, total: 2)
+        let withTable = ReadMethod.Result(app: app, window: window, element: element, text: nil, links: [], table: table, notices: [])
+        #expect(LiveLines.read(withTable) == "Name | Size; a | 1; b | 2")
+        let labelled = ReadMethod.Result(app: app, window: window, element: element, text: nil, links: [], notices: [])
+        #expect(LiveLines.read(labelled) == "Notes")
+        let long = String(repeating: "word ", count: 100)
+        let field = UINode(ref: "e4", role: "AXTextField", label: "Body", value: long)
+        #expect(LiveLines.read(ReadMethod.Result(app: app, window: window, element: field, text: nil, links: [], notices: [])) == long)
+        let bare = UINode(ref: "e6", role: "AXButton", identifier: "close", hit: Point(x: 1, y: 1))
+        #expect(LiveLines.read(ReadMethod.Result(app: app, window: window, element: bare, text: nil, links: [], notices: [])) == "e6 button id=close")
+    }
+
+    @Test func aWholeValueIsCutToo() {
+        let field = UINode(ref: "e4", role: "AXTextArea", value: String(repeating: "z", count: 2_010))
+        let result = ReadMethod.Result(app: app, window: window, element: field, text: nil, links: [], notices: [])
+        #expect(LiveLines.read(result) == String(repeating: "z", count: 2_000) + "…(+10 more characters)")
+    }
+
+    @Test func readIsCut() {
+        let long = String(repeating: "x", count: 2_050)
+        let result = ReadMethod.Result(app: app, window: window, element: text("e1", "t"), text: long, links: [], notices: [])
+        #expect(LiveLines.read(result) == String(repeating: "x", count: 2_000) + "…(+50 more characters)")
+    }
+
+    @Test func waitFoundAndNotFound() {
+        let found = WaitMethod.Result(satisfied: true, node: text("e8", "Saved"), window: nil, milliseconds: 400)
+        #expect(LiveLines.wait(found, text: "Saved") == (false, #"e8 text "Saved""#))
+        let bare = WaitMethod.Result(satisfied: true, node: nil, window: nil, milliseconds: 400)
+        #expect(LiveLines.wait(bare, text: "Saved") == (false, "found"))
+        let missing = WaitMethod.Result(satisfied: false, node: nil, window: nil, milliseconds: 10_020)
+        #expect(LiveLines.wait(missing, text: "Saved") == (true, #""Saved" didn't show in 10 s"#))
+    }
+
+    @Test func aFailureIsOneShortLine() {
+        let error = RPCError(code: RPCErrorCode.ambiguous, message: "Two match:\ne3 button \"Save\"\r\ne9 button \"Save\"")
+        #expect(LiveLines.failure(error) == #"Two match: e3 button "Save" e9 button "Save""#)
+        let long = LiveLines.failure(message: String(repeating: "y", count: 500))
+        #expect(long.count == 400)
+        #expect(long.hasSuffix("…"))
+    }
+
+    @Test func describeNamesEveryCommand() {
+        let text = LiveLines.describe
+        for word in LiveLines.commandWords {
+            #expect(text.contains("\n\(word) "))
+        }
+        #if os(macOS)
+        #expect(text.contains("key <keys>        send a key or shortcut: return, tab, escape, cmd+s"))
+        #else
+        #expect(text.contains("key <keys>        send a key or shortcut: return, tab, escape, ctrl+s"))
+        #endif
+        #expect(text.hasPrefix("You operate one app window by writing commands, one per line, and nothing else. Each line gets one line back.\n"))
+        #expect(!text.hasSuffix("\n"))
+        #expect(text.contains("\nmenu <path>       choose a menu bar command, written like: menu File > Save\n"))
+        #expect(text.contains(#"<el> is the element's label in double quotes, like "Save", or its ref from a listing, like e12; use the ref when a label is shared or missing."#))
+        #expect(text.contains("\nA reply that starts with = says what changed. One that starts with ! says why the line failed: the lines before it ran, and the lines after it were not run. A line that starts with ~ is a change that landed after the reply.\n"))
+    }
+}

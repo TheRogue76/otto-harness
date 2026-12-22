@@ -222,10 +222,14 @@ public enum MenuSelectMethod: RPCMethod {
         /// Wait only until the app's own change events pause instead of the full settle, so a
         /// change that lands a moment later isn't reported. Nil means off.
         public var quick: Bool?
+        /// Answer as soon as the first read after choosing the item shows what changed so far, and
+        /// send what the rest of the wait adds as `changes` notifications on the same connection.
+        /// Nil means off; choosing from a menu bar extra always answers once.
+        public var live: Bool?
 
         public init(
             app: String, path: [String], activate: Bool = true, diff: Bool = true, extras: Bool? = nil, real: Bool? = nil,
-            quick: Bool? = nil
+            quick: Bool? = nil, live: Bool? = nil
         ) {
             self.app = app
             self.path = path
@@ -234,6 +238,7 @@ public enum MenuSelectMethod: RPCMethod {
             self.extras = extras
             self.real = real
             self.quick = quick
+            self.live = live
         }
     }
 
@@ -383,6 +388,7 @@ public enum QuitMethod: RPCMethod {
 
 public enum WaitMethod: RPCMethod {
     public static let name = "wait"
+    public static let letsLiveWaitFinish = true
 
     public struct Params: Codable, Sendable {
         public var target: Target

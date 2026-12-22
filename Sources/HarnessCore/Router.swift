@@ -79,11 +79,13 @@ public final class ConnectionState: @unchecked Sendable {
         }
     }
 
-    /// Ends the running live action now: it reads once more and sends its last line with `cut`,
-    /// and this returns once that line is sent.
-    public func endLiveAction() async {
+    /// Ends the running live action and returns once its last line is sent. With `cut` it ends
+    /// now: it reads once more and the line says `cut`. Without, it is hurried: it finishes reading
+    /// the window as its usual wait would, skips what comes after (the Mac's pixel watch), and the
+    /// line comes without `cut`.
+    public func endLiveAction(cut: Bool = true) async {
         guard let live = lock.withLock({ running }) else { return }
-        live.cut()
+        if cut { live.cut() } else { live.hurry() }
         await live.ended()
         clear(live)
     }
@@ -125,14 +127,15 @@ public protocol PairingGate: Sendable {
 public protocol RequestObserver: Sendable {
     /// Called for pairing-gated methods after pairing passes; an error refuses the request.
     func refusal(for request: RPCRequest, context: RequestContext) async -> RPCError?
-    func didHandle(_ request: RPCRequest, context: RequestContext, response: RPCResponse, milliseconds: Int) async
+    /// Called once the response is ready; `started` is when the helper took the request.
+    func didHandle(_ request: RPCRequest, context: RequestContext, response: RPCResponse, started: Date, milliseconds: Int) async
 }
 
 /// Maps method names to handlers. Register everything before the server starts.
 public final class Router: @unchecked Sendable {
     public typealias RawHandler = @Sendable (JSONValue?, RequestContext) async throws -> JSONValue
 
-    private var handlers: [String: (requiresPairing: Bool, handler: RawHandler)] = [:]
+    private var handlers: [String: (requiresPairing: Bool, letsLiveWaitFinish: Bool, handler: RawHandler)] = [:]
     private let gate: PairingGate
     private let observer: RequestObserver?
 
@@ -145,7 +148,7 @@ public final class Router: @unchecked Sendable {
         _ method: M.Type,
         _ body: @escaping @Sendable (M.Params, RequestContext) async throws -> M.Result
     ) {
-        handlers[M.name] = (M.requiresPairing, { raw, context in
+        handlers[M.name] = (M.requiresPairing, M.letsLiveWaitFinish, { raw, context in
             let params: M.Params
             do {
                 params = try (raw ?? .object([:])).decode(as: M.Params.self)
@@ -156,13 +159,19 @@ public final class Router: @unchecked Sendable {
         })
     }
 
+    /// Whether the method named `method` only reads, so a live action before it may finish its
+    /// wait; false for a method nobody registered.
+    public func letsLiveWaitFinish(_ method: String) -> Bool {
+        handlers[method]?.letsLiveWaitFinish ?? false
+    }
+
     public func handle(_ request: RPCRequest, context: RequestContext) async -> RPCResponse {
         let started = Date()
         var context = context
         context.request = request.id
         let response = await respond(to: request, context: context)
         let milliseconds = Int(Date().timeIntervalSince(started) * 1000)
-        await observer?.didHandle(request, context: context, response: response, milliseconds: milliseconds)
+        await observer?.didHandle(request, context: context, response: response, started: started, milliseconds: milliseconds)
         return response
     }
 

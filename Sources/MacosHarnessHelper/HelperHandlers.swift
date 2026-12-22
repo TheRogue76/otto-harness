@@ -158,7 +158,13 @@ enum HelperHandlers {
             try await PointerService.pointer(params, context: actionContext(context))
         }
         router.register(MenuMethod.self) { params, context in try await MenuService.menu(params, context: actionContext(context)) }
-        router.register(MenuSelectMethod.self) { params, context in try await AppControl.menuSelect(params, context: actionContext(context)) }
+        router.register(MenuSelectMethod.self) { params, context in
+            try await LiveAction.run(live: params.live, context: context) { live in
+                var acting = actionContext(context)
+                acting.live = live
+                return try await AppControl.menuSelect(params, context: acting)
+            }
+        }
         router.register(RecordStartMethod.self) { params, context in
             try await RecordingService.shared.start(params, owner: context.caller.instanceKey)
         }

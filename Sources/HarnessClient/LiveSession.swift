@@ -1,0 +1,231 @@
+import Foundation
+import HarnessProtocol
+
+/// Where an `otto live` session takes the host's lines from.
+public protocol LiveInput: AnyObject {
+    /// The next line, waiting up to `timeout` for one (nil waits until a line comes or the input
+    /// ends); nil when none came.
+    func nextLine(timeout: TimeInterval?) -> String?
+    /// Whether the input has ended and every line has been taken.
+    var hasEnded: Bool { get }
+    /// Every line already read and not yet taken.
+    func takeReadLines() -> [String]
+}
+
+/// Lines handed over by another thread, such as the one reading standard input.
+public final class LiveInputQueue: LiveInput, @unchecked Sendable {
+    private let condition = NSCondition()
+    private var lines: [String] = []
+    private var ended = false
+
+    public init(_ lines: [String] = [], ended: Bool = false) {
+        self.lines = lines
+        self.ended = ended
+    }
+
+    /// Adds a line read.
+    public func append(_ line: String) {
+        condition.lock()
+        lines.append(line)
+        condition.broadcast()
+        condition.unlock()
+    }
+
+    /// Marks the input as ended: no line comes after those added.
+    public func finish() {
+        condition.lock()
+        ended = true
+        condition.broadcast()
+        condition.unlock()
+    }
+
+    public func nextLine(timeout: TimeInterval?) -> String? {
+        let deadline = timeout.map { Date().addingTimeInterval($0) }
+        condition.lock()
+        defer { condition.unlock() }
+        while lines.isEmpty, !ended {
+            if let deadline {
+                guard condition.wait(until: deadline) else { break }
+            } else {
+                condition.wait()
+            }
+        }
+        return lines.isEmpty ? nil : lines.removeFirst()
+    }
+
+    public var hasEnded: Bool {
+        condition.lock()
+        defer { condition.unlock() }
+        return ended && lines.isEmpty
+    }
+
+    public func takeReadLines() -> [String] {
+        condition.lock()
+        defer { condition.unlock() }
+        let taken = lines
+        lines = []
+        return taken
+    }
+}
+
+/// An `otto live` session: runs the commands of an input's lines on one connection, one at a
+/// time, and writes a reply line for each and the lines that follow an action's reply.
+public final class LiveSession {
+    /// How long to wait for a running action's last line, for a bare `wait` and at the end.
+    public static let patience: TimeInterval = 10
+
+    /// How long to wait for an input line while an action's wait runs, so its lines keep flowing.
+    static let pollInterval: TimeInterval = 0.01
+
+    private let connection: HarnessConnection
+    private let target: Target
+    private let input: any LiveInput
+    private let write: (String) -> Void
+    /// The request id of the live action whose wait may still be running.
+    private var running: Int?
+    /// Whether a change or a notice has been written for the running action.
+    private var reported = false
+    private var lastSucceeded = true
+    private var lost = false
+
+    /// A session on `connection` for the window `target` names, reading `input` and passing each
+    /// line it writes to `write`.
+    public init(connection: HarnessConnection, target: Target, input: any LiveInput, write: @escaping (String) -> Void) {
+        self.connection = connection
+        self.target = target
+        self.input = input
+        self.write = write
+    }
+
+    /// Runs until the input ends and the last action's wait has ended, or the connection is
+    /// lost; returns whether the last command run succeeded.
+    public func run() -> Bool {
+        while !lost {
+            if running != nil { pollLater() }
+            if lost { break }
+            if let line = input.nextLine(timeout: running == nil ? nil : Self.pollInterval) {
+                handle(line)
+            } else if input.hasEnded {
+                settle()
+                break
+            }
+        }
+        return lastSucceeded && !lost
+    }
+
+    private func handle(_ line: String) {
+        switch LiveLines.parse(line) {
+        case .blank: return
+        case .problem(let message): fail(message)
+        case .command(let command): execute(command)
+        }
+    }
+
+    private func execute(_ command: LiveLines.Command) {
+        switch command {
+        case .look(let root):
+            guard let result = send(SnapshotMethod.self, .init(target: target, root: root, maxNodes: 250, maxDepth: 40)) else { return }
+            succeed(LiveLines.listing(result))
+        case .act(let action, let element, let text):
+            act(ActMethod.self, .init(target: target, element: element?.selector, action: action, value: text, live: true))
+        case .menu(let path):
+            act(MenuSelectMethod.self, .init(app: target.app, path: path, live: true))
+        case .read(let element):
+            guard let result = send(ReadMethod.self, .init(target: target, element: element.selector)) else { return }
+            succeed(LiveLines.read(result))
+        case .waitFor(let text):
+            guard let result = send(WaitMethod.self, .init(target: target, element: ElementSelector(text: text))) else { return }
+            let reply = LiveLines.wait(result, text: text)
+            if reply.failed {
+                fail(reply.text)
+            } else {
+                succeed(reply.text)
+            }
+        case .waitUntilSettled:
+            settle()
+            if !lost { succeed("settled") }
+        }
+    }
+
+    /// Sends an action that may answer before its wait ends; it is then the running one.
+    private func act<M: RPCMethod>(_ method: M.Type, _ params: M.Params) where M.Result == ActionResult {
+        let result = send(method, params)
+        running = result?.following == true ? connection.lastRequestID : nil
+        reported = result.map(LiveLines.reports) ?? false
+        if let result { succeed(LiveLines.reply(result)) }
+    }
+
+    /// Sends a request and writes the lines that came before its response; nil when it failed,
+    /// after writing why.
+    private func send<M: RPCMethod>(_ method: M.Type, _ params: M.Params) -> M.Result? {
+        do {
+            let result = try connection.call(method, params)
+            connection.takeQueuedNotifications().forEach(take)
+            return result
+        } catch let error as RPCError {
+            connection.takeQueuedNotifications().forEach(take)
+            fail(LiveLines.failure(error))
+        } catch let error as SocketError {
+            lose(error.description)
+        } catch let error as HarnessClientError {
+            lose(error.description)
+        } catch {
+            connection.takeQueuedNotifications().forEach(take)
+            fail(LiveLines.failure(message: String(describing: error)))
+        }
+        return nil
+    }
+
+    /// Writes the lines that have already arrived for the running action.
+    private func pollLater() {
+        do {
+            while running != nil, let notification = try connection.nextNotification(timeout: 0.001) {
+                take(notification)
+            }
+        } catch {
+            lose(String(describing: error))
+        }
+    }
+
+    /// Writes the running action's lines until its last, giving up after `patience`.
+    private func settle() {
+        let deadline = Date().addingTimeInterval(Self.patience)
+        do {
+            while running != nil, deadline.timeIntervalSinceNow > 0,
+                  let notification = try connection.nextNotification(timeout: max(deadline.timeIntervalSinceNow, 0.001)) {
+                take(notification)
+            }
+        } catch {
+            lose(String(describing: error))
+        }
+    }
+
+    /// Writes a notification's `~` line when it belongs to the running action.
+    private func take(_ notification: RPCNotification) {
+        guard notification.method == LaterChanges.method, let running,
+              let later = try? notification.params?.decode(as: LaterChanges.self), later.request == running else { return }
+        if let text = LiveLines.later(later, reported: reported) { write(LiveLines.line(.later, text)) }
+        if LiveLines.reports(later) { reported = true }
+        if later.done { self.running = nil }
+    }
+
+    private func succeed(_ text: String) {
+        write(LiveLines.line(.reply, text))
+        lastSucceeded = true
+    }
+
+    /// Writes the failure, then a `not run` line for each line already read behind it.
+    private func fail(_ text: String) {
+        write(LiveLines.line(.failure, text))
+        lastSucceeded = false
+        for line in input.takeReadLines() where LiveLines.parse(line) != .blank {
+            write(LiveLines.line(.failure, LiveLines.notRun))
+        }
+    }
+
+    private func lose(_ detail: String) {
+        write(LiveLines.line(.failure, LiveLines.failure(message: "Lost the connection to the helper: \(detail)")))
+        lastSucceeded = false
+        lost = true
+    }
+}

@@ -254,11 +254,14 @@ listens to the app and the wait is what it always was. The reasons and the
 timings are in the [comparison with Skyfall](/research/skyfall-comparison.md),
 where the idea came from.
 
-`live` on an `act` request gives up nothing instead: the helper answers
-with what the first read after the action shows and sends what the rest
-of the usual wait adds as notifications on the same connection. It is
-the first step of [otto live](/design/live.md), which has the details;
-the CLI has it as a hidden `--live` for timing, and MCP doesn't.
+`live` on an `act` or `menu-select` request gives up nothing instead:
+the helper answers with what the first read after the action shows and
+sends what the rest of the usual wait adds as notifications on the same
+connection. The next request that acts cuts that wait short; one that
+only reads (`snapshot`, `find`, `read`, `wait`) lets it finish reading
+first. It is how [otto live](/design/live.md) works, which has the
+details; the CLI has it as a hidden `--live` on the element commands for
+timing and in the hidden `otto live`, and MCP doesn't.
 
 When the tree shows no change, a Mac window's pixels are watched too, every
 150 ms: for 0.5 s, or until they changed and then held still, within the
