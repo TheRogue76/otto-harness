@@ -20,6 +20,7 @@ public enum Spikes {
         simfocus <app>              S7: what has keyboard focus in Device Hub, then focus the simulator's screen
         axattrs <app> <role>        S7: every attribute and value of the elements with a role
         axtable <app> [row…]        the tables and outlines in an app's windows: rows, visible rows, columns, headers, and how long each takes; the text of the rows asked for
+        sharedread <app> [times]    each of an app's windows read as an action's "before" capture reads it and as its search reads it, the search's read cut down to the capture's, whether they match, and how long each took
         appattrs <app>              the app element's attributes, and the children of its menu bars
         corners <app>               the measured corner radius of each of an app's windows on screen
         screen <x> <y> <w> <h> [n] [app…]  capture part of the screen to PNG, showing only the helper's windows and the named apps' windows
@@ -55,6 +56,7 @@ public enum Spikes {
         case "idle-counters": return await idleCounters()
         case "corners": return try await corners(try argument(0, "corners <app>"))
         case "bgclick": return try await backgroundClick(arguments)
+        case "sharedread": return try await sharedRead(try argument(0, "sharedread <app> [times]"), times: Int(arguments.dropFirst().first ?? "") ?? 5)
         case "hidkey": return try hidKey(try argument(0, "hidkey <combo>"))
         case "offspace": return try await offSpace(arguments)
         case "movespace": return try moveToSpace(arguments)
@@ -421,6 +423,77 @@ public enum Spikes {
         }
         AX.elements(AX.application(target.pid), "AXWindows").forEach { visit($0, 0) }
         return lines.joined(separator: "\n")
+    }
+
+    /// Reads each of an app's windows as a capture does and as a selector search does, `times`
+    /// over, cuts the search's read down to the capture's, and says whether the two match element
+    /// for element and how long each took. Text shows only as digests.
+    static func sharedRead(_ query: String, times: Int) async throws -> String {
+        let target = try await app(query)
+        try requireAccessibility()
+        let root = AX.application(target.pid)
+        AX.setTimeout(root, seconds: 2)
+        func milliseconds(since start: Date) -> Double { Date().timeIntervalSince(start) * 1000 }
+        func summary(_ values: [Double]) -> String {
+            let sorted = values.sorted()
+            return String(format: "median %.1f (%.1f–%.1f)", sorted[sorted.count / 2], sorted.first ?? 0, sorted.last ?? 0)
+        }
+        var report = ["\(target.name) (pid \(target.pid))"]
+        for (index, window) in AX.elements(root, "AXWindows").enumerated() {
+            var capture: [Double] = [], search: [Double] = [], cutting: [Double] = []
+            var differing = 0
+            var firstDifference: String?
+            var sizes = ""
+            for _ in 0..<max(1, times) {
+                var started = Date()
+                let direct = AXReader(Settle.Capture.limits, rowsOutOfView: .skip).read(window)
+                capture.append(milliseconds(since: started))
+                started = Date()
+                let wide = AXReader(ElementResolver.searchLimits).read(window)
+                search.append(milliseconds(since: started))
+                started = Date()
+                let cut = wide.narrowed(to: Settle.Capture.limits)
+                cutting.append(milliseconds(since: started))
+                let expected = outline(direct)
+                let derived = outline(cut)
+                if expected != derived {
+                    differing += 1
+                    if firstDifference == nil {
+                        let at = zip(expected, derived).firstIndex { $0 != $1 } ?? min(expected.count, derived.count)
+                        let one = at < expected.count ? expected[at] : "nothing"
+                        let other = at < derived.count ? derived[at] : "nothing"
+                        firstDifference = "element \(at + 1): capture read \(one); cut \(other)"
+                    }
+                }
+                let complete = Settle.contents(of: direct) == nil ? " (cut short)" : ""
+                sizes = "capture read \(direct.count) elements\(complete), search read \(wide.count), cut \(cut.count)"
+            }
+            report.append("  window \(index + 1): \(sizes)")
+            report.append(
+                "    capture read \(summary(capture)) ms, search read \(summary(search)) ms, cutting \(summary(cutting)) ms; "
+                    + "\(differing) of \(max(1, times)) differ"
+            )
+            if let firstDifference { report.append("    first difference at \(firstDifference)") }
+        }
+        return report.joined(separator: "\n")
+    }
+
+    /// One line per element in reading order: depth, role, a digest of its text, its state and
+    /// frame, how many children were read and whether any went unread.
+    static func outline(_ raw: RawNode) -> [String] {
+        var lines: [String] = []
+        func visit(_ node: RawNode, depth: Int) {
+            let text = [node.title, node.details, node.placeholder, node.value, node.identifier, node.url].map { $0 ?? "" }
+            let frame = node.frame.map { "\(Int($0.minX)),\(Int($0.minY)) \(Int($0.width))x\(Int($0.height))" } ?? "-"
+            lines.append(
+                "depth \(depth) \(node.role)\(node.subrole.map { "/\($0)" } ?? "") text #\(String(text.joined(separator: "\u{1F}").hashValue, radix: 36)) "
+                    + "\(node.enabled ?? true) \(node.focused ?? false) \(node.selected ?? false) \(frame) "
+                    + "\(node.children.count) children\(node.unread > 0 ? " and more unread" : "")"
+            )
+            node.children.forEach { visit($0, depth: depth + 1) }
+        }
+        visit(raw, depth: 0)
+        return lines
     }
 
     static func axTable(_ query: String, rows wanted: [Int]) async throws -> String {

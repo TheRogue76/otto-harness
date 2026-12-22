@@ -30,6 +30,13 @@ public struct RawNode {
     public var index: Int?
     /// A table's rows out of view that weren't read, because only what's on screen was asked for.
     public var rowsOutOfView: Int = 0
+    /// A table's rows out of view that were put off until the rest of the tree was read, whether
+    /// or not the limits then let them be read.
+    public var rowsPutOff: Int = 0
+    /// Whether this row was out of view and put off until the rest of the tree was read.
+    public var putOff = false
+    /// Seconds spent reading this element itself, not its children.
+    public var readSeconds: TimeInterval = 0
 
     public init(
         key: AnyHashable? = nil, role: String, subrole: String? = nil,
