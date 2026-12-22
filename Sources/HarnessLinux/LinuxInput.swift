@@ -30,6 +30,7 @@ extension LinuxDesktop {
         }
         let modifiers = try xkbModifiers(KeyChord.modifiers(named: params.modifiers))
         let (token, waited) = try await context.takeTurn()
+        let changes = await watch(place, quick: params.quick)
         let performed: String
         do {
             try await bringForward(place.placed!, of: place.ref.name, with: compositor)
@@ -87,7 +88,7 @@ extension LinuxDesktop {
             via: "virtual-pointer", notices: place.notices + [waited].compactMap { $0 }
         )
         result.screenPoint = point
-        if params.diff { await settle(&result, before: before, place: place) }
+        if params.diff { await settle(&result, before: before, place: place, changes: changes) }
         return result
     }
 
@@ -108,6 +109,7 @@ extension LinuxDesktop {
             params.value, params.action == .key ? "key needs a combination, e.g. enter" : "\(params.action.rawValue) needs text"
         )
         let (token, waited) = try await context.takeTurn()
+        let changes = await watch(place, quick: params.quick)
         let performed: String
         var notices = place.notices + [waited].compactMap { $0 }
         do {
@@ -158,7 +160,7 @@ extension LinuxDesktop {
             via: "virtual-keyboard", notices: notices
         )
         if params.diff {
-            let after = await settle(&result, before: before, place: place)
+            let after = await settle(&result, before: before, place: place, changes: changes)
             if params.action != .key,
                let notice = typedTextNotice(value, pasted: params.action == .paste, into: node, name: node.map { ActionService.describe(shaper.makeNode($0, visible: $0.frame)) } ?? "the field", after: after) {
                 result.notices.append(notice)

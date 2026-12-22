@@ -62,7 +62,7 @@ struct Click: ParsableCommand {
         let action: PointerAction = right ? .rightClick : (count >= 2 ? .doubleClick : .click)
         try PointerRunner.run(
             .init(target: target.target, action: action, element: element.selector, point: point.point,
-                  modifiers: modifiers.list, diff: !diff.noDiff, real: real ? true : nil),
+                  modifiers: modifiers.list, diff: !diff.noDiff, real: real ? true : nil, quick: diff.quick ? true : nil),
             output: output
         )
     }
@@ -82,7 +82,7 @@ struct Hover: ParsableCommand {
 
     func run() throws {
         try PointerRunner.run(
-            .init(target: target.target, action: .hover, element: element.selector, point: point.point, hold: dwell, diff: !diff.noDiff),
+            .init(target: target.target, action: .hover, element: element.selector, point: point.point, hold: dwell, diff: !diff.noDiff, quick: diff.quick ? true : nil),
             output: output
         )
     }
@@ -103,7 +103,7 @@ struct LongPress: ParsableCommand {
 
     func run() throws {
         try PointerRunner.run(
-            .init(target: target.target, action: .longPress, element: element.selector, point: point.point, hold: hold, diff: !diff.noDiff),
+            .init(target: target.target, action: .longPress, element: element.selector, point: point.point, hold: hold, diff: !diff.noDiff, quick: diff.quick ? true : nil),
             output: output
         )
     }
@@ -132,7 +132,7 @@ struct Swipe: ParsableCommand {
     func run() throws {
         try PointerRunner.run(
             .init(target: target.target, action: .swipe, element: element.selector, point: point.point,
-                  dx: right - left, dy: down - up, duration: duration, diff: !diff.noDiff),
+                  dx: right - left, dy: down - up, duration: duration, diff: !diff.noDiff, quick: diff.quick ? true : nil),
             output: output
         )
     }
@@ -175,7 +175,7 @@ struct Drag: ParsableCommand {
             .init(target: target.target, action: .drag, element: element.selector, point: point.point,
                   to: destination.isEmpty ? nil : destination, toPoint: destinationPoint,
                   toTarget: target.target.drop(app: toApp, window: toWindow), modifiers: modifiers.list,
-                  hold: hold, duration: duration, diff: !diff.noDiff),
+                  hold: hold, duration: duration, diff: !diff.noDiff, quick: diff.quick ? true : nil),
             output: output
         )
     }
@@ -200,7 +200,7 @@ struct Scroll: ParsableCommand {
         guard down + up + left + right > 0 else { throw ValidationError("Say how far: --down, --up, --left or --right (pixels).") }
         try PointerRunner.run(
             .init(target: target.target, action: .scroll, element: element.selector, point: point.point,
-                  dx: left - right, dy: up - down, diff: !diff.noDiff, real: real ? true : nil),
+                  dx: left - right, dy: up - down, diff: !diff.noDiff, real: real ? true : nil, quick: diff.quick ? true : nil),
             output: output
         )
     }

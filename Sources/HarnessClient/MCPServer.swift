@@ -237,6 +237,9 @@ public enum MCPTools {
         "description": .string("Window ID from `windows`, or part of the window's title; defaults to the focused window."),
     ])
     private static let diffProperty = property("boolean", "Report what changed (default true).")
+    private static let quickProperty = property(
+        "boolean", "Report what changed as soon as the app's own change events pause instead of waiting the full time; a change that lands a moment later isn't reported (default false)."
+    )
     private static let elementProperties: [String: JSONValue] = [
         "ref": property("string", "Ref from snapshot or find, e.g. k12."),
         "text": property("string", "Instead of a ref: match label, value or identifier containing this."),
@@ -335,7 +338,7 @@ public enum MCPTools {
               "value": property("string", "Value for set-value, text for type and paste, combination for key."),
               "count": property("integer", "Repeat count for increment/decrement."),
               "real": property("boolean", "type/key/paste only: real keystrokes to the frontmost app."),
-              "diff": diffProperty].merging(elementProperties) { $1 },
+              "diff": diffProperty, "quick": quickProperty].merging(elementProperties) { $1 },
              required: ["app", "action"]),
         tool("pointer", "Use the mouse", "Click, double-click, right-click, hover, drag, scroll, swipe or long-press. Clicks and scrolls go to the window in the background, leaving the user's cursor and front app alone; clicks on text fields and in sheets, which ignore that, use the real mouse, as every click and scroll does while the user has that turned off in the menu bar settings (a backgroundOff notice). A background click with no visible effect isn't repeated (backgroundUnconfirmed): if it didn't take, repeat it with real=true, which goes straight to the real mouse. Hovers, drags, swipes, long presses and anything with modifiers use the real mouse, which moves the user's cursor (put back after) and brings the app to the front, so prefer act/press when an element has an AX action. Target an element (ref/text/role/id) or window-relative x,y; drags also need to_* or to_x,to_y, and end in another window or app when to_app or to_window names it (to_* and to_x,to_y are then in that window, and it must not be covered where the drag ends). Right-click returns the context menu's items as refs.",
              ["app": app, "window": window,
@@ -354,7 +357,7 @@ public enum MCPTools {
               "hold": property("number", "Drag: seconds to hold first; hover: seconds to stay; long-press: seconds to hold (default 1)."),
               "duration": property("number", "Drag: seconds the move takes."),
               "real": property("boolean", "Click or scroll with the real mouse without trying the background first."),
-              "diff": diffProperty].merging(elementProperties) { $1 },
+              "diff": diffProperty, "quick": quickProperty].merging(elementProperties) { $1 },
              required: ["app", "action"]),
     ]
 
@@ -370,7 +373,7 @@ public enum MCPTools {
               "activate": property("boolean", "Bring the app to the front first (default true)."),
               "extras": property("boolean", "Choose from the app's menu bar extras (status items) instead of its menu bar."),
               "real": property("boolean", "With extras: click the extra with the real mouse, for extras that open only on a click (SwiftUI's window-style ones); the window it opens stays open."),
-              "diff": diffProperty],
+              "diff": diffProperty, "quick": quickProperty],
              required: ["app"]),
         tool("window", "Manage a window", "Activate, move, resize, minimize, restore, fullscreen, exit-fullscreen or close a window.",
              ["app": app, "window": window, "action": choice(WindowActionMethod.Action.allCases.map(\.rawValue), "What to do."),
@@ -526,15 +529,7 @@ public enum MCPTools {
             let result = try connection.call(MenuMethod.self, params)
             return [text(Render.menu(result, path: params.path, extras: params.extras == true))]
         case "act":
-            guard let action = arguments.string("action").flatMap(ElementAction.init(rawValue:)) else {
-                throw RPCError(code: RPCErrorCode.invalidParams, message: "action must be one of \(ElementAction.allCases.map(\.rawValue).joined(separator: ", ")).")
-            }
-            let (element, value) = MCPServer.actInputs(action: action, selector: arguments.selector, value: arguments.string("value"))
-            let result = try connection.call(ActMethod.self, .init(
-                target: try arguments.target, element: element, action: action, value: value,
-                count: arguments.int("count") ?? 1, diff: arguments.bool("diff") ?? true, real: arguments.bool("real") ?? false
-            ))
-            return [text(Render.action(result))]
+            return [text(Render.action(try connection.call(ActMethod.self, try actParams(arguments))))]
         case "pointer":
             return [text(Render.action(try connection.call(PointerMethod.self, try pointerParams(arguments))))]
         case "menu_select":
@@ -659,6 +654,19 @@ public enum MCPTools {
         }
     }
 
+    /// The element action an `act` tool call asks for.
+    static func actParams(_ arguments: MCPArguments) throws -> ActMethod.Params {
+        guard let action = arguments.string("action").flatMap(ElementAction.init(rawValue:)) else {
+            throw RPCError(code: RPCErrorCode.invalidParams, message: "action must be one of \(ElementAction.allCases.map(\.rawValue).joined(separator: ", ")).")
+        }
+        let (element, value) = MCPServer.actInputs(action: action, selector: arguments.selector, value: arguments.string("value"))
+        return ActMethod.Params(
+            target: try arguments.target, element: element, action: action, value: value,
+            count: arguments.int("count") ?? 1, diff: arguments.bool("diff") ?? true, real: arguments.bool("real") ?? false,
+            quick: arguments.bool("quick") == true ? true : nil
+        )
+    }
+
     /// The pointer request a `pointer` tool call asks for.
     public static func pointerParams(_ arguments: MCPArguments) throws -> PointerMethod.Params {
         guard let action = arguments.string("action").flatMap(PointerAction.init(rawValue:)) else {
@@ -676,7 +684,7 @@ public enum MCPTools {
             toTarget: target.drop(app: arguments.string("to_app"), window: arguments.int("to_window").map { UInt32($0) }),
             modifiers: arguments.strings("modifiers"), dx: arguments.number("dx") ?? 0, dy: arguments.number("dy") ?? 0,
             hold: arguments.number("hold") ?? (action == .hover ? 1.2 : 0.3), duration: arguments.number("duration") ?? 0.6,
-            diff: arguments.bool("diff") ?? true, real: arguments.bool("real")
+            diff: arguments.bool("diff") ?? true, real: arguments.bool("real"), quick: arguments.bool("quick") == true ? true : nil
         )
     }
 
@@ -697,7 +705,8 @@ public enum MCPTools {
         }
         return MenuSelectMethod.Params(
             app: try arguments.requiredString("app"), path: path, activate: arguments.bool("activate") ?? true,
-            diff: arguments.bool("diff") ?? true, extras: extras ? true : nil, real: arguments.bool("real") == true ? true : nil
+            diff: arguments.bool("diff") ?? true, extras: extras ? true : nil, real: arguments.bool("real") == true ? true : nil,
+            quick: arguments.bool("quick") == true ? true : nil
         )
     }
 }

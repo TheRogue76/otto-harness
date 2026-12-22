@@ -201,6 +201,7 @@ extension ActionService {
         let performed: String
         var foreground: RealInputSession?
         var menuTurn: UUID?
+        var changes = await watchChanges(diff: params.diff, quick: params.quick, window: window, app: app)
         switch params.action {
         case .press:
             if let action = try? pressAction(for: target, name: name) {
@@ -246,7 +247,10 @@ extension ActionService {
                 } else {
                     await RealInputHooks.shared.willAct?(point, "click \(name)", context.owner, context.ownerName)
                     let session = try await RealInputSession.begin(app: app, window: window, context: context, keyboard: false)
-                    if session.waited, params.diff { before = Settle.Capture.take(window: window, app: app) }
+                    if session.waited, params.diff {
+                        before = Settle.Capture.take(window: window, app: app)
+                        changes = await watchChanges(diff: params.diff, quick: params.quick, window: window, app: app)
+                    }
                     do { try await session.click(at: point) } catch { await session.end(); await session.finish(); throw error }
                     await session.end()
                     foreground = session
@@ -330,7 +334,10 @@ extension ActionService {
             } else {
                 let point = try simulatorPoint(target, name: name)
                 let session = try await RealInputSession.begin(app: app, window: window, context: context, keyboard: true)
-                if session.waited, params.diff { before = Settle.Capture.take(window: window, app: app) }
+                if session.waited, params.diff {
+                    before = Settle.Capture.take(window: window, app: app)
+                    changes = await watchChanges(diff: params.diff, quick: params.quick, window: window, app: app)
+                }
                 do {
                     try await session.click(at: point)
                     try await Task.sleep(for: .milliseconds(400))
@@ -350,7 +357,10 @@ extension ActionService {
             let text = try required(params.value, "type needs text")
             if !focusUnknown, isSettable(target.element, "AXFocused") { _ = AX.set(target.element, "AXFocused", kCFBooleanTrue) }
             let session = try await RealInputSession.begin(app: app, window: window, context: context, keyboard: true)
-            if session.waited, params.diff { before = Settle.Capture.take(window: window, app: app) }
+            if session.waited, params.diff {
+                before = Settle.Capture.take(window: window, app: app)
+                changes = await watchChanges(diff: params.diff, quick: params.quick, window: window, app: app)
+            }
             do { try await session.type(text) } catch { await session.end(); await session.finish(); throw error }
             await session.end()
             foreground = session
@@ -385,7 +395,10 @@ extension ActionService {
             do {
                 if params.real || (!window.info.hasSheet && !inFront) {
                     let session = try await RealInputSession.begin(app: app, window: window, context: context, keyboard: true)
-                    if session.waited, params.diff { before = Settle.Capture.take(window: window, app: app) }
+                    if session.waited, params.diff {
+                        before = Settle.Capture.take(window: window, app: app)
+                        changes = await watchChanges(diff: params.diff, quick: params.quick, window: window, app: app)
+                    }
                     do { try await session.key(combo) } catch { await session.end(); await session.finish(); throw error }
                     await session.end()
                     foreground = session
@@ -409,7 +422,10 @@ extension ActionService {
         case .key where params.real:
             let combo = try KeyCombo.parse(try required(params.value, "key needs a combination, e.g. cmd+s"), layout: await KeyLayout.current())
             let session = try await RealInputSession.begin(app: app, window: window, context: context, keyboard: true)
-            if session.waited, params.diff { before = Settle.Capture.take(window: window, app: app) }
+            if session.waited, params.diff {
+                before = Settle.Capture.take(window: window, app: app)
+                changes = await watchChanges(diff: params.diff, quick: params.quick, window: window, app: app)
+            }
             do { try await session.key(combo) } catch { await session.end(); await session.finish(); throw error }
             await session.end()
             foreground = session
@@ -449,7 +465,7 @@ extension ActionService {
             result.screenPoint = Point(x: global.x, y: global.y)
         }
         if let before, settle {
-            await Settle.finish(&result, before: before, window: window, app: app)
+            await Settle.finish(&result, before: before, window: window, app: app, changes: changes)
             if [.type, .paste].contains(params.action), !window.isSimulator, target.raw.subrole != "AXSecureTextField",
                let text = params.value, let value = AX.value(target.element),
                let notice = TypedText.notice(typed: text, pasted: params.action == .paste, field: name, value: value) {
@@ -485,6 +501,14 @@ extension ActionService {
             await context.endTurn(menuTurn, holdingMenuOf: app.pid)
         }
         return result
+    }
+
+    /// A watch on the accessibility notifications the app posts from now, for `Settle.finish`; nil
+    /// unless the call asked for `quick`, without a diff, on a simulator's window, or when the app
+    /// can't be observed.
+    static func watchChanges(diff: Bool, quick: Bool?, window: WindowService.Window, app: AppRef) async -> ChangeWatch? {
+        guard quick == true, diff, !window.isSimulator else { return nil }
+        return await AXChanges.shared.watch(app.pid)
     }
 
     /// What typing into a field showed when the window's tree didn't: the field's value holds the
@@ -716,6 +740,8 @@ extension Settle {
         var contents: [String]? = nil
         /// Windows small and untitled enough to be tooltips, which don't count as opening or closing.
         var minorWindowIDs: Set<UInt32> = []
+        /// Whether the tree read holds a web page (an `AXWebArea`).
+        var hasPage = false
 
         static func take(window: WindowService.Window, app: AppRef) -> Capture {
             let raw = AXReader(maxNodes: 3000, maxDepth: 60, timeBudget: 1.5, rowsOutOfView: .skip).read(window.content)
@@ -734,7 +760,8 @@ extension Settle {
             let windows = (try? WindowService.windows(of: app)) ?? []
             return Capture(
                 nodes: nodes, windowIDs: WindowService.titles(of: windows, app: app, otherSpaces: window.info.otherSpace == true),
-                contents: Settle.contents(of: raw), minorWindowIDs: Set(windows.filter { Settle.isMinor($0.info) }.map(\.info.id))
+                contents: Settle.contents(of: raw), minorWindowIDs: Set(windows.filter { Settle.isMinor($0.info) }.map(\.info.id)),
+                hasPage: ElementSearch.page(in: raw) != nil
             )
         }
 
@@ -746,22 +773,62 @@ extension Settle {
         }
     }
 
+    /// Paces the wait after an action by the accessibility notifications its app posts.
+    static let pacer = SettlePacer(quiet: .milliseconds(120), silent: .milliseconds(120))
+
+    /// One look at the acted-on window while it settles: its tree, or the app's windows when it
+    /// has closed.
+    enum Look {
+        case open(Capture)
+        case closed(windowIDs: [UInt32: String])
+    }
+
+    /// Looks at the acted-on window once.
+    static func look(window: WindowService.Window, app: AppRef) -> Look {
+        let windows = (try? WindowService.windows(of: app)) ?? []
+        let titles = WindowService.titles(of: windows, app: app, otherSpaces: window.info.otherSpace == true)
+        guard titles[window.info.id] != nil else { return .closed(windowIDs: titles) }
+        return .open(Capture.take(window: window, app: app))
+    }
+
     /// Waits for the window to settle, then puts what changed in it into `result`; `subject` names
     /// the window if it closes.
-    /// When the tree shows no change and `watchPixels` is on, it then waits for the window's
-    /// pixels to hold still, since apps whose content has no tree draw after the tree settles.
+    /// With `changes`, the wait is paced by the notifications the app posts, falling back to
+    /// polling when it posts none, doesn't stop posting them, either tree holds a web page, or
+    /// their pause comes before the tree shows more than focus moving or a window opening or
+    /// closing. When the tree shows no change and `watchPixels` is on, it then waits for the
+    /// window's pixels to hold still, since apps whose content has no tree draw after the tree
+    /// settles.
     static func finish(
         _ result: inout ActionResult, before: Capture, window: WindowService.Window, app: AppRef, subject: String = "The window",
-        watchPixels: Bool = true
+        watchPixels: Bool = true, changes: ChangeWatch? = nil
     ) async {
         let started = Date()
         let original = before.signature
         var previous = original
         var after = before
         var closed = false
+        var settled = false
         let limit: TimeInterval = window.isSimulator ? 5 : 2
         let waitForChange: TimeInterval = window.isSimulator ? 2 : 0
-        while Date().timeIntervalSince(started) < limit {
+        if let changes, !window.isSimulator {
+            let outcome = await pacer.settle(changes) { Settle.look(window: window, app: app) }
+            switch outcome.reading {
+            case .closed(let windowIDs):
+                result.notices.append(Notice(kind: "windowClosed", message: "\(subject) closed."))
+                after = Capture(nodes: [], windowIDs: windowIDs)
+                closed = true
+                settled = true
+            case .open(let current):
+                after = current
+                previous = current.signature
+                let windowsBefore = Set(before.windowIDs.keys).subtracting(before.minorWindowIDs)
+                let windowsAfter = Set(current.windowIDs.keys).subtracting(current.minorWindowIDs)
+                settled = outcome.pause == .quiet && !before.hasPage && !current.hasPage
+                    && (windowsAfter != windowsBefore || showsEffect(before: before.nodes, after: current.nodes))
+            }
+        }
+        while !settled, Date().timeIntervalSince(started) < limit {
             try? await Task.sleep(for: .milliseconds(window.isSimulator ? 250 : 120))
             let windows = (try? WindowService.windows(of: app)) ?? []
             let titles = WindowService.titles(of: windows, app: app, otherSpaces: window.info.otherSpace == true)

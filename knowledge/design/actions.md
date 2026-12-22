@@ -226,6 +226,22 @@ changes. The helper waits for the window to settle (two identical reads,
 notices. `--no-diff` skips all of this. Toggles (Format › Bold) flip, so
 read the change rather than assume.
 
+`--quick` (MCP and flows: `quick`) shortens the wait for callers that
+check results themselves, as a flow's `expect` does. From just before the
+action the helper counts the app's own change events (AX notifications on
+the Mac, AT-SPI events on Linux), reads the window once they have paused
+(for 120 ms on the Mac, 50 ms on Linux) and once more if events arrived
+during that read. It replies then only when the read shows a change other
+than focus moving, in a window without web content; otherwise the wait
+above runs from that read. A press settles in about half the time. What it
+gives up is reach: a second change that lands a moment later isn't
+reported, where the usual wait reports one up to about 250 ms after the
+first. On the Mac only element actions use it so far; pointer actions and
+`menu-select` take the option and wait as usual. Without `quick` nothing
+listens to the app and the wait is what it always was. The reasons and the
+timings are in the [comparison with Skyfall](/research/skyfall-comparison.md),
+where the idea came from.
+
 When the tree shows no change, a Mac window's pixels are watched too, every
 150 ms: for 0.5 s, or until they changed and then held still, within the
 same cap. A popup on a page with no tree drew after the tree had settled,

@@ -134,6 +134,10 @@ Every action reports what changed in the window, so agents rarely need a new sna
 and says whether its effect was seen (`confirmed`, `noChange` or `unverifiable`). Every
 command takes `--json`.
 
+To report it, an action waits for the window to settle. `--quick` (`quick=true` over MCP)
+waits only until the app's own change events pause, which is often half the time; a
+change that lands a moment later, such as a label a timer updates, isn't reported then.
+
 ## What agents can do
 
 | Command | What it does |

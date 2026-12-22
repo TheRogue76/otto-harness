@@ -160,10 +160,13 @@ public enum ActMethod: RPCMethod {
         public var diff: Bool
         /// For type and key: send real keystrokes to the frontmost app instead of background events.
         public var real: Bool
+        /// Wait only until the app's own change events pause instead of the full settle, so a
+        /// change that lands a moment later isn't reported. Nil means off.
+        public var quick: Bool?
 
         public init(
             target: Target, element: ElementSelector?, action: ElementAction, value: String? = nil,
-            count: Int = 1, diff: Bool = true, real: Bool = false
+            count: Int = 1, diff: Bool = true, real: Bool = false, quick: Bool? = nil
         ) {
             self.target = target
             self.element = element
@@ -172,6 +175,7 @@ public enum ActMethod: RPCMethod {
             self.count = count
             self.diff = diff
             self.real = real
+            self.quick = quick
         }
 
         public init(from decoder: Decoder) throws {
@@ -183,6 +187,7 @@ public enum ActMethod: RPCMethod {
             count = try container.decodeIfPresent(Int.self, forKey: .count) ?? 1
             diff = try container.decodeIfPresent(Bool.self, forKey: .diff) ?? true
             real = try container.decodeIfPresent(Bool.self, forKey: .real) ?? false
+            quick = try container.decodeIfPresent(Bool.self, forKey: .quick)
         }
     }
 
@@ -205,14 +210,21 @@ public enum MenuSelectMethod: RPCMethod {
         /// With extras, click the extra with the real mouse instead of pressing it through
         /// accessibility, for extras that open only on a click (SwiftUI's window-style ones).
         public var real: Bool?
+        /// Wait only until the app's own change events pause instead of the full settle, so a
+        /// change that lands a moment later isn't reported. Nil means off.
+        public var quick: Bool?
 
-        public init(app: String, path: [String], activate: Bool = true, diff: Bool = true, extras: Bool? = nil, real: Bool? = nil) {
+        public init(
+            app: String, path: [String], activate: Bool = true, diff: Bool = true, extras: Bool? = nil, real: Bool? = nil,
+            quick: Bool? = nil
+        ) {
             self.app = app
             self.path = path
             self.activate = activate
             self.diff = diff
             self.extras = extras
             self.real = real
+            self.quick = quick
         }
     }
 
@@ -441,11 +453,15 @@ public enum PointerMethod: RPCMethod {
         /// Use the real mouse for clicks and scrolls that could otherwise reach the window in the
         /// background.
         public var real: Bool?
+        /// Wait only until the app's own change events pause instead of the full settle, so a
+        /// change that lands a moment later isn't reported. Nil means off.
+        public var quick: Bool?
 
         public init(
             target: Target, action: PointerAction, element: ElementSelector? = nil, point: Point? = nil,
             to: ElementSelector? = nil, toPoint: Point? = nil, toTarget: Target? = nil, modifiers: [String] = [],
-            dx: Double = 0, dy: Double = 0, hold: Double = 0.3, duration: Double = 0.6, diff: Bool = true, real: Bool? = nil
+            dx: Double = 0, dy: Double = 0, hold: Double = 0.3, duration: Double = 0.6, diff: Bool = true, real: Bool? = nil,
+            quick: Bool? = nil
         ) {
             self.target = target
             self.action = action
@@ -461,6 +477,7 @@ public enum PointerMethod: RPCMethod {
             self.duration = duration
             self.diff = diff
             self.real = real
+            self.quick = quick
         }
     }
 

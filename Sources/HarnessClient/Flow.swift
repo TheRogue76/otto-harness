@@ -51,6 +51,9 @@ public struct FlowStep: Equatable, Sendable {
     public var platforms: Set<String>?
     /// The step as written, for reports, e.g. `press id=AllClear`.
     public var summary: String
+    /// For an action step: report what changed as soon as the app's change events pause instead
+    /// of waiting the full time. Nil means the step didn't say.
+    public var quick: Bool?
 
     public init(action: Action, app: String? = nil, window: UInt32? = nil, onlyIf: ElementSelector? = nil, summary: String) {
         self.action = action
@@ -85,6 +88,14 @@ public struct FlowStep: Equatable, Sendable {
         case android(AndroidMethod.Params)
         /// A `collect`, and what its items must be.
         case collect(CollectStep)
+    }
+
+    /// Whether the step is an action that can wait only for the app's change events (`quick`).
+    public var takesQuick: Bool {
+        switch action {
+        case .act, .menu, .pointer: true
+        default: false
+        }
     }
 
     /// Whether the step needs an app to act on.
@@ -188,7 +199,9 @@ public struct FlowError: Error, CustomStringConvertible, Equatable {
 
 /// Reads flow files.
 public enum FlowParser {
-    static let topLevelKeys: Set<String> = ["name", "app", "vars", "policy", "private", "platforms", "min_macos", "skip_if_running", "setup", "steps", "teardown"]
+    static let topLevelKeys: Set<String> = [
+        "name", "app", "vars", "policy", "private", "platforms", "min_macos", "skip_if_running", "quick", "setup", "steps", "teardown",
+    ]
     static let platformNames: Set<String> = ["macos", "linux"]
     static let selectorKeys: Set<String> = ["ref", "text", "role", "id", "exact", "ocr"]
     static let targetKeys: Set<String> = ["app", "window", "only_if", "refused"]
@@ -250,7 +263,21 @@ public enum FlowParser {
         flow.steps = try steps(resolved["steps"], phase: "steps", flowApp: flow.app)
         flow.teardown = try steps(resolved["teardown"], phase: "teardown", flowApp: flow.app)
         guard !flow.steps.isEmpty else { throw FlowError("the flow has no `steps`") }
+        if try bool(resolved["quick"], "quick") == true {
+            flow.setup = quickened(flow.setup)
+            flow.steps = quickened(flow.steps)
+            flow.teardown = quickened(flow.teardown)
+        }
         return flow
+    }
+
+    /// The steps with every action step that doesn't say otherwise made `quick`.
+    static func quickened(_ steps: [FlowStep]) -> [FlowStep] {
+        steps.map { step in
+            var step = step
+            if step.takesQuick, step.quick == nil { step.quick = true }
+            return step
+        }
     }
 
     static func variables(_ raw: Any?, overrides: [String: String], path: String?) throws -> [String: String?] {
@@ -425,7 +452,7 @@ public enum FlowParser {
                 summary: "quit \(app)\(ifLaunched ? " if this flow launched it" : "")"
             )
         case "press", "focus", "select", "scroll-to", "increment", "decrement":
-            let extra: Set<String> = name == "increment" || name == "decrement" ? ["count"] : []
+            let extra: Set<String> = name == "increment" || name == "decrement" ? ["count", "quick"] : ["quick"]
             let (selector, map) = try selected(value, name, extra: extra)
             let action = ElementAction(rawValue: name)!
             var step = FlowStep(
@@ -433,19 +460,21 @@ public enum FlowParser {
                 summary: "\(name) \(describe(selector))"
             )
             try target(map, into: &step)
+            try quick(map, into: &step)
             return step
         case "set-value":
-            let (selector, map) = try selected(value, name, extra: ["value"])
+            let (selector, map) = try selected(value, name, extra: ["value", "quick"])
             let text = try required(string(map["value"], "value", optional: true), "set-value needs a `value`")
             var step = FlowStep(action: .act(.setValue, selector, value: text, count: 1, real: false), summary: "set-value \(describe(selector))")
             try target(map, into: &step)
+            try quick(map, into: &step)
             return step
         case "type", "paste":
             let action: ElementAction = name == "paste" ? .paste : .type
             if let text = value as? String {
                 return FlowStep(action: .act(action, nil, value: text, count: 1, real: false), summary: "\(name) \(text.count) characters")
             }
-            let map = try mapping(value, name, allowed: selectorKeys.union(targetKeys).union(["text", "real"]))
+            let map = try mapping(value, name, allowed: selectorKeys.union(targetKeys).union(["text", "real", "quick"]))
             let text = try required(string(map["text"], "text", optional: true), "\(name) needs `text`")
             var selectorMap = map
             selectorMap.removeValue(forKey: "text")
@@ -455,20 +484,22 @@ public enum FlowParser {
                 summary: "\(name) \(text.count) characters\(selector.map { " into \(describe($0))" } ?? "")"
             )
             try target(map, into: &step)
+            try quick(map, into: &step)
             return step
         case "key":
             if let combo = value as? String { return FlowStep(action: .act(.key, nil, value: combo, count: 1, real: false), summary: "key \(combo)") }
-            let map = try mapping(value, name, allowed: targetKeys.union(["combo", "real"]))
+            let map = try mapping(value, name, allowed: targetKeys.union(["combo", "real", "quick"]))
             let combo = try required(string(map["combo"], "combo", optional: true), "key needs a `combo`")
             var step = FlowStep(action: .act(.key, nil, value: combo, count: 1, real: try bool(map["real"], "real") ?? false), summary: "key \(combo)")
             try target(map, into: &step)
+            try quick(map, into: &step)
             return step
         case "menu":
             if let path = value as? [Any] {
                 let titles = try strings(path, "menu")
                 return FlowStep(action: .menu(titles, extras: false, real: false), summary: "menu \(titles.joined(separator: " › "))")
             }
-            let map = try mapping(value, name, allowed: ["path", "app", "extras", "real"])
+            let map = try mapping(value, name, allowed: ["path", "app", "extras", "real", "quick"])
             let titles = try strings(map["path"], "path")
             let extras = try bool(map["extras"], "extras") ?? false
             let real = try bool(map["real"], "real") ?? false
@@ -477,6 +508,7 @@ public enum FlowParser {
             let summary = extras ? (["menu bar extra"] + titles).joined(separator: " › ") : "menu \(titles.joined(separator: " › "))"
             var step = FlowStep(action: .menu(titles, extras: extras, real: real), summary: real ? summary + " (real click)" : summary)
             try target(map, into: &step)
+            try quick(map, into: &step)
             return step
         case "window":
             if let action = value as? String {
@@ -518,7 +550,7 @@ public enum FlowParser {
                 summary: "build \(what)\(launch ? " and launch it" : install ? " and install it" : "")\(alias.map { " as \($0)" } ?? "")"
             )
         case "drag":
-            let map = try mapping(value, name, allowed: targetKeys.union(["from", "to", "hold", "modifiers"]))
+            let map = try mapping(value, name, allowed: targetKeys.union(["from", "to", "hold", "modifiers", "quick"]))
             if let source = map["from"] as? [String: Any] {
                 _ = try mapping(source, "from", allowed: selectorKeys.union(["x", "y"]))
             }
@@ -539,6 +571,7 @@ public enum FlowParser {
                 summary: "drag \(describePlace(from, fromPoint)) to \(describePlace(to, toPoint))\(elsewhere.isEmpty ? "" : " in \(elsewhere)")"
             )
             try target(map, into: &step)
+            try quick(map, into: &step)
             return step
         case "wait":
             if let map = value as? [String: Any], map.keys.contains("seconds") {
@@ -613,7 +646,8 @@ public enum FlowParser {
         case "swipe": ["down", "up", "left", "right", "dx", "dy", "duration"]
         default: ["modifiers"]
         }
-        let map: [String: Any] = value is String ? ["text": value] : try mapping(value, name, allowed: selectorKeys.union(targetKeys).union(extra).union(["x", "y"]))
+        let map: [String: Any] = value is String
+            ? ["text": value] : try mapping(value, name, allowed: selectorKeys.union(targetKeys).union(extra).union(["x", "y", "quick"]))
         let (selector, point) = try place(map, name)
         var action: PointerAction = switch name {
         case "double-click": .doubleClick
@@ -650,6 +684,7 @@ public enum FlowParser {
         }
         var step = FlowStep(action: .pointer(pointer), summary: "\(verb) \(describePlace(selector, point))")
         try target(map, into: &step)
+        try quick(map, into: &step)
         return step
     }
 
@@ -765,6 +800,11 @@ public enum FlowParser {
         }
         guard let selector = try selectorIfAny(map) else { throw FlowError("`\(name)` needs an element or `x` and `y`") }
         return (selector, nil)
+    }
+
+    /// Reads an action step's `quick`.
+    static func quick(_ map: [String: Any], into step: inout FlowStep) throws {
+        step.quick = try bool(map["quick"], "quick")
     }
 
     static func target(_ map: [String: Any], into step: inout FlowStep) throws {

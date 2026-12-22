@@ -233,3 +233,28 @@ struct LineSocketTests {
         return fd
     }
 }
+
+struct QuickParamsTests {
+    @Test func actParamsReadQuickAndOlderClientsStillDecode() throws {
+        let old = #"{"target":{"app":"Finder"},"action":"press","diff":true}"#
+        #expect(try HarnessJSON.decoder.decode(ActMethod.Params.self, from: Data(old.utf8)).quick == nil)
+        let quick = #"{"target":{"app":"Finder"},"action":"press","quick":true}"#
+        #expect(try HarnessJSON.decoder.decode(ActMethod.Params.self, from: Data(quick.utf8)).quick == true)
+        let params = ActMethod.Params(target: Target(app: "Finder"), element: nil, action: .key, value: "return", quick: true)
+        #expect(try HarnessJSON.decoder.decode(ActMethod.Params.self, from: try HarnessJSON.encoder.encode(params)).quick == true)
+    }
+
+    @Test func menuSelectParamsReadQuickAndOlderClientsStillDecode() throws {
+        let old = #"{"app":"TextEdit","path":["File","Close"],"activate":true,"diff":true}"#
+        #expect(try HarnessJSON.decoder.decode(MenuSelectMethod.Params.self, from: Data(old.utf8)).quick == nil)
+        let params = MenuSelectMethod.Params(app: "TextEdit", path: ["File", "Close"], quick: true)
+        #expect(try HarnessJSON.decoder.decode(MenuSelectMethod.Params.self, from: try HarnessJSON.encoder.encode(params)).quick == true)
+    }
+
+    @Test func pointerParamsReadQuickAndOlderClientsStillDecode() throws {
+        let old = #"{"target":{"app":"Finder"},"action":"click","point":{"x":1,"y":2},"modifiers":[],"dx":0,"dy":0,"hold":0.3,"duration":0.6,"diff":true}"#
+        #expect(try HarnessJSON.decoder.decode(PointerMethod.Params.self, from: Data(old.utf8)).quick == nil)
+        let params = PointerMethod.Params(target: Target(app: "Finder"), action: .click, point: Point(x: 1, y: 2), quick: true)
+        #expect(try HarnessJSON.decoder.decode(PointerMethod.Params.self, from: try HarnessJSON.encoder.encode(params)).quick == true)
+    }
+}

@@ -31,6 +31,7 @@ extension LinuxDesktop {
             throw RPCError(code: RPCErrorCode.disabled, message: "\(name) is disabled, so nothing happened.")
         }
         let element = Element(bus: place.app.bus, item: item, connection: place.connection, name: name)
+        let changes = await watch(place, quick: params.quick)
         let performed: String
         switch params.action {
         case .press:
@@ -88,7 +89,7 @@ extension LinuxDesktop {
             result.screenPoint = Point(x: placed.frame.minX + frame.midX, y: placed.frame.minY + frame.midY)
         }
         if params.diff {
-            let after = await settle(&result, before: before, place: place)
+            let after = await settle(&result, before: before, place: place, changes: changes)
             if let notice = typedTextNotice(typed, pasted: false, into: target, name: name, after: after) { result.notices.append(notice) }
         }
         return result
@@ -150,17 +151,45 @@ extension LinuxDesktop {
         return focused
     }
 
-    /// Waits for the window to settle after an action and reports what changed.
+    /// How long an action waits before reading the window again when the app's changes can't be
+    /// listened for, or it reports none.
+    static let fixedSettle = Duration.milliseconds(300)
+    static let settlePacer = SettlePacer(quiet: .milliseconds(50), silent: fixedSettle)
+
+    /// A watch on the changes the place's app reports from now, for `settle`; nil unless the
+    /// call asked for `quick`, or when its events can't be listened for.
+    static func watch(_ place: Place, quick: Bool?) async -> ChangeWatch? {
+        guard quick == true else { return nil }
+        return await ATSPIChanges.shared.watch(place.app.bus, on: place.connection)
+    }
+
+    /// Waits for the window to settle after an action and reports what changed: until the app's
+    /// changes pause when `changes` watches them, else for a fixed time.
     @discardableResult
-    static func settle(_ result: inout ActionResult, before: RawNode, place: Place) async -> RawNode? {
+    static func settle(_ result: inout ActionResult, before: RawNode, place: Place, changes: ChangeWatch?) async -> RawNode? {
         let started = Date()
-        try? await Task.sleep(for: .milliseconds(300))
-        guard let items = try? await ATSPI.items(of: place.app.bus, on: place.connection) else { return nil }
-        var after = place
-        after.items = items
-        guard let tree = try? await tree(of: after, limit: 4000) else { return nil }
+        let read: () async -> RawNode? = {
+            guard let items = try? await ATSPI.items(of: place.app.bus, on: place.connection) else { return nil }
+            var after = place
+            after.items = items
+            return try? await tree(of: after, limit: 4000)
+        }
+        let original = flatten(before, place: place)
+        let beforeHasPage = ElementSearch.page(in: before) != nil
+        let changed: (RawNode?) -> Bool = { tree in
+            guard let tree, !beforeHasPage, ElementSearch.page(in: tree) == nil else { return false }
+            return Settle.showsEffect(before: original, after: flatten(tree, place: place))
+        }
+        let settled: RawNode?
+        if let changes {
+            settled = await settlePacer.settle(changes, read: read, changed: changed).reading
+        } else {
+            try? await Task.sleep(for: fixedSettle)
+            settled = await read()
+        }
+        guard let tree = settled else { return nil }
         result.settledMilliseconds = Int(Date().timeIntervalSince(started) * 1000)
-        let changes = Settle.diff(before: flatten(before, place: place), after: flatten(tree, place: place))
+        let changes = Settle.diff(before: original, after: flatten(tree, place: place))
         result.changes = Array(changes.prefix(40))
         result.moreChanges = max(0, changes.count - 40)
         return tree

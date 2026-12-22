@@ -32,6 +32,8 @@ struct ElementOptions: ParsableArguments {
 struct DiffOptions: ParsableArguments {
     @Flag(name: .customLong("no-diff"), help: "Don't wait for the UI to settle or report changes.")
     var noDiff = false
+    @Flag(help: "Report what changed as soon as the app's own change events pause instead of waiting the full time; a change that lands a moment later isn't reported.")
+    var quick = false
 }
 
 /// Shared runner for the element actions.
@@ -43,7 +45,7 @@ struct ElementActionRunner {
         try reportingErrors(json: output.json) {
             let result = try HarnessConnection.openAnnouncingPairing().call(
                 ActMethod.self,
-                .init(target: target.target, element: element, action: action, value: value, count: count, diff: !diff.noDiff, real: real)
+                .init(target: target.target, element: element, action: action, value: value, count: count, diff: !diff.noDiff, real: real, quick: diff.quick ? true : nil)
             )
             output.json ? try Output.json(result) : print(Render.action(result))
         }
@@ -257,7 +259,8 @@ struct MenuSelect: ParsableCommand {
         try reportingErrors(json: output.json) {
             let result = try HarnessConnection.openAnnouncingPairing().call(
                 MenuSelectMethod.self,
-                .init(app: app, path: path, activate: !noActivate, diff: !diff.noDiff, extras: extras ? true : nil, real: real ? true : nil)
+                .init(app: app, path: path, activate: !noActivate, diff: !diff.noDiff, extras: extras ? true : nil, real: real ? true : nil,
+                      quick: diff.quick ? true : nil)
             )
             output.json ? try Output.json(result) : print(Render.action(result))
         }
