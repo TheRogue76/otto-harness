@@ -459,7 +459,8 @@ public enum Spikes {
                 if expected != derived {
                     differing += 1
                     if firstDifference == nil {
-                        let at = zip(expected, derived).firstIndex { $0 != $1 } ?? min(expected.count, derived.count)
+                        let shorter = min(expected.count, derived.count)
+                        let at = (0..<shorter).first { expected[$0] != derived[$0] } ?? shorter
                         let one = at < expected.count ? expected[at] : "nothing"
                         let other = at < derived.count ? derived[at] : "nothing"
                         firstDifference = "element \(at + 1): capture read \(one); cut \(other)"
