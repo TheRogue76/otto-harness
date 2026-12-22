@@ -742,6 +742,37 @@ the API facts behind it, checked on macOS 27 with the installed layouts
   `LD_LIBRARY_PATH`. That's enough to compile, but not to link anything that
   uses `FoundationXML` (its symbols are versioned), so check those
   compilers with `swift build --target <module>`.
+- **GTK waits 250 ms before a button pressed through accessibility is
+  clicked.** `Action.DoAction` on a button activates it as a key press
+  would: GTK shows it pressed, and emits `clicked` a quarter of a second
+  later. The fixture's counter changed its name on the bus 250 ms after the
+  press, every time. A fixed 300 ms wait after each action covered that by
+  50 ms; a switch answers in about 130 ms, and a field set through
+  `EditableText` at once.
+- **The settle after an action follows the app's AT-SPI events**
+  (`ATSPIChanges`, `SettlePacer`), from the
+  [comparison with Skyfall](/research/skyfall-comparison.md). The helper
+  adds match rules for the app's bus name on
+  `org.a11y.atspi.Event.Object` and `.Window`, and asks the registry to have
+  events sent with `RegisterEvent(event, properties, app bus name)` on
+  `/org/a11y/atspi/registry` (`DeregisterEvent(event, app bus name)` undoes
+  it). The registry tells every app about a listener even when given one
+  app's name. GTK 4 sends its events with no listener registered at all (it
+  sent them at launch, before the helper asked); Qt and apps on the ATK
+  bridge are said to send only what a listener registered for, which wasn't
+  tried. The helper stops listening to an app 60 s after the last action on
+  it, so no app keeps sending events to nobody and a busy app doesn't keep
+  waking the helper. `org.a11y.atspi.Cache`'s signals aren't counted: GTK
+  fills its cache as elements are first asked about, so the helper's own
+  read might count as a change; that wasn't tried either.
+- **Why the pacer waits as it does.** Quiet is 50 ms on Linux, the margin
+  the fixed wait left after a button's click. It is never counted from
+  before the action ended, since bringing a window forward for real input
+  causes events of its own. An app still sending events 300 ms after its
+  first is read anyway, so an app that never stops changing costs what it
+  did under the fixed wait. Events that arrive during the read cause one
+  more read and no more, or a busy app would be read without end. An app
+  that sends nothing within 300 ms is read then, as before.
 
 # The 2.0 folder rename
 

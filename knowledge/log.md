@@ -1,5 +1,10 @@
 # Knowledge log
 
+## 2026-12-22
+
+* **New**: [Skyfall compared with Otto](/research/skyfall-comparison.md): its architecture, the APIs both use, seven changes worth making for speed and what to measure.
+* **Update**: [Actions](/design/actions.md) and [Platform quirks](/research/implementation-notes.md): on Linux the settle after an action follows the app's AT-SPI events instead of a fixed 300 ms; GTK clicks a button pressed through accessibility 250 ms late.
+
 ## 2026-11-14
 
 * **Update**: 2.2.0 released with #181, #191, #51, #54 and #122; #185 was declined.

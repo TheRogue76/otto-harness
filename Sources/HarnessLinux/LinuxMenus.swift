@@ -116,13 +116,14 @@ extension LinuxDesktop {
                 throw error
             }
         }
+        let changes = await watch(place)
         try await pressNode(chosen, in: place)
         let shaper = TreeShaper(window: place.frame, maxNodes: 1, maxDepth: 0, ref: registrar(place))
         let node = shaper.makeNode(chosen, visible: chosen.frame)
         var result = ActionResult(
             app: place.ref, window: place.info, element: node, performed: "chose \(params.path.joined(separator: " > "))", via: "at-spi"
         )
-        if params.diff { await settle(&result, before: before, place: place) }
+        if params.diff { await settle(&result, before: before, place: place, changes: changes) }
         return result
     }
 

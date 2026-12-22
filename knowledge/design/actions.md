@@ -226,6 +226,17 @@ changes. The helper waits for the window to settle (two identical reads,
 notices. `--no-diff` skips all of this. Toggles (Format › Bold) flip, so
 read the change rather than assume.
 
+On Linux the wait follows the app instead of a clock. From just before the
+action the helper counts the app's accessibility events, reads the window
+once they have paused for 50 ms (or have gone on for 300 ms since the
+first), and reads it once more if events arrived during that read. An app
+that sends none within 300 ms is read then, which was the wait after every
+action before. Typing, keys, real clicks and fields settle in a third to a
+half of the time; a button pressed through accessibility doesn't, since GTK
+clicks it 250 ms late. The reasons and the timings are in the
+[comparison with Skyfall](/research/skyfall-comparison.md), where the idea
+came from.
+
 When the tree shows no change, a Mac window's pixels are watched too, every
 150 ms: for 0.5 s, or until they changed and then held still, within the
 same cap. A popup on a page with no tree drew after the tree had settled,
