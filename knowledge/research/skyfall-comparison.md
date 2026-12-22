@@ -20,6 +20,10 @@ sources:
     resource: "`flows/fixture` under `HEADLESS_DESKTOP_COMPOSITOR=sway scripts/headless-desktop.sh`, on 2.2.0, by default and with `quick: true`, on Ubuntu 26.04 with GTK 4.22 and Sway 1.11, 2026-12-22"
     title: Fixture flow timings on Linux
     author: claude-code/claude-fable-5-2
+  - id: late
+    resource: "A throwaway GTK 4 app (Python) whose buttons change one label at once and another after 0 to 300 ms, pressed and clicked four times each by default and with `--quick`, in the same headless Sway desktop, 2026-12-22"
+    title: Late second changes on Linux
+    author: claude-code/claude-fable-5-2
   - id: mac
     resource: "The owner's Mac session on a MacBook Pro (M3 Pro), macOS 27.2, Swift 6.4.4, 2026-12-22: `flows/fixture` and `flows/apps` twice on each commit, change lists compared with 2.2.0's, a throwaway Chrome page and a throwaway SwiftUI app whose buttons change a text again after a set delay"
     title: Checks on the Mac
@@ -201,6 +205,16 @@ signal says a change is still to come, so a caller that needs the whole
 list keeps the default, and one that checks for itself (a flow's `expect`
 waits for what it names) can ask for `quick`.
 
+Linux has the same gap, and a wider one, since its quiet is 50 ms. In a
+GTK app of the same shape a real click reported the second label 4 times
+in 4 at every delay up to 300 ms by default, in about 302 ms; with `quick`
+it did at 0 and 50 ms and never from 100 ms on, in about 62 ms.[^late] So
+`quick` can't be the default there either. A press through accessibility
+is another matter: GTK clicks 250 ms late, so the default's read at 300 ms
+reaches only 50 ms past the first change (the second label 3 times in 4 at
+50 ms, never from 100 ms), and `quick` did as well or better at the same
+speed. That short reach is 2.2.0's, not this change's.
+
 On the Mac only element actions use it so far; pointer actions and
 `menu-select` take the option and wait as usual. A press on the fixture
 settled in 166 to 184 ms with it and 353 to 398 ms without.[^mac] The
@@ -239,3 +253,4 @@ app.
 [^e2e]: Skyfall's latency log
 [^run]: Fixture flow timings on Linux
 [^mac]: Checks on the Mac
+[^late]: Late second changes on Linux
