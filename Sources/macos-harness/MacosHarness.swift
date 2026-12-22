@@ -41,8 +41,7 @@ struct OutputOptions: ParsableArguments {
 }
 
 enum Output {
-    static func json<T: Encodable>(_ value: T) throws {
-        let encoder = HarnessJSON.encoder
+    static func json<T: Encodable>(_ value: T, encoder: JSONEncoder = HarnessJSON.encoder) throws {
         encoder.outputFormatting.insert(.prettyPrinted)
         print(String(decoding: try encoder.encode(value), as: UTF8.self))
     }

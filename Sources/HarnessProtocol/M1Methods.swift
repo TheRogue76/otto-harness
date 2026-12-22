@@ -23,6 +23,7 @@ public enum WindowsMethod: RPCMethod {
 
 public enum SnapshotMethod: RPCMethod {
     public static let name = "snapshot"
+    public static let letsLiveWaitFinish = true
 
     public struct Params: Codable, Sendable {
         public var target: Target
@@ -80,6 +81,7 @@ public enum SnapshotMethod: RPCMethod {
 
 public enum FindMethod: RPCMethod {
     public static let name = "find"
+    public static let letsLiveWaitFinish = true
 
     public struct Params: Codable, Sendable {
         public var target: Target
@@ -289,6 +291,7 @@ public enum TabsMethod: RPCMethod {
 /// the text inside it in reading order, and the links inside it with where they go.
 public enum ReadMethod: RPCMethod {
     public static let name = "read"
+    public static let letsLiveWaitFinish = true
 
     public struct Params: Codable, Sendable {
         public var target: Target

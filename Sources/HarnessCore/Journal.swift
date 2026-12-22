@@ -12,8 +12,8 @@ public actor Journal {
         self.directory = directory
     }
 
-    /// Records one handled request; bookkeeping calls (hello, doctor, spikes, the Control Tower
-    /// panel's reads) are skipped.
+    /// Records one handled request taken at `time`; bookkeeping calls (hello, doctor, spikes, the
+    /// Control Tower panel's reads) are skipped.
     public func record(
         _ request: RPCRequest, response: RPCResponse, caller: CallerIdentity, milliseconds: Int, at time: Date = Date()
     ) {
@@ -43,7 +43,7 @@ public actor Journal {
     package func sessionID(for caller: CallerIdentity, at time: Date) -> String {
         let process = "\(caller.key)#\(caller.agentPID ?? 0)"
         if let current = sessions[process], time.timeIntervalSince(current.last) < Self.idleTimeout {
-            sessions[process] = (current.id, time)
+            sessions[process] = (current.id, max(current.last, time))
             return current.id
         }
         let formatter = DateFormatter()

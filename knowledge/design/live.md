@@ -18,6 +18,10 @@ sources:
     resource: "The same fixture task on the owner's PC (Ryzen 7 9800X3D, RTX 5080, Ubuntu 26.04), Otto 2.3.0's debug build in a headless Sway desktop, Qwen4-35B-A3B served by basalt 0.7.3, 22 December 2026, once per mode"
     title: Model runs on the PC
     author: claude-code/claude-fable-5-2
+  - id: batch-runs
+    resource: "The owner's Mac session, 22 December 2026: the fixture task with Qwen4-35B-A3B through oMLX, thinking off, no stop sequence and up to 200 tokens a turn, App Nap off; 2 runs told to write one command a turn and 3 told it may write several, each line executed in order, stopping at the first error"
+    title: Several commands in one turn, on the Mac
+    author: claude-code (the owner's Mac session)
   - id: step1-linux
     resource: "`live/reply-early` on the PC, 22 December 2026, the debug build in a headless Sway desktop: each action 7 times by default and with `quick` through `otto mcp`, and with `--live --json` through the CLI's own clock; a throwaway GTK 4 app whose buttons change one label at once and another after 0 to 300 ms, pressed 20 times at 0, 50 and 100 ms and 4 times at every delay, by default and with `--live`"
     title: Step 1 measured on Linux
@@ -92,8 +96,15 @@ The owner's, from 22 December 2026:[^interview]
 - The journal records each live command's start to the millisecond and
   its duration; today's entries carry a start to the second, too coarse
   to read the model's time from.
+- Otto turns App Nap off for the apps it launches, in this release: the
+  owner's words to his Mac session after it measured what App Nap costs
+  (step 1, below), "yes, turn App Nap off for apps otto launches". It is
+  step 9.
 
 # The lines, as a draft
+
+What step 2 builds of this, and where it settled differently, is under
+[step 2](#step-2-otto-live) below.
 
 Host to Otto, one per line: `look`, `press <ref>`, `select <ref>`,
 `set <ref> <text>`, `type <text>`, `key <combo>`, `menu <A > B>`,
@@ -138,6 +149,9 @@ Eight steps, one release, one branch and PR per step:
 7. **The slim MCP profile**: three tools (look, do, see), where do takes
    command lines.
 8. **The example loop** in `docs/`, for an OpenAI-style endpoint.
+9. **App Nap off for the apps Otto launches**, on the Mac: `launch`,
+   `build --run`, a flow's launch steps and Catalyst apps start native
+   apps so that macOS doesn't slow them while they sit covered.
 
 # Step 1: the reply before the wait ends
 
@@ -319,8 +333,180 @@ connection, medians of 7 in milliseconds:[^step1-mac]
   [quirks](/research/implementation-notes.md) have the numbers and how
   to time around it.
 
+# Step 2: `otto live`
+
+A hidden subcommand, `otto live -a <app> [-w <window>]`, that keeps one
+connection to the helper, reads commands from its input one per line
+and writes its replies one per line, each flushed as it's written. It
+stays hidden until the release, so nothing half-built shows in `--help`
+or the generated reference. `otto live --describe` prints the command
+list as text for a model's prompt and exits.
+
+## What a host writes
+
+One command per line. Empty lines are skipped.
+
+| Line | What it does | Sent as |
+|---|---|---|
+| `look` | lists what is in the window | `snapshot` |
+| `look <ref>` | lists only what is inside one element | `snapshot` with a root |
+| `press <el>` | presses a control | `act` press, live |
+| `select <el>` | selects a row or item | `act` select, live |
+| `set <el> <text>` | replaces a field's text or a control's value | `act` set-value, live |
+| `type <text>` | types at the keyboard focus | `act` type, live |
+| `key <keys>` | a key or shortcut: `return`, `cmd+s` | `act` key, live |
+| `menu <A > B>` | chooses from the menu bar | `menu-select`, live |
+| `read <el>` | the whole text of one element | `read` |
+| `wait <text>` | waits up to 10 s for text to show in the window | `wait` |
+| `wait` | waits until the last action has finished changing the window | nothing; it reads what the helper sends |
+
+- `<el>` is a ref from a listing or a change (`e12`), or a label in
+  double quotes (`"Save"`), found as `--text` finds it. Two matches fail
+  with both refs, as they do today.
+- `<text>` runs to the end of the line. It may sit in double quotes,
+  which are taken off, for text with a space at either end. `\n`,
+  `\t`, `\"` and `\\` stand for a newline, a tab, a quote and a
+  backslash; any other backslash is kept as written.
+- The app and window are fixed for the session by `-a` and `-w`. A
+  line that switches app is left for a later step.
+
+## What Otto writes
+
+Every line starts with a mark and a space, and a newline inside text is
+written `\n`, so a reply is always one line.
+
+- `= …` the reply to a command. Each command read gets exactly one `=`
+  or `!` line, in the order the commands were read.
+- `~ …` what changed after an action's reply. These come after that
+  action's `=` line and before the next command's reply.
+- `! …` the command failed or was refused, and why, in the helper's own
+  words.
+
+What the lines hold:
+
+- A listing is one line, elements separated by ` | `, each as
+  `ref role "label" state`: `Render.node` without the click point, the
+  actions, the URL, and without the `id=` unless the element has no
+  label. An element with no label and no value that only holds other
+  elements is left out; what it holds is listed. At most 200 elements,
+  then `(+N more; look <ref> lists inside one element)`.
+- An action's reply is its changes so far, separated by `; `, in the
+  form `Render.change` gives without its leading `~`: `e7 text "0" →
+  "1"`, `+ e45 sheet "Save"`, `- e12 button "OK"`. At most 12, then
+  `(+N more; look)`. Notices follow as their messages. With nothing to
+  say yet it is `= ok`.
+- A `~` line holds the same for what landed later. When the wait ends
+  uncut and neither the reply nor a later line had a change or a notice,
+  the last line is `~ nothing changed`, with the helper's suggestion
+  when it has one.
+- `read` gives the element's text, or its table's rows separated by
+  `; `, cut at 2,000 characters with a count of the rest.
+- `wait <text>` gives the element found, as a listing shows it, or a
+  `!` line when the text didn't show in time. A bare `wait` gives
+  `= settled` once the last action's wait has ended, at once when none
+  is running.
+- A line whose first word isn't a command gets `! "…" isn't a command`
+  and the list of commands.
+
+## Reads wait, actions cut
+
+In step 1 every request on a connection cut the live wait still running
+before it. That is right for an action, and wrong for a read: a `look`
+sent 70 ms after a press would list the window as it was, GTK's press
+landing 250 ms later, and nobody would be told. So:
+
+- A request that acts (`act`, `menu-select`, the pointer ones) cuts the
+  wait before it, as in step 1. Whatever lands late is reported by the
+  action that follows, whose own wait runs to its end.
+- A request that only reads (`snapshot`, `find`, `read`, `wait`) lets
+  the wait before it finish reading the tree first, and is then
+  handled. It doesn't wait for the Mac's pixel watch, which is skipped;
+  the last line then comes without `cut`.
+
+So a listing or a read after an action shows the window as the usual
+wait would have left it, and a chain of actions goes as fast as the
+replies come. The owner's decision stands: the reply to an action
+comes before the app settles, and a host that wants quiet sends `wait`.
+This is about what a read may show.
+
+## When a line fails
+
+Qwen 4 on the Mac, told it may write several commands in a turn, wrote
+nine lines blind in one run: a `look`, then presses and sets on ids it
+had guessed, and an answer it couldn't yet know. The first press failed
+on its guessed id. In another turn it garbled a verb, and in earlier
+Finder runs it opened a turn with a sentence. What followed was never
+worth running, and stopping at the failure put the model right in the
+next turn each time.[^batch-runs]
+
+- When a command fails, the lines Otto had already read behind it
+  aren't run. Each gets its own reply, `! not run: the line before it
+  failed`, so a host counting replies stays in step.
+- A line that isn't a command fails in the same way.
+- Otto reads its input as it arrives, so "already read" means written
+  by the host before the failure was reported. A host passing a model's
+  lines on as they stream should stop passing that turn's lines once it
+  reads a `!`; a line it writes in the moment between Otto's `!` and
+  its own read of it will run.
+- When the input ends, Otto finishes the commands it has, waits for the
+  last action's wait to end, and exits: 1 when the last command it ran
+  failed, 0 otherwise.
+
+## `--describe`
+
+The text below, with `cmd+s` as the example on the Mac and `ctrl+s` on
+Linux. The wording is Otto's own. The bare `wait` isn't in it: a model
+doesn't need it once reads wait.
+
+```
+You operate one app window by writing commands, one per line. Each line gets one line back.
+look              list what is in the window, each element as: ref role "label" state
+look <ref>        list only what is inside one element
+press <el>        press a button, link, tab or other control
+select <el>       select a row or item
+set <el> <text>   replace a field's text or a control's value
+type <text>       type at the keyboard focus
+key <keys>        press a key or shortcut: return, tab, escape, cmd+s
+menu <A > B>      choose from the menu bar: File > Save
+read <el>         the whole text of one element
+wait <text>       wait until that text shows in the window
+<el> is a ref from a listing, like e12, or a label in double quotes, like "Save".
+A reply that starts with = says what changed. One that starts with ! says why the line failed, and the lines written after a failed line are not run. A line that starts with ~ is a change that landed after the reply.
+Write several lines at once only when the later ones don't depend on a reply you haven't seen.
+```
+
+## In the helper
+
+- `menu-select` takes `live` as `act` does, on both platforms; choosing
+  from a menu bar extra still answers once.
+- The socket server looks at the method before it ends the wait before
+  it: cut for most, finish reading the tree for the four that read.
+- The journal's `time` becomes the moment the helper took the request,
+  written to the millisecond; until now it was when the entry was
+  written, after the response, to the second. `milliseconds` stays the
+  time to the response, which for a live action is its early reply. Old
+  lines still read. A model's time between two commands is then the
+  next entry's `time` less this one's `time` and `milliseconds`.
+  `otto journal` prints as before; its JSON has the finer time.
+
+## What it's checked against
+
+- Unit tests for the parsing and the lines, and for a session against a
+  real socket server with stand-in methods: the order of lines, a read
+  after an action, a failed line and the ones behind it, the end of
+  input.
+- The fixture flows, unchanged without `live`.
+- A scripted session on the fixture in the private desktop: listing,
+  each command, a failing line with others behind it.
+- The fixture task with the PC's model through `otto live` against the
+  earlier runs (2.9 s with one-line commands over `otto mcp`, 2.5 s
+  with `quick`), and on the Mac against its own (6.3 to 6.5 s; Calculator
+  7.6 to 8.5 s; TextEdit 5.0 to 5.7 s), with `--describe`'s text as the
+  model's prompt.
+
 [^interview]: The owner's decisions on otto live
 [^mac-runs]: Model runs on the Mac
 [^pc-runs]: Model runs on the PC
+[^batch-runs]: Several commands in one turn, on the Mac
 [^step1-linux]: Step 1 measured on Linux
 [^step1-mac]: Step 1 measured on the Mac

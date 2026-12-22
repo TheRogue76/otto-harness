@@ -64,6 +64,18 @@ private let late = Notice(kind: "typedText", message: "Some text is missing.")
         #expect(old.quick == nil)
     }
 
+    @Test func menuSelectParamsCarryLive() throws {
+        let params = MenuSelectMethod.Params(app: "Fixture", path: ["File", "Save"], live: true)
+        let decoded = try JSONValue(encoding: params).decode(as: MenuSelectMethod.Params.self)
+        #expect(decoded.live == true)
+        #expect(decoded.path == ["File", "Save"])
+        let old = try HarnessJSON.decoder.decode(
+            MenuSelectMethod.Params.self, from: Data(#"{"app":"Fixture","path":["File","Save"],"activate":true,"diff":true}"#.utf8)
+        )
+        #expect(old.live == nil)
+        #expect(old.quick == nil)
+    }
+
     @Test func resultsCarryFollowingOnlyWhenSet() throws {
         var reply = result()
         let plain = String(decoding: try HarnessJSON.encoder.encode(reply), as: UTF8.self)
@@ -186,6 +198,31 @@ private let late = Notice(kind: "typedText", message: "Some text is missing.")
         #expect(ContinuousClock.now - again < .seconds(10))
     }
 
+    @Test func aHurryWakesOnlyASleepThatAsksForIt() async {
+        let reply = LiveReply(request: 1, connection: connection(Wire()))
+        let started = ContinuousClock.now
+        Task {
+            try? await Task.sleep(for: .milliseconds(30))
+            reply.hurry()
+        }
+        await reply.sleep(for: .seconds(20), wakingWhenHurried: true)
+        #expect(reply.isHurried)
+        #expect(!reply.isCut)
+        #expect(ContinuousClock.now - started < .seconds(10))
+        let plain = ContinuousClock.now
+        await reply.sleep(for: .milliseconds(300))
+        #expect(ContinuousClock.now - plain >= .milliseconds(300))
+    }
+
+    @Test func endingWithNothingRunningReturnsAtOnce() async {
+        let state = connection(Wire())
+        let started = ContinuousClock.now
+        await state.endLiveAction(cut: false)
+        await state.endLiveAction()
+        #expect(ContinuousClock.now - started < .seconds(10))
+        #expect(!state.hasLiveAction)
+    }
+
     @Test func anUncutSleepLastsItsDuration() async {
         let reply = LiveReply(request: 1, connection: connection(Wire()))
         let started = ContinuousClock.now
@@ -227,10 +264,19 @@ private enum LiveTestMethod: RPCMethod {
     static let name = "test.live"
     struct Params: Codable, Sendable {
         /// `early` replies early, sends a change at once and another after 50 ms; `wait` replies
-        /// early and waits 5 s unless cut.
+        /// early and waits 20 s unless cut; `settle` replies early, reads after 1 s unless cut, then
+        /// watches for 20 s unless cut or hurried.
         var mode: String
     }
     typealias Result = ActionResult
+}
+
+private enum PeekMethod: RPCMethod {
+    static let name = "test.peek"
+    static let requiresPairing = false
+    static let letsLiveWaitFinish = true
+    typealias Params = EmptyParams
+    typealias Result = EmptyParams
 }
 
 private enum PingMethod: RPCMethod {
@@ -250,10 +296,20 @@ private func startLiveServer() throws -> SocketServer {
     router.register(LiveTestMethod.self) { params, context in
         try await LiveAction.run(live: true, context: context) { reply in
             reply?.reply(result())
-            if params.mode == "wait" {
+            switch params.mode {
+            case "wait":
                 await reply?.sleep(for: .seconds(20))
                 reply?.send([change(reply?.isCut == true ? "cut" : "slept")])
-            } else {
+            case "settle":
+                await reply?.sleep(for: .seconds(1))
+                if reply?.isCut == true {
+                    reply?.send([change("cut")])
+                    return result(effect: "confirmed")
+                }
+                reply?.send([change("read")])
+                await reply?.sleep(for: .seconds(20), wakingWhenHurried: true)
+                reply?.send([change(reply?.isHurried == true ? "hurried" : "watched")])
+            default:
                 reply?.send([change("1")])
                 try await Task.sleep(for: .milliseconds(50))
                 reply?.send([change("2")])
@@ -262,6 +318,7 @@ private func startLiveServer() throws -> SocketServer {
         }
     }
     router.register(PingMethod.self) { _, _ in EmptyParams() }
+    router.register(PeekMethod.self) { _, _ in EmptyParams() }
     let server = SocketServer(path: "/tmp/mh-live-\(UUID().uuidString.prefix(8)).sock", router: router) { _ in
         CallerIdentity(displayName: "Test Agent", key: "test|unsigned|test", chain: [])
     }
@@ -283,6 +340,34 @@ private func describe(_ line: Data) -> String {
     }
     let response = try? HarnessJSON.decoder.decode(RPCResponse.self, from: line)
     return "response \(response?.id ?? -1)"
+}
+
+/// Sends a `settle` live request and, as soon as its response is in, a request for `method`;
+/// gives what came on the wire until that request's response, the labels of the changes sent,
+/// and the seconds it all took.
+private func settleThenSend(_ method: String) async throws -> ([String], [String], Double) {
+    let server = try startLiveServer()
+    defer { server.stop() }
+    let path = server.path
+    let (lines, seconds) = try await offPool { () -> ([Data], Double) in
+        let socket = try LineSocket.connect(path: path)
+        socket.setReadTimeout(20)
+        let started = Date()
+        let live = RPCRequest(id: 1, method: LiveTestMethod.name, params: try JSONValue(encoding: LiveTestMethod.Params(mode: "settle")))
+        try socket.writeLine(try HarnessJSON.encoder.encode(live))
+        var lines: [Data] = []
+        if let line = try socket.readLine() { lines.append(line) }
+        try socket.writeLine(try HarnessJSON.encoder.encode(RPCRequest(id: 2, method: method, params: nil)))
+        while let line = try socket.readLine() {
+            lines.append(line)
+            if describe(line) == "response 2" { break }
+        }
+        return (lines, Date().timeIntervalSince(started))
+    }
+    let labels = lines.compactMap { line in
+        try? HarnessConnection.notification(in: line)?.params?.decode(as: LaterChanges.self)
+    }.flatMap(\.changes).compactMap(\.node.label)
+    return (lines.map(describe), labels, seconds)
 }
 
 @Suite struct LiveServerTests {
@@ -325,6 +410,32 @@ private func describe(_ line: Data) -> String {
             return (order, Date().timeIntervalSince(started))
         }
         #expect(order == ["response 1", "changes 1", "done 1 cut", "response 2"])
+        #expect(seconds < 10)
+    }
+
+    @Test func onlyReadingMethodsLetTheWaitFinish() {
+        let router = Router(gate: OpenGate())
+        router.register(PeekMethod.self) { _, _ in EmptyParams() }
+        router.register(PingMethod.self) { _, _ in EmptyParams() }
+        #expect(router.letsLiveWaitFinish(PeekMethod.name))
+        #expect(!router.letsLiveWaitFinish(PingMethod.name))
+        #expect(!router.letsLiveWaitFinish("no.such.method"))
+        #expect([SnapshotMethod.letsLiveWaitFinish, FindMethod.letsLiveWaitFinish, ReadMethod.letsLiveWaitFinish, WaitMethod.letsLiveWaitFinish].allSatisfy { $0 })
+        #expect(![ActMethod.letsLiveWaitFinish, MenuSelectMethod.letsLiveWaitFinish, PointerMethod.letsLiveWaitFinish].contains(true))
+    }
+
+    @Test func aReadLetsTheWaitFinishReadingBeforeItsResponse() async throws {
+        let (order, labels, seconds) = try await settleThenSend(PeekMethod.name)
+        #expect(order == ["response 1", "changes 1", "changes 1", "done 1", "response 2"])
+        #expect(labels == ["read", "hurried"])
+        #expect(seconds >= 1)
+        #expect(seconds < 10)
+    }
+
+    @Test func anActionAfterASettleStillCutsIt() async throws {
+        let (order, labels, seconds) = try await settleThenSend(PingMethod.name)
+        #expect(order == ["response 1", "changes 1", "done 1 cut", "response 2"])
+        #expect(labels == ["cut"])
         #expect(seconds < 10)
     }
 

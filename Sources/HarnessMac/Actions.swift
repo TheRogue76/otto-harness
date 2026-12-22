@@ -832,7 +832,8 @@ extension Settle {
     /// With `live`, outside simulators, it replies early with what the window shows 50 ms after the
     /// app's notifications pause (after 120 ms when it posts none or can't be observed), then reads
     /// on at the times it would without `changes`, sending each read that differs from what was
-    /// last sent; a cut reads once more and stops.
+    /// last sent; a cut reads once more and stops. A hurry lets those reads run their course and
+    /// skips the pixel watch, or ends it when it comes during the watch.
     static func finish(
         _ result: inout ActionResult, before: Capture, window: WindowService.Window, app: AppRef, subject: String = "The window",
         watchPixels: Bool = true, changes: ChangeWatch? = nil, live: LiveReply? = nil
@@ -921,7 +922,7 @@ extension Settle {
             if signature == previous, elapsed > 0.25, !empty, signature != original || elapsed > waitForChange { break }
             previous = signature
         }
-        if watchPixels, !closed, !cutShort, !window.isSimulator, after.signature == original {
+        if watchPixels, !closed, !cutShort, live?.isHurried != true, !window.isSimulator, after.signature == original {
             await settlePixels(&result, window: window, app: app, started: started, limit: limit, live: live)
         }
         result.settledMilliseconds = Int(Date().timeIntervalSince(started) * 1000)
@@ -958,8 +959,8 @@ extension Settle {
     static let pixelWatch: TimeInterval = 0.5
 
     /// Waits for the window's pixels to stop changing: for `pixelWatch` seconds, or until they
-    /// changed and then held still, within `limit` of `started`, or until `live`'s wait is cut; a
-    /// `pixelsOnly` notice says when they ended up different.
+    /// changed and then held still, within `limit` of `started`, or until `live`'s wait is cut or
+    /// hurried; a `pixelsOnly` notice says when they ended up different.
     static func settlePixels(
         _ result: inout ActionResult, window: WindowService.Window, app: AppRef, started: Date, limit: TimeInterval, live: LiveReply? = nil
     ) async {
@@ -969,8 +970,8 @@ extension Settle {
         var changed = false
         while Date().timeIntervalSince(started) < limit {
             let delay = BackgroundInput.delayBeforeLook(watched: Date().timeIntervalSince(watching), changed: changed)
-            if let live { await live.sleep(for: .seconds(delay)) } else { try? await Task.sleep(for: .seconds(delay)) }
-            if live?.isCut == true { break }
+            if let live { await live.sleep(for: .seconds(delay), wakingWhenHurried: true) } else { try? await Task.sleep(for: .seconds(delay)) }
+            if let live, live.isCut || live.isHurried { break }
             guard let next = await BackgroundInput.look(window, app: app) else { break }
             let moving = BackgroundInput.differs(previous, next)
             changed = changed || moving

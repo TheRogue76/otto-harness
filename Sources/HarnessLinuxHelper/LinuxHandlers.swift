@@ -139,7 +139,13 @@ enum LinuxHandlers {
         }
 
         router.register(MenuMethod.self) { params, _ in try await LinuxDesktop.menu(params) }
-        router.register(MenuSelectMethod.self) { params, context in try await LinuxDesktop.menuSelect(params, context: actionContext(context)) }
+        router.register(MenuSelectMethod.self) { params, context in
+            try await LiveAction.run(live: params.live, context: context) { live in
+                var acting = actionContext(context)
+                acting.live = live
+                return try await LinuxDesktop.menuSelect(params, context: acting)
+            }
+        }
         router.register(WindowActionMethod.self) { params, context in
             if params.target.androidDevice != nil {
                 throw RPCError(code: RPCErrorCode.invalidParams, message: "An Android device has one screen and no windows to arrange; `window` is for desktop apps.")

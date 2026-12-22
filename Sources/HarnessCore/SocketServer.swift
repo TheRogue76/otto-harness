@@ -122,13 +122,17 @@ public final class SocketServer: Sendable {
         defer { state.close() }
         log.info("connection from \(context.caller.displayName)")
         while let line = try? connection.readLine() {
-            if state.hasLiveAction { block { await state.endLiveAction() } }
+            let decoded = Result { try HarnessJSON.decoder.decode(RPCRequest.self, from: line) }
+            if state.hasLiveAction {
+                let cut = (try? decoded.get()).map { !router.letsLiveWaitFinish($0.method) } ?? true
+                block { await state.endLiveAction(cut: cut) }
+            }
             state.holdNotifications()
             let response: RPCResponse
-            do {
-                let request = try HarnessJSON.decoder.decode(RPCRequest.self, from: line)
+            switch decoded {
+            case .success(let request):
                 response = waitFor { await self.router.handle(request, context: context) }
-            } catch {
+            case .failure(let error):
                 response = RPCResponse(id: nil, error: RPCError(
                     code: RPCErrorCode.parseError, message: "could not parse request: \(error)"
                 ))

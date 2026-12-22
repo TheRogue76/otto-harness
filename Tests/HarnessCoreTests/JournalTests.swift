@@ -158,4 +158,33 @@ struct JournalTests {
         await journal.prune()
         #expect(JournalReader.sessions(in: directory).isEmpty)
     }
+
+    @Test func timesKeepTheirMilliseconds() throws {
+        let time = Date(timeIntervalSince1970: 1_797_974_102.125)
+        let entry = JournalEntry(time: time, session: "s", agent: "Claude Code", agentKey: "k", method: "act", milliseconds: 69)
+        let line = String(decoding: try JournalEntry.lineEncoder.encode(entry), as: UTF8.self)
+        #expect(line.contains(#""time":"2026-12-22T21:15:02.125Z""#))
+        let decoded = try JournalEntry.lineDecoder.decode(JournalEntry.self, from: Data(line.utf8))
+        #expect(abs(decoded.time.timeIntervalSince(time)) < 0.0005)
+    }
+
+    @Test func linesWithWholeSecondsStillRead() throws {
+        let old = #"{"agent":"Claude Code","agentKey":"k","method":"act","milliseconds":321,"session":"s","time":"2026-12-22T21:15:02Z"}"#
+        let entry = try JournalEntry.lineDecoder.decode(JournalEntry.self, from: Data(old.utf8))
+        #expect(entry.time == Date(timeIntervalSince1970: 1_797_974_102))
+        #expect(entry.milliseconds == 321)
+    }
+
+    @Test func recordsTheStartItIsGiven() async throws {
+        let directory = NSTemporaryDirectory() + "journal-\(UUID().uuidString)"
+        defer { try? FileManager.default.removeItem(atPath: directory) }
+        let journal = Journal(directory: directory)
+        let started = Date(timeIntervalSince1970: 1_797_974_102.456)
+        await journal.record(act("press", value: nil), response: pressed, caller: caller, milliseconds: 4, at: started)
+        let session = try #require(JournalReader.sessions(in: directory).first)
+        let entry = try #require(try JournalReader.entries(of: session.id, in: directory).first)
+        #expect(abs(entry.time.timeIntervalSince(started)) < 0.0005)
+        #expect(entry.milliseconds == 4)
+        #expect(session.started == entry.time)
+    }
 }
