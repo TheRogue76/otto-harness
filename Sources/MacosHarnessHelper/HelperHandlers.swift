@@ -145,7 +145,13 @@ enum HelperHandlers {
             let backgroundOnly = PolicyEnforcer.isBackgroundOnly(store: policy, restrictions: request.connection.restrictions)
             return ActionContext(owner: caller.instanceKey, ownerName: name, backgroundOnly: backgroundOnly) { await activity.isStopped(caller) }
         }
-        router.register(ActMethod.self) { params, context in try await ActionService.act(params, context: actionContext(context)) }
+        router.register(ActMethod.self) { params, context in
+            try await LiveAction.run(live: params.live, context: context) { live in
+                var acting = actionContext(context)
+                acting.live = live
+                return try await ActionService.act(params, context: acting)
+            }
+        }
         router.register(CollectMethod.self) { params, context in try await CollectService.collect(params, context: actionContext(context)) }
         router.register(ClipboardMethod.self) { _, _ in try await MainActor.run { try Clipboard.read() } }
         router.register(PointerMethod.self) { params, context in

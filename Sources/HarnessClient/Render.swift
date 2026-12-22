@@ -322,6 +322,38 @@ extension Render {
         return lines.joined(separator: "\n")
     }
 
+    /// A `live` action's reply: `pressed button “+” via at-spi · replied in 12 ms`, its notices,
+    /// and what changed so far; a reply with nothing to follow reads as a usual action.
+    public static func liveReply(_ result: ActionResult, milliseconds: Int) -> String {
+        guard result.following == true else { return action(result) + "\nreplied in \(milliseconds) ms" }
+        var lines = ["\(result.performed) via \(result.via) · replied in \(milliseconds) ms (read at \(result.settledMilliseconds) ms), more to follow"]
+        lines += result.notices.filter { $0.kind != "notFrontmost" || result.via != "AX" }.map(notice)
+        if result.changes.isEmpty {
+            lines.append("No change yet.")
+        } else {
+            lines.append("Changes so far:")
+            lines += result.changes.map { "  " + change($0) }
+            if result.moreChanges > 0 { lines.append("  (+\(result.moreChanges) more; take a snapshot)") }
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    /// A line that followed a `live` action's reply: `later at 310 ms (helper 302 ms)`, or `done`
+    /// on the last, then its notices, changes and verdict.
+    public static func laterChanges(_ later: LaterChanges, receivedMilliseconds: Int) -> String {
+        var lines = ["\(later.done ? "done" : "later") at \(receivedMilliseconds) ms (helper \(later.milliseconds) ms)"
+            + (later.cut == true ? " · cut short by the next request" : "")]
+        lines += later.notices.map(notice)
+        lines += later.changes.map { "  " + change($0) }
+        if later.moreChanges > 0 { lines.append("  (+\(later.moreChanges) more; take a snapshot)") }
+        switch later.effect {
+        case "unverifiable": lines.append("Can't tell from the tree whether it worked." + (later.suggestion.map { " " + $0 } ?? ""))
+        case "noChange": lines.append("No change seen." + (later.suggestion.map { " " + $0 } ?? ""))
+        default: break
+        }
+        return lines.joined(separator: "\n")
+    }
+
     /// `~ k6 text "79" → "797"`, `+ k45 sheet "save"`, `- k12 button "OK"`.
     public static func change(_ change: UIChange) -> String {
         switch change.kind {

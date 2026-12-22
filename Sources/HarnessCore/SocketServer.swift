@@ -117,8 +117,13 @@ public final class SocketServer: Sendable {
 
     private func serve(_ connection: LineSocket) {
         let context = RequestContext(caller: identify(connection.fd))
+        let state = context.connection
+        state.installNotificationSink { line in try? connection.writeLine(line) }
+        defer { state.close() }
         log.info("connection from \(context.caller.displayName)")
         while let line = try? connection.readLine() {
+            if state.hasLiveAction { block { await state.endLiveAction() } }
+            state.holdNotifications()
             let response: RPCResponse
             do {
                 let request = try HarnessJSON.decoder.decode(RPCRequest.self, from: line)
@@ -130,7 +135,18 @@ public final class SocketServer: Sendable {
             }
             guard let data = try? HarnessJSON.encoder.encode(response),
                   (try? connection.writeLine(data)) != nil else { return }
+            state.releaseNotifications()
         }
+    }
+
+    /// Blocks the calling thread until `work` finishes.
+    private func block(_ work: @escaping @Sendable () async -> Void) {
+        let done = DispatchSemaphore(value: 0)
+        Task {
+            await work()
+            done.signal()
+        }
+        done.wait()
     }
 
     /// Blocks the calling thread until `work` finishes.

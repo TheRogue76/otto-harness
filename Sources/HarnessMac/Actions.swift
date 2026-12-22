@@ -221,7 +221,7 @@ extension ActionService {
         let performed: String
         var foreground: RealInputSession?
         var menuTurn: UUID?
-        var changes = await watchChanges(diff: params.diff, quick: params.quick, window: window, app: app)
+        var changes = await watchChanges(diff: params.diff, quick: params.quick, live: context.live != nil, window: window, app: app)
         switch params.action {
         case .press:
             if let action = try? pressAction(for: target, name: name) {
@@ -269,7 +269,7 @@ extension ActionService {
                     let session = try await RealInputSession.begin(app: app, window: window, context: context, keyboard: false)
                     if session.waited, params.diff {
                         before = Settle.Capture.take(window: window, app: app)
-                        changes = await watchChanges(diff: params.diff, quick: params.quick, window: window, app: app)
+                        changes = await watchChanges(diff: params.diff, quick: params.quick, live: context.live != nil, window: window, app: app)
                     }
                     do { try await session.click(at: point) } catch { await session.end(); await session.finish(); throw error }
                     await session.end()
@@ -356,7 +356,7 @@ extension ActionService {
                 let session = try await RealInputSession.begin(app: app, window: window, context: context, keyboard: true)
                 if session.waited, params.diff {
                     before = Settle.Capture.take(window: window, app: app)
-                    changes = await watchChanges(diff: params.diff, quick: params.quick, window: window, app: app)
+                    changes = await watchChanges(diff: params.diff, quick: params.quick, live: context.live != nil, window: window, app: app)
                 }
                 do {
                     try await session.click(at: point)
@@ -379,7 +379,7 @@ extension ActionService {
             let session = try await RealInputSession.begin(app: app, window: window, context: context, keyboard: true)
             if session.waited, params.diff {
                 before = Settle.Capture.take(window: window, app: app)
-                changes = await watchChanges(diff: params.diff, quick: params.quick, window: window, app: app)
+                changes = await watchChanges(diff: params.diff, quick: params.quick, live: context.live != nil, window: window, app: app)
             }
             do { try await session.type(text) } catch { await session.end(); await session.finish(); throw error }
             await session.end()
@@ -417,7 +417,7 @@ extension ActionService {
                     let session = try await RealInputSession.begin(app: app, window: window, context: context, keyboard: true)
                     if session.waited, params.diff {
                         before = Settle.Capture.take(window: window, app: app)
-                        changes = await watchChanges(diff: params.diff, quick: params.quick, window: window, app: app)
+                        changes = await watchChanges(diff: params.diff, quick: params.quick, live: context.live != nil, window: window, app: app)
                     }
                     do { try await session.key(combo) } catch { await session.end(); await session.finish(); throw error }
                     await session.end()
@@ -444,7 +444,7 @@ extension ActionService {
             let session = try await RealInputSession.begin(app: app, window: window, context: context, keyboard: true)
             if session.waited, params.diff {
                 before = Settle.Capture.take(window: window, app: app)
-                changes = await watchChanges(diff: params.diff, quick: params.quick, window: window, app: app)
+                changes = await watchChanges(diff: params.diff, quick: params.quick, live: context.live != nil, window: window, app: app)
             }
             do { try await session.key(combo) } catch { await session.end(); await session.finish(); throw error }
             await session.end()
@@ -485,7 +485,7 @@ extension ActionService {
             result.screenPoint = Point(x: global.x, y: global.y)
         }
         if let before, settle {
-            await Settle.finish(&result, before: before, window: window, app: app, changes: changes)
+            await Settle.finish(&result, before: before, window: window, app: app, changes: changes, live: context.live)
             if [.type, .paste].contains(params.action), !window.isSimulator, target.raw.subrole != "AXSecureTextField",
                let text = params.value, let value = AX.value(target.element),
                let notice = TypedText.notice(typed: text, pasted: params.action == .paste, field: name, value: value) {
@@ -524,10 +524,12 @@ extension ActionService {
     }
 
     /// A watch on the accessibility notifications the app posts from now, for `Settle.finish`; nil
-    /// unless the call asked for `quick`, without a diff, on a simulator's window, or when the app
-    /// can't be observed.
-    static func watchChanges(diff: Bool, quick: Bool?, window: WindowService.Window, app: AppRef) async -> ChangeWatch? {
-        guard quick == true, diff, !window.isSimulator else { return nil }
+    /// unless the call asked for `quick` or is `live`, without a diff, on a simulator's window, or
+    /// when the app can't be observed.
+    static func watchChanges(
+        diff: Bool, quick: Bool?, live: Bool = false, window: WindowService.Window, app: AppRef
+    ) async -> ChangeWatch? {
+        guard quick == true || live, diff, !window.isSimulator else { return nil }
         return await AXChanges.shared.watch(app.pid)
     }
 
@@ -800,6 +802,9 @@ extension Settle {
 
     /// Paces the wait after an action by the accessibility notifications its app posts.
     static let pacer = SettlePacer(quiet: .milliseconds(120), silent: .milliseconds(120))
+    /// When a `live` action looks at the window for its early reply: 50 ms after the app's
+    /// notifications pause, or after 120 ms with none.
+    static let earlyPacer = SettlePacer(quiet: .milliseconds(50), silent: .milliseconds(120), rereads: 0)
 
     /// One look at the acted-on window while it settles: its tree, or the app's windows when it
     /// has closed.
@@ -824,9 +829,13 @@ extension Settle {
     /// closing. When the tree shows no change and `watchPixels` is on, it then waits for the
     /// window's pixels to hold still, since apps whose content has no tree draw after the tree
     /// settles.
+    /// With `live`, outside simulators, it replies early with what the window shows 50 ms after the
+    /// app's notifications pause (after 120 ms when it posts none or can't be observed), then reads
+    /// on at the times it would without `changes`, sending each read that differs from what was
+    /// last sent; a cut reads once more and stops.
     static func finish(
         _ result: inout ActionResult, before: Capture, window: WindowService.Window, app: AppRef, subject: String = "The window",
-        watchPixels: Bool = true, changes: ChangeWatch? = nil
+        watchPixels: Bool = true, changes: ChangeWatch? = nil, live: LiveReply? = nil
     ) async {
         let started = Date()
         let original = before.signature
@@ -834,11 +843,30 @@ extension Settle {
         var after = before
         var closed = false
         var settled = false
+        var sent: Capture?
+        var cutShort = false
         let limit: TimeInterval = window.isSimulator ? 5 : 2
         let waitForChange: TimeInterval = window.isSimulator ? 2 : 0
-        if let changes, !window.isSimulator {
-            let outcome = await pacer.settle(changes) { Settle.look(window: window, app: app) }
-            switch outcome.reading {
+        let interval = Duration.milliseconds(window.isSimulator ? 250 : 120)
+        var pauseFromStart = false
+        var first: (look: Look, pause: SettlePacer.Pause?, began: Date)?
+        if !window.isSimulator {
+            if live != nil {
+                if let changes {
+                    let outcome = await earlyPacer.settle(changes) { (began: Date(), look: Settle.look(window: window, app: app)) }
+                    first = (outcome.reading.look, outcome.pause, outcome.reading.began)
+                } else {
+                    try? await Task.sleep(for: earlyPacer.silent)
+                    let began = Date()
+                    first = (Settle.look(window: window, app: app), nil, began)
+                }
+            } else if let changes {
+                let outcome = await pacer.settle(changes) { Settle.look(window: window, app: app) }
+                first = (outcome.reading, outcome.pause, started)
+            }
+        }
+        if let first {
+            switch first.look {
             case .closed(let windowIDs):
                 result.notices.append(Notice(kind: "windowClosed", message: "\(subject) closed."))
                 after = Capture(nodes: [], windowIDs: windowIDs)
@@ -849,12 +877,26 @@ extension Settle {
                 previous = current.signature
                 let windowsBefore = Set(before.windowIDs.keys).subtracting(before.minorWindowIDs)
                 let windowsAfter = Set(current.windowIDs.keys).subtracting(current.minorWindowIDs)
-                settled = outcome.pause == .quiet && !before.hasPage && !current.hasPage
+                settled = first.pause == .quiet && !before.hasPage && !current.hasPage
                     && (windowsAfter != windowsBefore || showsEffect(before: before.nodes, after: current.nodes))
+            }
+            if let live {
+                var early = result
+                early.settledMilliseconds = Int(Date().timeIntervalSince(started) * 1000)
+                reportChanges(&early, before: before, after: after, window: window)
+                live.reply(early)
+                if case .open = first.look, Duration.seconds(first.began.timeIntervalSince(started)) < interval {
+                    previous = original
+                    pauseFromStart = true
+                }
+                sent = after
+                settled = closed
             }
         }
         while !settled, Date().timeIntervalSince(started) < limit {
-            try? await Task.sleep(for: .milliseconds(window.isSimulator ? 250 : 120))
+            let pause = pauseFromStart ? max(Duration.zero, interval - Duration.seconds(Date().timeIntervalSince(started))) : interval
+            pauseFromStart = false
+            if let live { await live.sleep(for: pause) } else { try? await Task.sleep(for: pause) }
             let windows = (try? WindowService.windows(of: app)) ?? []
             let titles = WindowService.titles(of: windows, app: app, otherSpaces: window.info.otherSpace == true)
             guard titles[window.info.id] != nil else {
@@ -866,16 +908,29 @@ extension Settle {
             let current = Capture.take(window: window, app: app)
             let signature = current.signature
             after = current
+            if let live, let last = sent, signature != last.signature {
+                live.send(diff(before: last.nodes, after: current.nodes))
+                sent = current
+            }
+            if live?.isCut == true {
+                cutShort = true
+                break
+            }
             let elapsed = Date().timeIntervalSince(started)
             let empty = window.isSimulator && current.nodes.count <= 1
             if signature == previous, elapsed > 0.25, !empty, signature != original || elapsed > waitForChange { break }
             previous = signature
         }
-        if watchPixels, !closed, !window.isSimulator, after.signature == original {
-            await settlePixels(&result, window: window, app: app, started: started, limit: limit)
+        if watchPixels, !closed, !cutShort, !window.isSimulator, after.signature == original {
+            await settlePixels(&result, window: window, app: app, started: started, limit: limit, live: live)
         }
         result.settledMilliseconds = Int(Date().timeIntervalSince(started) * 1000)
+        reportChanges(&result, before: before, after: after, window: window)
+    }
 
+    /// Puts what changed between `before` and `after` into `result`: windows that opened or
+    /// closed, and the changes in the acted-on window.
+    static func reportChanges(_ result: inout ActionResult, before: Capture, after: Capture, window: WindowService.Window) {
         for (id, title) in after.windowIDs where before.windowIDs[id] == nil && !after.minorWindowIDs.contains(id) {
             result.notices.append(Notice(kind: "windowOpened", message: "Opened window \(id) “\(title)”."))
         }
@@ -903,16 +958,19 @@ extension Settle {
     static let pixelWatch: TimeInterval = 0.5
 
     /// Waits for the window's pixels to stop changing: for `pixelWatch` seconds, or until they
-    /// changed and then held still, within `limit` of `started`; a `pixelsOnly` notice says when
-    /// they ended up different.
-    static func settlePixels(_ result: inout ActionResult, window: WindowService.Window, app: AppRef, started: Date, limit: TimeInterval) async {
+    /// changed and then held still, within `limit` of `started`, or until `live`'s wait is cut; a
+    /// `pixelsOnly` notice says when they ended up different.
+    static func settlePixels(
+        _ result: inout ActionResult, window: WindowService.Window, app: AppRef, started: Date, limit: TimeInterval, live: LiveReply? = nil
+    ) async {
         guard let first = await BackgroundInput.look(window, app: app) else { return }
         let watching = Date()
         var previous = first
         var changed = false
         while Date().timeIntervalSince(started) < limit {
             let delay = BackgroundInput.delayBeforeLook(watched: Date().timeIntervalSince(watching), changed: changed)
-            try? await Task.sleep(for: .seconds(delay))
+            if let live { await live.sleep(for: .seconds(delay)) } else { try? await Task.sleep(for: .seconds(delay)) }
+            if live?.isCut == true { break }
             guard let next = await BackgroundInput.look(window, app: app) else { break }
             let moving = BackgroundInput.differs(previous, next)
             changed = changed || moving

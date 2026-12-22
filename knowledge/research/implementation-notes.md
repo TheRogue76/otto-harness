@@ -812,6 +812,58 @@ the API facts behind it, checked on macOS 27 with the installed layouts
   taken off the run loop on that thread, so no callback is running when the
   observer goes. An app that refuses the observer (it may only have been
   busy) is asked again after a minute.
+- **A live action's lines have an order the server keeps**
+  ([otto live](/design/live.md)). For each request on a connection the
+  socket server first ends the live action still running for the request
+  before it, with notifications going straight out, and only then holds
+  notifications, handles the request, writes its response and lets them
+  go. Holding first would put request N's last lines after the response
+  to N+1; not holding at all would let a line reach the wire before the
+  response of its own request, since the action carries on the moment it
+  has handed over its early reply.
+- **A notification decodes as a response.** Every field of `RPCResponse`
+  is optional, so a line with a `method` and no `id` decodes without
+  error. The client looks for those two things before it takes a line
+  for a response.
+- **A live action's last read on Linux comes 10 ms after the usual
+  wait's would.** With the same 300 ms sleep started at the same point,
+  a label that landed right at 300 ms after a press was reported 14 of 20
+  times by the usual wait and 8 of 20 by live: the helper is idle through
+  the usual wait and wakes a little late, while live's check for a cut
+  keeps it awake, so its read began a fraction of a millisecond sooner.
+  With the margin live reported it 20 of 20 times. The Mac needs none,
+  since its loop reads until two reads match.
+- **A live action's early read on the Mac doesn't count towards the two
+  reads that must match.** The usual wait reads 120 ms after the action,
+  then 120 ms after each read ends, and stops at the first read past
+  250 ms that matches the one before. With the fixture's reads of 65 ms
+  its reads start at 120 and 305 ms. An early read at 50 ms, counted as
+  the first, would put the second at 235 ms, where it matches and the
+  loop stops: a change landing between 235 and 305 ms would be reported
+  by the usual wait and not by live. So an early read that began before
+  120 ms is extra, and the loop starts at 120 ms as if it hadn't
+  happened; a slow early read only pushes the loop's reads later, never
+  sooner. One that began at 120 ms or later (an app that posts no
+  notifications) is the loop's first read, as the usual wait's would be.
+  The early read is also taken once: reading again when notifications
+  arrive during it, as `quick` does, would hold the reply for another
+  read, and the loop reports whatever it missed.
+- **App Nap makes every action on a covered native app about half again
+  as slow, from about 35 s after the app's launch.** Measured by the
+  owner's Mac session on 22 December 2026 (M3 Pro, macOS 27.2, a7a844d),
+  pressing a fixture button the usual way, with `quick` and with `live`
+  in turn for 36 rounds: for the first 11 rounds the usual wait settled
+  in 405 ms, `quick` in 201 and live replied at 210 (early read 116,
+  `done` 421); from the twelfth on, 601, 304 and 371 (235, 761), all
+  three together. Launched with App Nap off
+  (`open -g -a "Harness Fixture" --args -NSAppSleepDisabled YES`, which
+  lasts for that launch only), 30 rounds over 73 s stayed at 401 to 408,
+  205 and 210 to 212 throughout. So when timing on the Mac, launch the
+  app that way and take the things being compared in turn: timed one
+  after another, whichever came last looks slower. Otto starts Chromium
+  apps so that they keep working when covered, and does nothing of the
+  kind for native apps yet, so an agent driving a covered native app
+  pays this on every action.
 
 # The 2.0 folder rename
 

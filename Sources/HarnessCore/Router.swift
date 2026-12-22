@@ -5,10 +5,13 @@ import HarnessProtocol
 public struct RequestContext: Sendable {
     public var caller: CallerIdentity
     public let connection: ConnectionState
+    /// The id of the request being handled; set by `Router.handle`.
+    public var request: Int?
 
-    public init(caller: CallerIdentity, connection: ConnectionState = ConnectionState()) {
+    public init(caller: CallerIdentity, connection: ConnectionState = ConnectionState(), request: Int? = nil) {
         self.caller = caller
         self.connection = connection
+        self.request = request
     }
 }
 
@@ -16,8 +19,88 @@ public struct RequestContext: Sendable {
 public final class ConnectionState: @unchecked Sendable {
     private let lock = NSLock()
     private var current = PolicyRestrictions()
+    private let lines = NSLock()
+    private var sink: (@Sendable (Data) -> Void)?
+    private var holding = false
+    private var held: [Data] = []
+    private var running: LiveReply?
 
     public init() {}
+
+    /// Where notification lines for the connection go; the socket server installs it.
+    public func installNotificationSink(_ sink: @escaping @Sendable (Data) -> Void) {
+        lines.withLock { self.sink = sink }
+    }
+
+    /// Whether notifications can reach the other end of the connection.
+    public var takesNotifications: Bool { lines.withLock { sink != nil } }
+
+    /// Sends a notification line, or keeps it until `releaseNotifications` while a request is
+    /// being handled, so it never reaches the wire before that request's response.
+    public func notify(_ line: Data) {
+        lines.withLock {
+            guard let sink else { return }
+            if holding { held.append(line) } else { sink(line) }
+        }
+    }
+
+    /// Keeps notification lines back until `releaseNotifications`.
+    public func holdNotifications() {
+        lines.withLock { holding = true }
+    }
+
+    /// Sends the lines kept back since `holdNotifications`, and sends later ones at once.
+    public func releaseNotifications() {
+        lines.withLock {
+            holding = false
+            let pending = held
+            held = []
+            if let sink { pending.forEach(sink) }
+        }
+    }
+
+    /// Whether a live action is still running after its reply.
+    public var hasLiveAction: Bool { lock.withLock { running != nil } }
+
+    /// Makes `live` the connection's running live action, ending any other at once.
+    func adopt(_ live: LiveReply) {
+        let previous = lock.withLock {
+            let previous = running
+            running = live
+            return previous
+        }
+        previous?.cut()
+    }
+
+    /// Forgets `live` once it has finished.
+    func clear(_ live: LiveReply) {
+        lock.withLock {
+            if running === live { running = nil }
+        }
+    }
+
+    /// Ends the running live action now: it reads once more and sends its last line with `cut`,
+    /// and this returns once that line is sent.
+    public func endLiveAction() async {
+        guard let live = lock.withLock({ running }) else { return }
+        live.cut()
+        await live.ended()
+        clear(live)
+    }
+
+    /// Ends the connection: cuts the running live action and drops whatever it sends later.
+    public func close() {
+        let live = lock.withLock {
+            let live = running
+            running = nil
+            return live
+        }
+        lines.withLock {
+            sink = nil
+            held = []
+        }
+        live?.cut()
+    }
 
     /// Restrictions the connection added to the user's policy.
     public var restrictions: PolicyRestrictions { lock.withLock { current } }
@@ -75,6 +158,8 @@ public final class Router: @unchecked Sendable {
 
     public func handle(_ request: RPCRequest, context: RequestContext) async -> RPCResponse {
         let started = Date()
+        var context = context
+        context.request = request.id
         let response = await respond(to: request, context: context)
         let milliseconds = Int(Date().timeIntervalSince(started) * 1000)
         await observer?.didHandle(request, context: context, response: response, milliseconds: milliseconds)

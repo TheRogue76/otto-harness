@@ -99,3 +99,16 @@ extension RPCMethod {
 public struct EmptyParams: Codable, Sendable, Equatable {
     public init() {}
 }
+
+/// A JSON-RPC 2.0 notification: a line with a `method` and no `id`, which the helper sends
+/// without being asked and the client doesn't answer.
+public struct RPCNotification: Codable, Sendable, Equatable {
+    public var jsonrpc = "2.0"
+    public var method: String
+    public var params: JSONValue?
+
+    public init(method: String, params: JSONValue?) {
+        self.method = method
+        self.params = params
+    }
+}

@@ -118,7 +118,11 @@ enum LinuxHandlers {
         }
         router.register(ActMethod.self) { params, context in
             if params.target.androidDevice != nil { return try await AndroidService.act(params, context: actionContext(context)) }
-            return try await LinuxDesktop.act(params, context: actionContext(context))
+            return try await LiveAction.run(live: params.live, context: context) { live in
+                var acting = actionContext(context)
+                acting.live = live
+                return try await LinuxDesktop.act(params, context: acting)
+            }
         }
         router.register(CollectMethod.self) { params, context in
             if params.target.androidDevice == nil { return try await LinuxDesktop.collect(params, context: actionContext(context)) }
