@@ -1,5 +1,32 @@
 # Changelog
 
+## 2.3.0
+
+Speed: a shorter wait after an action when you ask for one, and less reading and picture
+work on the Mac. Upgrade with `brew update && brew upgrade --cask otto-harness`; if
+Homebrew says the tap is untrusted, run `brew trust therogue76/tap` first.
+
+- **`--quick`.** An action waits for the window to settle before it reports what changed.
+  `--quick` (`quick=true` over MCP, `quick: true` on a flow or on one of its steps) waits
+  only until the app's own change events pause, on the Mac and on Linux. A press then
+  takes about half the time on the Mac, and the action steps of the fixture flows took
+  21% less on Linux and 10% less on the Mac. A change that lands a moment later, such as
+  a label a timer updates, isn't reported, so it's for callers that check results
+  themselves, as a flow's `expect` does. Without it the wait and what it reports are as
+  they were. On the Mac only element actions use it so far: pointer actions and
+  `menu-select` take the option and wait as usual
+  ([#206](https://github.com/TheRogue76/otto-harness/pull/206)).
+- **Less work behind pictures on the Mac.** The looks an action takes at a window's
+  pixels share one lookup of the window (16 ms a look instead of 33), and text
+  recognition isn't run again on a picture that hasn't changed: `wait --ocr` on a still
+  window used less than half the CPU. Results are the same
+  ([#207](https://github.com/TheRogue76/otto-harness/pull/207)).
+- **One read for an action that names an element.** On the Mac, an action given `--id`,
+  `--text` or `--role` reads the window once instead of twice: 13 to 24 ms less in small
+  windows, 75 to 93 ms in a Finder list of 70 files and about 220 ms on a long web page.
+  What it reports is unchanged
+  ([#208](https://github.com/TheRogue76/otto-harness/pull/208)).
+
 ## 2.2.0
 
 Tables, and fixes for flows, desktops, Android and KDE. Upgrade with `brew update && brew
