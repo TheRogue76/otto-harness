@@ -289,6 +289,7 @@ rule of not starting a pass that would end past the timeout is unchanged.
 | `wait --ocr` on a still window for 10 s, the helper's CPU | 2.05 s | 0.88 s |
 | `wait --ocr` for text that appears after 3 s (5 runs) | 3.29 to 3.61 s | 3.33 to 3.44 s |
 | `key tab`, settled, first version (25 runs) | 1028 ms | 1215 ms |
+| `key tab`, settled, with the watch's fix (25 runs) | 1028 ms | 1030 ms |
 
 Text that appears gains little on the fixture, whose reading takes 61 ms;
 a window full of text gains a reading per unchanged pass. The first
@@ -299,7 +300,11 @@ fourth round. 19 of 25 runs settled in 1167 to 1253 ms and 6 in 953 to
 1016 ms, against 985 to 1068 ms before.[^pictures] The wait before a look
 now ends at the watch's 0.5 s when that comes sooner, so a watch that sees
 no change starts no look after it, however long a look takes; on the
-fixture its last look starts at 0.5 s instead of 0.516 s.
+fixture its last look starts at 0.5 s instead of 0.516 s. With that,
+`key tab` settled in 963 to 1082 ms in one group, as before the change:
+the watch is set by the clock, so faster looks leave it idle longer
+rather than ending it sooner, and what the lookup saves there is work,
+not time.[^pictures]
 
 Results were the same: `find --ocr` and `key tab` gave the same JSON on
 both commits but for the pid, window ID and refs, a unit test compares a
