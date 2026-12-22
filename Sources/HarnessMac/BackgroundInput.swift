@@ -251,9 +251,10 @@ enum BackgroundInput {
         outcome == .effect || outcome == .noEffect || outcome == .unchecked
     }
 
-    /// A small picture of the window, for changes the accessibility tree doesn't show.
+    /// A small picture of the window, for changes the accessibility tree doesn't show; pictures
+    /// taken in a run share one lookup of the window.
     static func look(_ window: WindowService.Window, app: AppRef) async -> CGImage? {
-        try? await ScreenshotService.image(of: window, app: app, maxSize: 480)
+        try? await ScreenshotService.image(of: window, app: app, maxSize: 480, reuse: true)
     }
 
     /// The window's picture after a gesture: watched for up to `Settle.pixelWatch` for a change
