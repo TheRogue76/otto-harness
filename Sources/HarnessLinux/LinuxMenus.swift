@@ -123,7 +123,7 @@ extension LinuxDesktop {
         var result = ActionResult(
             app: place.ref, window: place.info, element: node, performed: "chose \(params.path.joined(separator: " > "))", via: "at-spi"
         )
-        if params.diff { await settle(&result, before: before, place: place, changes: changes, live: context.live) }
+        if params.diff { await settle(&result, before: before, place: place, changes: changes, live: context.live, patient: true) }
         return result
     }
 

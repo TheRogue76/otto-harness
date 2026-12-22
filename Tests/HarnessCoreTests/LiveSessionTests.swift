@@ -238,7 +238,7 @@ private func session(_ lines: [String], _ requests: Requests = Requests()) async
         let run = try await session(["press n1"])
         #expect(run.lines.count == 2)
         #expect(run.lines.first == "= ok")
-        #expect(run.lines.last?.hasPrefix("~ No change seen.") == true)
+        #expect(run.lines.last == "~ no change seen in the window")
     }
 
     @Test func theEndOfInputWaitsForTheLastLine() async throws {
@@ -248,6 +248,15 @@ private func session(_ lines: [String], _ requests: Requests = Requests()) async
         #expect(run.lines == [#"= k1 text "0" → "1""#, #"~ k1 text "0" → "2""#])
         #expect(run.seconds < 10)
         #expect(run.succeeded)
+    }
+
+    @Test func aBlankLineGetsNoReplyAndIsntAFailure() async throws {
+        let run = try await session(["look", "", "   ", "look"])
+        #expect(run.lines == [#"= e0 window "Fixture" | e3 button "Add""#, #"= e0 window "Fixture" | e3 button "Add""#])
+        #expect(run.succeeded)
+        let last = try await session(["look", ""])
+        #expect(last.lines.count == 1)
+        #expect(last.succeeded)
     }
 
     @Test func runSaysWhetherTheLastCommandSucceeded() async throws {

@@ -89,7 +89,9 @@ extension LinuxDesktop {
             result.screenPoint = Point(x: placed.frame.minX + frame.midX, y: placed.frame.minY + frame.midY)
         }
         if params.diff {
-            let after = await settle(&result, before: before, place: place, changes: changes, live: context.live)
+            let after = await settle(
+                &result, before: before, place: place, changes: changes, live: context.live, patient: params.action == .press
+            )
             if let notice = typedTextNotice(typed, pasted: false, into: target, name: name, after: after) { result.notices.append(notice) }
         }
         return result
@@ -163,8 +165,9 @@ extension LinuxDesktop {
     /// listened for, or it reports none.
     static let fixedSettle = Duration.milliseconds(300)
     static let settlePacer = SettlePacer(quiet: .milliseconds(50), silent: fixedSettle)
-    /// When a `live` action reads the window for its early reply: once the app's changes pause,
-    /// or after the same time with none.
+    /// When a `live` action that doesn't press reads the window for its early reply: once the
+    /// app's changes pause, or after the same time with none. A press is patient and uses
+    /// `settlePacer` instead.
     static let earlyPacer = SettlePacer(quiet: .milliseconds(50), silent: .milliseconds(50))
     /// How much later than the usual wait's read a live action's last read comes, so that waking
     /// sooner never makes it report less.
@@ -180,10 +183,13 @@ extension LinuxDesktop {
     /// Waits for the window to settle after an action and reports what changed: until the app's
     /// changes pause when `changes` watches them, else for a fixed time. With `live`, it replies
     /// early with what the first read shows, still reads at the end of the fixed time (or when the
-    /// wait is cut), and sends what that read adds.
+    /// wait is cut, or at once when the early read came later), and sends what that read adds.
+    /// `patient` is for presses through accessibility, which GTK carries out 250 ms later: their
+    /// early read waits for the app's first change for as long as the usual wait would.
     @discardableResult
     static func settle(
-        _ result: inout ActionResult, before: RawNode, place: Place, changes: ChangeWatch?, live: LiveReply? = nil
+        _ result: inout ActionResult, before: RawNode, place: Place, changes: ChangeWatch?, live: LiveReply? = nil,
+        patient: Bool = false
     ) async -> RawNode? {
         let started = Date()
         let read: () async -> RawNode? = {
@@ -202,7 +208,7 @@ extension LinuxDesktop {
         if let live {
             let wait = Task { await live.sleep(for: fixedSettle + liveMargin) }
             var early: [(ref: String, node: UINode)]?
-            if let tree = await earlyRead(changes, read: read) {
+            if let tree = await earlyRead(changes, pacer: patient ? settlePacer : earlyPacer, read: read) {
                 let nodes = flatten(tree, place: place)
                 var reply = result
                 reply.settledMilliseconds = Int(Date().timeIntervalSince(started) * 1000)
@@ -229,11 +235,12 @@ extension LinuxDesktop {
         return tree
     }
 
-    /// The window's tree once the app's changes pause after an action, or after 50 ms when it
-    /// reports none or can't be listened to; nil when it can't be read.
-    static func earlyRead(_ changes: ChangeWatch?, read: () async -> RawNode?) async -> RawNode? {
-        if let changes { return await earlyPacer.settle(changes, read: read).reading }
-        try? await Task.sleep(for: earlyPacer.silent)
+    /// What a live action reads for its early reply once `pacer` says so: once the app's changes
+    /// pause, or after the pacer's `silent` time when it reports none or can't be listened to.
+    /// That is 50 ms with `earlyPacer`, and the usual wait's `fixedSettle` with `settlePacer`.
+    static func earlyRead<Reading>(_ changes: ChangeWatch?, pacer: SettlePacer, read: () async -> Reading) async -> Reading {
+        if let changes { return await pacer.settle(changes, read: read).reading }
+        await pacer.sleep(pacer.silent)
         return await read()
     }
 

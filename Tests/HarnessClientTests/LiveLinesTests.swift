@@ -119,6 +119,20 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
         #expect(command("select tab") == .act(.select, element: .label("tab"), text: nil))
     }
 
+    @Test func angleBracketsAreForgiven() {
+        #expect(command("menu <Format>") == .menu(["Format"]))
+        #expect(command("menu <Format > Make Plain Text>") == .menu(["Format", "Make Plain Text"]))
+        #expect(problem("menu <>") == "menu needs menu titles separated by >, like menu File > Save")
+        #expect(command("press <e12>") == .act(.press, element: .ref("e12"), text: nil))
+        #expect(command(#"press <"Save">"#) == .act(.press, element: .label("Save"), text: nil))
+        #expect(command("press <Back>") == .act(.press, element: .label("<Back>"), text: nil))
+        #expect(command("select <r2>") == .act(.select, element: .ref("r2"), text: nil))
+        #expect(command(#"read <"Notes">"#) == .read(.label("Notes")))
+        #expect(command("look <e4>") == .look(root: "e4"))
+        #expect(command("set <e3> Ada") == .act(.setValue, element: .ref("e3"), text: "Ada"))
+        #expect(command(#"set <"Name"> Ada"#) == .act(.setValue, element: .label("Name"), text: "Ada"))
+    }
+
     @Test func anUnknownWordListsTheCommands() {
         let message = problem("I will now press the button")
         #expect(message == "\"I\" isn't a command; the commands are look, press, select, set, type, key, menu, read and wait")
@@ -193,7 +207,9 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
         var once = action()
         once.effect = "noChange"
         once.suggestion = "Try again."
-        #expect(LiveLines.reply(once) == "No change seen. Try again.")
+        #expect(LiveLines.reply(once) == "no change seen in the window")
+        once.effect = "unverifiable"
+        #expect(LiveLines.reply(once) == "no change seen in the window; it may still have worked")
         once.effect = "confirmed"
         #expect(LiveLines.reply(once) == "ok")
         once.effect = nil
@@ -236,15 +252,15 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
 
     @Test func theVerdictOnlyWhenNothingWasReportedAndTheWaitWasntCut() {
         let noChange = LaterChanges(request: 1, milliseconds: 900, done: true, effect: "noChange", suggestion: "Try again.")
-        #expect(LiveLines.later(noChange, reported: false) == "No change seen. Try again.")
+        #expect(LiveLines.later(noChange, reported: false) == "no change seen in the window")
         #expect(LiveLines.later(noChange, reported: true) == nil)
         var cut = noChange
         cut.cut = true
         #expect(LiveLines.later(cut, reported: false) == nil)
         let unverifiable = LaterChanges(request: 1, milliseconds: 900, done: true, effect: "unverifiable")
-        #expect(LiveLines.later(unverifiable, reported: false) == "Can't tell from the tree whether it worked.")
-        #expect(LiveLines.later(LaterChanges(request: 1, milliseconds: 900, done: true), reported: false) == "nothing changed")
-        #expect(LiveLines.later(LaterChanges(request: 1, milliseconds: 900, done: true, suggestion: "Look."), reported: false) == "nothing changed. Look.")
+        #expect(LiveLines.later(unverifiable, reported: false) == "no change seen in the window; it may still have worked")
+        #expect(LiveLines.later(LaterChanges(request: 1, milliseconds: 900, done: true), reported: false) == "no change seen in the window")
+        #expect(LiveLines.later(LaterChanges(request: 1, milliseconds: 900, done: true, suggestion: "Look."), reported: false) == "no change seen in the window")
         #expect(LiveLines.later(LaterChanges(request: 1, milliseconds: 900, done: true, effect: "confirmed"), reported: false) == nil)
         let failed = LaterChanges(request: 1, notices: [Notice(kind: "failed", message: "Gone.")], milliseconds: 900, done: true, effect: "noChange")
         #expect(LiveLines.later(failed, reported: false) == "Gone.")
@@ -307,6 +323,8 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
         #endif
         #expect(text.hasPrefix("You operate one app window by writing commands, one per line, and nothing else. Each line gets one line back.\n"))
         #expect(!text.hasSuffix("\n"))
+        #expect(text.contains("\nmenu <path>       choose a menu bar command, written like: menu File > Save\n"))
+        #expect(text.contains(#"<el> is the element's label in double quotes, like "Save", or its ref from a listing, like e12; use the ref when a label is shared or missing."#))
         #expect(text.contains("\nA reply that starts with = says what changed. One that starts with ! says why the line failed: the lines before it ran, and the lines after it were not run. A line that starts with ~ is a change that landed after the reply.\n"))
     }
 }

@@ -779,6 +779,16 @@ the API facts behind it, checked on macOS 27 with the installed layouts
   less than 270 ms ago, counted from when that press's call returned,
   until the time is up; presses of other elements aren't held. Five
   quick presses of one button then all land, 270 ms apart.
+- **A live press's reply on Linux waits for the app's first change.**
+  The early read of a live action came 50 ms after it, which for a GTK
+  press is 200 ms before the click: the reply was empty, and the change
+  was then reported by the next action as if that action had made it. A
+  model pressing a counter twice read "ok", then "0 → 1", and pressed a
+  third time. So a press through accessibility, and a menu choice, wait
+  for the first change event for as long as the usual wait would (the
+  pacer `quick` uses) before the early read. Other actions keep the
+  50 ms: a set value, a switch and a key show their effect at once or
+  not in the tree at all.
 - **With `quick`, the settle after an action follows the app's AT-SPI
   events** (`ATSPIChanges`, `SettlePacer`), from the
   [comparison with Skyfall](/research/skyfall-comparison.md). The helper

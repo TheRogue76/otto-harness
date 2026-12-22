@@ -86,17 +86,19 @@ public enum LiveLines {
         switch word.lowercased() {
         case "look":
             if trimmed.isEmpty { return .command(.look(root: nil)) }
-            if isRef(trimmed) { return .command(.look(root: trimmed)) }
+            let root = unbracketed(trimmed)
+            if isRef(root) { return .command(.look(root: root)) }
             return .problem("look takes nothing, or a ref like e12 to list inside one element")
         case "press":
-            if trimmed.first != "\"", !isRef(trimmed), isKey(trimmed) {
-                return .problem("\(trimmed) is a key: write key \(trimmed), or press \"\(trimmed)\" for an element with that label")
+            let pressed = unbracketed(trimmed)
+            if pressed.first != "\"", !isRef(pressed), isKey(pressed) {
+                return .problem("\(pressed) is a key: write key \(pressed), or press \"\(pressed)\" for an element with that label")
             }
-            return element(trimmed, for: "press").map { .command(.act(.press, element: $0, text: nil)) }
+            return element(pressed, for: "press").map { .command(.act(.press, element: $0, text: nil)) }
         case "select":
-            return element(trimmed, for: "select").map { .command(.act(.select, element: $0, text: nil)) }
+            return element(unbracketed(trimmed), for: "select").map { .command(.act(.select, element: $0, text: nil)) }
         case "read":
-            return element(trimmed, for: "read").map { .command(.read($0)) }
+            return element(unbracketed(trimmed), for: "read").map { .command(.read($0)) }
         case "set":
             return set(argument ?? "")
         case "type":
@@ -106,8 +108,9 @@ public enum LiveLines {
             guard !trimmed.isEmpty else { return .problem("key needs a key or shortcut, like return or \(exampleShortcut)") }
             return .command(.act(.key, element: nil, text: trimmed))
         case "menu":
-            let path = trimmed.split(separator: ">", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
-            guard !trimmed.isEmpty, !path.contains(where: \.isEmpty) else {
+            let bare = trimmed.count >= 2 && trimmed.hasPrefix("<") && trimmed.hasSuffix(">") ? String(trimmed.dropFirst().dropLast()) : trimmed
+            let path = bare.split(separator: ">", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+            guard !bare.trimmingCharacters(in: .whitespaces).isEmpty, !path.contains(where: \.isEmpty) else {
                 return .problem("menu needs menu titles separated by >, like menu File > Save")
             }
             return .command(.menu(path))
@@ -159,12 +162,40 @@ public enum LiveLines {
         return .target(.label(argument))
     }
 
+    /// An element written in angle brackets, `<e12>` or `<"Save">`, without them; anything else
+    /// as it is.
+    static func unbracketed(_ argument: String) -> String {
+        guard argument.count >= 2, argument.hasPrefix("<"), argument.hasSuffix(">") else { return argument }
+        let inner = argument.dropFirst().dropLast().trimmingCharacters(in: .whitespaces)
+        if isRef(inner) { return inner }
+        if inner.first == "\"", let (_, after) = quotedLabel(inner), after.allSatisfy(\.isWhitespace) { return inner }
+        return argument
+    }
+
+    /// The element `<e3>` or `<"Name">` at the start of `text`, and what follows its closing
+    /// bracket; nil when it doesn't start with one.
+    private static func bracketedElement(_ text: Substring) -> (Target, Substring)? {
+        guard text.first == "<" else { return nil }
+        let inner = text.dropFirst()
+        if inner.first == "\"" {
+            guard let (label, after) = quotedLabel(inner), after.first == ">" else { return nil }
+            return (.label(label), after.dropFirst())
+        }
+        let ref = String(inner.prefix { $0 != ">" && !$0.isWhitespace })
+        let after = inner.dropFirst(ref.count)
+        guard isRef(ref), after.first == ">" else { return nil }
+        return (.ref(ref), after.dropFirst())
+    }
+
     /// `set <el> <text>`, from what follows the command word.
     private static func set(_ argument: String) -> Parsed {
         let start = argument.drop { $0.isWhitespace }
         let target: Target
         let after: Substring
-        if start.first == "\"" {
+        if let (bracketed, rest) = bracketedElement(start) {
+            target = bracketed
+            after = rest
+        } else if start.first == "\"" {
             guard let (label, rest) = quotedLabel(start) else { return .problem("set needs a closing double quote after the label") }
             target = .label(label)
             after = rest
@@ -317,7 +348,7 @@ extension LiveLines {
         let parts = [changes(result.changes, more: result.moreChanges)].compactMap { $0 } + messages(result.notices)
         if !parts.isEmpty { return parts.joined(separator: "; ") }
         guard result.following != true else { return "ok" }
-        return Render.verdict(result.effect, suggestion: result.suggestion) ?? "ok"
+        return verdict(result.effect) ?? "ok"
     }
 
     /// Whether a reply shows a change or a notice.
@@ -337,7 +368,16 @@ extension LiveLines {
         let parts = [changes(later.changes, more: later.moreChanges)].compactMap { $0 } + messages(later.notices)
         if !parts.isEmpty { return parts.joined(separator: "; ") }
         guard later.done, later.cut != true, !reported, later.effect != "confirmed" else { return nil }
-        return Render.verdict(later.effect, suggestion: later.suggestion) ?? "nothing changed" + (later.suggestion.map { ". " + $0 } ?? "")
+        return verdict(later.effect) ?? "no change seen in the window"
+    }
+
+    /// The live wording of an effect that isn't confirmed; nil for any other effect.
+    static func verdict(_ effect: String?) -> String? {
+        switch effect {
+        case "noChange": "no change seen in the window"
+        case "unverifiable": "no change seen in the window; it may still have worked"
+        default: nil
+        }
     }
 
     /// The reply to `read`: the element's text, else its table's rows, else its whole value, else
@@ -413,10 +453,10 @@ extension LiveLines {
         set <el> <text>   replace a field's text or a control's value
         type <text>       type at the keyboard focus
         key <keys>        send a key or shortcut: return, tab, escape, \(exampleShortcut)
-        menu <A > B>      choose from the menu bar: File > Save
+        menu <path>       choose a menu bar command, written like: menu File > Save
         read <el>         the whole text of one element
         wait <text>       wait until that text shows in the window
-        <el> is a ref from a listing, like e12, or a label in double quotes, like "Save".
+        <el> is the element's label in double quotes, like "Save", or its ref from a listing, like e12; use the ref when a label is shared or missing.
         A reply that starts with = says what changed. One that starts with ! says why the line failed: the lines before it ran, and the lines after it were not run. A line that starts with ~ is a change that landed after the reply.
         Write several lines at once only when the later ones don't depend on a reply you haven't seen.
         """
