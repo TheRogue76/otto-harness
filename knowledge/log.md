@@ -2,6 +2,7 @@
 
 ## 2026-12-22
 
+* **Update**: [Skyfall compared with Otto](/research/skyfall-comparison.md) and [Platform quirks](/research/implementation-notes.md): the fifth change, pictures of a Mac window taken in a run share one lookup of it, and text recognition reuses what it read in identical pictures; the pixel watch starts no look after its 0.5 s.
 * **New**: [Skyfall compared with Otto](/research/skyfall-comparison.md): its architecture, the APIs both use, seven changes worth making for speed and what to measure.
 * **Update**: [Actions](/design/actions.md), [Flows](/design/flows.md) and [Platform quirks](/research/implementation-notes.md): `--quick` (`quick` over MCP and in flows) settles an action by the app's own change events, on the Mac and on Linux; the default wait is unchanged, since an app's events don't say its effect is in the tree. GTK clicks a button pressed through accessibility 250 ms late.
 

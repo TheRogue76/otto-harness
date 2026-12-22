@@ -257,6 +257,15 @@ enum BackgroundInput {
         try? await ScreenshotService.image(of: window, app: app, maxSize: 480, reuse: true)
     }
 
+    /// How long a pixel watch that has looked for `watched` seconds waits before its next look:
+    /// 150 ms, or until `Settle.pixelWatch` when that comes sooner and the pixels haven't changed,
+    /// so a watch that sees no change starts no look after `Settle.pixelWatch`, however long a look
+    /// takes.
+    static func delayBeforeLook(watched: TimeInterval, changed: Bool) -> TimeInterval {
+        guard !changed else { return 0.15 }
+        return min(0.15, max(0, Settle.pixelWatch - watched))
+    }
+
     /// The window's picture after a gesture: watched for up to `Settle.pixelWatch` for a change
     /// from `before`, since apps draw a click's result after the tree has settled, then once that
     /// change holds still.
