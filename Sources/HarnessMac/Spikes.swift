@@ -20,7 +20,7 @@ public enum Spikes {
         simfocus <app>              S7: what has keyboard focus in Device Hub, then focus the simulator's screen
         axattrs <app> <role>        S7: every attribute and value of the elements with a role
         axtable <app> [row…]        the tables and outlines in an app's windows: rows, visible rows, columns, headers, and how long each takes; the text of the rows asked for
-        sharedread <app> [times]    each of an app's windows read as an action's "before" capture reads it and as its search reads it, the search's read cut down to the capture's, whether they match, and how long each took
+        sharedread <app> [times] [title=<part>] [pause=<ms>]  each of an app's windows read as an action's "before" capture reads it, as its search reads it, and as a capture again; the search's read cut down to a capture's, compared with those reads (the same, frames only, or more), and how long each took
         appattrs <app>              the app element's attributes, and the children of its menu bars
         corners <app>               the measured corner radius of each of an app's windows on screen
         screen <x> <y> <w> <h> [n] [app…]  capture part of the screen to PNG, showing only the helper's windows and the named apps' windows
@@ -56,7 +56,7 @@ public enum Spikes {
         case "idle-counters": return await idleCounters()
         case "corners": return try await corners(try argument(0, "corners <app>"))
         case "bgclick": return try await backgroundClick(arguments)
-        case "sharedread": return try await sharedRead(try argument(0, "sharedread <app> [times]"), times: Int(arguments.dropFirst().first ?? "") ?? 5)
+        case "sharedread": return try await sharedRead(arguments)
         case "hidkey": return try hidKey(try argument(0, "hidkey <combo>"))
         case "offspace": return try await offSpace(arguments)
         case "movespace": return try moveToSpace(arguments)
@@ -425,10 +425,20 @@ public enum Spikes {
         return lines.joined(separator: "\n")
     }
 
-    /// Reads each of an app's windows as a capture does and as a selector search does, `times`
-    /// over, cuts the search's read down to the capture's, and says whether the two match element
-    /// for element and how long each took. Text shows only as digests.
-    static func sharedRead(_ query: String, times: Int) async throws -> String {
+    /// Reads each of an app's windows (those whose title holds `title=`, if given) `times` over,
+    /// pausing `pause=` milliseconds (1000) between rounds: as an action's "before" capture reads
+    /// it, twice in a row, then as its selector search reads it, then as a capture again. Says how
+    /// the search's read, cut down to a capture's, compares with the capture reads before and after
+    /// it, and how those compare with each other: the same, frames only, or more; and how long
+    /// each read took. Text shows only as digests.
+    static func sharedRead(_ arguments: [String]) async throws -> String {
+        guard let query = arguments.first else {
+            throw RPCError(code: RPCErrorCode.invalidParams, message: "usage: sharedread <app> [times] [title=<part>] [pause=<ms>]")
+        }
+        let options = Array(arguments.dropFirst())
+        let times = max(1, options.compactMap { Int($0) }.first ?? 5)
+        let title = options.first { $0.hasPrefix("title=") }.map { String($0.dropFirst(6)).lowercased() }
+        let pause = options.first { $0.hasPrefix("pause=") }.flatMap { Int($0.dropFirst(6)) } ?? 1000
         let target = try await app(query)
         try requireAccessibility()
         let root = AX.application(target.pid)
@@ -440,52 +450,84 @@ public enum Spikes {
         }
         var report = ["\(target.name) (pid \(target.pid))"]
         for (index, window) in AX.elements(root, "AXWindows").enumerated() {
-            var capture: [Double] = [], search: [Double] = [], cutting: [Double] = []
-            var differing = 0
-            var firstDifference: String?
+            let name = AX.string(window, "AXTitle") ?? ""
+            if let title, !name.lowercased().contains(title) { continue }
+            func capture() -> RawNode { AXReader(Settle.Capture.limits, rowsOutOfView: .skip).read(window) }
+            var captures: [Double] = [], searches: [Double] = [], cuttings: [Double] = []
+            var comparisons = [
+                ReadComparison(name: "two capture reads in a row"),
+                ReadComparison(name: "cut against the capture read just before the search"),
+                ReadComparison(name: "cut against the capture read just after the search"),
+                ReadComparison(name: "capture read before the search against the one after"),
+            ]
             var sizes = ""
-            for _ in 0..<max(1, times) {
+            for round in 0..<times {
+                if round > 0 { try? await Task.sleep(for: .milliseconds(pause)) }
+                let first = capture()
                 var started = Date()
-                let direct = AXReader(Settle.Capture.limits, rowsOutOfView: .skip).read(window)
-                capture.append(milliseconds(since: started))
+                let before = capture()
+                captures.append(milliseconds(since: started))
                 started = Date()
                 let wide = AXReader(ElementResolver.searchLimits).read(window)
-                search.append(milliseconds(since: started))
+                searches.append(milliseconds(since: started))
+                let after = capture()
                 started = Date()
                 let cut = wide.narrowed(to: Settle.Capture.limits)
-                cutting.append(milliseconds(since: started))
-                let expected = outline(direct)
-                let derived = outline(cut)
-                if expected != derived {
-                    differing += 1
-                    if firstDifference == nil {
-                        let shorter = min(expected.count, derived.count)
-                        let at = (0..<shorter).first { expected[$0] != derived[$0] } ?? shorter
-                        let one = at < expected.count ? expected[at] : "nothing"
-                        let other = at < derived.count ? derived[at] : "nothing"
-                        firstDifference = "element \(at + 1): capture read \(one); cut \(other)"
-                    }
-                }
-                let complete = Settle.contents(of: direct) == nil ? " (cut short)" : ""
-                sizes = "capture read \(direct.count) elements\(complete), search read \(wide.count), cut \(cut.count)"
+                cuttings.append(milliseconds(since: started))
+                comparisons[0].add(first, before)
+                comparisons[1].add(cut, before)
+                comparisons[2].add(cut, after)
+                comparisons[3].add(before, after)
+                let complete = Settle.contents(of: before) == nil ? " (cut short)" : ""
+                sizes = "capture read \(before.count) elements\(complete), search read \(wide.count), cut \(cut.count)"
             }
-            report.append("  window \(index + 1): \(sizes)")
+            report.append("  window \(index + 1)\(title == nil ? "" : " “\(name)”"): \(sizes)")
             report.append(
-                "    capture read \(summary(capture)) ms, search read \(summary(search)) ms, cutting \(summary(cutting)) ms; "
-                    + "\(differing) of \(max(1, times)) differ"
+                "    capture read \(summary(captures)) ms, search read \(summary(searches)) ms, cutting \(summary(cuttings)) ms"
             )
-            if let firstDifference { report.append("    first difference at \(firstDifference)") }
+            report += comparisons.flatMap(\.lines)
         }
         return report.joined(separator: "\n")
     }
 
-    /// One line per element in reading order: depth, role, a digest of its text, its state and
-    /// frame, how many children were read and whether any went unread.
-    static func outline(_ raw: RawNode) -> [String] {
+    /// How two reads of a window compared, round by round.
+    struct ReadComparison {
+        var name: String
+        var rounds = ""
+        var first: String?
+
+        /// Compares `one` with `other`, element for element: the same, frames only, or more.
+        mutating func add(_ one: RawNode, _ other: RawNode) {
+            let left = Spikes.outline(one, frames: true)
+            let right = Spikes.outline(other, frames: true)
+            guard left != right else {
+                rounds += "="
+                return
+            }
+            let framesOnly = Spikes.outline(one, frames: false) == Spikes.outline(other, frames: false)
+            rounds += framesOnly ? "f" : "x"
+            guard first == nil else { return }
+            let shorter = min(left.count, right.count)
+            let differing = (0..<shorter).filter { left[$0] != right[$0] }.count + abs(left.count - right.count)
+            let at = (0..<shorter).first { left[$0] != right[$0] } ?? shorter
+            let leftLine = at < left.count ? left[at] : "nothing"
+            let rightLine = at < right.count ? right[at] : "nothing"
+            first = "round \(rounds.count): \(differing) elements differ; the first, element \(at + 1): \(leftLine); against \(rightLine)"
+        }
+
+        /// The tally and the first difference, for the report.
+        var lines: [String] {
+            ["    \(name): \(rounds) (= the same, f frames only, x more)"] + (first.map { ["      \($0)"] } ?? [])
+        }
+    }
+
+    /// One line per element in reading order: depth, role, a digest of its text, its state, its
+    /// frame when asked, how many children were read and whether any went unread.
+    static func outline(_ raw: RawNode, frames: Bool) -> [String] {
         var lines: [String] = []
         func visit(_ node: RawNode, depth: Int) {
             let text = [node.title, node.details, node.placeholder, node.value, node.identifier, node.url].map { $0 ?? "" }
-            let frame = node.frame.map { "\(Int($0.minX)),\(Int($0.minY)) \(Int($0.width))x\(Int($0.height))" } ?? "-"
+            let frame = frames ? (node.frame.map { "\(Int($0.minX)),\(Int($0.minY)) \(Int($0.width))x\(Int($0.height))" } ?? "-") : ""
             lines.append(
                 "depth \(depth) \(node.role)\(node.subrole.map { "/\($0)" } ?? "") text #\(String(text.joined(separator: "\u{1F}").hashValue, radix: 36)) "
                     + "\(node.enabled ?? true) \(node.focused ?? false) \(node.selected ?? false) \(frame) "
