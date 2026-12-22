@@ -197,9 +197,10 @@ differs from Skyfall's wait:
 
 What `quick` still gives up is reach. In a SwiftUI app whose button
 changes one label at once and another after a delay, the default wait
-reported the second label 4 times in 4 up to 250 ms; `quick` did at 100
-and 150 ms, where the label's own notification came during the read, and
-never at 200 or 250 ms.[^mac] A button that shows a spinner and then a
+reported the second label 4 times in 4 up to 250 ms; `quick` did at
+100 ms, about half the time at 150 ms (4 in 4 on one build, 2 in 4 on the
+next), where the label's own notification has to come during the read, and
+never from 200 ms.[^mac] A button that shows a spinner and then a
 result, or a field checked a moment after typing, has that shape. No
 signal says a change is still to come, so a caller that needs the whole
 list keeps the default, and one that checks for itself (a flow's `expect`
@@ -217,8 +218,12 @@ speed. That short reach is 2.2.0's, not this change's.
 
 On the Mac only element actions use it so far; pointer actions and
 `menu-select` take the option and wait as usual. A press on the fixture
-settled in 166 to 184 ms with it and 353 to 398 ms without.[^mac] The
-fixture flows on Linux, on Sway:[^run]
+settled in 179 to 198 ms with it and 375 to 404 ms without, and the action
+steps of `flows/fixture` and `flows/apps` took 29.0 s with it against 32.7
+and 33.0 s without. On 2.2.0's Mac code the same steps took 32.1 and
+32.5 s, and the changes reported by default matched 2.2.0's in every
+comparison, the late labels included, so the default costs nothing that
+two runs a side can show.[^mac] The fixture flows on Linux, on Sway:[^run]
 
 | Step | 2.2.0 | Default | `quick` |
 |---|---:|---:|---:|
