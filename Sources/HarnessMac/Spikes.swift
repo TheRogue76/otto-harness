@@ -14,6 +14,7 @@ public enum Spikes {
         permissions                 S1: the helper's own grants and who macOS holds responsible for each process
         windows <app>               S2: windows ScreenCaptureKit reports for an app
         capture <app>               S2: capture every window of an app to PNG, check for blank images
+        picture-timing <app> [runs] the parts of picturing an app's window and reading its text, each timed, with and without reuse
         axstats <app>               S3: size, depth, speed and labeling of an app's AX tree
         axtree <app> [lines]        S7: an app's raw AX tree of windows (of its other elements when it has none), one element per line
         axperform <app> <id> <act>  S7: perform an AX action on the first element with an identifier, description or title
@@ -42,6 +43,8 @@ public enum Spikes {
         case "permissions": return permissions(caller: caller)
         case "windows": return try await windows(try argument(0, "windows <app>"))
         case "capture": return try await capture(try argument(0, "capture <app>"))
+        case "picture-timing":
+            return try await pictureTiming(try argument(0, "picture-timing <app> [runs]"), runs: max(1, Int(arguments.dropFirst().first ?? "") ?? 10))
         case "axstats": return try await axStats(try argument(0, "axstats <app>"))
         case "axtree": return try await axTree(try argument(0, "axtree <app> [lines]"), maxLines: Int(arguments.dropFirst().first ?? "") ?? 800)
         case "axperform":
@@ -174,6 +177,73 @@ public enum Spikes {
             }
         }
         return lines.joined(separator: "\n")
+    }
+
+    /// Times the parts of picturing the app's window and reading its text, `runs` times each
+    /// (text recognition at most 5), with and without reusing the window's lookup and the reading.
+    static func pictureTiming(_ query: String, runs: Int) async throws -> String {
+        let (app, window) = try await TargetResolver.resolve(Target(app: query))
+        let id = window.info.id
+        var lines = [
+            "\(app.name) window \(id) frame=\(describe(window.info.frame.cgRect)) onScreen=\(window.info.onScreen) minimized=\(window.info.minimized)",
+            "milliseconds, median (min–max) of \(runs) runs:",
+        ]
+        func add(_ name: String, _ times: [Double]) {
+            let sorted = times.sorted()
+            guard let low = sorted.first, let high = sorted.last else { return }
+            func format(_ value: Double) -> String { String(format: "%.1f", value) }
+            lines.append("  \(name): \(format(sorted[sorted.count / 2])) (\(format(low))–\(format(high)))")
+        }
+        add("list the system's windows (SCShareableContent)", try await timings(runs) {
+            _ = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
+        })
+        add("drawn frame (CGWindowListCopyWindowInfo)", await timings(runs) { _ = WindowService.drawnFrame(of: id) })
+        let lookup = try await ScreenshotService.lookUp(window, app: app)
+        add("content filter and its scale", await timings(runs) {
+            let frame = window.info.frame.cgRect
+            let filter = if window.info.onScreen, !window.info.minimized, let display = lookup.displays.first(where: { $0.frame.contains(frame) }) {
+                SCContentFilter(display: display, including: [lookup.window])
+            } else {
+                SCContentFilter(desktopIndependentWindow: lookup.window)
+            }
+            _ = filter.pointPixelScale
+        })
+        add("capture at 480 px from a lookup", try await timings(runs) {
+            _ = try await ScreenshotService.image(of: window, lookup: lookup, maxSize: 480)
+        })
+        add("look, listing the windows each time", try await timings(runs) {
+            _ = try await ScreenshotService.image(of: window, app: app, maxSize: 480)
+        })
+        ScreenshotService.lookups.forget(id)
+        _ = try await ScreenshotService.image(of: window, app: app, maxSize: 480, reuse: true)
+        add("look, reusing the lookup", try await timings(runs) {
+            _ = try await ScreenshotService.image(of: window, app: app, maxSize: 480, reuse: true)
+        })
+        var full: CGImage?
+        add("capture at full size from a lookup", try await timings(runs) {
+            full = try await ScreenshotService.image(of: window, lookup: lookup, maxSize: 0)
+        })
+        guard let full else { return lines.joined(separator: "\n") }
+        lines.append("  (full size is \(full.width)x\(full.height) px)")
+        add("picture key (copy the bytes, SHA-256)", await timings(runs) { _ = OCRService.pictureKey(of: full) })
+        add("text recognition (accurate, full size)", try await timings(min(runs, 5)) { _ = try OCRService.recognizeNow(full) })
+        _ = try OCRService.recognize(full)
+        add("text recognition, reused", try await timings(runs) { _ = try OCRService.recognize(full) })
+        add("one wait --ocr pass, both reused", try await timings(runs) {
+            _ = try await OCRService.read("Never shown", exact: false, in: window, app: app)
+        })
+        return lines.joined(separator: "\n")
+    }
+
+    /// How long each of `runs` runs of `work` took, in milliseconds.
+    static func timings(_ runs: Int, _ work: () async throws -> Void) async rethrows -> [Double] {
+        var times: [Double] = []
+        for _ in 0..<runs {
+            let started = Date()
+            try await work()
+            times.append(Date().timeIntervalSince(started) * 1000)
+        }
+        return times
     }
 
     static func corners(_ query: String) async throws -> String {

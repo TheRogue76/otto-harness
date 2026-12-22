@@ -179,6 +179,26 @@ acceptance runs is in the [M1](/research/m1-acceptance.md),
   panel wraps every page in one and caps only its frame at the room under
   the icon, where the page then scrolls. `.scrollBounceBehavior(.basedOnSize)`
   keeps a page that fits from bouncing.
+- **Listing the system's windows costs as much as a picture.**
+  `SCShareableContent` takes about 16 ms on an M3 Pro, as long as a
+  480-pixel capture, so pictures taken in a run (the pixel watch, `wait
+  --ocr`) keep a window's `SCWindow` and the displays for 2 s. A kept
+  `SCWindow` captures the window as it is now. It is used only while
+  `CGWindowListCopyWindowInfo` (0.1 ms) still lists the window where it
+  was drawn and the window keeps the frame it was resolved with; a capture
+  with it that fails looks again once, so a closing window gives the error
+  it always did. Measured in the [Skyfall comparison](/research/skyfall-comparison.md).
+- **The pixel watch's length depended on how long a look took.** It ends at
+  the first look without a change 0.5 s or more after it began, looking
+  every 150 ms, so halving a look from 33 to 16 ms added a fourth round to
+  most watches and made `key tab` about 190 ms slower. The wait before a
+  look stops at 0.5 s, so no look starts after it.
+- **Recognized text is kept by the picture's bytes.** A SHA-256 of the
+  CGImage's data with its layout (1.6 ms for 880×1296 pixels) keys what
+  Vision read; the query is matched again each time, since a line's part
+  has its own box. The `VNRecognizeTextRequest` is kept with its results.
+  `wait --ocr` adds the reused reading's time to its pass, which decides
+  whether another pass fits before the timeout.
 
 # Keyboard layouts
 

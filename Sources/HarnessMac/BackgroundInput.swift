@@ -251,9 +251,19 @@ enum BackgroundInput {
         outcome == .effect || outcome == .noEffect || outcome == .unchecked
     }
 
-    /// A small picture of the window, for changes the accessibility tree doesn't show.
+    /// A small picture of the window, for changes the accessibility tree doesn't show; pictures
+    /// taken in a run share one lookup of the window.
     static func look(_ window: WindowService.Window, app: AppRef) async -> CGImage? {
-        try? await ScreenshotService.image(of: window, app: app, maxSize: 480)
+        try? await ScreenshotService.image(of: window, app: app, maxSize: 480, reuse: true)
+    }
+
+    /// How long a pixel watch that has looked for `watched` seconds waits before its next look:
+    /// 150 ms, or until `Settle.pixelWatch` when that comes sooner and the pixels haven't changed,
+    /// so a watch that sees no change starts no look after `Settle.pixelWatch`, however long a look
+    /// takes.
+    static func delayBeforeLook(watched: TimeInterval, changed: Bool) -> TimeInterval {
+        guard !changed else { return 0.15 }
+        return min(0.15, max(0, Settle.pixelWatch - watched))
     }
 
     /// The window's picture after a gesture: watched for up to `Settle.pixelWatch` for a change
