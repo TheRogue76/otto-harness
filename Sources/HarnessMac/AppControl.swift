@@ -393,7 +393,7 @@ public enum AppControl {
                 if params.element.ocr == true {
                     let passStarted = Date()
                     let read = try await OCRService.read(params.element.text, exact: params.element.exact, in: window, app: app)
-                    lastPass = Date().timeIntervalSince(passStarted)
+                    lastPass = Date().timeIntervalSince(passStarted) + read.reused
                     lastRead = read.lines
                     found = read.matches.first.map { OCRService.node($0, index: 1) }
                 } else {

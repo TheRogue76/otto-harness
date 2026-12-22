@@ -1,4 +1,5 @@
 import CoreGraphics
+import CryptoKit
 import Foundation
 import HarnessProtocol
 import Vision
@@ -15,10 +16,13 @@ public enum OCRService {
         try await read(query, exact: exact, in: window, app: app).matches
     }
 
-    /// One pass over the window: the places `query` appears, as `find` gives them, and every line
-    /// it read, top to bottom.
-    public static func read(_ query: String?, exact: Bool, in window: WindowService.Window, app: AppRef) async throws -> (matches: [Found], lines: [String]) {
-        let image = try await ScreenshotService.image(of: window, app: app, maxSize: 0)
+    /// One pass over the window: the places `query` appears, as `find` gives them, every line it
+    /// read, top to bottom, and how long reading the picture took when it was read before (0 when
+    /// it was read now).
+    public static func read(
+        _ query: String?, exact: Bool, in window: WindowService.Window, app: AppRef
+    ) async throws -> (matches: [Found], lines: [String], reused: TimeInterval) {
+        let image = try await ScreenshotService.image(of: window, app: app, maxSize: 0, reuse: true)
         return try read(query, exact: exact, image: image, size: window.space.size)
     }
 
@@ -27,17 +31,69 @@ public enum OCRService {
         try read(query, exact: exact, image: image, size: size).matches
     }
 
-    /// One pass over an image: the places `query` appears, and every line, top to bottom.
-    static func read(_ query: String?, exact: Bool, image: CGImage, size: CGSize) throws -> (matches: [Found], lines: [String]) {
+    /// One pass over an image: the places `query` appears, every line, top to bottom, and how long
+    /// reading the image took when the same pixels were read before (0 when they were read now).
+    static func read(_ query: String?, exact: Bool, image: CGImage, size: CGSize) throws -> (matches: [Found], lines: [String], reused: TimeInterval) {
+        let recognition = try recognize(image)
+        let candidates = recognition.lines
+        let matches = candidates.compactMap { match(query, exact: exact, in: $0.text, lineBox: $0.box, size: size) }
+        return (matches, inReadingOrder(candidates.map { ($0.box, $0.text.string) }), recognition.reused)
+    }
+
+    /// What text recognition read in a picture: each line's box and best reading, the request that
+    /// holds them, and how many seconds reading took.
+    struct Recognition {
+        var request: VNRecognizeTextRequest
+        var lines: [(box: CGRect, text: VNRecognizedText)]
+        var seconds: TimeInterval
+    }
+
+    /// What identifies a picture's pixels: their layout and a digest of their bytes.
+    struct PictureKey: Hashable {
+        var width: Int
+        var height: Int
+        var bitsPerComponent: Int
+        var bitsPerPixel: Int
+        var bytesPerRow: Int
+        var bitmapInfo: UInt32
+        var colorSpace: String?
+        var digest: Data
+    }
+
+    /// Recent pictures' recognitions, by their pixels.
+    static let recognitions = KeptValues<PictureKey, Bool, Recognition>(capacity: 8)
+
+    /// The key of a picture's pixels, or nil when its bytes can't be read.
+    static func pictureKey(of image: CGImage) -> PictureKey? {
+        guard let bytes = image.dataProvider?.data as Data? else { return nil }
+        return PictureKey(
+            width: image.width, height: image.height, bitsPerComponent: image.bitsPerComponent, bitsPerPixel: image.bitsPerPixel,
+            bytesPerRow: image.bytesPerRow, bitmapInfo: image.bitmapInfo.rawValue, colorSpace: image.colorSpace?.name as String?,
+            digest: Data(SHA256.hash(data: bytes))
+        )
+    }
+
+    /// The lines text recognition reads in a picture, taken from an earlier reading of the same
+    /// pixels when there is one; `reused` is how long that reading took, 0 when it was read now.
+    static func recognize(_ image: CGImage) throws -> (lines: [(box: CGRect, text: VNRecognizedText)], reused: TimeInterval) {
+        let key = pictureKey(of: image)
+        if let key, let kept = recognitions.value(for: key) { return (kept.lines, kept.seconds) }
+        let recognition = try recognizeNow(image)
+        if let key { recognitions.keep(recognition, for: key) }
+        return (recognition.lines, 0)
+    }
+
+    /// Reads the lines in a picture with text recognition.
+    static func recognizeNow(_ image: CGImage) throws -> Recognition {
+        let started = Date()
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = false
         try VNImageRequestHandler(cgImage: image).perform([request])
-        let candidates = (request.results ?? []).compactMap { observation in
+        let lines = (request.results ?? []).compactMap { observation in
             observation.topCandidates(1).first.map { (box: observation.boundingBox, text: $0) }
         }
-        let matches = candidates.compactMap { match(query, exact: exact, in: $0.text, lineBox: $0.box, size: size) }
-        return (matches, inReadingOrder(candidates.map { ($0.box, $0.text.string) }))
+        return Recognition(request: request, lines: lines, seconds: Date().timeIntervalSince(started))
     }
 
     /// Lines by their Vision boxes (normalized, origin at the bottom left): rows top to bottom, a row

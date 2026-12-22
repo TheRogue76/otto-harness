@@ -1,7 +1,7 @@
 ---
 type: Analysis
 title: "Skyfall compared with Otto: what to take for speed"
-description: Skyfall, a Mac agent with its own local model, waits on the app's accessibility notifications after acting and keeps its tree read fresh with an observer, where Otto waited on a clock and read the tree again; the comparison lists seven changes worth making, the platform APIs each tool uses and what to measure, and records the first change, an opt-in `quick` wait paced by the app's own events, which takes a fifth off Linux actions and halves a Mac press but misses a change that lands late, which is why it isn't the default; and the second, one read of the window for a Mac action given a selector where there were two, which saves a picture's read (13 to 220 ms by app) and reports the same changes.
+description: Skyfall, a Mac agent with its own local model, waits on the app's accessibility notifications after acting and keeps its tree read fresh with an observer, where Otto waited on a clock and read the tree again; the comparison lists seven changes worth making, the platform APIs each tool uses and what to measure, and records the first change, an opt-in `quick` wait paced by the app's own events, which takes a fifth off Linux actions and halves a Mac press but misses a change that lands late, which is why it isn't the default; the third, one read of the window for a Mac action given a selector where there were two, which saves a picture's read (13 to 220 ms by app) and reports the same changes; and the fifth, pictures of a Mac window that share one lookup of it and text read once per picture, which halve a look and cut a still window's `wait --ocr` CPU by more than half.
 tags: [performance, comparison, accessibility, settle, observer, at-spi, measurement]
 status: stable
 generated: { by: claude-code/claude-fable-5-2, at: 2026-12-22T05:20:00Z }
@@ -31,6 +31,10 @@ sources:
   - id: read
     resource: "The owner's Mac session on a MacBook Pro (M3 Pro), macOS 27.2, Swift 6.4.4, 2026-12-22: `perf/shared-read` at 1512d92 and 61297c9 against `main` at 4cb560d, each installed as the dev helper; `spike sharedread` five or ten rounds per window on the fixture, Calculator, Finder (a sandbox folder of 70 files in list view, at the top and the middle of the list, with and without a pause between rounds) and a long local page in Chrome; five presses by selector and by ref, alternating, on the fixture and Calculator; `flows/fixture` and `flows/apps` twice on each; nine fixture actions' change lists and twelve Finder selections compared"
     title: One read for an action given a selector, on the Mac
+    author: claude-code (the owner's Mac session)
+  - id: pictures
+    resource: "The owner's Mac session on the same MacBook Pro (M3 Pro, display scale 2), macOS 27.2, 2026-12-22: `otto-dev spike picture-timing` on the fixture and a TextEdit window, 10 to 25 timed runs a side of `key tab` and `wait --ocr` on the fixture, on 4cb560d and on perf/picture-reuse, JSON compared, and the Mac, Catalyst, fixture, app and iOS flows"
+    title: Picture reuse measured on the Mac
     author: claude-code (the owner's Mac session)
 ---
 
@@ -80,13 +84,13 @@ without one, or 600 ms after the first for apps that never go quiet, or
 
 1. **Pace the settle by the app's own change events.** Keep the read and
    the diff, which make the list of changes, and let events say when to
-   read. Done as `quick`, an option the caller asks for; see the last
-   section for why it can't be the default.
+   read. Done as `quick`, an option the caller asks for; see the section
+   on the first change for why it can't be the default.
 2. **Have `wait` sleep on the same events** instead of resolving the app
    and reading up to 8,000 nodes every 200 ms.
 3. **Reuse a read while nothing changed.** `act` with a selector read the
    window twice before acting. Sharing one read within a call is done; see
-   the section on the second change. Keeping a read across calls, as
+   the section on the third change. Keeping a read across calls, as
    Skyfall does (one per app, stale on any notification, stale when one
    arrived during the read, two seconds at most when the app is idle; its
    log has a 37 ms read answered from the kept one in 29 of 30
@@ -102,6 +106,7 @@ without one, or 600 ms after the first for apps that never go quiet, or
    watch does every 150 ms; keep the window's filter for one settle. Keep
    recognized text by the picture's hash, as Skyfall keeps its vision
    answers, since `wait` with text recognition reads identical frames again.
+   Done; see the last section.
 6. **Time a CLI command from a fresh process**, as Skyfall times its first
    request, then trim it: each command opens a connection, says hello, and
    has the helper identify it by walking up to 32 parent processes with
@@ -262,7 +267,7 @@ list of changes, so no flow caught either wrong report; and the fixture
 has no control whose effect comes late, so the Mac checks used a throwaway
 app.
 
-# The second change: one read for an action given a selector
+# The third change: one read for an action given a selector
 
 On the Mac an action given a selector read the window twice before it
 acted: once for the "before" picture it diffs against (`Settle.Capture`:
@@ -351,6 +356,61 @@ as often as two picture reads in a row did. That flip predates this
 change; where it moves an icon across the edge of the list's view it can
 add or drop the icon between the before and after pictures, on `main` as
 here.
+# The fifth change: one lookup a watch, and text read once a picture
+
+Every picture of a Mac window began by listing every window on the system
+(`SCShareableContent`) and asked the window server twice whether the window
+was drawn at its frame. On an M3 Pro the list takes 16 ms, as long as a
+480-pixel capture itself, so a look took 33 ms where 16 would do. The
+window server's answer takes 0.1 ms and building the capture's filter
+nothing measurable.[^pictures] The pixel watch looks four times or more
+after an action whose tree shows no change, and `wait --ocr` once a pass.
+
+`ScreenshotService` now keeps a window's lookup for 2 s when the caller
+asks for it (the pixel watch's `look` and text recognition do; `screenshot`
+doesn't), and uses it while the window keeps the frame it was resolved
+with and the window server draws it where it did. A capture with a kept
+lookup that fails looks the window up again and tries once more, so a
+window that closed fails as before. A look takes 16 ms.
+
+Text recognition keeps what it read in the last 8 pictures, by the
+picture's layout and a SHA-256 of its bytes (1.6 ms for an 880×1296
+picture), and matches the query against that again, so a reused reading
+gives what a new one would. Reading the fixture at full size took 61 ms,
+a TextEdit window with 60 lines 390 ms (177 to 488), and a reused reading
+1.6 ms. `wait --ocr` counts a reused reading's time in its pass, so its
+rule of not starting a pass that would end past the timeout is unchanged.
+
+| On the fixture | Before | After |
+|---|---:|---:|
+| `wait --ocr` on a still window for 10 s, the helper's CPU | 2.05 s | 0.88 s |
+| `wait --ocr` for text that appears after 3 s (5 runs) | 3.29 to 3.61 s | 3.33 to 3.44 s |
+| `key tab`, settled, first version (25 runs) | 1028 ms | 1215 ms |
+| `key tab`, settled, with the watch's fix (25 runs) | 1028 ms | 1030 ms |
+
+Text that appears gains little on the fixture, whose reading takes 61 ms;
+a window full of text gains a reading per unchanged pass. The first
+version made `key tab` slower. The watch ends at the first look that shows
+no change 0.5 s or more after it began: three rounds of 150 ms and a 33 ms
+look passed 0.5 s, three of 150 ms and 16 ms didn't, so most watches ran a
+fourth round. 19 of 25 runs settled in 1167 to 1253 ms and 6 in 953 to
+1016 ms, against 985 to 1068 ms before.[^pictures] The wait before a look
+now ends at the watch's 0.5 s when that comes sooner, so a watch that sees
+no change starts no look after it, however long a look takes; on the
+fixture its last look starts at 0.5 s instead of 0.516 s. With that,
+`key tab` settled in 963 to 1082 ms in one group, as before the change:
+the watch is set by the clock, so faster looks leave it idle longer
+rather than ending it sooner, and what the lookup saves there is work,
+not time.[^pictures]
+
+Results were the same: `find --ocr` and `key tab` gave the same JSON on
+both commits but for the pid, window ID and refs, a unit test compares a
+reused reading with a new one, and the fixture, app, Mac, Catalyst and iOS
+flows passed.[^pictures] One `wait --ocr` on the old build ran 30.9 s
+against a 20 s timeout and failed on a stale reading, and the first run of
+the new recognition test took 31.4 s; the first accurate text recognition
+after a long idle spell may load a model. That isn't from this change and
+is unexplained.
 
 [^skyfall]: Skyfall's source, read in full
 [^e2e]: Skyfall's latency log
@@ -358,3 +418,4 @@ here.
 [^mac]: Checks on the Mac
 [^late]: Late second changes on Linux
 [^read]: One read for an action given a selector, on the Mac
+[^pictures]: Picture reuse measured on the Mac

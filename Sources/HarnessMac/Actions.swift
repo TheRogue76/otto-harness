@@ -911,7 +911,8 @@ extension Settle {
         var previous = first
         var changed = false
         while Date().timeIntervalSince(started) < limit {
-            try? await Task.sleep(for: .milliseconds(150))
+            let delay = BackgroundInput.delayBeforeLook(watched: Date().timeIntervalSince(watching), changed: changed)
+            try? await Task.sleep(for: .seconds(delay))
             guard let next = await BackgroundInput.look(window, app: app) else { break }
             let moving = BackgroundInput.differs(previous, next)
             changed = changed || moving
