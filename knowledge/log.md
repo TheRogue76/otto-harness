@@ -3,7 +3,7 @@
 ## 2026-12-22
 
 * **New**: [Skyfall compared with Otto](/research/skyfall-comparison.md): its architecture, the APIs both use, seven changes worth making for speed and what to measure.
-* **Update**: [Actions](/design/actions.md) and [Platform quirks](/research/implementation-notes.md): on Linux the settle after an action follows the app's AT-SPI events instead of a fixed 300 ms; GTK clicks a button pressed through accessibility 250 ms late.
+* **Update**: [Actions](/design/actions.md), [Flows](/design/flows.md) and [Platform quirks](/research/implementation-notes.md): `--quick` (`quick` over MCP and in flows) settles an action by the app's own change events, on the Mac and on Linux; the default wait is unchanged, since an app's events don't say its effect is in the tree. GTK clicks a button pressed through accessibility 250 ms late.
 
 ## 2026-11-14
 

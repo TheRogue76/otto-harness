@@ -1,7 +1,7 @@
 ---
 type: Analysis
 title: "Skyfall compared with Otto: what to take for speed"
-description: Skyfall, a Mac agent with its own local model, waits on the app's accessibility notifications after acting and keeps its tree read fresh with an observer, where Otto waited on a clock and read the tree again; the comparison lists seven changes worth making, the platform APIs each tool uses and what to measure, and records the first change, a settle paced by the app's own events, which cut the time Linux actions take by almost a quarter.
+description: Skyfall, a Mac agent with its own local model, waits on the app's accessibility notifications after acting and keeps its tree read fresh with an observer, where Otto waited on a clock and read the tree again; the comparison lists seven changes worth making, the platform APIs each tool uses and what to measure, and records the first change, an opt-in `quick` wait paced by the app's own events, which takes a fifth off Linux actions and halves a Mac press but misses a change that lands late, which is why it isn't the default.
 tags: [performance, comparison, accessibility, settle, observer, at-spi, measurement]
 status: stable
 generated: { by: claude-code/claude-fable-5-2, at: 2026-12-22T05:20:00Z }
@@ -17,9 +17,13 @@ sources:
     title: Skyfall's latency log, round by round
     author: PycKamil
   - id: run
-    resource: "`flows/fixture` under `HEADLESS_DESKTOP_COMPOSITOR=sway scripts/headless-desktop.sh`, before and after the change, on Ubuntu 26.04 with GTK 4.22 and Sway 1.11, 2026-12-22"
+    resource: "`flows/fixture` under `HEADLESS_DESKTOP_COMPOSITOR=sway scripts/headless-desktop.sh`, on 2.2.0, by default and with `quick: true`, on Ubuntu 26.04 with GTK 4.22 and Sway 1.11, 2026-12-22"
     title: Fixture flow timings on Linux
     author: claude-code/claude-fable-5-2
+  - id: mac
+    resource: "The owner's Mac session on a MacBook Pro (M3 Pro), macOS 27.2, Swift 6.4.4, 2026-12-22: `flows/fixture` and `flows/apps` twice on each commit, change lists compared with 2.2.0's, a throwaway Chrome page and a throwaway SwiftUI app whose buttons change a text again after a set delay"
+    title: Checks on the Mac
+    author: claude-code (the owner's Mac session)
 ---
 
 # What Skyfall is
@@ -68,7 +72,8 @@ without one, or 600 ms after the first for apps that never go quiet, or
 
 1. **Pace the settle by the app's own change events.** Keep the read and
    the diff, which make the list of changes, and let events say when to
-   read. Done on Linux; see the last section. The Mac is next.
+   read. Done as `quick`, an option the caller asks for; see the last
+   section for why it can't be the default.
 2. **Have `wait` sleep on the same events** instead of resolving the app
    and reading up to 8,000 nodes every 200 ms.
 3. **Reuse a read while nothing changed.** `act` with a selector reads the
@@ -154,56 +159,83 @@ tree. Its pictures are slower than Otto's. Its own log calls the observer
 cache untested on a busy screen, and an app that posts nothing costs it the
 full 1.5 s a step.[^e2e]
 
-# The first change: a settle paced by the app's events
+# The first change: `quick`, a wait paced by the app's events
+
+`--quick` (`quick` on the MCP tools and in flows) makes an action wait only
+until the app's own change events pause. Without it nothing listens to the
+app and the wait is 2.2.0's, to the millisecond: the first version made the
+shorter wait the default, and the Mac checks below showed what that lost.
 
 `SettlePacer` in `HarnessCore` holds the rule for both platforms. From a
 count of the app's changes taken just before the action, it waits until
 they have paused for `quiet`, or have gone on for `busy` since the first
 one, or none came within `silent`; then the caller reads the window once,
-and once more if changes arrived during that read. Three choices differ
-from Skyfall's:
+and once more if changes arrived during that read. The count comes from an
+`AXObserver` on a thread of its own on the Mac (`AXChanges`, 120 ms of
+quiet) and from AT-SPI events on Linux (`ATSPIChanges`, 50 ms). Where it
+differs from Skyfall's wait:
 
 - Quiet is never counted from before the action ended, because an earlier
   step of the same action (bringing the window forward) also causes
-  changes, and reading 80 ms after those would miss the effect.
+  changes, and reading right after those would miss the effect.
 - The limit for an app that never goes quiet runs from its first change,
   not from the action, and is 300 ms, so an app that changes all the time
   (a progress bar, a clock) costs what it did before, not more.
-- A read that shows no change isn't trusted before the old fixed wait is
-  up; the window is read again then. An app can report events before its
-  tree shows the effect: on the Mac a pop-up menu closed with Escape was
-  still in the tree 120 ms after its notifications paused, and the first
-  version reported no change where the old loop reported the menu gone. So
-  the wait is only shorter when the read shows what changed.
+- The early read ends the wait only when it shows the action's effect:
+  something other than focus moving, in a window with no web content, and
+  not just a tooltip. Otherwise the usual wait runs from that read (the
+  Mac's loop, or Linux's read at 300 ms). Each of those was a wrong report
+  first:[^mac] a pop-up menu closed with Escape was still in the tree
+  120 ms after its notifications paused, so the read showed nothing and
+  the menu wasn't reported gone; and in Chrome a press moves focus to the
+  button at once while the page's own change reaches the tree later, so
+  the read showed the focus and missed the text 3 to 5 times in 5.
 
-On Linux the count comes from AT-SPI events (`ATSPIChanges`), with 50 ms of
-quiet and 300 ms of silence, the old fixed wait. The fixture flows on Sway,
-before and after:[^run]
+What `quick` still gives up is reach. In a SwiftUI app whose button
+changes one label at once and another after a delay, the default wait
+reported the second label 4 times in 4 up to 250 ms; `quick` did at 100
+and 150 ms, where the label's own notification came during the read, and
+never at 200 or 250 ms.[^mac] A button that shows a spinner and then a
+result, or a field checked a moment after typing, has that shape. No
+signal says a change is still to come, so a caller that needs the whole
+list keeps the default, and one that checks for itself (a flow's `expect`
+waits for what it names) can ask for `quick`.
 
-| Step | Before | After |
-|---|---:|---:|
-| `set-value` on a field | 318 ms | 68 ms |
-| `press` on a switch | 320 ms | 178 ms |
-| `press` on a button | 318 ms | 321 ms |
-| A context menu's item | 321 ms | 91 ms |
-| A real click | 427 ms | 174 ms |
-| A real click that changes no element | 426 ms | 426 ms |
-| Real `scroll`, and `focus` by a click | 427 ms | 178 ms |
-| Real `type` | 679 ms | 424 ms |
-| A real `key` that changes no element | 679 ms | 677 ms |
-| `paste` | 984 ms | 728 ms |
-| `menu-select` two levels deep | 947 ms | 695 ms |
-| All 30 action steps | 15.6 s | 12.1 s |
+On the Mac only element actions use it so far; pointer actions and
+`menu-select` take the option and wait as usual. A press on the fixture
+settled in 166 to 184 ms with it and 353 to 398 ms without.[^mac] The
+fixture flows on Linux, on Sway:[^run]
+
+| Step | 2.2.0 | Default | `quick` |
+|---|---:|---:|---:|
+| `set-value` on a field | 318 ms | 319 ms | 68 ms |
+| `press` on a switch | 320 ms | 319 ms | 180 ms |
+| `press` on a button | 318 ms | 318 ms | 320 ms |
+| A context menu's item | 321 ms | 322 ms | 86 ms |
+| A real click | 427 ms | 428 ms | 176 ms |
+| A real click that changes no element | 426 ms | 426 ms | 426 ms |
+| Real `scroll` | 427 ms | 429 ms | 178 ms |
+| `focus` by a click, which only moves focus | 426 ms | 428 ms | 428 ms |
+| Real `type` | 679 ms | 679 ms | 430 ms |
+| A real `key` that changes no element | 679 ms | 680 ms | 680 ms |
+| `paste` | 984 ms | 979 ms | 731 ms |
+| `menu-select` two levels deep | 947 ms | 949 ms | 697 ms |
+| All 30 action steps | 15.6 s | 15.6 s | 12.4 s |
 
 A button pressed through accessibility gains nothing because GTK itself
 waits 250 ms before it clicks (see
-[platform quirks](/research/implementation-notes.md)); the old wait covered
-that by 50 ms, and the new one reads 50 ms after the click's own events,
-whenever they come. Over 24 actions (a menu opened and closed with
-Escape, a sheet, a switch, a key) the changes reported were the same as
-the old code's. Real-input steps under KWin time out on the test machine
-with and without the change, so KWin wasn't compared.
+[platform quirks](/research/implementation-notes.md)). Over 24 actions (a
+menu opened and closed with Escape, a sheet, a switch, a key) the changes
+`quick` reported on Linux were the same as 2.2.0's. Real-input steps under
+KWin time out on the test machine with and without the change, so KWin
+wasn't compared.
+
+Two things would make this safer to use. Flows can't check an action's
+list of changes, so no flow caught either wrong report; and the fixture
+has no control whose effect comes late, so the Mac checks used a throwaway
+app.
 
 [^skyfall]: Skyfall's source, read in full
 [^e2e]: Skyfall's latency log
 [^run]: Fixture flow timings on Linux
+[^mac]: Checks on the Mac

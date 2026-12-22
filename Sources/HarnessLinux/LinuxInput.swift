@@ -30,7 +30,7 @@ extension LinuxDesktop {
         }
         let modifiers = try xkbModifiers(KeyChord.modifiers(named: params.modifiers))
         let (token, waited) = try await context.takeTurn()
-        let changes = await watch(place)
+        let changes = await watch(place, quick: params.quick)
         let performed: String
         do {
             try await bringForward(place.placed!, of: place.ref.name, with: compositor)
@@ -109,7 +109,7 @@ extension LinuxDesktop {
             params.value, params.action == .key ? "key needs a combination, e.g. enter" : "\(params.action.rawValue) needs text"
         )
         let (token, waited) = try await context.takeTurn()
-        let changes = await watch(place)
+        let changes = await watch(place, quick: params.quick)
         let performed: String
         var notices = place.notices + [waited].compactMap { $0 }
         do {

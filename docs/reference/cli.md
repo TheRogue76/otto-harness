@@ -429,7 +429,7 @@ OPTIONS:
 OVERVIEW: Press a button, checkbox, tab, menu button or any element with a press action (through
 AX; your cursor stays put).
 
-USAGE: otto press [<ref>] [--text <text>] [--role <role>] [--id <id>] [--exact] [--ocr] --app <app> [--window <window>] [--no-diff] [--json]
+USAGE: otto press [<ref>] [--text <text>] [--role <role>] [--id <id>] [--exact] [--ocr] --app <app> [--window <window>] [--no-diff] [--quick] [--json]
 
 ARGUMENTS:
   <ref>                   Ref from snapshot or find, e.g. k12.
@@ -446,6 +446,9 @@ OPTIONS:
   -w, --window <window>   Window ID from `windows`, or part of the window's title; defaults to the
                           focused window.
   --no-diff               Don't wait for the UI to settle or report changes.
+  --quick                 Report what changed as soon as the app's own change events pause instead
+                          of waiting the full time; a change that lands a moment later isn't
+                          reported.
   --json                  Print JSON instead of text.
   --version               Show the version.
   -h, --help              Show help information.
@@ -456,7 +459,7 @@ OPTIONS:
 ```text
 OVERVIEW: Set a text field, slider, checkbox or other value directly.
 
-USAGE: otto set-value [<ref>] [--text <text>] [--role <role>] [--id <id>] [--exact] [--ocr] --value <value> --app <app> [--window <window>] [--no-diff] [--json]
+USAGE: otto set-value [<ref>] [--text <text>] [--role <role>] [--id <id>] [--exact] [--ocr] --value <value> --app <app> [--window <window>] [--no-diff] [--quick] [--json]
 
 ARGUMENTS:
   <ref>                   Ref from snapshot or find, e.g. k12.
@@ -474,6 +477,9 @@ OPTIONS:
   -w, --window <window>   Window ID from `windows`, or part of the window's title; defaults to the
                           focused window.
   --no-diff               Don't wait for the UI to settle or report changes.
+  --quick                 Report what changed as soon as the app's own change events pause instead
+                          of waiting the full time; a change that lands a moment later isn't
+                          reported.
   --json                  Print JSON instead of text.
   --version               Show the version.
   -h, --help              Show help information.
@@ -485,7 +491,7 @@ OPTIONS:
 OVERVIEW: Type text at the cursor of the focused element (or --into a ref), without moving your
 cursor.
 
-USAGE: otto type <text> [--into <into>] [--real] --app <app> [--window <window>] [--no-diff] [--json]
+USAGE: otto type <text> [--into <into>] [--real] --app <app> [--window <window>] [--no-diff] [--quick] [--json]
 
 ARGUMENTS:
   <text>                  The text to type.
@@ -499,6 +505,9 @@ OPTIONS:
   -w, --window <window>   Window ID from `windows`, or part of the window's title; defaults to the
                           focused window.
   --no-diff               Don't wait for the UI to settle or report changes.
+  --quick                 Report what changed as soon as the app's own change events pause instead
+                          of waiting the full time; a change that lands a moment later isn't
+                          reported.
   --json                  Print JSON instead of text.
   --version               Show the version.
   -h, --help              Show help information.
@@ -510,7 +519,7 @@ OPTIONS:
 OVERVIEW: Paste text at the cursor of the focused element (or --into a ref) through the clipboard,
 for apps that ignore typing; your clipboard is put back.
 
-USAGE: otto paste <text> [--into <into>] [--real] --app <app> [--window <window>] [--no-diff] [--json]
+USAGE: otto paste <text> [--into <into>] [--real] --app <app> [--window <window>] [--no-diff] [--quick] [--json]
 
 ARGUMENTS:
   <text>                  The text to paste.
@@ -523,6 +532,9 @@ OPTIONS:
   -w, --window <window>   Window ID from `windows`, or part of the window's title; defaults to the
                           focused window.
   --no-diff               Don't wait for the UI to settle or report changes.
+  --quick                 Report what changed as soon as the app's own change events pause instead
+                          of waiting the full time; a change that lands a moment later isn't
+                          reported.
   --json                  Print JSON instead of text.
   --version               Show the version.
   -h, --help              Show help information.
@@ -534,7 +546,7 @@ OPTIONS:
 OVERVIEW: Send a key or shortcut to an app, e.g. return, esc, cmd+s, ⇧⌘N (letters and digits follow
 the current keyboard layout).
 
-USAGE: otto key <combo> [--real] --app <app> [--window <window>] [--no-diff] [--json]
+USAGE: otto key <combo> [--real] --app <app> [--window <window>] [--no-diff] [--quick] [--json]
 
 ARGUMENTS:
   <combo>                 The key combination.
@@ -547,6 +559,9 @@ OPTIONS:
   -w, --window <window>   Window ID from `windows`, or part of the window's title; defaults to the
                           focused window.
   --no-diff               Don't wait for the UI to settle or report changes.
+  --quick                 Report what changed as soon as the app's own change events pause instead
+                          of waiting the full time; a change that lands a moment later isn't
+                          reported.
   --json                  Print JSON instead of text.
   --version               Show the version.
   -h, --help              Show help information.
@@ -557,7 +572,7 @@ OPTIONS:
 ```text
 OVERVIEW: Give an element keyboard focus.
 
-USAGE: otto focus [<ref>] [--text <text>] [--role <role>] [--id <id>] [--exact] [--ocr] --app <app> [--window <window>] [--no-diff] [--json]
+USAGE: otto focus [<ref>] [--text <text>] [--role <role>] [--id <id>] [--exact] [--ocr] --app <app> [--window <window>] [--no-diff] [--quick] [--json]
 
 ARGUMENTS:
   <ref>                   Ref from snapshot or find, e.g. k12.
@@ -574,6 +589,9 @@ OPTIONS:
   -w, --window <window>   Window ID from `windows`, or part of the window's title; defaults to the
                           focused window.
   --no-diff               Don't wait for the UI to settle or report changes.
+  --quick                 Report what changed as soon as the app's own change events pause instead
+                          of waiting the full time; a change that lands a moment later isn't
+                          reported.
   --json                  Print JSON instead of text.
   --version               Show the version.
   -h, --help              Show help information.
@@ -584,7 +602,7 @@ OPTIONS:
 ```text
 OVERVIEW: Select a row, tab or item.
 
-USAGE: otto select [<ref>] [--text <text>] [--role <role>] [--id <id>] [--exact] [--ocr] --app <app> [--window <window>] [--no-diff] [--json]
+USAGE: otto select [<ref>] [--text <text>] [--role <role>] [--id <id>] [--exact] [--ocr] --app <app> [--window <window>] [--no-diff] [--quick] [--json]
 
 ARGUMENTS:
   <ref>                   Ref from snapshot or find, e.g. k12.
@@ -601,6 +619,9 @@ OPTIONS:
   -w, --window <window>   Window ID from `windows`, or part of the window's title; defaults to the
                           focused window.
   --no-diff               Don't wait for the UI to settle or report changes.
+  --quick                 Report what changed as soon as the app's own change events pause instead
+                          of waiting the full time; a change that lands a moment later isn't
+                          reported.
   --json                  Print JSON instead of text.
   --version               Show the version.
   -h, --help              Show help information.
@@ -611,7 +632,7 @@ OPTIONS:
 ```text
 OVERVIEW: Scroll an element into view.
 
-USAGE: otto scroll-to [<ref>] [--text <text>] [--role <role>] [--id <id>] [--exact] [--ocr] --app <app> [--window <window>] [--no-diff] [--json]
+USAGE: otto scroll-to [<ref>] [--text <text>] [--role <role>] [--id <id>] [--exact] [--ocr] --app <app> [--window <window>] [--no-diff] [--quick] [--json]
 
 ARGUMENTS:
   <ref>                   Ref from snapshot or find, e.g. k12.
@@ -628,6 +649,9 @@ OPTIONS:
   -w, --window <window>   Window ID from `windows`, or part of the window's title; defaults to the
                           focused window.
   --no-diff               Don't wait for the UI to settle or report changes.
+  --quick                 Report what changed as soon as the app's own change events pause instead
+                          of waiting the full time; a change that lands a moment later isn't
+                          reported.
   --json                  Print JSON instead of text.
   --version               Show the version.
   -h, --help              Show help information.
@@ -638,7 +662,7 @@ OPTIONS:
 ```text
 OVERVIEW: Step a slider or stepper up.
 
-USAGE: otto increment [<ref>] [--text <text>] [--role <role>] [--id <id>] [--exact] [--ocr] [--count <count>] --app <app> [--window <window>] [--no-diff] [--json]
+USAGE: otto increment [<ref>] [--text <text>] [--role <role>] [--id <id>] [--exact] [--ocr] [--count <count>] --app <app> [--window <window>] [--no-diff] [--quick] [--json]
 
 ARGUMENTS:
   <ref>                   Ref from snapshot or find, e.g. k12.
@@ -656,6 +680,9 @@ OPTIONS:
   -w, --window <window>   Window ID from `windows`, or part of the window's title; defaults to the
                           focused window.
   --no-diff               Don't wait for the UI to settle or report changes.
+  --quick                 Report what changed as soon as the app's own change events pause instead
+                          of waiting the full time; a change that lands a moment later isn't
+                          reported.
   --json                  Print JSON instead of text.
   --version               Show the version.
   -h, --help              Show help information.
@@ -666,7 +693,7 @@ OPTIONS:
 ```text
 OVERVIEW: Step a slider or stepper down.
 
-USAGE: otto decrement [<ref>] [--text <text>] [--role <role>] [--id <id>] [--exact] [--ocr] [--count <count>] --app <app> [--window <window>] [--no-diff] [--json]
+USAGE: otto decrement [<ref>] [--text <text>] [--role <role>] [--id <id>] [--exact] [--ocr] [--count <count>] --app <app> [--window <window>] [--no-diff] [--quick] [--json]
 
 ARGUMENTS:
   <ref>                   Ref from snapshot or find, e.g. k12.
@@ -684,6 +711,9 @@ OPTIONS:
   -w, --window <window>   Window ID from `windows`, or part of the window's title; defaults to the
                           focused window.
   --no-diff               Don't wait for the UI to settle or report changes.
+  --quick                 Report what changed as soon as the app's own change events pause instead
+                          of waiting the full time; a change that lands a moment later isn't
+                          reported.
   --json                  Print JSON instead of text.
   --version               Show the version.
   -h, --help              Show help information.
@@ -702,7 +732,7 @@ left out when the app has only one, and a path of just the extra presses it (for
 window or act on a click). Extras that ignore an accessibility press and open only on a click, such
 as SwiftUI's window-style ones, need --real; the window they open then stays open.
 
-USAGE: otto menu-select [<path> ...] --app <app> [--no-activate] [--extras] [--real] [--no-diff] [--json]
+USAGE: otto menu-select [<path> ...] --app <app> [--no-activate] [--extras] [--real] [--no-diff] [--quick] [--json]
 
 ARGUMENTS:
   <path>                  Menu titles down to the item; with --extras, the extra's name first.
@@ -715,6 +745,9 @@ OPTIONS:
   --real                  With --extras: click the extra with the real mouse, for extras that open
                           only on a click (SwiftUI's window-style ones).
   --no-diff               Don't wait for the UI to settle or report changes.
+  --quick                 Report what changed as soon as the app's own change events pause instead
+                          of waiting the full time; a change that lands a moment later isn't
+                          reported.
   --json                  Print JSON instead of text.
   --version               Show the version.
   -h, --help              Show help information.
@@ -868,6 +901,9 @@ OPTIONS:
   --real                  Use the real mouse without trying the background first.
   --modifiers <modifiers> Keys held during the action, comma-separated: cmd,shift,opt,ctrl.
   --no-diff               Don't wait for the UI to settle or report changes.
+  --quick                 Report what changed as soon as the app's own change events pause instead
+                          of waiting the full time; a change that lands a moment later isn't
+                          reported.
   --json                  Print JSON instead of text.
   --version               Show the version.
   -h, --help              Show help information.
@@ -903,6 +939,9 @@ OPTIONS:
                           focused window.
   --dwell <dwell>         Seconds to stay. (default: 1.2)
   --no-diff               Don't wait for the UI to settle or report changes.
+  --quick                 Report what changed as soon as the app's own change events pause instead
+                          of waiting the full time; a change that lands a moment later isn't
+                          reported.
   --json                  Print JSON instead of text.
   --version               Show the version.
   -h, --help              Show help information.
@@ -955,6 +994,9 @@ OPTIONS:
                           focused window.
   --modifiers <modifiers> Keys held during the action, comma-separated: cmd,shift,opt,ctrl.
   --no-diff               Don't wait for the UI to settle or report changes.
+  --quick                 Report what changed as soon as the app's own change events pause instead
+                          of waiting the full time; a change that lands a moment later isn't
+                          reported.
   --json                  Print JSON instead of text.
   --version               Show the version.
   -h, --help              Show help information.
@@ -995,6 +1037,9 @@ OPTIONS:
   -w, --window <window>   Window ID from `windows`, or part of the window's title; defaults to the
                           focused window.
   --no-diff               Don't wait for the UI to settle or report changes.
+  --quick                 Report what changed as soon as the app's own change events pause instead
+                          of waiting the full time; a change that lands a moment later isn't
+                          reported.
   --json                  Print JSON instead of text.
   --version               Show the version.
   -h, --help              Show help information.
@@ -1038,6 +1083,9 @@ OPTIONS:
   --down <down>           Points to move down. (default: 0.0)
   --duration <duration>   Seconds the move takes. (default: 0.3)
   --no-diff               Don't wait for the UI to settle or report changes.
+  --quick                 Report what changed as soon as the app's own change events pause instead
+                          of waiting the full time; a change that lands a moment later isn't
+                          reported.
   --json                  Print JSON instead of text.
   --version               Show the version.
   -h, --help              Show help information.
@@ -1073,6 +1121,9 @@ OPTIONS:
                           focused window.
   --hold <hold>           Seconds to hold. (default: 1.0)
   --no-diff               Don't wait for the UI to settle or report changes.
+  --quick                 Report what changed as soon as the app's own change events pause instead
+                          of waiting the full time; a change that lands a moment later isn't
+                          reported.
   --json                  Print JSON instead of text.
   --version               Show the version.
   -h, --help              Show help information.

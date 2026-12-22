@@ -31,7 +31,7 @@ extension LinuxDesktop {
             throw RPCError(code: RPCErrorCode.disabled, message: "\(name) is disabled, so nothing happened.")
         }
         let element = Element(bus: place.app.bus, item: item, connection: place.connection, name: name)
-        let changes = await watch(place)
+        let changes = await watch(place, quick: params.quick)
         let performed: String
         switch params.action {
         case .press:
@@ -156,10 +156,11 @@ extension LinuxDesktop {
     static let fixedSettle = Duration.milliseconds(300)
     static let settlePacer = SettlePacer(quiet: .milliseconds(50), silent: fixedSettle)
 
-    /// A watch on the changes the place's app reports from now, for `settle`; nil when its
-    /// events can't be listened for.
-    static func watch(_ place: Place) async -> ChangeWatch? {
-        await ATSPIChanges.shared.watch(place.app.bus, on: place.connection)
+    /// A watch on the changes the place's app reports from now, for `settle`; nil unless the
+    /// call asked for `quick`, or when its events can't be listened for.
+    static func watch(_ place: Place, quick: Bool?) async -> ChangeWatch? {
+        guard quick == true else { return nil }
+        return await ATSPIChanges.shared.watch(place.app.bus, on: place.connection)
     }
 
     /// Waits for the window to settle after an action and reports what changed: until the app's

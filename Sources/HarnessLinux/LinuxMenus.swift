@@ -116,7 +116,7 @@ extension LinuxDesktop {
                 throw error
             }
         }
-        let changes = await watch(place)
+        let changes = await watch(place, quick: params.quick)
         try await pressNode(chosen, in: place)
         let shaper = TreeShaper(window: place.frame, maxNodes: 1, maxDepth: 0, ref: registrar(place))
         let node = shaper.makeNode(chosen, visible: chosen.frame)

@@ -27,6 +27,10 @@ that start an app with launch arguments and so can't use your running copy, and 
 while the flow runs. The full format is in
 [flows](../knowledge/design/flows.md).
 
+Action steps take `quick: true` to report what changed as soon as the app's own change
+events pause instead of waiting the full time, as `--quick` does; `quick: true` at the top
+of a flow does that for every action step that doesn't say `quick: false`.
+
 ## Running
 
 ```bash

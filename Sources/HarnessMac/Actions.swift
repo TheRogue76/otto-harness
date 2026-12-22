@@ -201,7 +201,7 @@ extension ActionService {
         let performed: String
         var foreground: RealInputSession?
         var menuTurn: UUID?
-        var changes = await watchChanges(diff: params.diff, window: window, app: app)
+        var changes = await watchChanges(diff: params.diff, quick: params.quick, window: window, app: app)
         switch params.action {
         case .press:
             if let action = try? pressAction(for: target, name: name) {
@@ -249,7 +249,7 @@ extension ActionService {
                     let session = try await RealInputSession.begin(app: app, window: window, context: context, keyboard: false)
                     if session.waited, params.diff {
                         before = Settle.Capture.take(window: window, app: app)
-                        changes = await watchChanges(diff: params.diff, window: window, app: app)
+                        changes = await watchChanges(diff: params.diff, quick: params.quick, window: window, app: app)
                     }
                     do { try await session.click(at: point) } catch { await session.end(); await session.finish(); throw error }
                     await session.end()
@@ -336,7 +336,7 @@ extension ActionService {
                 let session = try await RealInputSession.begin(app: app, window: window, context: context, keyboard: true)
                 if session.waited, params.diff {
                     before = Settle.Capture.take(window: window, app: app)
-                    changes = await watchChanges(diff: params.diff, window: window, app: app)
+                    changes = await watchChanges(diff: params.diff, quick: params.quick, window: window, app: app)
                 }
                 do {
                     try await session.click(at: point)
@@ -359,7 +359,7 @@ extension ActionService {
             let session = try await RealInputSession.begin(app: app, window: window, context: context, keyboard: true)
             if session.waited, params.diff {
                 before = Settle.Capture.take(window: window, app: app)
-                changes = await watchChanges(diff: params.diff, window: window, app: app)
+                changes = await watchChanges(diff: params.diff, quick: params.quick, window: window, app: app)
             }
             do { try await session.type(text) } catch { await session.end(); await session.finish(); throw error }
             await session.end()
@@ -397,7 +397,7 @@ extension ActionService {
                     let session = try await RealInputSession.begin(app: app, window: window, context: context, keyboard: true)
                     if session.waited, params.diff {
                         before = Settle.Capture.take(window: window, app: app)
-                        changes = await watchChanges(diff: params.diff, window: window, app: app)
+                        changes = await watchChanges(diff: params.diff, quick: params.quick, window: window, app: app)
                     }
                     do { try await session.key(combo) } catch { await session.end(); await session.finish(); throw error }
                     await session.end()
@@ -424,7 +424,7 @@ extension ActionService {
             let session = try await RealInputSession.begin(app: app, window: window, context: context, keyboard: true)
             if session.waited, params.diff {
                 before = Settle.Capture.take(window: window, app: app)
-                changes = await watchChanges(diff: params.diff, window: window, app: app)
+                changes = await watchChanges(diff: params.diff, quick: params.quick, window: window, app: app)
             }
             do { try await session.key(combo) } catch { await session.end(); await session.finish(); throw error }
             await session.end()
@@ -504,9 +504,10 @@ extension ActionService {
     }
 
     /// A watch on the accessibility notifications the app posts from now, for `Settle.finish`; nil
-    /// without a diff, on a simulator's window, or when the app can't be observed.
-    static func watchChanges(diff: Bool, window: WindowService.Window, app: AppRef) async -> ChangeWatch? {
-        guard diff, !window.isSimulator else { return nil }
+    /// unless the call asked for `quick`, without a diff, on a simulator's window, or when the app
+    /// can't be observed.
+    static func watchChanges(diff: Bool, quick: Bool?, window: WindowService.Window, app: AppRef) async -> ChangeWatch? {
+        guard quick == true, diff, !window.isSimulator else { return nil }
         return await AXChanges.shared.watch(app.pid)
     }
 

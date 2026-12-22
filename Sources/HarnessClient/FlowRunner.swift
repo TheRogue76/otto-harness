@@ -261,11 +261,16 @@ public final class FlowRunner {
         case let .act(action, selector, value, count, real):
             actionResults.append(try caller.call(
                 ActMethod.self,
-                .init(target: target, element: selector, action: action, value: value, count: count, diff: true, real: real),
+                .init(
+                    target: target, element: selector, action: action, value: value, count: count, diff: true, real: real,
+                    quick: step.quick == true ? true : nil
+                ),
                 timeout: 60
             ))
         case let .menu(path, extras, real):
-            let params = MenuSelectMethod.Params(app: target.app, path: path, extras: extras ? true : nil, real: real ? true : nil)
+            let params = MenuSelectMethod.Params(
+                app: target.app, path: path, extras: extras ? true : nil, real: real ? true : nil, quick: step.quick == true ? true : nil
+            )
             actionResults.append(try caller.call(MenuSelectMethod.self, params, timeout: 60))
         case let .window(action, x, y, width, height):
             actionResults.append(try caller.call(
@@ -279,7 +284,7 @@ public final class FlowRunner {
                     toPoint: pointer.toPoint, toTarget: target.drop(app: pointer.toApp.map(resolve), window: pointer.toWindow),
                     modifiers: pointer.modifiers, dx: pointer.dx, dy: pointer.dy,
                     hold: pointer.hold ?? 0.3, duration: pointer.duration ?? (pointer.action == .swipe ? 0.3 : 0.6),
-                    real: pointer.real ? true : nil
+                    real: pointer.real ? true : nil, quick: step.quick == true ? true : nil
                 ),
                 timeout: 60
             ))

@@ -177,6 +177,7 @@ No parameters.
 | `exact` | boolean | text must match the whole label, value or identifier. |
 | `id` | string | Instead of a ref: exact accessibility identifier. |
 | `ocr` | boolean | pointer only: find text in the window's pixels with text recognition instead of the tree. |
+| `quick` | boolean | Report what changed as soon as the app's own change events pause instead of waiting the full time; a change that lands a moment later isn't reported (default false). |
 | `real` | boolean | type/key/paste only: real keystrokes to the frontmost app. |
 | `ref` | string | Ref from snapshot or find, e.g. k12. |
 | `role` | string | Instead of a ref: role such as button, textfield, switch, tab, menuitem. |
@@ -201,6 +202,7 @@ No parameters.
 | `id` | string | Instead of a ref: exact accessibility identifier. |
 | `modifiers` | array of string | Held keys: cmd, shift, opt, ctrl. |
 | `ocr` | boolean | pointer only: find text in the window's pixels with text recognition instead of the tree. |
+| `quick` | boolean | Report what changed as soon as the app's own change events pause instead of waiting the full time; a change that lands a moment later isn't reported (default false). |
 | `real` | boolean | Click or scroll with the real mouse without trying the background first. |
 | `ref` | string | Ref from snapshot or find, e.g. k12. |
 | `role` | string | Instead of a ref: role such as button, textfield, switch, tab, menuitem. |
@@ -241,6 +243,7 @@ No parameters.
 | `diff` | boolean | Report what changed (default true). |
 | `extras` | boolean | Choose from the app's menu bar extras (status items) instead of its menu bar. |
 | `path` | array of string | Menu titles down to the item; with extras, the extra's name first. |
+| `quick` | boolean | Report what changed as soon as the app's own change events pause instead of waiting the full time; a change that lands a moment later isn't reported (default false). |
 | `real` | boolean | With extras: click the extra with the real mouse, for extras that open only on a click (SwiftUI's window-style ones); the window it opens stays open. |
 
 ## window

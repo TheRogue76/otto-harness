@@ -567,3 +567,85 @@ struct BatchTests {
         #expect(Batch.render(result, observe: .snapshot).contains("Stopped at steps 2 (press id=Missing): Nothing matches “Missing”.\n"))
     }
 }
+
+struct FlowQuickTests {
+    @Test func anActionStepCanAskForAQuickWait() throws {
+        let flow = try FlowParser.parse("""
+        app: Finder
+        steps:
+          - press: { id: a, quick: true }
+          - set-value: { id: name, value: Ada, quick: true }
+          - type: { text: hello, quick: true }
+          - key: { combo: cmd+s, quick: true }
+          - menu: { path: [File, Close], quick: true }
+          - click: { id: canvas, quick: true }
+          - scroll: { id: rows, down: 300, quick: false }
+          - drag: { from: { text: a.txt }, to: { x: 40, y: 60 }, quick: true }
+          - press: { id: b }
+        """)
+        #expect(flow.steps.map(\.quick) == [true, true, true, true, true, true, false, true, nil])
+        #expect(throws: FlowError.self) { try FlowParser.parse("app: X\nsteps:\n  - wait: { id: a, quick: true }\n") }
+        #expect(throws: FlowError.self) { try FlowParser.parse("app: X\nsteps:\n  - press: { id: a, quick: maybe }\n") }
+    }
+
+    @Test func aFlowCanMakeEveryActionStepQuick() throws {
+        let flow = try FlowParser.parse("""
+        app: Finder
+        quick: true
+        setup:
+          - press: { id: reset }
+        steps:
+          - press: OK
+          - menu: [File, Close]
+          - wait: { id: done }
+          - click: { id: canvas }
+        teardown:
+          - key: escape
+        """)
+        #expect(flow.setup.map(\.quick) == [true])
+        #expect(flow.steps.map(\.quick) == [true, true, nil, true])
+        #expect(flow.teardown.map(\.quick) == [true])
+        #expect(try FlowParser.parse("app: X\nsteps:\n  - press: OK\n").steps[0].quick == nil)
+        #expect(throws: FlowError.self) { try FlowParser.parse("app: X\nquick: soon\nsteps:\n  - press: OK\n") }
+    }
+
+    @Test func aStepOverridesTheFlowsQuick() throws {
+        let flow = try FlowParser.parse("""
+        app: Finder
+        quick: true
+        steps:
+          - press: { id: a, quick: false }
+          - press: { id: b }
+        """)
+        #expect(flow.steps.map(\.quick) == [false, true])
+    }
+
+    @Test func theRunnerAsksTheHelperForAQuickWaitOnlyWhenTheStepDoes() throws {
+        let helper = FakeHelper { _, _, _ in try actionResult() }
+        let flow = try FlowParser.parse("""
+        app: Finder
+        steps:
+          - press: { id: a, quick: true }
+          - press: { id: b }
+          - menu: { path: [File, Close], quick: true }
+          - menu: [File, Close]
+          - click: { id: canvas, quick: true }
+          - click: { id: canvas }
+        """)
+        let result = FlowRunner(caller: helper, artifactsRoot: NSTemporaryDirectory(), sleep: { _ in }).run(flow)
+        #expect(result.passed)
+        let acts = try helper.calls.filter { $0.method == ActMethod.name }.map { try $0.params.decode(as: ActMethod.Params.self) }
+        let menus = try helper.calls.filter { $0.method == MenuSelectMethod.name }.map { try $0.params.decode(as: MenuSelectMethod.Params.self) }
+        let pointers = try helper.calls.filter { $0.method == PointerMethod.name }.map { try $0.params.decode(as: PointerMethod.Params.self) }
+        #expect(acts.map(\.quick) == [true, nil])
+        #expect(menus.map(\.quick) == [true, nil])
+        #expect(pointers.map(\.quick) == [true, nil])
+    }
+
+    @Test func aBatchStepCanAskForAQuickWait() throws {
+        let quick: [String: Any] = ["press": ["id": "a", "quick": true] as [String: Any]]
+        let plain: [String: Any] = ["press": ["id": "b"]]
+        let flow = try Batch.flow(steps: [quick, plain], app: "Finder", window: nil)
+        #expect(flow.steps.map(\.quick) == [true, nil])
+    }
+}
