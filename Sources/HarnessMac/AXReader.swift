@@ -47,6 +47,13 @@ public struct AXReader {
         self.rowsOutOfView = rowsOutOfView
     }
 
+    public init(_ limits: ReadLimits, valueLimit: Int = 300, rowsOutOfView: RowsOutOfView = .last) {
+        self.init(
+            maxNodes: limits.maxNodes, maxDepth: limits.maxDepth, timeBudget: limits.timeBudget,
+            valueLimit: valueLimit, rowsOutOfView: rowsOutOfView
+        )
+    }
+
     private static let attributeNames = [
         "AXRole", "AXSubrole", "AXTitle", "AXDescription", "AXPlaceholderValue", "AXValue",
         "AXIdentifier", "AXEnabled", "AXFocused", "AXSelected", "AXPosition", "AXSize", "AXChildren", "AXURL", "AXIndex",
@@ -92,7 +99,9 @@ public struct AXReader {
         var read: [RawNode] = []
         for row in rows {
             guard budget.nodes < maxNodes, Date() <= deadline else { break }
-            read.append(reader.read(row, depth: depth, path: [], budget: budget))
+            var node = reader.read(row, depth: depth, path: [], budget: budget)
+            node.putOff = true
+            read.append(node)
         }
         return read
     }
@@ -107,6 +116,7 @@ public struct AXReader {
     }
 
     private func read(_ element: AXUIElement, depth: Int, path: [Int], budget: Budget) -> RawNode {
+        let started = Date()
         budget.nodes += 1
         var values: CFArray?
         AXUIElementCopyMultipleAttributeValues(element, Self.attributeNames as CFArray, AXCopyMultipleAttributeOptions(), &values)
@@ -141,9 +151,11 @@ public struct AXReader {
         let children = (at(12) as? [AXUIElement]) ?? []
         guard depth < maxDepth else {
             node.unread = children.count
+            node.readSeconds = Date().timeIntervalSince(started)
             return node
         }
         let outOfView = rowsOutOfView(of: element, role: node.role, children: children)
+        node.readSeconds = Date().timeIntervalSince(started)
         var later = LaterRows(path: path, depth: depth + 1, before: [], beforeAt: 0, after: [], afterAt: 0)
         var seenVisibleRow = false
         for (index, child) in children.enumerated() {
@@ -176,7 +188,9 @@ public struct AXReader {
             if later.after.isEmpty { later.afterAt = node.children.count }
             switch rowsOutOfView {
             case .skip: node.rowsOutOfView = outOfView.count
-            case .last: budget.later.append(later)
+            case .last:
+                node.rowsPutOff = later.before.count + later.after.count
+                budget.later.append(later)
             case .read: break
             }
         }

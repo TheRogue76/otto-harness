@@ -15,7 +15,8 @@ extension PointerService {
         let treeNotice = try await Snapshotter.prepare(window, app: app)
         var dropNotice: Notice?
         if let drop { dropNotice = try await Snapshotter.prepare(drop.window, app: drop.app) }
-        var before = params.diff ? Settle.Capture.take(window: window, app: app) : nil
+        let windowRead = params.diff ? ElementResolver.sharedRead(for: params.element, window: window) : nil
+        var before = params.diff ? Settle.Capture.take(window: window, app: app, from: windowRead) : nil
         var dropBefore = params.diff ? drop.map { Settle.Capture.take(window: $0.window, app: $0.app) } : nil
         let flags = try modifierFlags(params.modifiers)
 
@@ -23,7 +24,7 @@ extension PointerService {
         if window.isSimulator, params.action == .scroll || params.action == .swipe, start == nil, params.element == nil {
             start = Point(x: (window.space.size.width / 2).rounded(), y: (window.space.size.height / 2).rounded())
         }
-        var target = try await place(params.element, point: start, window: window, app: app, role: "target")
+        var target = try await place(params.element, point: start, window: window, app: app, role: "target", read: windowRead)
         if window.isSimulator, params.action == .scroll,
            let paged = await scrollSimulatorPages(params, target: target, window: window, app: app, before: before) {
             return paged
@@ -193,9 +194,10 @@ extension PointerService {
     }
 
     /// An element's on-screen center (scrolling it into view through AX if it can), or a
-    /// window-relative point, as a global point.
+    /// window-relative point, as a global point; `read`, a read of the window from
+    /// `ElementResolver.sharedRead`, is searched in place of a new one.
     static func place(
-        _ selector: ElementSelector?, point: Point?, window: WindowService.Window, app: AppRef, role: String
+        _ selector: ElementSelector?, point: Point?, window: WindowService.Window, app: AppRef, role: String, read: RawNode? = nil
     ) async throws -> Placement {
         if let selector, selector.ocr == true {
             return try await placeByText(selector, window: window, app: app)
@@ -204,7 +206,7 @@ extension PointerService {
             let deadline = Date().addingTimeInterval(SimulatorScrolling.budget)
             var target = window.isSimulator && selector.ref == nil
                 ? try await SimulatorScrolling.reveal(selector, window: window, app: app, deadline: deadline)
-                : try await ElementResolver.resolve(selector, window: window, app: app, allowFocused: false)
+                : try await ElementResolver.resolve(selector, window: window, app: app, allowFocused: false, read: read)
             if window.isSimulator, !SimulatorInput.inReach(target.visible, window: window),
                await SimulatorInput.scrollIntoView(target.element, window: window, deadline: deadline) {
                 target = ElementResolver.single(target.element, clip: window.space.frame)

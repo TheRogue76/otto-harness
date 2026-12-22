@@ -12,10 +12,15 @@ struct ResolvedElement {
 }
 
 enum ElementResolver {
+    /// How much of the window a search for a selector reads.
+    static let searchLimits = ReadLimits(maxNodes: 8000, maxDepth: 80, timeBudget: 5)
+
     /// A ref, a selector, or (when allowed) the app's focused element; with `orWindow`, the window
-    /// itself when accessibility knows of no focused element.
+    /// itself when accessibility knows of no focused element. `read`, a read of the window from
+    /// `sharedRead`, is searched in place of a new one.
     static func resolve(
-        _ selector: ElementSelector?, window: WindowService.Window, app: AppRef, allowFocused: Bool, orWindow: Bool = false
+        _ selector: ElementSelector?, window: WindowService.Window, app: AppRef, allowFocused: Bool, orWindow: Bool = false,
+        read: RawNode? = nil
     ) async throws -> ResolvedElement {
         let clip = window.space.frame
         if let ref = selector?.ref {
@@ -23,7 +28,7 @@ enum ElementResolver {
             return single(element, clip: clip)
         }
         if let selector, !selector.isEmpty {
-            var hits = search(selector, window: window)
+            var hits = search(selector, window: window, in: read)
             if hits.isEmpty, window.isSimulator {
                 let deadline = Date().addingTimeInterval(5)
                 while hits.isEmpty, Date() < deadline {
@@ -71,10 +76,23 @@ enum ElementResolver {
         return ResolvedElement(element: element, raw: hit.raw, visible: hit.visible)
     }
 
-    /// Matches for the selector in the target's content.
-    static func search(_ selector: ElementSelector, window: WindowService.Window) -> [ElementSearch.Hit] {
-        let raw = AXReader(maxNodes: 8000, maxDepth: 80, timeBudget: 5).read(window.content)
-        return ElementSearch.search(raw, for: selector, clip: window.space.frame, limit: 60)
+    /// Matches for the selector in the target's content: in `read`, a read of it within
+    /// `searchLimits`, or else in a new read.
+    static func search(_ selector: ElementSelector, window: WindowService.Window, in read: RawNode? = nil) -> [ElementSearch.Hit] {
+        ElementSearch.search(read ?? self.read(window), for: selector, clip: window.space.frame, limit: 60)
+    }
+
+    /// The target's content, read within `searchLimits` with rows out of view read last.
+    static func read(_ window: WindowService.Window) -> RawNode {
+        AXReader(searchLimits).read(window.content)
+    }
+
+    /// One read of the window for both the search for `selector` and the "before" capture, which
+    /// `Settle.Capture.take(window:app:from:)` cuts from it; nil when the search wouldn't read the
+    /// window: for a ref, no selector, text recognition, or a simulator's screen.
+    static func sharedRead(for selector: ElementSelector?, window: WindowService.Window) -> RawNode? {
+        guard let selector, selector.ref == nil, !selector.isEmpty, selector.ocr != true, !window.isSimulator else { return nil }
+        return read(window)
     }
 
     /// The text field being edited on a simulator's screen.
@@ -156,7 +174,8 @@ extension ActionService {
         try OwnUI.refuse(app)
         try await context.claim(window, app: app)
         let treeNotice = try await Snapshotter.prepare(window, app: app)
-        var before = params.diff ? Settle.Capture.take(window: window, app: app) : nil
+        let windowRead = params.diff ? ElementResolver.sharedRead(for: params.element, window: window) : nil
+        var before = params.diff ? Settle.Capture.take(window: window, app: app, from: windowRead) : nil
 
         if params.element?.ocr == true {
             throw RPCError(
@@ -173,7 +192,8 @@ extension ActionService {
         } else {
             target = try await ElementResolver.resolve(
                 params.element, window: window, app: app, allowFocused: allowFocused,
-                orWindow: params.element == nil && (params.action == .key || (params.real && [.type, .paste].contains(params.action)))
+                orWindow: params.element == nil && (params.action == .key || (params.real && [.type, .paste].contains(params.action))),
+                read: windowRead
             )
         }
         AX.setTimeout(target.element, seconds: window.isSimulator ? 8 : 2)
@@ -743,8 +763,13 @@ extension Settle {
         /// Whether the tree read holds a web page (an `AXWebArea`).
         var hasPage = false
 
-        static func take(window: WindowService.Window, app: AppRef) -> Capture {
-            let raw = AXReader(maxNodes: 3000, maxDepth: 60, timeBudget: 1.5, rowsOutOfView: .skip).read(window.content)
+        /// How much of the window a capture reads, rows out of view left out.
+        static let limits = ReadLimits(maxNodes: 3000, maxDepth: 60, timeBudget: 1.5)
+
+        /// The window as it is now; from `read`, a read of it within limits that cover `limits`,
+        /// cut down to what a capture reads, instead of reading it again.
+        static func take(window: WindowService.Window, app: AppRef, from read: RawNode? = nil) -> Capture {
+            let raw = read?.narrowed(to: limits) ?? AXReader(limits, rowsOutOfView: .skip).read(window.content)
             let shaped = TreeShaper(
                 space: window.space, maxNodes: 400, maxDepth: 40, ref: Snapshotter.registrar(for: app)
             ).shape(raw)

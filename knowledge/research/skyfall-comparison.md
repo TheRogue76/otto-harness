@@ -1,7 +1,7 @@
 ---
 type: Analysis
 title: "Skyfall compared with Otto: what to take for speed"
-description: Skyfall, a Mac agent with its own local model, waits on the app's accessibility notifications after acting and keeps its tree read fresh with an observer, where Otto waited on a clock and read the tree again; the comparison lists seven changes worth making, the platform APIs each tool uses and what to measure, and records the first change, an opt-in `quick` wait paced by the app's own events, which takes a fifth off Linux actions and halves a Mac press but misses a change that lands late, which is why it isn't the default, and the fifth, pictures of a Mac window that share one lookup of it and text read once per picture, which halve a look and cut a still window's `wait --ocr` CPU by more than half.
+description: Skyfall, a Mac agent with its own local model, waits on the app's accessibility notifications after acting and keeps its tree read fresh with an observer, where Otto waited on a clock and read the tree again; the comparison lists seven changes worth making, the platform APIs each tool uses and what to measure, and records the first change, an opt-in `quick` wait paced by the app's own events, which takes a fifth off Linux actions and halves a Mac press but misses a change that lands late, which is why it isn't the default; the third, one read of the window for a Mac action given a selector where there were two, which saves a picture's read (13 to 220 ms by app) and reports the same changes; and the fifth, pictures of a Mac window that share one lookup of it and text read once per picture, which halve a look and cut a still window's `wait --ocr` CPU by more than half.
 tags: [performance, comparison, accessibility, settle, observer, at-spi, measurement]
 status: stable
 generated: { by: claude-code/claude-fable-5-2, at: 2026-12-22T05:20:00Z }
@@ -27,6 +27,10 @@ sources:
   - id: mac
     resource: "The owner's Mac session on a MacBook Pro (M3 Pro), macOS 27.2, Swift 6.4.4, 2026-12-22: `flows/fixture` and `flows/apps` twice on each commit, change lists compared with 2.2.0's, a throwaway Chrome page and a throwaway SwiftUI app whose buttons change a text again after a set delay"
     title: Checks on the Mac
+    author: claude-code (the owner's Mac session)
+  - id: read
+    resource: "The owner's Mac session on a MacBook Pro (M3 Pro), macOS 27.2, Swift 6.4.4, 2026-12-22: `perf/shared-read` at 1512d92 and 61297c9 against `main` at 4cb560d, each installed as the dev helper; `spike sharedread` five or ten rounds per window on the fixture, Calculator, Finder (a sandbox folder of 70 files in list view, at the top and the middle of the list, with and without a pause between rounds) and a long local page in Chrome; five presses by selector and by ref, alternating, on the fixture and Calculator; `flows/fixture` and `flows/apps` twice on each; nine fixture actions' change lists and twelve Finder selections compared"
+    title: One read for an action given a selector, on the Mac
     author: claude-code (the owner's Mac session)
   - id: pictures
     resource: "The owner's Mac session on the same MacBook Pro (M3 Pro, display scale 2), macOS 27.2, 2026-12-22: `otto-dev spike picture-timing` on the fixture and a TextEdit window, 10 to 25 timed runs a side of `key tab` and `wait --ocr` on the fixture, on 4cb560d and on perf/picture-reuse, JSON compared, and the Mac, Catalyst, fixture, app and iOS flows"
@@ -80,15 +84,19 @@ without one, or 600 ms after the first for apps that never go quiet, or
 
 1. **Pace the settle by the app's own change events.** Keep the read and
    the diff, which make the list of changes, and let events say when to
-   read. Done as `quick`, an option the caller asks for; see the last
-   section for why it can't be the default.
+   read. Done as `quick`, an option the caller asks for; see the section
+   on the first change for why it can't be the default.
 2. **Have `wait` sleep on the same events** instead of resolving the app
    and reading up to 8,000 nodes every 200 ms.
-3. **Reuse a read while nothing changed.** `act` with a selector reads the
-   window twice before acting. Skyfall's rules for a kept read are sound: one
-   per app, stale on any notification, stale when one arrived during the
-   read, two seconds at most when the app is idle. Its log has a 37 ms read
-   answered from the kept one in 29 of 30 calls.[^e2e]
+3. **Reuse a read while nothing changed.** `act` with a selector read the
+   window twice before acting. Sharing one read within a call is done; see
+   the section on the third change. Keeping a read across calls, as
+   Skyfall does (one per app, stale on any notification, stale when one
+   arrived during the read, two seconds at most when the app is idle; its
+   log has a 37 ms read answered from the kept one in 29 of 30
+   calls[^e2e]), was dropped: the checks for `quick` showed that an app's
+   change events don't say what its tree holds, so a kept read could be
+   stale with no event to say so.
 4. **Set the AX messaging timeout on the system-wide element.** Skyfall sets
    0.25 s there once. Otto sets one on the app or target element only, which
    by Apple's header doesn't cover the children a read reaches, so a hung
@@ -259,6 +267,95 @@ list of changes, so no flow caught either wrong report; and the fixture
 has no control whose effect comes late, so the Mac checks used a throwaway
 app.
 
+# The third change: one read for an action given a selector
+
+On the Mac an action given a selector read the window twice before it
+acted: once for the "before" picture it diffs against (`Settle.Capture`:
+3,000 elements, 60 deep, 1.5 s, rows out of view left out) and once to
+find the element (`ElementResolver.search`: 8,000, 80 deep, 5 s, rows out
+of view read last), back to back, with nothing acting on the app between
+them. A snapshot of a built-in app took 29 to 393 ms in the
+[M1 run](/research/m1-acceptance.md). Now the window is read once, within
+the search's limits, and `RawNode.narrowed(to:)` in `HarnessCore` cuts the
+picture's tree from that read. For it `AXReader` marks the rows it put off
+(`putOff`), how many each table put off (`rowsPutOff`), and the seconds
+spent reading each element itself (`readSeconds`).
+
+The cut has to hold what the picture's own read would have, element for
+element, since later pictures, read the usual way, are diffed against it:
+an element the cut kept and a later read didn't would be reported
+removed. So it walks the elements in the order the narrower read takes
+them (the wider read puts off rows out of view until the rest is read, so
+that order is the same), and counts its limits over the elements it keeps:
+
+- Rows put off are left out, and the table counts them out of view, as the
+  narrower read does. Rows the wider read had no time for aren't unread for
+  the picture, which never reads them; otherwise the "changed out of view"
+  notice, which needs a picture read whole, would be lost.
+- Elements at depth 60 keep no children and count them unread.
+- The 3,000 elements and the 1.5 s are counted over the elements kept, the
+  time from each element's own reading, so elements deeper than 60 don't
+  use up the picture's budget. Where it runs out, the rest is unread,
+  except a window's close, minimize, zoom and full screen buttons, which
+  the reader always keeps; the cut knows them by subrole.
+- Where the wider read stopped before the narrower one would have, the
+  cut stops there too. That takes more than 5,000 elements, or 3.5 s,
+  deeper than 60.
+
+Whether the window holds a web page comes from the cut tree, and its
+windows, tooltips among them, from the window list, as before. The picture
+is still shaped before the search, so refs are handed out in the same
+order. Where `act` retakes its picture after waiting its turn for the real
+mouse and keyboard, it reads the window again, since it may have changed
+meanwhile.
+
+Of the other callers, only the pointer actions' target reads twice the same
+way, and shares the read now. A drag's destination doesn't: placing the
+target may scroll it into view through accessibility. `menu-select` reads
+the window only for its picture, and finds the item through the menu bar.
+`wait` reads once per pass and takes no picture. `read` with a selector
+reads the element a second time with a longer value limit than a search
+keeps. A simulator's search waits for its screen and pages through it,
+after the picture. Linux always read once for both.
+
+What it saves is one picture's read per action by selector, timed on the
+owner's Mac by a hidden spike (`spike sharedread`) that reads a window both
+ways and cuts one from the other:[^read] about 24 ms on the fixture, 13 ms in
+Calculator, 75 to 93 ms in a Finder list of 70 files and 220 ms on a long
+page in Chrome (2,441 elements). Where no rows are put off the search's
+read costs what the picture's did; in the Finder list it took 0.5 to 0.85 s,
+since it reads the rows out of view, and the picture's own read was saved
+on top. Cutting takes 0.1 to 3 ms. No action starts paying for that longer
+read: one by ref, on the focused element or by text recognition still
+reads only the picture's limits, and one by selector read with the
+search's limits before too, for the search.
+
+Over the action steps of `flows/fixture` and
+`flows/apps` that came to 31.7 and 31.4 s against 32.8 and 32.7 s on
+`main`; the 22 `press` and `set-value` steps among them took about 18 ms
+less each, one fixture read. A single press timed from the command line
+moved 16 to 23 ms, inside the noise: the same press by ref, which this
+doesn't touch, moved as much. Nine actions on the fixture (a press, a
+pop-up menu opened and closed with Escape, a sheet opened and closed,
+`set-value`, a switch on and off, a click by selector) reported the same
+changes, with refs on the same elements, as on `main`. Selecting and
+clicking files by name in that Finder list, twelve actions on each build,
+reported the same eleven times; the twelfth differed because a file was
+still selected from the run before, and wasn't run again from a clean start.
+
+The cut matched the picture's own read element for element in Chrome, and
+on the fixture and in Calculator once their windows had settled after
+launch (in their first seconds a group gained a child and focus moved
+between the two reads). In the Finder list it didn't, but neither do two
+of the picture's own reads in a row: a few file icons flip between two
+frames, 21 by 17 and 18 by 11 points about the same center, from one read
+to the next, in either direction, with or without a pause, at the top of
+the list or in its middle. Over 40 rounds the cut never differed from the
+picture read just before it by more than such frames, and differed about
+as often as two picture reads in a row did. That flip predates this
+change; where it moves an icon across the edge of the list's view it can
+add or drop the icon between the before and after pictures, on `main` as
+here.
 # The fifth change: one lookup a watch, and text read once a picture
 
 Every picture of a Mac window began by listing every window on the system
@@ -320,4 +417,5 @@ is unexplained.
 [^run]: Fixture flow timings on Linux
 [^mac]: Checks on the Mac
 [^late]: Late second changes on Linux
+[^read]: One read for an action given a selector, on the Mac
 [^pictures]: Picture reuse measured on the Mac

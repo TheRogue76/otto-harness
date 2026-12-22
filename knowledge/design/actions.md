@@ -40,6 +40,18 @@ value or identifier contains), `--role` (snapshot names like `switch`, `tab`,
 then actionable ones, then exact text matches. Still ambiguous means an
 error listing the candidates with refs, never a guess.
 
+On the Mac a selector is matched in one read of the window: up to 8,000
+elements, 80 deep, within 5 s, a long table's rows out of view read last.
+The "before" picture an action diffs against comes from the same read,
+cut down to what its own read would have held (3,000 elements, 60 deep,
+1.5 s counted over the elements it keeps, rows out of view left out), so
+the window is read once where it was read twice, and the changes reported
+are the same. `act` and the pointer actions' target do this; a drag's
+destination (placing the target may have scrolled the window), refs, the
+focused element, text recognition and a simulator's screen read as before.
+Linux always read once. Why and what it saves: the
+[comparison with Skyfall](/research/skyfall-comparison.md).
+
 Refs are a letter plus a number. The letter changes on every helper launch
 and numbers never repeat within one, so a stale ref fails ("from before the
 helper restarted") instead of hitting another element.
