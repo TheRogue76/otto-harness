@@ -2,6 +2,7 @@
 
 ## 2026-12-22
 
+* **Update**: [Actions](/design/actions.md) and [Skyfall compared with Otto](/research/skyfall-comparison.md): a Mac action given a selector reads the window once, for both the search and its "before" picture, which is cut from that read; it saves a picture's read (13 to 220 ms by app) and reports the same changes. Keeping a read across calls was dropped. A Finder list's icons flip between two frames from one read to the next.
 * **New**: [Skyfall compared with Otto](/research/skyfall-comparison.md): its architecture, the APIs both use, seven changes worth making for speed and what to measure.
 * **Update**: [Actions](/design/actions.md), [Flows](/design/flows.md) and [Platform quirks](/research/implementation-notes.md): `--quick` (`quick` over MCP and in flows) settles an action by the app's own change events, on the Mac and on Linux; the default wait is unchanged, since an app's events don't say its effect is in the tree. GTK clicks a button pressed through accessibility 250 ms late.
 
