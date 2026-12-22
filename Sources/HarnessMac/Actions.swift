@@ -739,6 +739,8 @@ extension Settle {
         var contents: [String]? = nil
         /// Windows small and untitled enough to be tooltips, which don't count as opening or closing.
         var minorWindowIDs: Set<UInt32> = []
+        /// Whether the tree read holds a web page (an `AXWebArea`).
+        var hasPage = false
 
         static func take(window: WindowService.Window, app: AppRef) -> Capture {
             let raw = AXReader(maxNodes: 3000, maxDepth: 60, timeBudget: 1.5, rowsOutOfView: .skip).read(window.content)
@@ -757,7 +759,8 @@ extension Settle {
             let windows = (try? WindowService.windows(of: app)) ?? []
             return Capture(
                 nodes: nodes, windowIDs: WindowService.titles(of: windows, app: app, otherSpaces: window.info.otherSpace == true),
-                contents: Settle.contents(of: raw), minorWindowIDs: Set(windows.filter { Settle.isMinor($0.info) }.map(\.info.id))
+                contents: Settle.contents(of: raw), minorWindowIDs: Set(windows.filter { Settle.isMinor($0.info) }.map(\.info.id)),
+                hasPage: ElementSearch.page(in: raw) != nil
             )
         }
 
@@ -790,10 +793,11 @@ extension Settle {
     /// Waits for the window to settle, then puts what changed in it into `result`; `subject` names
     /// the window if it closes.
     /// With `changes`, the wait is paced by the notifications the app posts, falling back to
-    /// polling when it posts none, doesn't stop posting them, or their pause comes before the
-    /// tree shows a change. When the tree shows no change and `watchPixels` is on, it then waits
-    /// for the window's pixels to hold still, since apps whose content has no tree draw after the
-    /// tree settles.
+    /// polling when it posts none, doesn't stop posting them, either tree holds a web page, or
+    /// their pause comes before the tree shows more than focus moving or a window opening or
+    /// closing. When the tree shows no change and `watchPixels` is on, it then waits for the
+    /// window's pixels to hold still, since apps whose content has no tree draw after the tree
+    /// settles.
     static func finish(
         _ result: inout ActionResult, before: Capture, window: WindowService.Window, app: AppRef, subject: String = "The window",
         watchPixels: Bool = true, changes: ChangeWatch? = nil
@@ -817,7 +821,10 @@ extension Settle {
             case .open(let current):
                 after = current
                 previous = current.signature
-                settled = outcome.pause == .quiet && previous != original
+                let windowsBefore = Set(before.windowIDs.keys).subtracting(before.minorWindowIDs)
+                let windowsAfter = Set(current.windowIDs.keys).subtracting(current.minorWindowIDs)
+                settled = outcome.pause == .quiet && !before.hasPage && !current.hasPage
+                    && (windowsAfter != windowsBefore || showsEffect(before: before.nodes, after: current.nodes))
             }
         }
         while !settled, Date().timeIntervalSince(started) < limit {

@@ -174,9 +174,10 @@ extension LinuxDesktop {
             return try? await tree(of: after, limit: 4000)
         }
         let original = flatten(before, place: place)
+        let beforeHasPage = ElementSearch.page(in: before) != nil
         let changed: (RawNode?) -> Bool = { tree in
-            guard let tree else { return false }
-            return !Settle.diff(before: original, after: flatten(tree, place: place)).isEmpty
+            guard let tree, !beforeHasPage, ElementSearch.page(in: tree) == nil else { return false }
+            return Settle.showsEffect(before: original, after: flatten(tree, place: place))
         }
         let settled: RawNode?
         if let changes {

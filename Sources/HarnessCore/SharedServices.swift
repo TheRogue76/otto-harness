@@ -94,6 +94,16 @@ package enum Settle {
         }
         return pairReplacements(changes)
     }
+
+    /// Whether `after` shows more than focus moving since `before`: an element added or removed,
+    /// or a label, value, enabled or selected state that differs.
+    package static func showsEffect(before: [(ref: String, node: UINode)], after: [(ref: String, node: UINode)]) -> Bool {
+        diff(before: before, after: after).contains { change in
+            guard change.kind == "changed", let previous = change.before else { return true }
+            return previous.label != change.node.label || previous.value != change.node.value
+                || previous.enabled != change.node.enabled || previous.selected != change.node.selected
+        }
+    }
 }
 
 /// Reads one element in full, or the whole window: its whole label and value, the text inside it
