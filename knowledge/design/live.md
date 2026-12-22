@@ -22,6 +22,10 @@ sources:
     resource: "`live/reply-early` on the PC, 22 December 2026, the debug build in a headless Sway desktop: each action 7 times by default and with `quick` through `otto mcp`, and with `--live --json` through the CLI's own clock; a throwaway GTK 4 app whose buttons change one label at once and another after 0 to 300 ms, pressed 20 times at 0, 50 and 100 ms and 4 times at every delay, by default and with `--live`"
     title: Step 1 measured on Linux
     author: claude-code/claude-fable-5-2
+  - id: step1-mac
+    resource: "`live/reply-early` at 37744cf on the owner's MacBook Pro (M3 Pro, macOS 27.2), 22 December 2026, the dev helper built from it, after a wake from hibernation and on the charger: each action 7 times by default and with `quick` through `otto mcp` and with `--live --json`; a native app and a Chrome page that change one thing at once and another after a delay, 3 or 4 presses per delay; a pop-up menu closed with Escape 6 times; a window that closes; a button that only changes colour; two requests on one connection through a small socket client; the change lists of ten fixture actions against the released 2.3.0; the fixture, app, Mac, Catalyst and iOS flows"
+    title: Step 1 measured on the Mac
+    author: claude-code (the owner's Mac session)
 ---
 
 # What it is
@@ -169,16 +173,23 @@ and what follows it add up to what the usual wait reports.
 
 ## In the helper
 
-- The early read comes when the app's change events pause (the watch
-  `quick` uses: 50 ms of quiet on Linux, 120 ms on the Mac), or after
-  that same time with no event at all. Without a watch (an app that
-  can't be listened to) it comes after that time alone.
+- The early read comes 50 ms after the app's change events pause (the
+  watch `quick` uses). With no event at all, or with no watch (an app
+  that can't be listened to), it comes after 50 ms on Linux and after
+  120 ms on the Mac, which is when the Mac's usual wait reads first
+  anyway.
 - After the reply the action carries on as it always did: on Linux one
   more read 300 ms after the action (and 10 ms, so it never sees less
   than the usual wait), on the Mac the loop that reads until two reads
   match, then the pixel watch. Each read that differs from what was
   last sent goes out as a `changes` line. A cut ends the Linux wait, the
   Mac's loop and its pixel watch at once, with one more read.
+- On the Mac the early read is an extra one when it comes before the
+  usual wait's first read, 120 ms after the action: the loop then reads
+  at the usual times, as if the early read hadn't happened. Counted as
+  the loop's first read it would end the loop sooner than the usual
+  wait and lose what lands in between; the
+  [quirks](/research/implementation-notes.md) have the arithmetic.
 - The rest of the action (the typed-text checks, the effect) runs when
   the wait ends, and its new notices and verdict ride on the `done`
   line.
@@ -231,9 +242,70 @@ an open connection, medians of 7 in milliseconds:[^step1-linux]
 - Without `live`: the fixture flows pass as before and the usual wait's
   times are 2.3.0's.
 
-The Mac's numbers go here when its session has run them.
+## Measured on the Mac
+
+On the owner's MacBook Pro at 37744cf, where the early read still waited
+for 120 ms of quiet as `quick` does. Usual and `quick` through
+`otto mcp`, live through `--live --json`, medians of 7 in
+milliseconds:[^step1-mac]
+
+| App | Action | Usual wait | `quick` | Live: reply | Live: done |
+|---|---|---:|---:|---:|---:|
+| Fixture | press a button | 578 | 346 | 255 | 435 |
+| Fixture | set a field's value | 573 | 362 | 264 | 442 |
+| Fixture | press a switch | 573 | 348 | 305 | 483 |
+| Fixture | `key tab` | 1209 | 1228 | 317 | 1159 |
+| Calculator | press a digit | 472 | 297 | 288 | 479 |
+| Calculator | press + | 486 | 290 | 270 | 452 |
+| Calculator | `key 5` | 488 | 322 | 300 | 489 |
+
+- It built as written, with no errors or warnings, though the Mac half
+  was written on Linux without a Mac to compile it.
+- In every one of these the changes were in the reply, the later lines
+  added none, and `done` confirmed the effect.
+- The two instruments differ: a press timed by the CLI's wall clock all
+  three ways took 650 ms by default (settled in 442), 413 with `quick`
+  and 587 with live (`done` at 489), against 42 for a bare `windows`
+  call. So `done` lands near the usual time. The usual times were a
+  little higher after the wake than before it, when a default press
+  took 413 ms (410 on the released 2.3.0).
+- Where the reply's time went: the early read ended 184 to 222 ms after
+  the action (120 ms of quiet, then 60 to 70 ms to read the window), and
+  the reply reached the client 65 to 100 ms after that (finding the
+  element, the picture taken before the action, the socket). That made
+  the reply 45 to 60% of the usual time but only 10 to 90 ms ahead of
+  `quick`, which is why the early read moved to 50 ms of quiet in the
+  commit after 37744cf.
+- A native app whose second label changes 0 to 300 ms after the first,
+  4 presses per delay: live reported the late label wherever the usual
+  wait did, 20 of 20: in the reply up to 150 ms, in a later line (at 321
+  to 352 ms) for 200 and 250 ms. At 300 ms neither reports it.
+- Chrome, a page whose text changes after a delay, 3 presses each: the
+  reply came at 167 to 203 ms with the focus change or nothing, and the
+  page's text in a later line at 322 to 352 ms for 100, 200 and 250 ms,
+  9 of 9. At 400 ms neither reports it.
+- A pop-up menu closed with Escape, the menu confirmed in the tree
+  first, 6 of 6: an empty reply at 291 to 313 ms, the menu's removal in
+  a later line at 472 to 501 ms, `done` at 653 to 711 ms.
+- A window that closes on the action: `windowClosed` in the reply, and
+  `done` at the same moment.
+- The pixel watch: a Chrome button whose only effect is a colour change
+  450 ms later gave an empty reply at 178 to 185 ms and `pixelsOnly` on
+  the `done` line at 882 to 914 ms, 3 of 3; the usual wait says the same
+  at about 920 ms.
+- A cut: a live press and at once a `windows` request on one connection
+  gave the press's response at 278 to 293 ms, its `done` line with
+  `cut` at 319 to 336 ms and then the `windows` response at 346 to
+  354 ms. With the second request a second later, `done` came without
+  `cut`.
+- Without `live`: ten fixture actions, the delay app, the Chrome page
+  and the pop-up menu report what the released 2.3.0 reports, and the
+  fixture, app, Mac, Catalyst and iOS flows pass.
+
+The times with the 50 ms read go here when the Mac session has run them.
 
 [^interview]: The owner's decisions on otto live
 [^mac-runs]: Model runs on the Mac
 [^pc-runs]: Model runs on the PC
 [^step1-linux]: Step 1 measured on Linux
+[^step1-mac]: Step 1 measured on the Mac

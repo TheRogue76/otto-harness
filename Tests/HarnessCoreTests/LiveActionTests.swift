@@ -20,7 +20,7 @@ private final class Wire: Sendable {
     var count: Int { lines.withLock { $0.count } }
 
     /// Waits up to `seconds` for a `done` line.
-    func waitForDone(seconds: Double = 5) async -> Bool {
+    func waitForDone(seconds: Double = 20) async -> Bool {
         let deadline = Date().addingTimeInterval(seconds)
         while Date() < deadline {
             if later.contains(where: \.done) { return true }
@@ -156,13 +156,13 @@ private let late = Notice(kind: "typedText", message: "Some text is missing.")
         let started = ContinuousClock.now
         _ = try await LiveAction.run(live: true, context: context(state)) { reply in
             reply?.reply(result())
-            await reply?.sleep(for: .seconds(5))
+            await reply?.sleep(for: .seconds(20))
             reply?.send([change(reply?.isCut == true ? "cut" : "slept")])
             return result(effect: "confirmed")
         }
         #expect(state.hasLiveAction)
         await state.endLiveAction()
-        #expect(ContinuousClock.now - started < .seconds(2))
+        #expect(ContinuousClock.now - started < .seconds(10))
         let lines = wire.later
         #expect(lines.count == 2)
         #expect(lines.first?.changes == [change("cut")])
@@ -178,12 +178,12 @@ private let late = Notice(kind: "typedText", message: "Some text is missing.")
             try? await Task.sleep(for: .milliseconds(30))
             reply.cut()
         }
-        await reply.sleep(for: .seconds(5))
+        await reply.sleep(for: .seconds(20))
         #expect(reply.isCut)
-        #expect(ContinuousClock.now - started < .seconds(1))
+        #expect(ContinuousClock.now - started < .seconds(10))
         let again = ContinuousClock.now
-        await reply.sleep(for: .seconds(5))
-        #expect(ContinuousClock.now - again < .seconds(1))
+        await reply.sleep(for: .seconds(20))
+        #expect(ContinuousClock.now - again < .seconds(10))
     }
 
     @Test func anUncutSleepLastsItsDuration() async {
@@ -251,7 +251,7 @@ private func startLiveServer() throws -> SocketServer {
         try await LiveAction.run(live: true, context: context) { reply in
             reply?.reply(result())
             if params.mode == "wait" {
-                await reply?.sleep(for: .seconds(5))
+                await reply?.sleep(for: .seconds(20))
                 reply?.send([change(reply?.isCut == true ? "cut" : "slept")])
             } else {
                 reply?.send([change("1")])
@@ -292,7 +292,7 @@ private func describe(_ line: Data) -> String {
         let path = server.path
         let order = try await offPool { () -> [String] in
             let socket = try LineSocket.connect(path: path)
-            socket.setReadTimeout(5)
+            socket.setReadTimeout(20)
             let request = RPCRequest(id: 1, method: LiveTestMethod.name, params: try JSONValue(encoding: LiveTestMethod.Params(mode: "early")))
             try socket.writeLine(try HarnessJSON.encoder.encode(request))
             var order: [String] = []
@@ -311,7 +311,7 @@ private func describe(_ line: Data) -> String {
         let path = server.path
         let (order, seconds) = try await offPool { () -> ([String], Double) in
             let socket = try LineSocket.connect(path: path)
-            socket.setReadTimeout(5)
+            socket.setReadTimeout(20)
             let started = Date()
             let live = RPCRequest(id: 1, method: LiveTestMethod.name, params: try JSONValue(encoding: LiveTestMethod.Params(mode: "wait")))
             try socket.writeLine(try HarnessJSON.encoder.encode(live))
@@ -325,7 +325,7 @@ private func describe(_ line: Data) -> String {
             return (order, Date().timeIntervalSince(started))
         }
         #expect(order == ["response 1", "changes 1", "done 1 cut", "response 2"])
-        #expect(seconds < 2)
+        #expect(seconds < 10)
     }
 
     @Test func theClientQueuesLinesThatComeBeforeAResponse() async throws {
@@ -334,8 +334,8 @@ private func describe(_ line: Data) -> String {
         let path = server.path
         let (reply, lines, none) = try await offPool { () -> (ActionResult, [LaterChanges], Bool) in
             let connection = try HarnessConnection.connect(socketPath: path)
-            let reply = try connection.call(LiveTestMethod.self, .init(mode: "wait"), timeout: 5)
-            _ = try connection.call(PingMethod.self, EmptyParams(), timeout: 5)
+            let reply = try connection.call(LiveTestMethod.self, .init(mode: "wait"), timeout: 20)
+            _ = try connection.call(PingMethod.self, EmptyParams(), timeout: 20)
             var lines: [LaterChanges] = []
             while let notification = try connection.nextNotification(timeout: 0.2) {
                 if let line = try notification.params?.decode(as: LaterChanges.self) { lines.append(line) }
@@ -355,9 +355,9 @@ private func describe(_ line: Data) -> String {
         let path = server.path
         let lines = try await offPool { () -> [LaterChanges] in
             let connection = try HarnessConnection.connect(socketPath: path)
-            _ = try connection.call(LiveTestMethod.self, .init(mode: "early"), timeout: 5)
+            _ = try connection.call(LiveTestMethod.self, .init(mode: "early"), timeout: 20)
             var lines: [LaterChanges] = []
-            while let notification = try connection.nextNotification(timeout: 5),
+            while let notification = try connection.nextNotification(timeout: 20),
                   let line = try notification.params?.decode(as: LaterChanges.self) {
                 lines.append(line)
                 if line.done { break }

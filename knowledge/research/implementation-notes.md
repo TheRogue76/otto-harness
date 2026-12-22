@@ -833,6 +833,21 @@ the API facts behind it, checked on macOS 27 with the installed layouts
   keeps it awake, so its read began a fraction of a millisecond sooner.
   With the margin live reported it 20 of 20 times. The Mac needs none,
   since its loop reads until two reads match.
+- **A live action's early read on the Mac doesn't count towards the two
+  reads that must match.** The usual wait reads 120 ms after the action,
+  then 120 ms after each read ends, and stops at the first read past
+  250 ms that matches the one before. With the fixture's reads of 65 ms
+  its reads start at 120 and 305 ms. An early read at 50 ms, counted as
+  the first, would put the second at 235 ms, where it matches and the
+  loop stops: a change landing between 235 and 305 ms would be reported
+  by the usual wait and not by live. So an early read that began before
+  120 ms is extra, and the loop starts at 120 ms as if it hadn't
+  happened; a slow early read only pushes the loop's reads later, never
+  sooner. One that began at 120 ms or later (an app that posts no
+  notifications) is the loop's first read, as the usual wait's would be.
+  The early read is also taken once: reading again when notifications
+  arrive during it, as `quick` does, would hold the reply for another
+  read, and the loop reports whatever it missed.
 
 # The 2.0 folder rename
 

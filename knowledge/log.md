@@ -2,6 +2,7 @@
 
 ## 2026-12-22
 
+* **Update**: [Otto live](/design/live.md) and [Platform quirks](/research/implementation-notes.md): the Mac's run of step 1 at 37744cf: it built as written, reports what 2.3.0 reports without `live`, and with it every late change the usual wait reports; the reply came at 255 to 305 ms against 472 to 578, little ahead of `quick`, so the Mac's early read moved to 50 ms after the app's notifications pause, as an extra read that leaves the loop's reads at the usual times.
 * **Update**: [Otto live](/design/live.md), [Actions](/design/actions.md) and [Platform quirks](/research/implementation-notes.md): step 1 is built, `live` on `act` answers after the first read and sends the rest as notifications; on Linux the reply comes in about 69 ms against 321 and reports every late change the usual wait does. The Mac's run is pending.
 * **New**: [Otto live](/design/live.md): one line per command with replies before the window settles, planned in eight steps for one experimental release after 2.3.0, with the owner's decisions and the model runs on the Mac and the PC behind it; step 1 is the reply before the wait ends.
 * **Update**: 2.3.0 released with #206, #207 and #208: `quick`, shared window lookups and reused text recognition for Mac pictures, and one read for a Mac action given a selector.

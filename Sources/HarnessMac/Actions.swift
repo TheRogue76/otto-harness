@@ -802,6 +802,9 @@ extension Settle {
 
     /// Paces the wait after an action by the accessibility notifications its app posts.
     static let pacer = SettlePacer(quiet: .milliseconds(120), silent: .milliseconds(120))
+    /// When a `live` action looks at the window for its early reply: 50 ms after the app's
+    /// notifications pause, or after 120 ms with none.
+    static let earlyPacer = SettlePacer(quiet: .milliseconds(50), silent: .milliseconds(120), rereads: 0)
 
     /// One look at the acted-on window while it settles: its tree, or the app's windows when it
     /// has closed.
@@ -826,10 +829,10 @@ extension Settle {
     /// closing. When the tree shows no change and `watchPixels` is on, it then waits for the
     /// window's pixels to hold still, since apps whose content has no tree draw after the tree
     /// settles.
-    /// With `live`, outside simulators, it replies early with what the first paced read shows (or
-    /// a read after the pacer's silent time when the app can't be observed), then
-    /// reads until two reads match as without `changes`, sending each read that differs from what
-    /// was last sent; when the wait is cut it reads once more and stops.
+    /// With `live`, outside simulators, it replies early with what the window shows 50 ms after the
+    /// app's notifications pause (after 120 ms when it posts none or can't be observed), then reads
+    /// on at the times it would without `changes`, sending each read that differs from what was
+    /// last sent; a cut reads once more and stops.
     static func finish(
         _ result: inout ActionResult, before: Capture, window: WindowService.Window, app: AppRef, subject: String = "The window",
         watchPixels: Bool = true, changes: ChangeWatch? = nil, live: LiveReply? = nil
@@ -844,14 +847,22 @@ extension Settle {
         var cutShort = false
         let limit: TimeInterval = window.isSimulator ? 5 : 2
         let waitForChange: TimeInterval = window.isSimulator ? 2 : 0
-        var first: (look: Look, pause: SettlePacer.Pause?)?
+        let interval = Duration.milliseconds(window.isSimulator ? 250 : 120)
+        var pauseFromStart = false
+        var first: (look: Look, pause: SettlePacer.Pause?, began: Date)?
         if !window.isSimulator {
-            if let changes {
+            if live != nil {
+                if let changes {
+                    let outcome = await earlyPacer.settle(changes) { (began: Date(), look: Settle.look(window: window, app: app)) }
+                    first = (outcome.reading.look, outcome.pause, outcome.reading.began)
+                } else {
+                    try? await Task.sleep(for: earlyPacer.silent)
+                    let began = Date()
+                    first = (Settle.look(window: window, app: app), nil, began)
+                }
+            } else if let changes {
                 let outcome = await pacer.settle(changes) { Settle.look(window: window, app: app) }
-                first = (outcome.reading, outcome.pause)
-            } else if live != nil {
-                try? await Task.sleep(for: pacer.silent)
-                first = (Settle.look(window: window, app: app), nil)
+                first = (outcome.reading, outcome.pause, started)
             }
         }
         if let first {
@@ -874,12 +885,17 @@ extension Settle {
                 early.settledMilliseconds = Int(Date().timeIntervalSince(started) * 1000)
                 reportChanges(&early, before: before, after: after, window: window)
                 live.reply(early)
+                if case .open = first.look, Duration.seconds(first.began.timeIntervalSince(started)) < interval {
+                    previous = original
+                    pauseFromStart = true
+                }
                 sent = after
                 settled = closed
             }
         }
         while !settled, Date().timeIntervalSince(started) < limit {
-            let pause = Duration.milliseconds(window.isSimulator ? 250 : 120)
+            let pause = pauseFromStart ? max(Duration.zero, interval - Duration.seconds(Date().timeIntervalSince(started))) : interval
+            pauseFromStart = false
             if let live { await live.sleep(for: pause) } else { try? await Task.sleep(for: pause) }
             let windows = (try? WindowService.windows(of: app)) ?? []
             let titles = WindowService.titles(of: windows, app: app, otherSpaces: window.info.otherSpace == true)
