@@ -1,0 +1,424 @@
+import Foundation
+import HarnessProtocol
+
+/// The lines of `otto live`: what a host writes, parsed into commands, and what Otto writes back,
+/// one line each.
+public enum LiveLines {
+    /// An element a command names: a ref from a listing or a change, or a label to find.
+    public enum Target: Equatable, Sendable {
+        case ref(String)
+        case label(String)
+
+        /// The selector the helper takes for it.
+        public var selector: ElementSelector {
+            switch self {
+            case .ref(let ref): ElementSelector(ref: ref)
+            case .label(let label): ElementSelector(text: label)
+            }
+        }
+    }
+
+    /// One command a host wrote.
+    public enum Command: Equatable, Sendable {
+        /// Lists the window, or only what is inside the element with this ref.
+        case look(root: String?)
+        /// Presses, selects, sets, types or sends a key: `press`, `select` and `setValue` name an
+        /// element, `setValue`, `type` and `key` carry text.
+        case act(ElementAction, element: Target?, text: String?)
+        /// Chooses from the menu bar, down this path of titles.
+        case menu([String])
+        /// Reads one element whole.
+        case read(Target)
+        /// Waits for this text to show in the window.
+        case waitFor(String)
+        /// Waits until the last action's wait has ended.
+        case waitUntilSettled
+    }
+
+    /// What one line of input is.
+    public enum Parsed: Equatable, Sendable {
+        case blank
+        case command(Command)
+        /// A line that isn't a command, with what to tell its writer.
+        case problem(String)
+    }
+
+    /// The mark a line of Otto's starts with.
+    public enum Mark: String, Sendable {
+        /// The reply to a command.
+        case reply = "="
+        /// What changed after an action's reply.
+        case later = "~"
+        /// The command failed or wasn't run.
+        case failure = "!"
+    }
+
+    /// The command words, in the order they're listed.
+    public static let commandWords = ["look", "press", "select", "set", "type", "key", "menu", "read", "wait"]
+
+    /// The reply to each line read behind one that failed.
+    public static let notRun = "not run: the line before it failed"
+
+    /// Most elements a listing holds.
+    public static let listingLimit = 200
+
+    /// Most changes a reply or a later line holds.
+    public static let changeLimit = 12
+
+    /// Most characters a `read` reply holds.
+    public static let readLimit = 2_000
+
+    /// Most characters a failure's message holds.
+    public static let failureLimit = 400
+
+    private static let elementNeeded = "a ref like e12 or a label in double quotes"
+
+    /// What one line of a host's input says.
+    public static func parse(_ line: String) -> Parsed {
+        var text = Substring(line)
+        if text.hasSuffix("\r") { text = text.dropLast() }
+        text = text.drop { $0.isWhitespace }
+        guard !text.isEmpty else { return .blank }
+        let word = String(text.prefix { !$0.isWhitespace })
+        let rest = text.dropFirst(word.count)
+        let argument: String? = rest.isEmpty ? nil : String(rest.dropFirst())
+        let trimmed = argument?.trimmingCharacters(in: .whitespaces) ?? ""
+        switch word.lowercased() {
+        case "look":
+            if trimmed.isEmpty { return .command(.look(root: nil)) }
+            if isRef(trimmed) { return .command(.look(root: trimmed)) }
+            return .problem("look takes nothing, or a ref like e12 to list inside one element")
+        case "press":
+            if trimmed.first != "\"", !isRef(trimmed), isKey(trimmed) {
+                return .problem("\(trimmed) is a key: write key \(trimmed), or press \"\(trimmed)\" for an element with that label")
+            }
+            return element(trimmed, for: "press").map { .command(.act(.press, element: $0, text: nil)) }
+        case "select":
+            return element(trimmed, for: "select").map { .command(.act(.select, element: $0, text: nil)) }
+        case "read":
+            return element(trimmed, for: "read").map { .command(.read($0)) }
+        case "set":
+            return set(argument ?? "")
+        case "type":
+            guard let argument, !argument.isEmpty else { return .problem("type needs the text to type, like type hello") }
+            return .command(.act(.type, element: nil, text: unquoted(argument)))
+        case "key":
+            guard !trimmed.isEmpty else { return .problem("key needs a key or shortcut, like return or \(exampleShortcut)") }
+            return .command(.act(.key, element: nil, text: trimmed))
+        case "menu":
+            let path = trimmed.split(separator: ">", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+            guard !trimmed.isEmpty, !path.contains(where: \.isEmpty) else {
+                return .problem("menu needs menu titles separated by >, like menu File > Save")
+            }
+            return .command(.menu(path))
+        case "wait":
+            guard let argument, !argument.isEmpty else { return .command(.waitUntilSettled) }
+            let wanted = unquoted(argument)
+            guard !wanted.isEmpty else { return .problem("wait needs the text to wait for, like wait Saved") }
+            return .command(.waitFor(wanted))
+        default:
+            let list = commandWords.dropLast().joined(separator: ", ") + " and " + (commandWords.last ?? "")
+            return .problem("\"\(word)\" isn't a command; the commands are \(list)")
+        }
+    }
+
+    /// Whether `text` names a key rather than a label: tab, return, enter, escape or esc, or a
+    /// combination starting with a modifier, such as cmd+s.
+    static func isKey(_ text: String) -> Bool {
+        let lowered = text.lowercased()
+        if ["tab", "return", "enter", "escape", "esc"].contains(lowered) { return true }
+        guard lowered.contains("+"), let first = lowered.split(separator: "+", omittingEmptySubsequences: false).first else { return false }
+        return ["cmd", "command", "ctrl", "control", "alt", "option", "opt", "shift", "super", "meta", "win", "fn"].contains(String(first))
+    }
+
+    /// Whether `word` is a ref: lowercase letters followed by digits.
+    static func isRef(_ word: String) -> Bool {
+        let letters = word.prefix { $0.isASCII && $0.isLowercase }
+        let digits = word.dropFirst(letters.count)
+        return !letters.isEmpty && !digits.isEmpty && digits.allSatisfy { $0.isASCII && $0.isNumber }
+    }
+
+    /// The one element of `press`, `select` or `read`: a ref, a quoted label, or any other text as
+    /// a label.
+    private static func element(_ argument: String, for command: String) -> ParsedTarget {
+        guard !argument.isEmpty else { return .problem("\(command) needs an element: \(elementNeeded)") }
+        if argument.first == "\"" {
+            guard let (label, after) = quotedLabel(argument) else {
+                return .problem("\(command) needs a closing double quote after the label")
+            }
+            guard after.allSatisfy(\.isWhitespace) else {
+                return .problem("\(command) takes one element; nothing goes after the label's closing quote")
+            }
+            return .target(.label(label))
+        }
+        let first = String(argument.prefix { !$0.isWhitespace })
+        if isRef(first) {
+            guard first == argument else { return .problem("\(command) takes one element; nothing goes after \(first)") }
+            return .target(.ref(first))
+        }
+        return .target(.label(argument))
+    }
+
+    /// `set <el> <text>`, from what follows the command word.
+    private static func set(_ argument: String) -> Parsed {
+        let start = argument.drop { $0.isWhitespace }
+        let target: Target
+        let after: Substring
+        if start.first == "\"" {
+            guard let (label, rest) = quotedLabel(start) else { return .problem("set needs a closing double quote after the label") }
+            target = .label(label)
+            after = rest
+        } else {
+            let first = String(start.prefix { !$0.isWhitespace })
+            guard isRef(first) else { return .problem("set needs an element first, \(elementNeeded), then the text") }
+            target = .ref(first)
+            after = start.dropFirst(first.count)
+        }
+        guard let separator = after.first, separator.isWhitespace, after.count > 1 else {
+            return .problem("set needs text after the element, like set e3 hello, or set e3 \"\" to empty it")
+        }
+        return .command(.act(.setValue, element: target, text: unquoted(String(after.dropFirst()))))
+    }
+
+    /// The label inside the double quotes `text` starts with, unescaped, and what follows the
+    /// closing quote; nil when there is none.
+    private static func quotedLabel<S: StringProtocol>(_ text: S) -> (String, Substring)? {
+        let inner = Substring(text).dropFirst()
+        var index = inner.startIndex
+        while index < inner.endIndex {
+            let character = inner[index]
+            if character == "\\" {
+                index = inner.index(after: index)
+                if index < inner.endIndex { index = inner.index(after: index) }
+                continue
+            }
+            if character == "\"" {
+                return (unescaped(String(inner[inner.startIndex..<index]), escapes: labelEscapes), inner[inner.index(after: index)...])
+            }
+            index = inner.index(after: index)
+        }
+        return nil
+    }
+
+    /// The text of `set`, `type` or `wait`: one pair of surrounding double quotes taken off, then
+    /// unescaped.
+    static func unquoted(_ text: String) -> String {
+        var inner = Substring(text)
+        if inner.count >= 2, inner.first == "\"", inner.last == "\"" { inner = inner.dropFirst().dropLast() }
+        return unescaped(String(inner), escapes: textEscapes)
+    }
+
+    private static let textEscapes: [Character: Character] = ["n": "\n", "t": "\t", "\"": "\"", "\\": "\\"]
+    private static let labelEscapes: [Character: Character] = ["\"": "\"", "\\": "\\"]
+
+    /// `text` with each backslash and a character in `escapes` replaced; any other backslash stays.
+    private static func unescaped(_ text: String, escapes: [Character: Character]) -> String {
+        var result = ""
+        var characters = text.makeIterator()
+        var pending: Character? = characters.next()
+        while let character = pending {
+            pending = characters.next()
+            guard character == "\\", let next = pending, let replacement = escapes[next] else {
+                result.append(character)
+                continue
+            }
+            result.append(replacement)
+            pending = characters.next()
+        }
+        return result
+    }
+
+    /// An element of `press`, `select` or `read`, or what was wrong with it.
+    private enum ParsedTarget {
+        case target(Target)
+        case problem(String)
+
+        func map(_ command: (Target) -> Parsed) -> Parsed {
+            switch self {
+            case .target(let target): command(target)
+            case .problem(let message): .problem(message)
+            }
+        }
+    }
+}
+
+extension LiveLines {
+    /// A whole line: the mark, a space and `text`, with every newline or carriage return in it
+    /// written `\n`.
+    public static func line(_ mark: Mark, _ text: String) -> String {
+        var flat = ""
+        var afterReturn = false
+        for scalar in text.unicodeScalars {
+            switch scalar {
+            case "\r":
+                flat += "\\n"
+                afterReturn = true
+                continue
+            case "\n":
+                if !afterReturn { flat += "\\n" }
+            default:
+                flat.unicodeScalars.append(scalar)
+            }
+            afterReturn = false
+        }
+        return mark.rawValue + " " + flat
+    }
+
+    /// An element as a listing shows it: `e12 button "Save" disabled`.
+    public static func element(_ node: UINode) -> String {
+        Render.node(node, lean: true)
+    }
+
+    /// A snapshot as one listing: its elements depth first, leaving out those with no label and
+    /// no value that only hold others, then its notices.
+    public static func listing(_ result: SnapshotMethod.Result) -> String {
+        var elements: [String] = []
+        func visit(_ node: UINode) {
+            if node.label != nil || node.value != nil || node.children.isEmpty { elements.append(element(node)) }
+            node.children.forEach(visit)
+        }
+        visit(result.root)
+        var parts = Array(elements.prefix(listingLimit))
+        if elements.count > listingLimit { parts.append("(+\(elements.count - listingLimit) more; look <ref> lists inside one element)") }
+        if parts.isEmpty { parts.append("nothing listed") }
+        parts += result.notices.filter { $0.kind != "notFrontmost" }.map { "(note: \($0.message))" }
+        return parts.joined(separator: " | ")
+    }
+
+    /// One change: `e7 text "0" → "1"`, `+ e45 sheet "Save"`, `- e12 button "OK"`.
+    public static func change(_ change: UIChange) -> String {
+        switch change.kind {
+        case "added": return "+ " + element(change.node)
+        case "removed": return "- " + element(change.node)
+        default:
+            guard change.before != nil else { return element(change.node) }
+            let worded = Render.change(change)
+            return worded.hasPrefix("~ ") ? String(worded.dropFirst(2)) : worded
+        }
+    }
+
+    /// Changes joined with `; `, at most `changeLimit` and then how many more; nil when there are
+    /// none.
+    public static func changes(_ changes: [UIChange], more: Int) -> String? {
+        let left = max(0, changes.count - changeLimit) + more
+        var text = changes.prefix(changeLimit).map(change).joined(separator: "; ")
+        if left > 0 { text += (text.isEmpty ? "" : " ") + "(+\(left) more; look)" }
+        return text.isEmpty ? nil : text
+    }
+
+    /// The messages of the notices a line shows.
+    static func messages(_ notices: [Notice]) -> [String] {
+        notices.filter { $0.kind != "notFrontmost" }.map(\.message)
+    }
+
+    /// The reply to an action: its changes so far, then its notices; with neither, the verdict of
+    /// an action that answered once, or `ok`.
+    public static func reply(_ result: ActionResult) -> String {
+        let parts = [changes(result.changes, more: result.moreChanges)].compactMap { $0 } + messages(result.notices)
+        if !parts.isEmpty { return parts.joined(separator: "; ") }
+        guard result.following != true else { return "ok" }
+        return Render.verdict(result.effect, suggestion: result.suggestion) ?? "ok"
+    }
+
+    /// Whether a reply shows a change or a notice.
+    public static func reports(_ result: ActionResult) -> Bool {
+        !result.changes.isEmpty || result.moreChanges > 0 || !messages(result.notices).isEmpty
+    }
+
+    /// Whether a later line shows a change or a notice.
+    public static func reports(_ later: LaterChanges) -> Bool {
+        !later.changes.isEmpty || later.moreChanges > 0 || !messages(later.notices).isEmpty
+    }
+
+    /// A line that followed an action's reply: its changes and new notices; on the last line of a
+    /// wait that wasn't cut, when nothing has been `reported` for the action, the verdict
+    /// instead. Nil when there is nothing to say.
+    public static func later(_ later: LaterChanges, reported: Bool) -> String? {
+        let parts = [changes(later.changes, more: later.moreChanges)].compactMap { $0 } + messages(later.notices)
+        if !parts.isEmpty { return parts.joined(separator: "; ") }
+        guard later.done, later.cut != true, !reported, later.effect != "confirmed" else { return nil }
+        return Render.verdict(later.effect, suggestion: later.suggestion) ?? "nothing changed" + (later.suggestion.map { ". " + $0 } ?? "")
+    }
+
+    /// The reply to `read`: the element's text, else its table's rows, else its whole value, else
+    /// its whole label, else the element; cut at `readLimit` characters.
+    public static func read(_ result: ReadMethod.Result) -> String {
+        let whole: String
+        if let text = result.text, !text.isEmpty {
+            whole = text
+        } else if let table = result.table {
+            let rows = (table.columns.isEmpty ? [] : [table.columns]) + table.rows
+            whole = rows.isEmpty ? "no rows" : rows.map { $0.joined(separator: " | ") }.joined(separator: "; ")
+        } else if let value = result.element.value, !value.isEmpty {
+            whole = value
+        } else if let label = result.element.label, !label.isEmpty {
+            whole = label
+        } else {
+            whole = element(result.element)
+        }
+        guard whole.count > readLimit else { return whole }
+        return String(whole.prefix(readLimit)) + "…(+\(whole.count - readLimit) more characters)"
+    }
+
+    /// The reply to `wait <text>`: the element found, or why it failed.
+    public static func wait(_ result: WaitMethod.Result, text: String) -> (failed: Bool, text: String) {
+        guard result.satisfied else {
+            let seconds = Int((Double(result.milliseconds) / 1000).rounded())
+            return (true, "\"\(text)\" didn't show in \(seconds) s")
+        }
+        return (false, result.node.map(element) ?? "found")
+    }
+
+    /// A failure's message on one line, at most `failureLimit` characters.
+    public static func failure(_ error: RPCError) -> String {
+        failure(message: error.message)
+    }
+
+    /// The live wording of the helper's closing advice, which names commands the live lines don't
+    /// have.
+    static let advice = [
+        (SelectorAdvice.nothingMatches, "look lists what is there."),
+        (SelectorAdvice.severalMatch, "Use one of these refs."),
+    ]
+
+    /// A message on one line, at most `failureLimit` characters, its closing advice in the live
+    /// wording.
+    public static func failure(message: String) -> String {
+        var message = message
+        if let (helper, live) = advice.first(where: { message.hasSuffix($0.0) }) {
+            message = String(message.dropLast(helper.count)) + live
+        }
+        let flat = message.split(omittingEmptySubsequences: false) { $0 == "\n" || $0 == "\r" || $0 == "\r\n" }.joined(separator: " ")
+        guard flat.count > failureLimit else { return flat }
+        return String(flat.prefix(failureLimit - 1)) + "…"
+    }
+
+    /// The shortcut the examples show: `cmd+s` on the Mac, `ctrl+s` elsewhere.
+    static var exampleShortcut: String {
+        #if os(macOS)
+        "cmd+s"
+        #else
+        "ctrl+s"
+        #endif
+    }
+
+    /// The command list for a model's prompt, as `otto live --describe` prints it.
+    public static var describe: String {
+        """
+        You operate one app window by writing commands, one per line, and nothing else. Each line gets one line back.
+        look              list what is in the window, each element as: ref role "label" state
+        look <ref>        list only what is inside one element
+        press <el>        press a button, link, tab or other control
+        select <el>       select a row or item
+        set <el> <text>   replace a field's text or a control's value
+        type <text>       type at the keyboard focus
+        key <keys>        send a key or shortcut: return, tab, escape, \(exampleShortcut)
+        menu <A > B>      choose from the menu bar: File > Save
+        read <el>         the whole text of one element
+        wait <text>       wait until that text shows in the window
+        <el> is a ref from a listing, like e12, or a label in double quotes, like "Save".
+        A reply that starts with = says what changed. One that starts with ! says why the line failed: the lines before it ran, and the lines after it were not run. A line that starts with ~ is a change that landed after the reply.
+        Write several lines at once only when the later ones don't depend on a reply you haven't seen.
+        """
+    }
+}

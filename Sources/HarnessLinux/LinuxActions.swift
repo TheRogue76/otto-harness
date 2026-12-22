@@ -99,7 +99,7 @@ extension LinuxDesktop {
     /// it: GTK 4's menu buttons and drop-downs are pressed through the toggle they hold.
     static func press(_ element: Element, node: RawNode, in place: Place) async throws {
         if element.item.interfaces.contains(Element.action), node.actions.contains("AXPress") {
-            return try await element.doAction("AXPress")
+            return try await pacedPress(element)
         }
         var pressable: [RawNode] = []
         func visit(_ child: RawNode, depth: Int) {
@@ -109,9 +109,17 @@ extension LinuxDesktop {
         node.children.forEach { visit($0, depth: 0) }
         guard pressable.count == 1, let key = pressable[0].key?.base as? ATSPIKey,
               let item = place.items.first(where: { $0.path == key.path }) else {
-            return try await element.doAction("AXPress")
+            return try await pacedPress(element)
         }
-        try await Element(bus: element.bus, item: item, connection: element.connection, name: element.name).doAction("AXPress")
+        try await pacedPress(Element(bus: element.bus, item: item, connection: element.connection, name: element.name))
+    }
+
+    /// Spaces out presses of one element, which GTK ignores while it still holds the last one.
+    static let pressPacer = PressPacer()
+
+    /// Presses `element` through accessibility once the pacer lets it.
+    static func pacedPress(_ element: Element) async throws {
+        try await pressPacer.press(element.bus + " " + element.item.path) { try await element.doAction("AXPress") }
     }
 
     /// The window and the element a selector names, read again for up to 3 s while it isn't

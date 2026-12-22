@@ -147,7 +147,7 @@ public enum ElementSearch {
     /// Throws with the candidates when it's ambiguous.
     package static func single(_ hits: [Hit], selector: ElementSelector, describe: (Hit) -> String) throws -> Hit {
         guard !hits.isEmpty else {
-            throw RPCError(code: RPCErrorCode.notFound, message: "Nothing matches \(describeSelector(selector)). Try `find` or `snapshot` to see what's there.")
+            throw RPCError(code: RPCErrorCode.notFound, message: "Nothing matches \(describeSelector(selector)). \(SelectorAdvice.nothingMatches)")
         }
         var pool = hits
         let visible = pool.filter { $0.visible != nil }
@@ -162,7 +162,7 @@ public enum ElementSearch {
             let listed = pool.prefix(6).map(describe).joined(separator: "; ")
             throw RPCError(
                 code: RPCErrorCode.ambiguous,
-                message: "\(pool.count) elements match \(describeSelector(selector)): \(listed). Use one of these refs, or narrow it with --role or --id."
+                message: "\(pool.count) elements match \(describeSelector(selector)): \(listed). \(SelectorAdvice.severalMatch)"
             )
         }
         return pool[0]

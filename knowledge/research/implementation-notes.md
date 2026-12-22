@@ -769,6 +769,16 @@ the API facts behind it, checked on macOS 27 with the installed layouts
   press, every time. A fixed 300 ms wait after each action covered that by
   50 ms; a switch answers in about 130 ms, and a field set through
   `EditableText` at once.
+- **GTK ignores a second accessibility press of a button while the
+  first is still waiting to be clicked.** During those 250 ms the button
+  is already "pressed", and another `Action.DoAction` on it does
+  nothing. Until [otto live](/design/live.md) every action waited 300 ms
+  before the next could be sent, so it never showed; with live replies
+  two presses of the fixture's Increment button 80 ms apart raised the
+  count by one. The Linux helper now holds a press of an element pressed
+  less than 270 ms ago, counted from when that press's call returned,
+  until the time is up; presses of other elements aren't held. Five
+  quick presses of one button then all land, 270 ms apart.
 - **With `quick`, the settle after an action follows the app's AT-SPI
   events** (`ATSPIChanges`, `SettlePacer`), from the
   [comparison with Skyfall](/research/skyfall-comparison.md). The helper

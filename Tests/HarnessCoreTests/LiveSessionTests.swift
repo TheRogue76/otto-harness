@@ -1,0 +1,289 @@
+import Foundation
+import HarnessClient
+@testable import HarnessCore
+import HarnessProtocol
+import Synchronization
+import Testing
+
+/// The requests the stand-in helper took, by method name, with their params.
+private final class Requests: Sendable {
+    private let taken = Mutex<[(String, JSONValue)]>([])
+
+    func record<P: Encodable>(_ method: String, _ params: P) {
+        guard let value = try? JSONValue(encoding: params) else { return }
+        taken.withLock { $0.append((method, value)) }
+    }
+
+    var methods: [String] { taken.withLock { $0.map(\.0) } }
+
+    func params<M: RPCMethod>(_ method: M.Type) -> [M.Params] {
+        taken.withLock { $0 }.filter { $0.0 == M.name }.compactMap { try? $0.1.decode(as: M.Params.self) }
+    }
+}
+
+private struct OpenGate: PairingGate {
+    func isPaired(_ caller: CallerIdentity) async -> Bool { true }
+    func requestApproval(for caller: CallerIdentity) async -> Bool { true }
+}
+
+private let app = AppRef(name: "Fixture", bundleIdentifier: nil, pid: 1)
+private let window = WindowInfo(
+    id: 7, app: app, title: "Fixture", frame: Rect(x: 0, y: 0, width: 400, height: 300), onScreen: true, minimized: false,
+    focused: true, main: true, subrole: nil, hasSheet: false
+)
+
+private func result(effect: String? = "confirmed", changes: [UIChange] = []) -> ActionResult {
+    ActionResult(app: app, window: nil, element: nil, performed: "acted", via: "test", changes: changes, effect: effect)
+}
+
+private func change(_ label: String) -> UIChange {
+    UIChange(kind: "changed", node: UINode(ref: "k1", role: "AXStaticText", label: label), before: UINode(ref: "k1", role: "AXStaticText", label: "0"))
+}
+
+/// What an action does, by the ref it names: `e1` replies early with a change, sends another and
+/// ends; `s1` replies early, sends `late` after 300 ms (or `cut` when cut), then watches for 20 s
+/// unless hurried; `h1` replies early and waits 20 s unless cut; `n1` replies early and ends with
+/// no change seen; `x1` fails; `x2` matches nothing; anything else answers once.
+private func act(_ ref: String?, reply: LiveReply?) async throws -> ActionResult {
+    switch ref {
+    case "e1":
+        reply?.reply(result(changes: [change("1")]))
+        try await Task.sleep(for: .milliseconds(50))
+        reply?.send([change("2")])
+        try await Task.sleep(for: .milliseconds(50))
+    case "s1":
+        reply?.reply(result())
+        await reply?.sleep(for: .milliseconds(300))
+        reply?.send([change(reply?.isCut == true ? "cut" : "late")])
+        await reply?.sleep(for: .seconds(20), wakingWhenHurried: true)
+    case "h1":
+        reply?.reply(result())
+        await reply?.sleep(for: .seconds(20))
+        reply?.send([change(reply?.isCut == true ? "cut" : "slept")])
+    case "n1":
+        reply?.reply(result())
+        return result(effect: "noChange")
+    case "x1":
+        throw RPCError(code: RPCErrorCode.notFound, message: "No element x1.\nTake a new listing.")
+    case "x2":
+        throw RPCError(code: RPCErrorCode.notFound, message: "Nothing matches “x2”. \(SelectorAdvice.nothingMatches)")
+    default:
+        break
+    }
+    return result()
+}
+
+private func startServer(_ requests: Requests) throws -> SocketServer {
+    let router = Router(gate: OpenGate())
+    router.register(SnapshotMethod.self) { params, _ in
+        requests.record(SnapshotMethod.name, params)
+        let root = UINode(ref: "e0", role: "AXWindow", label: "Fixture", children: [
+            UINode(ref: "e2", role: "AXGroup", children: [UINode(ref: "e3", role: "AXButton", label: "Add", hit: Point(x: 5, y: 5))]),
+        ])
+        return SnapshotMethod.Result(window: window, root: root, notices: [], shownCount: 3, readCount: 3, milliseconds: 1)
+    }
+    router.register(ActMethod.self) { params, context in
+        requests.record(ActMethod.name, params)
+        return try await LiveAction.run(live: params.live, context: context) { reply in try await act(params.element?.ref, reply: reply) }
+    }
+    router.register(MenuSelectMethod.self) { params, context in
+        requests.record(MenuSelectMethod.name, params)
+        return try await LiveAction.run(live: params.live, context: context) { reply in
+            reply?.reply(result())
+            return result()
+        }
+    }
+    router.register(ReadMethod.self) { params, _ in
+        requests.record(ReadMethod.name, params)
+        return ReadMethod.Result(app: app, window: window, element: UINode(ref: "e5", role: "AXTextArea"), text: "Body\ntext", links: [], notices: [])
+    }
+    router.register(WaitMethod.self) { params, _ in
+        requests.record(WaitMethod.name, params)
+        guard params.element.text == "Saved" else { return WaitMethod.Result(satisfied: false, node: nil, window: nil, milliseconds: 10_000) }
+        return WaitMethod.Result(satisfied: true, node: UINode(ref: "e8", role: "AXStaticText", label: "Saved"), window: nil, milliseconds: 40)
+    }
+    let server = SocketServer(path: "/tmp/mh-ls-\(UUID().uuidString.prefix(8)).sock", router: router) { _ in
+        CallerIdentity(displayName: "Test Agent", key: "test|unsigned|test", chain: [])
+    }
+    try server.start()
+    return server
+}
+
+/// What a session wrote, whether it succeeded, and how many seconds it took.
+private struct Run {
+    var lines: [String]
+    var succeeded: Bool
+    var seconds: Double
+}
+
+/// Runs a session on `input` against a stand-in helper; `onLine` sees each line as it's written.
+private func session(
+    _ input: LiveInputQueue, _ requests: Requests = Requests(), onLine: @escaping @Sendable (String) -> Void = { _ in }
+) async throws -> Run {
+    let server = try startServer(requests)
+    defer { server.stop() }
+    let path = server.path
+    return try await withCheckedThrowingContinuation { continuation in
+        Thread {
+            continuation.resume(with: Result {
+                let connection = try HarnessConnection.connect(socketPath: path)
+                var lines: [String] = []
+                let started = Date()
+                let succeeded = LiveSession(connection: connection, target: Target(app: "Fixture"), input: input) { line in
+                    lines.append(line)
+                    onLine(line)
+                }.run()
+                return Run(lines: lines, succeeded: succeeded, seconds: Date().timeIntervalSince(started))
+            })
+        }.start()
+    }
+}
+
+private func session(_ lines: [String], _ requests: Requests = Requests()) async throws -> Run {
+    try await session(LiveInputQueue(lines, ended: true), requests)
+}
+
+@Suite struct LiveSessionTests {
+    @Test func aListing() async throws {
+        let requests = Requests()
+        let run = try await session(["look", "look e2"], requests)
+        #expect(run.lines == [#"= e0 window "Fixture" | e3 button "Add""#, #"= e0 window "Fixture" | e3 button "Add""#])
+        #expect(requests.params(SnapshotMethod.self).map(\.root) == [nil, "e2"])
+        #expect(requests.params(SnapshotMethod.self).allSatisfy { $0.maxNodes == 250 && $0.maxDepth == 40 && $0.target.app == "Fixture" })
+        #expect(run.succeeded)
+    }
+
+    @Test func aPressReplyIsFollowedByALaterLine() async throws {
+        let requests = Requests()
+        let run = try await session(["press e1"], requests)
+        #expect(run.lines == [#"= k1 text "0" → "1""#, #"~ k1 text "0" → "2""#])
+        #expect(requests.params(ActMethod.self).first?.live == true)
+        #expect(run.succeeded)
+        #expect(run.seconds < 10)
+    }
+
+    @Test func aLookAfterAnActionWaitsForItsReads() async throws {
+        let run = try await session(["press s1", "look"])
+        #expect(run.lines == ["= ok", #"~ k1 text "0" → "late""#, #"= e0 window "Fixture" | e3 button "Add""#])
+        #expect(run.seconds < 10)
+    }
+
+    @Test func anActionAfterAnActionCutsIt() async throws {
+        let run = try await session(["press h1", "press e1"])
+        #expect(run.lines == ["= ok", #"~ k1 text "0" → "cut""#, #"= k1 text "0" → "1""#, #"~ k1 text "0" → "2""#])
+        #expect(run.seconds < 10)
+    }
+
+    @Test func aFailedLineStopsTheLinesBehindIt() async throws {
+        let requests = Requests()
+        let run = try await session(["press x1", "press e1", "", "look"], requests)
+        #expect(run.lines == ["! No element x1. Take a new listing.", "! not run: the line before it failed", "! not run: the line before it failed"])
+        #expect(requests.methods == [ActMethod.name])
+        #expect(!run.succeeded)
+    }
+
+    @Test func anUnknownWordIsAFailedLine() async throws {
+        let requests = Requests()
+        let run = try await session(["click e3", "look"], requests)
+        #expect(run.lines.count == 2)
+        #expect(run.lines.first?.hasPrefix(#"! "click" isn't a command; the commands are look"#) == true)
+        #expect(run.lines.last == "! not run: the line before it failed")
+        #expect(requests.methods.isEmpty)
+        #expect(!run.succeeded)
+    }
+
+    @Test func labelsAndRefsReachTheHelper() async throws {
+        let requests = Requests()
+        let run = try await session([#"select "Row 1""#, "select r2", #"set f1 "a\nb \"q\"""#, "type hi", "key return"], requests)
+        #expect(run.lines == ["= ok", "= ok", "= ok", "= ok", "= ok"])
+        let acts = requests.params(ActMethod.self)
+        #expect(acts.map(\.action) == [.select, .select, .setValue, .type, .key])
+        #expect(acts[0].element == ElementSelector(text: "Row 1"))
+        #expect(acts[1].element == ElementSelector(ref: "r2"))
+        #expect(acts[2].element == ElementSelector(ref: "f1") && acts[2].value == "a\nb \"q\"")
+        #expect(acts[3].element == nil && acts[3].value == "hi")
+        #expect(acts[4].element == nil && acts[4].value == "return")
+        #expect(acts.allSatisfy { $0.live == true && $0.target == Target(app: "Fixture") })
+    }
+
+    @Test func aMenuPathReachesTheHelperSplit() async throws {
+        let requests = Requests()
+        let run = try await session(["menu File > Save As…"], requests)
+        #expect(run.lines == ["= ok"])
+        let menu = try #require(requests.params(MenuSelectMethod.self).first)
+        #expect(menu.path == ["File", "Save As…"])
+        #expect(menu.app == "Fixture")
+        #expect(menu.live == true)
+    }
+
+    @Test func readAndWaitForText() async throws {
+        let requests = Requests()
+        let run = try await session([#"read "Notes""#, "wait Saved", "wait Nope", "look"], requests)
+        #expect(run.lines == [#"= Body\ntext"#, #"= e8 text "Saved""#, #"! "Nope" didn't show in 10 s"#, "! not run: the line before it failed"])
+        #expect(requests.params(ReadMethod.self).first?.element == ElementSelector(text: "Notes"))
+        #expect(requests.params(WaitMethod.self).map(\.element.text) == ["Saved", "Nope"])
+        #expect(requests.params(WaitMethod.self).allSatisfy { $0.timeout == 10 })
+        #expect(!run.succeeded)
+    }
+
+    @Test func aBareWaitWaitsForTheRunningAction() async throws {
+        let requests = Requests()
+        let run = try await session(["wait", "press e1", "wait", "look"], requests)
+        #expect(run.lines == ["= settled", #"= k1 text "0" → "1""#, #"~ k1 text "0" → "2""#, "= settled", #"= e0 window "Fixture" | e3 button "Add""#])
+        #expect(requests.methods == [ActMethod.name, SnapshotMethod.name])
+        #expect(run.seconds < 10)
+    }
+
+    @Test func theVerdictComesWhenNothingWasReported() async throws {
+        let run = try await session(["press n1"])
+        #expect(run.lines.count == 2)
+        #expect(run.lines.first == "= ok")
+        #expect(run.lines.last?.hasPrefix("~ No change seen.") == true)
+    }
+
+    @Test func theEndOfInputWaitsForTheLastLine() async throws {
+        let input = LiveInputQueue(["press e1"])
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.01) { input.finish() }
+        let run = try await session(input)
+        #expect(run.lines == [#"= k1 text "0" → "1""#, #"~ k1 text "0" → "2""#])
+        #expect(run.seconds < 10)
+        #expect(run.succeeded)
+    }
+
+    @Test func runSaysWhetherTheLastCommandSucceeded() async throws {
+        #expect(try await session(["look", "press x1"]).succeeded == false)
+        #expect(try await session(["look"]).succeeded)
+        #expect(try await session([]).succeeded)
+        let input = LiveInputQueue(["press x1"])
+        let run = try await session(input) { line in
+            guard line.hasPrefix("! No element") else { return }
+            DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) {
+                input.append("look")
+                input.finish()
+            }
+        }
+        #expect(run.lines == ["! No element x1. Take a new listing.", #"= e0 window "Fixture" | e3 button "Add""#])
+        #expect(run.succeeded)
+    }
+}
+
+@Suite struct SelectorAdviceTests {
+    @Test func theHelpersMessagesStayAsTheyWere() {
+        let selector = ElementSelector(text: "Save")
+        #expect(throws: RPCError(code: RPCErrorCode.notFound, message: "Nothing matches “Save”. Try `find` or `snapshot` to see what's there.")) {
+            try ElementSearch.single([], selector: selector) { _ in "" }
+        }
+        let hit = ElementSearch.Hit(raw: RawNode(role: "AXButton", title: "Save", actions: ["AXPress"]), path: [], visible: nil)
+        #expect(
+            throws: RPCError(code: RPCErrorCode.ambiguous, message: "2 elements match “Save”: e3; e9. Use one of these refs, or narrow it with --role or --id.")
+        ) {
+            var refs = ["e3", "e9"].makeIterator()
+            return try ElementSearch.single([hit, hit], selector: selector) { _ in refs.next() ?? "" }
+        }
+    }
+
+    @Test func aLiveLineSaysWhatTheLiveCommandsDo() async throws {
+        let run = try await session(["press x2"])
+        #expect(run.lines == ["! Nothing matches “x2”. look lists what is there."])
+    }
+}

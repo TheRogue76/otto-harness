@@ -132,6 +132,12 @@ public enum Render {
 
     /// `e12 button "Save" id=OKButton disabled @412,120`
     public static func node(_ node: UINode) -> String {
+        self.node(node, lean: false)
+    }
+
+    /// An element's line; `lean` leaves out the click point, the actions, the URL, and the
+    /// identifier of an element that has a label.
+    static func node(_ node: UINode, lean: Bool) -> String {
         var parts = [node.ref, shortRole(node.subrole.flatMap { subroleNames[$0] } ?? node.role)]
         let whole = node.subrole == "AXOCRText"
         if let label = node.label { parts.append(quote(label, limit: whole ? .max : 80)) }
@@ -144,14 +150,14 @@ public enum Render {
                 parts.append("= " + quote(value, limit: whole ? .max : 80))
             }
         }
-        if let identifier = node.identifier { parts.append("id=\(identifier)") }
-        if let url = node.url { parts.append("url=" + (url.count > urlLimit ? String(url.prefix(urlLimit)) + "…" : url)) }
+        if let identifier = node.identifier, !lean || node.label == nil { parts.append("id=\(identifier)") }
+        if !lean, let url = node.url { parts.append("url=" + (url.count > urlLimit ? String(url.prefix(urlLimit)) + "…" : url)) }
         if node.enabled == false { parts.append("disabled") }
         if node.focused == true { parts.append("focused") }
         if node.selected == true { parts.append("selected") }
-        let actions = node.actions.filter { $0 != "AXPress" }.map(shortAction)
+        let actions = lean ? [] : node.actions.filter { $0 != "AXPress" }.map(shortAction)
         if !actions.isEmpty { parts.append("actions: " + actions.joined(separator: ", ")) }
-        if let hit = node.hit, node.role != "AXWindow" { parts.append("@\(Int(hit.x)),\(Int(hit.y))") }
+        if !lean, let hit = node.hit, node.role != "AXWindow" { parts.append("@\(Int(hit.x)),\(Int(hit.y))") }
         if node.omitted > 0 { parts.append("(+\(node.omitted) more)") }
         return parts.joined(separator: " ")
     }
@@ -297,11 +303,8 @@ extension Render {
         lines += result.notices.filter { $0.kind != "notFrontmost" || result.via != "AX" }.map(notice)
         if result.settledMilliseconds > 0 || !result.changes.isEmpty {
             if result.changes.isEmpty {
-                switch result.effect {
-                case "confirmed": break
-                case "unverifiable": lines.append("Can't tell from the tree whether it worked." + (result.suggestion.map { " " + $0 } ?? ""))
-                case "noChange": lines.append("No change seen." + (result.suggestion.map { " " + $0 } ?? ""))
-                default: lines.append("No visible change in the window (take a snapshot if you expected one).")
+                if result.effect != "confirmed" {
+                    lines.append(verdict(result.effect, suggestion: result.suggestion) ?? "No visible change in the window (take a snapshot if you expected one).")
                 }
             } else {
                 lines.append("Changes:")
@@ -346,12 +349,20 @@ extension Render {
         lines += later.notices.map(notice)
         lines += later.changes.map { "  " + change($0) }
         if later.moreChanges > 0 { lines.append("  (+\(later.moreChanges) more; take a snapshot)") }
-        switch later.effect {
-        case "unverifiable": lines.append("Can't tell from the tree whether it worked." + (later.suggestion.map { " " + $0 } ?? ""))
-        case "noChange": lines.append("No change seen." + (later.suggestion.map { " " + $0 } ?? ""))
-        default: break
-        }
+        if let verdict = verdict(later.effect, suggestion: later.suggestion) { lines.append(verdict) }
         return lines.joined(separator: "\n")
+    }
+
+    /// The sentence for an effect that isn't confirmed, `unverifiable` or `noChange`, followed by
+    /// the suggestion; nil for any other effect.
+    static func verdict(_ effect: String?, suggestion: String?) -> String? {
+        let sentence: String
+        switch effect {
+        case "unverifiable": sentence = "Can't tell from the tree whether it worked."
+        case "noChange": sentence = "No change seen."
+        default: return nil
+        }
+        return sentence + (suggestion.map { " " + $0 } ?? "")
     }
 
     /// `~ k6 text "79" → "797"`, `+ k45 sheet "save"`, `- k12 button "OK"`.

@@ -1,7 +1,7 @@
 ---
 type: Design
 title: "Otto live: one line per command, replies before the window settles"
-description: A second, leaner way for a model to drive Otto beside the MCP tools and the CLI, where a host keeps one connection open, writes one short command per line and gets a one-line reply at once and later changes as they land; the owner's decisions, the measurements behind it, the eight build steps, and how step 1 (the reply before the wait ends) works.
+description: A second, leaner way for a model to drive Otto beside the MCP tools and the CLI, where a host keeps one connection open, writes one short command per line and gets a one-line reply at once and later changes as they land; the owner's decisions, the measurements behind it, the nine build steps, how step 1 (the reply before the wait ends) and step 2 (the hidden `otto live` command and its lines) work, and what each measured.
 tags: [design, live, protocol, settle, performance, local-models, experimental]
 status: draft
 generated: { by: claude-code/claude-fable-5-2, at: 2026-12-22T18:30:00Z }
@@ -22,6 +22,10 @@ sources:
     resource: "The owner's Mac session, 22 December 2026: the fixture task with Qwen4-35B-A3B through oMLX, thinking off, no stop sequence and up to 200 tokens a turn, App Nap off; 2 runs told to write one command a turn and 3 told it may write several, each line executed in order, stopping at the first error"
     title: Several commands in one turn, on the Mac
     author: claude-code (the owner's Mac session)
+  - id: step2-linux
+    resource: "`live/command-lines` on the PC, 22 December 2026, the debug build in a headless Sway desktop on the GTK 4 fixture: scripted `otto live` sessions with each line's arrival timed, and the fixture task 18 times with Qwen4-35B-A3B through basalt 0.7.3 (thinking off) driving `otto live` from a 130-line host whose prompt is `--describe` and one sentence on how to finish: 6 runs with one command a turn, 6 with several sent one by one, 6 with several sent at once; 16 earlier runs on wordings since changed"
+    title: Step 2 measured on Linux
+    author: claude-code/claude-fable-5-2
   - id: step1-linux
     resource: "`live/reply-early` on the PC, 22 December 2026, the debug build in a headless Sway desktop: each action 7 times by default and with `quick` through `otto mcp`, and with `--live --json` through the CLI's own clock; a throwaway GTK 4 app whose buttons change one label at once and another after 0 to 300 ms, pressed 20 times at 0, 50 and 100 ms and 4 times at every delay, by default and with `--live`"
     title: Step 1 measured on Linux
@@ -363,6 +367,14 @@ One command per line. Empty lines are skipped.
 - `<el>` is a ref from a listing or a change (`e12`), or a label in
   double quotes (`"Save"`), found as `--text` finds it. Two matches fail
   with both refs, as they do today.
+- After `press`, `select` and `read` a label may go without quotes:
+  what isn't a ref is taken whole as a label (`press Save As…`).
+- `press tab` is refused at once with what to write instead, and so are
+  `return`, `enter`, `escape`, `esc` and combinations that start with a
+  modifier (`cmd+s`). The PC's model wrote `press tab` in 11 of 34
+  runs; as a label it cost 3.1 s to fail.[^step2-linux] Words that could
+  be a button (`delete`, `space`, `home`) stay labels, and a quoted word
+  is always a label.
 - `<text>` runs to the end of the line. It may sit in double quotes,
   which are taken off, for text with a space at either end. `\n`,
   `\t`, `\"` and `\\` stand for a newline, a tab, a quote and a
@@ -380,7 +392,10 @@ written `\n`, so a reply is always one line.
 - `~ …` what changed after an action's reply. These come after that
   action's `=` line and before the next command's reply.
 - `! …` the command failed or was refused, and why, in the helper's own
-  words.
+  words, but for the advice at the end of its two commonest messages:
+  "Try `find` or `snapshot`…" becomes `look lists what is there.` and
+  "…or narrow it with --role or --id." becomes `Use one of these refs.`,
+  since a model told to try `find` writes `find`.
 
 What the lines hold:
 
@@ -394,13 +409,16 @@ What the lines hold:
   form `Render.change` gives without its leading `~`: `e7 text "0" →
   "1"`, `+ e45 sheet "Save"`, `- e12 button "OK"`. At most 12, then
   `(+N more; look)`. Notices follow as their messages. With nothing to
-  say yet it is `= ok`.
+  say yet it is `= ok`. An action that answers once (a simulator, a menu
+  bar extra) and shows nothing gives the helper's verdict in place of
+  `ok`.
 - A `~` line holds the same for what landed later. When the wait ends
   uncut and neither the reply nor a later line had a change or a notice,
   the last line is `~ nothing changed`, with the helper's suggestion
   when it has one.
-- `read` gives the element's text, or its table's rows separated by
-  `; `, cut at 2,000 characters with a count of the rest.
+- `read` gives the text inside the element, else its table's rows
+  separated by `; `, else its whole value, else its whole label, cut at
+  2,000 characters with a count of the rest.
 - `wait <text>` gives the element found, as a listing shows it, or a
   `!` line when the text didn't show in time. A bare `wait` gives
   `= settled` once the last action's wait has ended, at once when none
@@ -456,22 +474,28 @@ next turn each time.[^batch-runs]
 
 The text below, with `cmd+s` as the example on the Mac and `ctrl+s` on
 Linux. The wording is Otto's own. The bare `wait` isn't in it: a model
-doesn't need it once reads wait.
+doesn't need it once reads wait. Three phrases come from the runs on
+the PC: "and nothing else", because in 2 of its first 8 runs the model
+wrote sentences where commands go, six turns of them, and afterwards
+none but an answer written without the host's finishing word; "send a
+key", because "press a key" invited `press tab`; and "the lines before
+it ran", because after a failed fourth line the model wrote its whole
+turn again and pressed a button twice more.[^step2-linux]
 
 ```
-You operate one app window by writing commands, one per line. Each line gets one line back.
+You operate one app window by writing commands, one per line, and nothing else. Each line gets one line back.
 look              list what is in the window, each element as: ref role "label" state
 look <ref>        list only what is inside one element
 press <el>        press a button, link, tab or other control
 select <el>       select a row or item
 set <el> <text>   replace a field's text or a control's value
 type <text>       type at the keyboard focus
-key <keys>        press a key or shortcut: return, tab, escape, cmd+s
+key <keys>        send a key or shortcut: return, tab, escape, cmd+s
 menu <A > B>      choose from the menu bar: File > Save
 read <el>         the whole text of one element
 wait <text>       wait until that text shows in the window
 <el> is a ref from a listing, like e12, or a label in double quotes, like "Save".
-A reply that starts with = says what changed. One that starts with ! says why the line failed, and the lines written after a failed line are not run. A line that starts with ~ is a change that landed after the reply.
+A reply that starts with = says what changed. One that starts with ! says why the line failed: the lines before it ran, and the lines after it were not run. A line that starts with ~ is a change that landed after the reply.
 Write several lines at once only when the later ones don't depend on a reply you haven't seen.
 ```
 
@@ -489,7 +513,7 @@ Write several lines at once only when the later ones don't depend on a reply you
   next entry's `time` less this one's `time` and `milliseconds`.
   `otto journal` prints as before; its JSON has the finer time.
 
-## What it's checked against
+## What step 2 is checked against
 
 - Unit tests for the parsing and the lines, and for a session against a
   real socket server with stand-in methods: the order of lines, a read
@@ -504,9 +528,66 @@ Write several lines at once only when the later ones don't depend on a reply you
   7.6 to 8.5 s; TextEdit 5.0 to 5.7 s), with `--describe`'s text as the
   model's prompt.
 
+## Step 2 measured on Linux
+
+Scripted sessions on the fixture, each line timed from when the command
+was written:[^step2-linux]
+
+| Line | Reply after | Then |
+|---|---:|---|
+| `look` | 17 to 20 ms | |
+| `press <el>` | 72 to 80 ms, `= ok` | the change in a `~` line at about 340 ms, or in the next action's reply |
+| `press` of the same button again | 215 to 270 ms | GTK takes one press of a button per 250 ms |
+| `set <el> <text>` | 70 to 85 ms, with the changes | |
+| `key tab` | 430 to 450 ms | about 350 ms of it before the wait begins, as in step 1 |
+| `menu More > Reset Count` | about 700 ms, with the changes | opening the menu is most of it |
+| `read <el>` | 4 to 10 ms | 175 to 270 ms straight after an action, whose wait it lets finish |
+| a line that isn't a command | 0 to 2 ms | |
+| `press "No Such Button"` | 3.1 s | the Linux helper waits 3 s for an element to appear |
+
+The fixture task with the PC's model through `otto live`, the prompt
+`--describe` and one sentence on how to finish (about 365 tokens with
+the task):[^step2-linux]
+
+| How the model wrote | Whole task | Model | Otto | Right |
+|---|---:|---:|---:|---:|
+| one command a turn | 1.75 to 1.96 s | 0.57 to 0.81 s | 1.08 to 1.25 s | 6 of 6 |
+| several a turn, each sent when the one before had answered | 1.43 to 1.76 s | 0.30 to 0.59 s | 1.13 to 1.24 s | 6 of 6 |
+| several a turn, all sent at once | 1.43 to 1.88 s | 0.24 to 0.47 s | 1.17 to 1.41 s | 5 of 6 |
+
+- Earlier on the same task: 4.8 s through MCP's tools, 2.9 s with
+  one-line commands over `otto mcp`, 2.5 s with `quick`.[^pc-runs]
+- The one wrong run was the model's: it wrote the whole task in its
+  first turn, before it had seen a listing, and left out the two
+  presses. Otto ran what it wrote.
+- Otto's 1.1 s is now mostly `key tab` (435 ms), the second press of
+  the same button (270 ms, GTK's own limit) and the first read after
+  the switch (about 210 ms, the switch's wait).
+- Reads wait: a `look` written straight after a press showed the new
+  count every time.
+- Two presses of one button 80 ms apart raised the count by one until
+  the helper held the second (the
+  [quirks](/research/implementation-notes.md)); five in a row now all
+  land.
+
+Left for later steps, seen in these runs:
+
+- An action on a label that isn't there takes 3 s to fail on Linux.
+- `read "Count"` answered `Reset Count`: a label finds an element that
+  can be pressed before one whose text matches exactly, which suits
+  `press` and not `read`.
+- A listing's note still says "`find` still searches them".
+- A tooltip that shows after `key tab` is reported as
+  `+ e48 group id=GtkTooltipWindow`.
+- GTK keeps a menu's items in the tree once it has been opened, so they
+  stay in listings after it closes.
+
+The Mac's numbers for step 2 go here when its session has run them.
+
 [^interview]: The owner's decisions on otto live
 [^mac-runs]: Model runs on the Mac
 [^pc-runs]: Model runs on the PC
 [^batch-runs]: Several commands in one turn, on the Mac
+[^step2-linux]: Step 2 measured on Linux
 [^step1-linux]: Step 1 measured on Linux
 [^step1-mac]: Step 1 measured on the Mac
