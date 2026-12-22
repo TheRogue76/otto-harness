@@ -173,16 +173,21 @@ extension LinuxDesktop {
             after.items = items
             return try? await tree(of: after, limit: 4000)
         }
+        let original = flatten(before, place: place)
+        let changed: (RawNode?) -> Bool = { tree in
+            guard let tree else { return false }
+            return !Settle.diff(before: original, after: flatten(tree, place: place)).isEmpty
+        }
         let settled: RawNode?
         if let changes {
-            settled = await settlePacer.settle(changes, read: read).reading
+            settled = await settlePacer.settle(changes, read: read, changed: changed).reading
         } else {
             try? await Task.sleep(for: fixedSettle)
             settled = await read()
         }
         guard let tree = settled else { return nil }
         result.settledMilliseconds = Int(Date().timeIntervalSince(started) * 1000)
-        let changes = Settle.diff(before: flatten(before, place: place), after: flatten(tree, place: place))
+        let changes = Settle.diff(before: original, after: flatten(tree, place: place))
         result.changes = Array(changes.prefix(40))
         result.moreChanges = max(0, changes.count - 40)
         return tree

@@ -790,9 +790,10 @@ extension Settle {
     /// Waits for the window to settle, then puts what changed in it into `result`; `subject` names
     /// the window if it closes.
     /// With `changes`, the wait is paced by the notifications the app posts, falling back to
-    /// polling when it posts none or doesn't stop posting them. When the tree shows no change and
-    /// `watchPixels` is on, it then waits for the window's pixels to hold still, since apps whose
-    /// content has no tree draw after the tree settles.
+    /// polling when it posts none, doesn't stop posting them, or their pause comes before the
+    /// tree shows a change. When the tree shows no change and `watchPixels` is on, it then waits
+    /// for the window's pixels to hold still, since apps whose content has no tree draw after the
+    /// tree settles.
     static func finish(
         _ result: inout ActionResult, before: Capture, window: WindowService.Window, app: AppRef, subject: String = "The window",
         watchPixels: Bool = true, changes: ChangeWatch? = nil
@@ -812,11 +813,12 @@ extension Settle {
                 result.notices.append(Notice(kind: "windowClosed", message: "\(subject) closed."))
                 after = Capture(nodes: [], windowIDs: windowIDs)
                 closed = true
+                settled = true
             case .open(let current):
                 after = current
                 previous = current.signature
+                settled = outcome.pause == .quiet && previous != original
             }
-            settled = closed || outcome.pause == .quiet
         }
         while !settled, Date().timeIntervalSince(started) < limit {
             try? await Task.sleep(for: .milliseconds(window.isSimulator ? 250 : 120))

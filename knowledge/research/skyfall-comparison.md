@@ -1,7 +1,7 @@
 ---
 type: Analysis
 title: "Skyfall compared with Otto: what to take for speed"
-description: Skyfall, a Mac agent with its own local model, waits on the app's accessibility notifications after acting and keeps its tree read fresh with an observer, where Otto waited on a clock and read the tree again; the comparison lists seven changes worth making, the platform APIs each tool uses and what to measure, and records the first change, a settle paced by the app's own events, which cut the time Linux actions take by a quarter.
+description: Skyfall, a Mac agent with its own local model, waits on the app's accessibility notifications after acting and keeps its tree read fresh with an observer, where Otto waited on a clock and read the tree again; the comparison lists seven changes worth making, the platform APIs each tool uses and what to measure, and records the first change, a settle paced by the app's own events, which cut the time Linux actions take by almost a quarter.
 tags: [performance, comparison, accessibility, settle, observer, at-spi, measurement]
 status: stable
 generated: { by: claude-code/claude-fable-5-2, at: 2026-12-22T05:20:00Z }
@@ -160,8 +160,8 @@ full 1.5 s a step.[^e2e]
 count of the app's changes taken just before the action, it waits until
 they have paused for `quiet`, or have gone on for `busy` since the first
 one, or none came within `silent`; then the caller reads the window once,
-and once more if changes arrived during that read. Two choices differ from
-Skyfall's:
+and once more if changes arrived during that read. Three choices differ
+from Skyfall's:
 
 - Quiet is never counted from before the action ended, because an earlier
   step of the same action (bringing the window forward) also causes
@@ -169,6 +169,12 @@ Skyfall's:
 - The limit for an app that never goes quiet runs from its first change,
   not from the action, and is 300 ms, so an app that changes all the time
   (a progress bar, a clock) costs what it did before, not more.
+- A read that shows no change isn't trusted before the old fixed wait is
+  up; the window is read again then. An app can report events before its
+  tree shows the effect: on the Mac a pop-up menu closed with Escape was
+  still in the tree 120 ms after its notifications paused, and the first
+  version reported no change where the old loop reported the menu gone. So
+  the wait is only shorter when the read shows what changed.
 
 On Linux the count comes from AT-SPI events (`ATSPIChanges`), with 50 ms of
 quiet and 300 ms of silence, the old fixed wait. The fixture flows on Sway,
@@ -177,23 +183,26 @@ before and after:[^run]
 | Step | Before | After |
 |---|---:|---:|
 | `set-value` on a field | 318 ms | 68 ms |
-| `press` on a switch | 320 ms | 179 ms |
-| `press` on a button | 318 ms | 320 ms |
-| A context menu's item | 321 ms | 82 ms |
-| A real click | 427 ms | 188 ms |
+| `press` on a switch | 320 ms | 178 ms |
+| `press` on a button | 318 ms | 321 ms |
+| A context menu's item | 321 ms | 91 ms |
+| A real click | 427 ms | 174 ms |
 | A real click that changes no element | 426 ms | 426 ms |
-| Real `scroll`, and `focus` by a click | 427 ms | 188 ms |
-| Real `type` and `key` | 679 ms | 439 ms |
-| `paste` | 984 ms | 732 ms |
-| `menu-select` two levels deep | 947 ms | 697 ms |
-| All 30 action steps | 15.6 s | 11.7 s |
+| Real `scroll`, and `focus` by a click | 427 ms | 178 ms |
+| Real `type` | 679 ms | 424 ms |
+| A real `key` that changes no element | 679 ms | 677 ms |
+| `paste` | 984 ms | 728 ms |
+| `menu-select` two levels deep | 947 ms | 695 ms |
+| All 30 action steps | 15.6 s | 12.1 s |
 
 A button pressed through accessibility gains nothing because GTK itself
 waits 250 ms before it clicks (see
 [platform quirks](/research/implementation-notes.md)); the old wait covered
 that by 50 ms, and the new one reads 50 ms after the click's own events,
-whenever they come. Real-input steps under KWin time out on the test
-machine with and without the change, so KWin wasn't compared.
+whenever they come. Over 24 actions (a menu opened and closed with
+Escape, a sheet, a switch, a key) the changes reported were the same as
+the old code's. Real-input steps under KWin time out on the test machine
+with and without the change, so KWin wasn't compared.
 
 [^skyfall]: Skyfall's source, read in full
 [^e2e]: Skyfall's latency log

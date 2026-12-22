@@ -90,8 +90,13 @@ package struct SettlePacer: Sendable {
     }
 
     /// Waits for the changes `watch` counts to pause, then reads the UI, and reads it again when
-    /// changes arrived during the read, since such a read may hold only part of them.
-    package func settle<Reading>(_ watch: ChangeWatch, read: () async -> Reading) async -> Outcome<Reading> {
+    /// changes arrived during the read, since such a read may hold only part of them. When the
+    /// wait ended before `silent` and `changed` says the last reading shows no change, the
+    /// action's effect may not show yet, so it waits until `silent` has passed since the start
+    /// and reads once more.
+    package func settle<Reading>(
+        _ watch: ChangeWatch, read: () async -> Reading, changed: (Reading) -> Bool = { _ in true }
+    ) async -> Outcome<Reading> {
         let started = now()
         let first = await pause(watch, started: started, quietFrom: started)
         var latest = first
@@ -103,6 +108,13 @@ package struct SettlePacer: Sendable {
             latest = await pause(watch, started: started, quietFrom: readBegan)
             counted = watch.counter.reading.count
             readBegan = now()
+            reading = await read()
+            reads += 1
+        }
+        let waited = now() - started
+        if first != .silent, waited < silent, !changed(reading) {
+            await sleep(silent - waited)
+            counted = watch.counter.reading.count
             reading = await read()
             reads += 1
         }

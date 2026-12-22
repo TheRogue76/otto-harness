@@ -14,7 +14,8 @@ actor AXChanges {
         "AXRowCountChanged", "AXSelectedRowsChanged", "AXSelectedChildrenChanged", "AXSelectedTextChanged", "AXCreated",
         "AXUIElementDestroyed", "AXRowExpanded", "AXRowCollapsed", "AXElementBusyChanged", "AXLoadComplete",
     ]
-    /// How long an app's notifications are listened for after the last action on it.
+    /// How long an app's notifications are listened for after the last action on it, and how
+    /// long an app that refused to be observed is left alone before it's asked again.
     static let idle = Duration.seconds(60)
 
     /// The counter an observer's callback adds to, handed to it as its refcon.
@@ -49,12 +50,16 @@ actor AXChanges {
 
     private var apps: [pid_t: Observing] = [:]
     private var used: [pid_t: ContinuousClock.Instant] = [:]
-    private var refused: Set<pid_t> = []
+    private var refused: [pid_t: ContinuousClock.Instant] = [:]
     private var sweeping = false
 
-    /// A watch on the changes the app reports from now, or nil when it can't be observed.
+    /// A watch on the changes the app reports from now, or nil when it can't be observed or
+    /// refused to be within `idle`.
     func watch(_ pid: pid_t) async -> ChangeWatch? {
-        guard !refused.contains(pid) else { return nil }
+        if let since = refused[pid] {
+            guard ContinuousClock.now - since >= Self.idle else { return nil }
+            refused[pid] = nil
+        }
         switch apps[pid] {
         case .on(let observation):
             used[pid] = .now
@@ -66,7 +71,7 @@ actor AXChanges {
             apps[pid] = .starting(task)
             guard let observation = await task.value else {
                 apps[pid] = nil
-                refused.insert(pid)
+                refused[pid] = .now
                 return nil
             }
             apps[pid] = .on(observation)
@@ -90,7 +95,7 @@ actor AXChanges {
                 apps[pid] = nil
                 Self.stop(observation)
             }
-            refused = refused.filter(Self.isRunning)
+            refused = refused.filter { pid, since in now - since < Self.idle && Self.isRunning(pid) }
         }
         sweeping = false
     }

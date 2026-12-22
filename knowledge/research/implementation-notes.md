@@ -772,7 +772,12 @@ the API facts behind it, checked on macOS 27 with the installed layouts
   first is read anyway, so an app that never stops changing costs what it
   did under the fixed wait. Events that arrive during the read cause one
   more read and no more, or a busy app would be read without end. An app
-  that sends nothing within 300 ms is read then, as before.
+  that sends nothing within 300 ms is read then, as before. A read that
+  shows no change before 300 ms is taken again at 300 ms, because events
+  can come before the tree shows the effect (on the Mac a menu closed with
+  Escape is still in the tree while it fades); so an action that changes
+  nothing takes as long as it did, and only one whose change shows is
+  quicker.
 
 # The 2.0 folder rename
 

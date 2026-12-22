@@ -231,9 +231,11 @@ action the helper counts the app's accessibility events, reads the window
 once they have paused for 50 ms (or have gone on for 300 ms since the
 first), and reads it once more if events arrived during that read. An app
 that sends none within 300 ms is read then, which was the wait after every
-action before. Typing, keys, real clicks and fields settle in a third to a
-half of the time; a button pressed through accessibility doesn't, since GTK
-clicks it 250 ms late. The reasons and the timings are in the
+action before, and a read that shows no change is taken again at 300 ms,
+so an action is only quicker when its change shows. Typing, real clicks
+and fields settle in a third to a half of the time; a button pressed
+through accessibility doesn't, since GTK clicks it 250 ms late. The reasons
+and the timings are in the
 [comparison with Skyfall](/research/skyfall-comparison.md), where the idea
 came from.
 

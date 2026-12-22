@@ -119,4 +119,29 @@ private final class Timeline: Sendable {
         #expect(outcome.reads == 2)
         #expect(timeline.reads == [90, 790])
     }
+
+    @Test func readsAgainAtTheOldFixedWaitWhenAQuietReadShowsNoChange() async {
+        let timeline = Timeline(changes: [5])
+        let outcome = await timeline.pacer().settle(ChangeWatch(timeline.counter), read: { timeline.read() }, changed: { _ in false })
+        #expect(outcome.pause == .quiet)
+        #expect(outcome.reads == 2)
+        #expect(outcome.changes == 1)
+        #expect(timeline.reads == [90, 300])
+    }
+
+    @Test func trustsAQuietReadThatShowsAChange() async {
+        let timeline = Timeline(changes: [5])
+        let outcome = await timeline.pacer().settle(ChangeWatch(timeline.counter), read: { timeline.read() }, changed: { _ in true })
+        #expect(outcome.pause == .quiet)
+        #expect(outcome.reads == 1)
+        #expect(timeline.reads == [90])
+    }
+
+    @Test func readsOnceAfterASilentWaitEvenWithoutAChange() async {
+        let timeline = Timeline()
+        let outcome = await timeline.pacer().settle(ChangeWatch(timeline.counter), read: { timeline.read() }, changed: { _ in false })
+        #expect(outcome.pause == .silent)
+        #expect(outcome.reads == 1)
+        #expect(timeline.reads == [300])
+    }
 }
