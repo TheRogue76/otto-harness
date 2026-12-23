@@ -199,6 +199,17 @@ acceptance runs is in the [M1](/research/m1-acceptance.md),
   has its own box. The `VNRecognizeTextRequest` is kept with its results.
   `wait --ocr` adds the reused reading's time to its pass, which decides
   whether another pass fits before the timeout.
+- **An image read from a file is read when it's first drawn, not when
+  it's made.** `CGImageSourceCreateImageAtIndex` with no options hands
+  back an image that still needs the file, so one read from a
+  temporary file that is then removed fails later with "can't encode
+  PNG". A simulator's screenshot survived only because shrinking it
+  redrew it first; at full size, whole or cropped, it didn't (2.3.0's
+  `screenshot --max-size 0` on a simulator, and then an element's
+  picture once those stopped being shrunk first). The option
+  `kCGImageSourceShouldCacheImmediately` reads it while the file
+  exists. Found on the Mac in
+  [otto live's step 6](/design/live.md).
 
 # Keyboard layouts
 

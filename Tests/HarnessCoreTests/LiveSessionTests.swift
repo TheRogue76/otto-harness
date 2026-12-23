@@ -159,6 +159,16 @@ private func startServer(_ requests: Requests, gate: any PairingGate = OpenGate(
     }
     router.register(ReadMethod.self) { params, _ in
         requests.record(ReadMethod.name, params)
+        switch params.element?.text {
+        case "Many":
+            throw RPCError(code: RPCErrorCode.ambiguous, message: "2 elements match “Many”: e3; e9. \(SelectorAdvice.severalMatch)")
+        case "Nope":
+            throw RPCError(code: RPCErrorCode.notFound, message: "Nothing matches “Nope”. \(SelectorAdvice.nothingMatches)")
+        case "Canvas":
+            return ReadMethod.Result(app: app, window: window, element: UINode(ref: "e9", role: "AXGroup", label: "Canvas"), text: nil, links: [], notices: [])
+        default:
+            break
+        }
         return ReadMethod.Result(app: app, window: window, element: UINode(ref: "e5", role: "AXTextArea"), text: "Body\ntext", links: [], notices: [])
     }
     router.register(WaitMethod.self) { params, _ in
@@ -602,5 +612,31 @@ private func pictureFiles(_ folder: URL) -> [URL] {
         #expect(run.seconds < 10)
         let look = try await session(["press w1", "look"])
         #expect(look.lines == ["= ok", #"~ k1 text "0" → "late""#, #"~ k1 text "0" → "hurried""#, #"= e0 window "Fixture" | e3 button "Add""#])
+    }
+
+    @Test func aLabelIsReadForItsRefAndThePictureTakenOfIt() async throws {
+        let requests = Requests()
+        let run = try await sessionOneAtATime([#"see "Canvas""#, "click 100,50"], requests, inlinePictures: true)
+        #expect(run.lines == ["= picture data:image/png;base64,\(tinyPNG) 50x40", "= ok"])
+        #expect(requests.methods == [ReadMethod.name, ScreenshotMethod.name, PointerMethod.name])
+        #expect(requests.params(ReadMethod.self).first?.element == ElementSelector(text: "Canvas"))
+        #expect(requests.params(ScreenshotMethod.self).first?.element == "e9")
+        #expect(requests.params(PointerMethod.self).first?.point == Point(x: 211, y: 121))
+    }
+
+    @Test func anAmbiguousOrMissingLabelIsRefusedWithNoPicture() async throws {
+        let requests = Requests()
+        let run = try await sessionOneAtATime(["see e9", #"see "Many""#, #"see "Nope""#, "click 100,50"], requests, inlinePictures: true)
+        #expect(run.lines.count == 4)
+        #expect(run.lines[1] == "! 2 elements match “Many”: e3; e9. Use one of these refs.")
+        #expect(run.lines[2] == "! Nothing matches “Nope”. look lists what is there.")
+        #expect(requests.params(ScreenshotMethod.self).map(\.element) == ["e9"])
+        #expect(requests.params(PointerMethod.self).first?.point == Point(x: 211, y: 121))
+    }
+
+    @Test func aLabelIsReadOnlyOnceTheActionsWaitHasEnded() async throws {
+        let run = try await session(LiveInputQueue(["press w1", #"see "Canvas""#], ended: true), inlinePictures: true)
+        #expect(run.lines == ["= ok", #"~ k1 text "0" → "late""#, #"~ k1 text "0" → "watched""#, "= picture data:image/png;base64,\(tinyPNG) 50x40"])
+        #expect(run.seconds < 10)
     }
 }

@@ -622,13 +622,20 @@ private let targetsTaken = "a ref, a label in double quotes, or a point like 120
     }
 
     @Test func seeTakesNothingOrARef() {
-        #expect(command("see") == .see(element: nil))
-        #expect(command("see e12") == .see(element: "e12"))
-        #expect(command("see <e12>") == .see(element: "e12"))
-        #expect(command("  SEE  ") == .see(element: nil))
-        let refused = "see takes nothing, or a ref like e12 for a picture of one element"
-        #expect(problem(#"see "Save""#) == refused)
-        #expect(problem("see e12 extra") == refused)
+        #expect(command("see") == .see(nil))
+        #expect(command("see e12") == .see(.ref("e12")))
+        #expect(command("see <e12>") == .see(.ref("e12")))
+        #expect(command("  SEE  ") == .see(nil))
+        #expect(command(#"see "Save""#) == .see(.label("Save")))
+        #expect(command(#"see <"Click canvas">"#) == .see(.label("Click canvas")))
+        #expect(command(#"see "Say \"hi\"""#) == .see(.label(#"Say "hi""#)))
+        #expect(command("see Save") == .see(.label("Save")))
+        #expect(command("see Click canvas") == .see(.label("Click canvas")))
+        #expect(command("see <Save>") == .see(.label("<Save>")))
+        #expect(command("read <Save>") == .read(.label("<Save>")))
+        #expect(problem(#"see "a" "b""#) == "see takes one element; nothing goes after the label's closing quote")
+        #expect(problem(#"see "open"#) == "see needs a closing double quote after the label")
+        #expect(problem("see e12 extra") == "see takes one element; nothing goes after e12")
         #expect(LiveLines.commandWords.prefix(2) == ["look", "see"])
     }
 
@@ -686,7 +693,7 @@ private let targetsTaken = "a ref, a label in double quotes, or a point like 120
         let pictures = LiveLines.describe(pictures: true)
         let lines = [
             "see               a picture of the window",
-            "see <ref>         a picture of one element",
+            "see <el>          a picture of one element",
             "click <x>,<y>     click a point as it is in the last picture",
         ]
         #expect(LiveLines.describe(pictures: false) == plain)
@@ -695,7 +702,7 @@ private let targetsTaken = "a ref, a label in double quotes, or a point like 120
             #expect(!plain.contains(line))
         }
         #expect(!plain.contains("see") && !plain.contains("picture"))
-        #expect(pictures.contains("\nlook <ref>        list only what is inside one element\nsee               a picture of the window\nsee <ref>         a picture of one element\npress <el>"))
+        #expect(pictures.contains("\nlook <ref>        list only what is inside one element\nsee               a picture of the window\nsee <el>          a picture of one element\npress <el>"))
         #expect(pictures.contains("opens a menu whose items come back to press\nclick <x>,<y>     click a point as it is in the last picture\nscroll <el> <dir>"))
         let withoutThem = pictures.split(separator: "\n", omittingEmptySubsequences: false).filter { !lines.contains(String($0)) }.joined(separator: "\n")
         #expect(withoutThem == plain)

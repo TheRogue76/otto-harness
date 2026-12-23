@@ -214,7 +214,7 @@ public enum ScreenshotService {
         defer { try? FileManager.default.removeItem(at: url) }
         try await Simctl.run(["io", device.udid, "screenshot", "--type=png", url.path], timeout: 30)
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+              let image = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) else {
             throw RPCError(code: RPCErrorCode.failed, message: "simctl wrote a screenshot of \(device.name) that couldn't be read.")
         }
         let longest = max(image.width, image.height)

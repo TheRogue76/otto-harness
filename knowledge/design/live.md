@@ -66,6 +66,10 @@ sources:
     resource: "The owner's Mac session on 594b13a, 23 December 2026, before step 6's code: pictures of a window taken through the socket at set times after one live press and compared with one taken 3 s later, on a web page that repaints late, the fixture's switch, a button and a sheet; a click at a point read off a picture of a Chrome window larger than 768 points; pictures of single elements cut by the window's edge, in a sheet, out of view and in a large window"
     title: What a picture shows and when, measured on the Mac
     author: claude-code (the owner's Mac session)
+  - id: step6-mac
+    resource: "`live/pictures` at ddf52e8 and then ccbb40c on the owner's MacBook Pro, 23 December 2026: the dev helper built from each; scripted `otto-dev live` sessions clicking points named in pictures of the fixture and of a canvas on a web page in a throwaway Chrome that reports where each click landed; pictures of single elements through `screenshot --element`; a press and a `see` written together on the fixture and on a page that repaints 450 ms late; a test simulator"
+    title: Step 6 measured on the Mac
+    author: claude-code (the owner's Mac session)
   - id: step1-linux
     resource: "`live/reply-early` on the PC, 22 December 2026, the debug build in a headless Sway desktop: each action 7 times by default and with `quick` through `otto mcp`, and with `--live --json` through the CLI's own clock; a throwaway GTK 4 app whose buttons change one label at once and another after 0 to 300 ms, pressed 20 times at 0, 50 and 100 ms and 4 times at every delay, by default and with `--live`"
     title: Step 1 measured on Linux
@@ -1478,15 +1482,22 @@ order:[^step5-mac]
 # Step 6: pictures
 
 `see` gives a model that can take images a picture of the window, and
-`see <ref>` of one element. On the Mac's model a 440 by 648 picture
+`see <el>` of one element. On the Mac's model a 440 by 648 picture
 cost 1.1 s to read and a 1440 by 900 one 3.8 s, so a picture is small
 unless the host asks otherwise.[^mac-runs]
 
 ## The line and its reply
 
 - `see` is sent as `screenshot`, which already makes a picture of one
-  window and never of another app's. `see <ref>` crops to an element,
-  as `look <ref>` lists one.
+  window and never of another app's. `see <el>` crops to an element,
+  named by its ref or by its label in double quotes as on the other
+  lines; the session turns a label into a ref first with a `read`,
+  since `screenshot` takes only a ref, having waited out a running
+  action itself, as a `read` would only hurry it. So a label names for
+  `see` what it names for `read`, which can be a caption and not the
+  thing captioned: on the GTK fixture `see "Click canvas"` is the
+  caption inside the canvas, 78 points wide, and the canvas is had by
+  its ref.
 - The reply is one line like any other: `= picture <file> 420x628`. The
   file is a PNG in the folder `screenshot` uses, where pictures are
   deleted after an hour since they can show personal data. A host
@@ -1566,7 +1577,7 @@ are added to the text only with `otto live --describe --pictures`:
 
 ```
 see               a picture of the window
-see <ref>         a picture of one element
+see <el>          a picture of one element
 click <x>,<y>     click a point as it is in the last picture
 ```
 
@@ -1600,7 +1611,76 @@ there:[^step6-linux]
   grid drawn on the picture, which `screenshot` can do, is the thing to
   try if it does no better.
 
-The Mac's numbers for step 6 go here.
+## Step 6 measured on the Mac
+
+The Mac's two files, written on Linux, compiled as they were at
+ccbb40c, and 718 unit tests pass.[^step6-mac]
+
+Points read off a picture, as the error in window points between where
+a click was aimed and where the page or the fixture says it landed:
+
+| Picture | ddf52e8: helper's `scale`, the pixel's corner | ccbb40c: the picture's own measure, the pixel's middle |
+|---|---|---|
+| Fixture, whole window and the canvas alone, one pixel a point, six points | exact | exact |
+| Web canvas in Chrome, 1200 by 946 as 768 by 605, twelve points | -2 to 0 across, -2 to -1 down | -1 to 0 both ways |
+| The web area alone, 1200 by 859 shrunk to 768 by 550 with its corner at 0,87, seven points | | -1 to 0 both ways |
+
+All three 24-point squares on the canvas were hit each time. `see`
+takes 150 to 190 ms on the fixture and 80 ms through the socket for
+Chrome's window.
+
+Pictures of one element:
+
+- Chrome's "Paint" button, 47 by 22 points in a 1200-point window,
+  comes 47 by 22 at scale 1 with no notice (31 by 15 before), and 94 by
+  44 at scale 2 without `points`.
+- The fixture's canvas with a limit of 300 comes 300 by 55 at 0.789
+  with the sentence for an element.
+- An element cut by the window's edge comes as its visible part with a
+  crop that says so; one in a sheet has its crop in the parent
+  window's points, and a click at a point read off it closed the
+  sheet.
+- A text scrolled under the title bar is refused; the one just below
+  the bar still comes whole.
+- Labels and a grid drawn on an element's picture line up.
+- On a simulator the window's frame in the result is Device Hub's
+  window, 297 by 647, while the picture shows the device's 402 by 874
+  points, so the session's guard is what makes a point right there: a
+  click at the Safari icon as a 353 by 768 picture showed it opened
+  Safari.
+
+A press and a `see` written together:
+
+| Case | When the picture was taken, after the press's reply | Fresh |
+|---|---|---|
+| The fixture's switch | 340 to 360 ms | yes, three of three |
+| A click on the canvas that changed nothing | 900 ms, behind "nothing visible changed" | yes |
+| The late page, a press that changes no tree | 770 to 780 ms, behind "only the window's pixels changed" | yes |
+| The late page, the first press, which also moves focus | 288 ms | no: the old box |
+
+The last row is the limit the design names: the tree changed, so the
+wait had no pixel watch and ended before the repaint. Taking pictures
+until two match wouldn't catch it either, the pixels being steady and
+old at 288 ms; only a longer fixed wait would, and that taxes every
+picture for an app late by an amount nobody knows. A model has
+`wait <text>` and a second `see` for it.
+
+Outside `otto live` nothing moved: `screenshot` of a whole window
+prints 2.3.0's lines with identical pixels and is no slower, and the
+ten fixture change lists are 2.3.0's.
+
+One fault came with the change and one was there before it:
+
+- `simulatorImage` read simctl's PNG lazily and removed the file as it
+  returned, so the picture could be encoded only because the shrinking
+  inside the function had redrawn it. An element's picture now asks
+  for the full size, so `screenshot --element --no-points` on a
+  simulator answered "can't encode PNG", as `--max-size 0` on a
+  simulator already did in 2.3.0. The image is now read whole while
+  the file exists.
+- `see` took only a ref, and a model writes the label, as it does on
+  every other line; it takes either now.
+
 
 [^interview]: The owner's decisions on otto live
 [^mac-runs]: Model runs on the Mac
@@ -1617,5 +1697,6 @@ The Mac's numbers for step 6 go here.
 [^step5-mac]: Step 5 measured on the Mac
 [^step6-linux]: Step 6 measured on Linux
 [^step6-mac-sketch]: What a picture shows and when, measured on the Mac
+[^step6-mac]: Step 6 measured on the Mac
 [^step1-linux]: Step 1 measured on Linux
 [^step1-mac]: Step 1 measured on the Mac

@@ -207,9 +207,21 @@ public final class LiveSession {
     }
 
     /// Takes a picture of the window or of one element, writes it to a file unless pictures go
-    /// inline, and remembers how it lies on the window for the points of later lines.
-    private func see(_ element: String?) {
-        let params = ScreenshotMethod.Params(target: target, element: element, maxSize: pictureSize, labels: false, grid: nil, points: true)
+    /// inline, and remembers how it lies on the window for the points of later lines. An element
+    /// named by its label is first read for its ref, once the running action's wait has ended.
+    private func see(_ element: LiveLines.Target?) {
+        var ref: String?
+        switch element {
+        case .ref(let given)?:
+            ref = given
+        case .label?:
+            if running != nil { settle() }
+            guard !lost, let found = send(ReadMethod.self, .init(target: target, element: element?.selector)) else { return }
+            ref = found.element.ref
+        case nil:
+            break
+        }
+        let params = ScreenshotMethod.Params(target: target, element: ref, maxSize: pictureSize, labels: false, grid: nil, points: true)
         guard let result = send(ScreenshotMethod.self, params) else { return }
         var path: String?
         if !inlinePictures {

@@ -40,8 +40,8 @@ public enum LiveLines {
     public enum Command: Equatable, Sendable {
         /// Lists the window, or only what is inside the element with this ref.
         case look(root: String?)
-        /// Takes a picture of the window, or only of the element with this ref.
-        case see(element: String?)
+        /// Takes a picture of the window, or only of one element.
+        case see(Target?)
         /// Presses, selects, sets, types or sends a key: `press`, `select` and `setValue` name an
         /// element, `setValue`, `type` and `key` carry text.
         case act(ElementAction, element: Target?, text: String?)
@@ -162,10 +162,8 @@ public enum LiveLines {
             if isRef(root) { return .command(.look(root: root)) }
             return .problem("look takes nothing, or a ref like e12 to list inside one element")
         case "see":
-            if trimmed.isEmpty { return .command(.see(element: nil)) }
-            let element = unbracketed(trimmed)
-            if isRef(element) { return .command(.see(element: element)) }
-            return .problem("see takes nothing, or a ref like e12 for a picture of one element")
+            if trimmed.isEmpty { return .command(.see(nil)) }
+            return element(unbracketed(trimmed), for: "see").map { .command(.see($0)) }
         case "press":
             let pressed = unbracketed(trimmed)
             if pressed.first != "\"", !isRef(pressed), isKey(pressed) {
@@ -727,7 +725,7 @@ extension LiveLines {
     /// The command list for a model's prompt, with the lines about pictures when `pictures`, as
     /// `otto live --describe --pictures` prints it.
     public static func describe(pictures: Bool) -> String {
-        let seeing = pictures ? "\nsee               a picture of the window\nsee <ref>         a picture of one element" : ""
+        let seeing = pictures ? "\nsee               a picture of the window\nsee <el>          a picture of one element" : ""
         let pointing = pictures ? "\nclick <x>,<y>     click a point as it is in the last picture" : ""
         return """
         You operate one app window by writing commands, one per line, and nothing else. Each line gets one line back.
