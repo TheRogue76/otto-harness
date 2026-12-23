@@ -918,6 +918,19 @@ the API facts behind it, checked on macOS 27 with the installed layouts
   without it for one that quits, are in
   [the design](/design/live.md); `otool -L` on the main executable is
   how the owner's Mac session sorted the apps installed there.
+- **On a Cocoa app's command line an argument that starts with a dash
+  takes the next argument as its value, whatever that is.** So
+  `--menu-extra -NSAppSleepDisabled YES` gives `--menu-extra` the value
+  `-NSAppSleepDisabled` and leaves `YES` over as a bare argument, and a
+  bare argument is a file to open: the app is asked to open "YES" and
+  shows no empty window of its own. CI's macOS flows found it in the
+  one flow that launches the fixture with an argument (`launch` waited
+  its 15 s for a window that never came). Otto's own pair therefore
+  goes first, before the caller's arguments. The appearance, language
+  and locale presets still come after them, as they always have, and
+  would be split the same way by a caller's lone flag; no flow passes
+  both, and moving them is a change to released behaviour left for
+  another day.
 
 # The 2.0 folder rename
 

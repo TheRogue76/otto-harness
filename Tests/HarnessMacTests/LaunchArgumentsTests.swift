@@ -43,9 +43,10 @@ struct LaunchArgumentsTests {
         #expect(try LaunchArguments.all(optedOut, engine: .chromium) == ["https://example.com", LaunchArguments.pageTree])
     }
 
-    @Test func theNapArgumentComesAfterThePresets() throws {
+    @Test func theNapArgumentComesFirst() throws {
         let params = LaunchMethod.Params(app: "TextEdit", arguments: ["-x"], appearance: "light")
-        #expect(try LaunchArguments.all(params, engine: nil, nap: true) == ["-x", "-NSRequiresAquaSystemAppearance", "YES", "-NSAppSleepDisabled", "YES"])
+        #expect(try LaunchArguments.all(params, engine: nil, nap: true) == ["-NSAppSleepDisabled", "YES", "-x", "-NSRequiresAquaSystemAppearance", "YES"])
+        #expect(try LaunchArguments.all(LaunchMethod.Params(app: "Fixture", arguments: ["--menu-extra"]), engine: nil, nap: true) == ["-NSAppSleepDisabled", "YES", "--menu-extra"])
         #expect(try LaunchArguments.all(params, engine: nil, nap: false) == ["-x", "-NSRequiresAquaSystemAppearance", "YES"])
         #expect(try LaunchArguments.all(params, engine: nil) == ["-x", "-NSRequiresAquaSystemAppearance", "YES"])
     }

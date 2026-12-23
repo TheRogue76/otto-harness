@@ -33,10 +33,10 @@ enum LaunchArguments {
     }
 
     /// Every argument for a fresh launch of an app built on `engine` (nil for other apps), with
-    /// the App Nap argument when `nap` is true.
+    /// the App Nap argument first when `nap` is true, so that none of the caller's comes between
+    /// or before its two halves.
     static func all(_ params: LaunchMethod.Params, engine: HiddenTrees.Engine?, nap: Bool = false) throws -> [String] {
-        var arguments = params.arguments + (try presets(params))
-        if nap { arguments += NapArgument.arguments }
+        var arguments = (nap ? NapArgument.arguments : []) + params.arguments + (try presets(params))
         if engine != nil, params.allowIdleWhenCovered != true, !arguments.contains(keepAwake) {
             arguments.append(keepAwake)
         }

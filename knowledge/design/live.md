@@ -2053,6 +2053,11 @@ like it and nothing changes there.
   its own form: the launch argument `-NSAppSleepDisabled YES`, which an
   app built on Cocoa reads as a setting for this run only. Nothing is
   written to the app's saved preferences.
+- The pair goes first on the command line, before the caller's own
+  arguments: a Cocoa app gives an argument that starts with a dash the
+  next one as its value, so after a caller's `--menu-extra` the pair
+  was split, `YES` was left as a file to open, and the app showed no
+  window. CI's macOS flows caught that on the first build.
 - The same option leaves it off, and so does naming the argument
   oneself. The option's words widen from Chromium and Electron apps to
   every app, and say how long it lasts: an argument holds until the
