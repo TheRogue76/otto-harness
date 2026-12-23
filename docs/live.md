@@ -6,7 +6,7 @@ reading the definitions of 24 tools (about 10,000 tokens) and waiting for each a
 settle before its reply comes. Otto live is a leaner way in for such models:
 
 - one command per line and one line back, on one connection;
-- a prompt of about 500 tokens in place of the tool definitions;
+- a prompt of about 400 tokens in place of the tool definitions;
 - replies that come as soon as Otto has read the window once after an action, with
   whatever changes later sent on as it lands.
 
@@ -53,7 +53,13 @@ A reply starts with one of three marks:
 | `~` | A change that landed after a reply had already been sent. It comes on a line of its own, before the next reply. |
 
 An element is named by its label in double quotes (`"Increment"`) or by its ref from a
-listing (`b5`). Refs are shorter and exact; labels work without a `look` first.
+listing (`b5`). Refs are shorter and exact; labels work without a `look` first. The
+session above is from Linux. On a Mac refs look like `z1885`, with a letter that changes
+each time Otto starts, and a field can be named by the text beside it when it has no label
+of its own.
+
+The app has to be running, with a window, before the session starts: open it yourself or
+run `otto launch <app>`.
 
 ## The prompt
 
@@ -78,13 +84,16 @@ for any endpoint that speaks the OpenAI chat API (llama.cpp, LM Studio, Ollama, 
 others):
 
 ```bash
-python3 docs/examples/live_host.py --app TextEdit --model <name> "Type hello and save the document as notes"
+otto launch Calculator
+python3 docs/examples/live_host.py --app Calculator --model <name> "Work out 27 × 46 and tell me the result"
 ```
 
 It expects the endpoint at `http://127.0.0.1:8080/v1`, where llama.cpp's server listens;
 give another with `--endpoint` (LM Studio's is `http://127.0.0.1:1234/v1`, Ollama's
-`http://127.0.0.1:11434/v1`). `--extra` takes JSON to add to each request, which is where
-a model's thinking is turned on or off.
+`http://127.0.0.1:11434/v1`, oMLX's `http://127.0.0.1:8000/v1`). An endpoint that wants a
+key gets it from the environment variable `OPENAI_API_KEY`. `--extra` takes JSON to add to
+each request, which is where a model's thinking is turned on or off; for Qwen on llama.cpp
+and oMLX that is `--extra '{"chat_template_kwargs": {"enable_thinking": false}}'`.
 
 What it does, and why:
 
@@ -118,14 +127,16 @@ A model that can take images can look at the window:
   example uses (`--pictures`).
 - A point in a later line, `click 220,300`, is taken as it is in the last picture. The model
   writes the pixel it sees; Otto works out where that is in the window.
-- Pictures are small on purpose, 768 pixels on their longest side, because a picture's size
-  is what a model's reading time goes by. For small targets raise it:
-  `--picture-size 1200`.
+- Pictures are small on purpose, at most 768 pixels on their longest side, because a
+  picture's size is what a model's reading time goes by. For small targets raise it:
+  `--picture-size 1200`. Where it was measured, a model clicking squares 30 points wide hit
+  2 of 3 at 768 and 3 of 3 at 1200.
 
 With pictures, some models start explaining themselves before each command ("Let me first
 get a picture of the window"), and every such line costs a turn. No wording in the prompt
-cured this where it was measured; turning the model's thinking on did, at the price of the
-thinking's time.
+cured this where it was measured: 14 to 20 such lines in nine runs, whatever the prompt
+said. Turning the model's thinking on did (5 lines, and every task right), at the price of
+the thinking's time.
 
 ## A host that speaks MCP
 
@@ -133,8 +144,11 @@ thinking's time.
 the loop:
 
 ```json
-{ "mcpServers": { "otto": { "command": "otto", "args": ["mcp", "--slim"] } } }
+{ "mcpServers": { "otto": { "command": "/opt/homebrew/bin/otto", "args": ["mcp", "--slim"] } } }
 ```
+
+Give the command its full path, the one `which otto` prints: desktop apps don't start
+servers through your shell, and won't find `otto` by its name alone.
 
 | Tool | What it does |
 |---|---|
@@ -168,5 +182,11 @@ all apply as they do to any agent (see [Staying in control](security-model.md)).
   app that repaints late can still be caught before it has; `see` again, or `wait` first.
 - **A label names the element that holds those words**, which for `read` and `see` may be
   a caption and not the control beside it. Use the ref from `look` when it matters.
+- **A field on a Mac may keep its text only when editing ends.** `set` then answers
+  with `…; not kept until editing ends: key tab or key return`, and the model has to send
+  that key.
+- **The first `look` at a Chromium or Electron app** takes four or five seconds, while the
+  app turns its accessibility on. Later ones don't.
 - **The real mouse** is used only when a click can't be made in the background, as with
-  the other commands; `click real <el>` asks for it.
+  the other commands; `click real <el>` asks for it. On a Mac a real click brings the app
+  to the front, and real clicks that follow one another keep it there until they stop.

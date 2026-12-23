@@ -5,7 +5,8 @@
       --model <name> [--pictures] [--picture-size N] [--otto otto] [--max-turns 30]
       [--extra '<json merged into each request>'] "<the task>"
 
-The API key, if the endpoint wants one, comes from OPENAI_API_KEY.
+The API key, if the endpoint wants one, comes from OPENAI_API_KEY. The app must be running with
+a window before this starts (`otto launch <app>`).
 
 One `otto live` process serves the whole task, since starting one per command gives the speed back.
 The model is stopped at its first newline, so it writes one command and sees that command's reply
@@ -18,10 +19,10 @@ import json
 import os
 import subprocess
 import sys
+import urllib.error
 import urllib.request
 
 FINISH = "When the task is finished, write: done <your answer>. Write it only after you have seen the replies you need."
-PICTURE = "= picture data:"
 
 
 def parse_arguments():
@@ -43,7 +44,10 @@ def parse_arguments():
 def system_prompt(args):
     """Returns otto's prompt for live mode with the sentence on how to finish."""
     command = [args.otto, "live", "--describe"] + (["--pictures"] if args.pictures else [])
-    described = subprocess.run(command, stdout=subprocess.PIPE, text=True, check=True).stdout.strip()
+    try:
+        described = subprocess.run(command, stdout=subprocess.PIPE, text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        sys.exit("Couldn't run %s live --describe: give --otto." % args.otto)
     return described + "\n" + FINISH
 
 
@@ -68,9 +72,22 @@ def next_line(args, messages):
         headers["Authorization"] = "Bearer " + os.environ["OPENAI_API_KEY"]
     request = urllib.request.Request(args.endpoint.rstrip("/") + "/chat/completions",
                                      data=json.dumps(body).encode(), headers=headers)
-    with urllib.request.urlopen(request, timeout=600) as response:
-        answer = json.load(response)
+    try:
+        with urllib.request.urlopen(request, timeout=600) as response:
+            answer = json.load(response)
+    except urllib.error.HTTPError as error:
+        sys.exit(refusal(error))
+    except urllib.error.URLError as error:
+        sys.exit("Nothing answers at %s: give --endpoint. (%s)" % (args.endpoint, error.reason))
     return (answer["choices"][0]["message"].get("content") or "").strip()
+
+
+def refusal(error):
+    """Says in one line why the endpoint answered with an HTTP error."""
+    if error.code in (401, 403):
+        has_key = os.environ.get("OPENAI_API_KEY")
+        return "The endpoint refused the key in OPENAI_API_KEY." if has_key else "The endpoint wants a key: set OPENAI_API_KEY."
+    return "The endpoint answered %d: %s" % (error.code, error.read().decode(errors="replace")[:300])
 
 
 def run_command(otto, command):
@@ -92,7 +109,7 @@ def run_command(otto, command):
 
 def without_picture(line):
     """Splits a picture reply into the text the model reads and the data URL to attach."""
-    if not line.startswith(PICTURE):
+    if not line.startswith("= picture data:"):
         return line, None
     url, size = line[len("= picture "):].rsplit(" ", 1)
     return "= picture %s (attached)" % size, url
@@ -121,9 +138,9 @@ def show(message):
         print("  " + line, flush=True)
 
 
-def do_task(args, otto):
+def do_task(args, otto, prompt):
     """Runs the model's lines through otto until it writes done; returns the answer, or None."""
-    messages = [{"role": "system", "content": system_prompt(args)}, {"role": "user", "content": args.task}]
+    messages = [{"role": "system", "content": prompt}, {"role": "user", "content": args.task}]
     for _ in range(args.max_turns):
         line = next_line(args, messages)
         if not line:
@@ -156,9 +173,10 @@ def stop_otto(otto):
 def main():
     """Does the task and exits 0 when the model finished it."""
     args = parse_arguments()
+    prompt = system_prompt(args)
     otto = start_otto(args)
     try:
-        answer = do_task(args, otto)
+        answer = do_task(args, otto, prompt)
     finally:
         stop_otto(otto)
     if answer is None:
