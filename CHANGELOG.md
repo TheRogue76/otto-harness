@@ -14,8 +14,8 @@ therogue76/tap` first.
   the prompt for the model. `otto mcp --slim` is the same thing behind three tools
   (`look`, `do`, `see`) for a host that speaks MCP. `see` gives the model a small picture
   of the window or of one element, and a point in a later click is taken as it is in that
-  picture. With a local model on a Mac the same small task took 5.7 to 7.9 s through `otto
-  live` and 6.0 to 7.6 s through `--slim`, against 11.4 to 11.9 s through the full MCP
+  picture. With a local model on a Mac the same small task took 5.7 to 7.9 s through
+  `otto live` and 6.0 to 7.6 s through `--slim`, against 11.4 to 11.9 s through the full MCP
   server; the model's first prompt is 985 tokens against 10,380, read cold in 2.3 s
   against 16.5 s. Neither shows in `--help` yet and the lines may still change. The first
   time an agent uses live mode you are asked once to allow it; the panel shows its live
