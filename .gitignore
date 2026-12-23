@@ -9,3 +9,5 @@ flow-results/
 fixtures/ios/HarnessFixtureiOS.xcodeproj/project.xcworkspace/
 !fixtures/mac/HarnessFixtureMac.xcodeproj/
 fixtures/mac/HarnessFixtureMac.xcodeproj/project.xcworkspace/
+
+__pycache__/
