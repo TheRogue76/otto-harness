@@ -275,10 +275,29 @@ struct SelectionRouteTests {
         #expect(ActionService.selectionRoutes([Link(role: "AXGroup", selectable: false, chooser: nil)]).isEmpty)
     }
 
+    @Test func aContainerTriesTheElementThenEachOneAboveItNearestFirst() {
+        let above = ["file group", "section group", "list"]
+        #expect(ActionService.candidates("image", above: above, holder: 2) == ["image", "file group", "section group"])
+        #expect(ActionService.candidates("row", above: ["outline"], holder: 0) == ["row"])
+    }
+
     @Test func onlyAPressOrAPickSelects() {
         #expect(ActionService.selectPressActionName(actions: ["AXPress"]) == "AXPress")
         #expect(ActionService.selectPressActionName(actions: ["AXShowMenu", "AXPick"]) == "AXPick")
         #expect(ActionService.selectPressActionName(actions: ["AXOpen", "AXConfirm"]) == nil)
         #expect(ActionService.selectPressActionName(actions: ["AXShowMenu"]) == nil)
+    }
+}
+
+struct NotEditingTests {
+    @Test func aFieldNoCursorCanBePutInIsNotBeingEdited() {
+        #expect(ActionService.cantBeEdited(hasFocus: false, focusSettable: false, rangeSettable: false))
+    }
+
+    @Test func aFieldThatHasOrCanTakeTheFocusIsBeingEdited() {
+        #expect(!ActionService.cantBeEdited(hasFocus: true, focusSettable: false, rangeSettable: false))
+        #expect(!ActionService.cantBeEdited(hasFocus: false, focusSettable: true, rangeSettable: false))
+        #expect(!ActionService.cantBeEdited(hasFocus: false, focusSettable: false, rangeSettable: true))
+        #expect(!ActionService.cantBeEdited(hasFocus: false, focusSettable: true, rangeSettable: true))
     }
 }

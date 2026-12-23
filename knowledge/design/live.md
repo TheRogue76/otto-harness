@@ -38,6 +38,10 @@ sources:
     resource: "`live/honest-replies` on the PC, 23 December 2026, the debug build in a headless Sway desktop on the GTK 4 fixture (and the sheet under KWin): scripted `otto live` sessions, and the fixture task 18 times with Qwen4-35B-A3B through basalt 0.7.3 driving `otto live`"
     title: Step 3 measured on Linux
     author: claude-code/claude-fable-5-2
+  - id: step3-mac
+    resource: "`live/honest-replies` at 851b492 on the owner's MacBook Pro (M3 Pro, macOS 27.2), 23 December 2026, the dev helper built from it: the build and unit tests; ten fixture change lists against 2.3.0; `set-value` on the fixture's field, TextEdit's font-size combo box and fields on a web page in Chrome; Finder by hand in a test folder through `otto live` with and without `-w`, in list and icon view; the Finder rename 9 times and the fixture, Calculator and TextEdit tasks 3 times each with Qwen4-35B-A3B through oMLX driving `otto live`, one command a turn; the fixture, app, Mac, Catalyst and iOS flows"
+    title: Step 3 measured on the Mac
+    author: claude-code (the owner's Mac session)
   - id: step1-linux
     resource: "`live/reply-early` on the PC, 22 December 2026, the debug build in a headless Sway desktop: each action 7 times by default and with `quick` through `otto mcp`, and with `--live --json` through the CLI's own clock; a throwaway GTK 4 app whose buttons change one label at once and another after 0 to 300 ms, pressed 20 times at 0, 50 and 100 ms and 4 times at every delay, by default and with `--live`"
     title: Step 1 measured on Linux
@@ -793,10 +797,16 @@ cells; the name is a text field in the first cell.[^finder-facts]
 
 - An action that names its window makes that window the app's focused
   one before it sends keys, so they don't land elsewhere. With Finder's
-  editor open that would close the editor: the editor is the focused
-  "window" and the list is only main. So when the named window is the
-  app's main window and the focused one is small and untitled, the keys
-  are sent as they are.
+  editor open that closes the editor, and the name isn't changed. While
+  the editor is open the app has no focused window at all: the list is
+  main and not focused, and the editor, which `windows` lists as a
+  small untitled window, is neither.[^step3-mac] So when the named
+  window is the app's main window and no window of the app is focused,
+  or the focused one is small and untitled, the keys are sent as they
+  are.
+- The notice that keys go to the app's focused window, "which isn't
+  window …", is left out in the same case: they go to the editor of
+  that very window.
 
 ## Where the focus went
 
@@ -826,11 +836,20 @@ cells; the name is a text field in the first cell.[^finder-facts]
   on a text field says `not kept until editing ends: key tab or key
   return` where the CLI's notice runs to 220 characters. Kinds without
   wording of their own keep the helper's message.
-- On the Mac a value set in a text field that then doesn't have the
-  focus gets a different notice, `notEditing`: the field shows the text
-  but isn't being edited, so the app may never take it, as with a
-  file's name in Finder's list. The value isn't put back: other apps do
-  keep a value set that way, and Otto can't tell which kind it met.
+- On the Mac a value set in a text field that no cursor can be put in
+  gets a different notice, `notEditing`: the field shows the text but
+  isn't being edited, so the app may never take it, as with a file's
+  name in Finder's list. The test is that the field doesn't have the
+  focus and neither its `AXFocused` nor its `AXSelectedTextRange` can
+  be set. "Doesn't have the focus after the set" alone, the first
+  attempt, marked TextEdit's font-size box and fields on a web page,
+  which do keep the value.[^step3-mac] The value isn't put back.
+- When the element acted on isn't in the window's tree, the result
+  reports that element's own change. `type ideas.txt` into Finder's
+  editor answered `= ok`, the tree of the list window not having
+  changed, and the one failed rename in nine came of it: the model
+  pressed return and got `ideas.txt.txt`.[^step3-mac] The reply now
+  shows the field's text before and after.
 - The messages for a ref that is unknown, stale or gone end with
   `look again` in place of "take a new snapshot", and a listing's note
   about elements out of view no longer names `find`.
@@ -883,8 +902,59 @@ On the fixture, in scripted sessions:[^step3-linux]
   command.
 - The fixture flows pass unchanged.
 
-The Mac's numbers for step 3, and the Finder rename, go here when its
-session has run them.
+## Step 3 measured on the Mac
+
+At 851b492, which built as written, with no errors or warnings, and
+passed its 631 unit tests.[^step3-mac]
+
+The Finder rename with Qwen 4 through `otto live`, `--describe` as the
+prompt, one command a turn:
+
+| | Right | Whole task | Commands |
+|---|---:|---:|---:|
+| Before otto live, MCP tools and one-line rig | 0 of 9 | | |
+| Step 3 | 8 of 9 | 5.7 to 20.4 s | 4 to 21 |
+
+- When it is quick it is four commands: `select` the name field,
+  `key return`, `set` on the ref the focus item gave with the whole new
+  name, `key return`. The model reads the ref out of "focus is now in …".
+- The one failure: it wrote `type ideas.txt` into the editor, which
+  held `notes.txt` with `notes` selected, got `= ok`, pressed return,
+  and the file became `ideas.txt.txt`. The focus item had said what was
+  selected; the reply to `type` said nothing of what the field now
+  held. That reply is what changed after 851b492.
+- By hand through `otto live`: `select "notes.txt"` answers with the
+  row, its cells and the name field now selected; `look` then lists the
+  row as selected; `key return` answers `outline "list view" lost focus;
+  - textfield "notes.txt" selected; focus is now in h1570 textfield
+  "notes.txt" … focused, with "notes" selected`; after the name and
+  another return the reply shows the name field with the new name and
+  the file is renamed.
+- With `-w` naming the window, `type` closed the editor: the rule for
+  keys while an editor is open looked for a small focused window, and
+  there is no focused window then. Fixed after 851b492.
+- `set` on the name field in the row answers with the change and the
+  note that the field isn't being edited; the file keeps its name.
+- In icon view `select` on a file's image is refused and the file isn't
+  opened, but the icon selected before lost its selection in the
+  attempt. Fixed after 851b492.
+
+Controls, one command a turn, three runs each: fixture 3 of 3 in 5.7 to
+7.3 s; TextEdit 3 of 3 in 5.0 to 7.9 s; Calculator 2 of 3, the third
+pressing wrong refs one at a time (refs had four digits by then).
+
+- Ten fixture actions report what 2.3.0 reports. `press --text 0` in
+  Calculator presses the button.
+- Flows: Mac, Catalyst and iOS passed first time; of the fixture and
+  app flows one, the pointer flow with real input, failed at its first
+  real click while the owner was using the mouse and passed three times
+  alone.
+- A caution for any Finder test: the Mac session's host script quit the
+  task's app as cleanup, which for this task was Finder itself. Never
+  quit Finder as teardown.
+
+The Mac's rerun on the commit with the fixes goes here.
+
 
 ## Left out of this step
 
@@ -905,5 +975,6 @@ session has run them.
 [^finder-facts]: How Finder's list, selection and rename editor look to accessibility
 [^step2-mac]: Step 2 measured on the Mac
 [^step3-linux]: Step 3 measured on Linux
+[^step3-mac]: Step 3 measured on the Mac
 [^step1-linux]: Step 1 measured on Linux
 [^step1-mac]: Step 1 measured on the Mac
