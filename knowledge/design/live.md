@@ -63,7 +63,7 @@ sources:
     title: Where apps are started on the Mac and which take the argument
     author: claude-code (the owner's Mac session)
   - id: step9-mac
-    resource: "`live/app-nap` at 64cf61e and after on the owner's MacBook Pro, on mains, 23 December 2026: the dev helper built from it; the unit tests and the fixture, app, Mac, Catalyst and iOS flows; launches of Calculator, the fixtures, TextEdit, a throwaway Chrome and made-up bundles with the arguments read off each process with `ps -o args=`; `build --run` of the Mac and Catalyst fixtures"
+    resource: "`live/app-nap` at 64cf61e, 68ae0c5 and then 22fc9bb on the owner's MacBook Pro, on mains, 23 December 2026: the dev helper built from each; the unit tests and the fixture, app, Mac, Catalyst and iOS flows; launches of Calculator, the fixtures, TextEdit, a throwaway Chrome and made-up bundles with the arguments read off each process with `ps -o args=`; `build --run` of the Mac and Catalyst fixtures; three apps left behind another window for 85 s with a usual and a live press every 4 s, with and without the argument, two runs each in turn; four test apps of the session's own for the net (one that exits on any argument, one that dies 0.3 s into every start, a launcher and the app it starts); the slim profile's `launch` on TextEdit with and without a window, hidden apps and menu bar apps"
     title: Step 9 measured on the Mac
     author: claude-code (the owner's Mac session)
   - id: step9-mac-rule
@@ -2210,6 +2210,12 @@ after 45 s, two runs each way in turn:[^step9-mac]
   2.3.0 takes 4.3 s and starts it once. A freshly started menu bar
   app with a 3 s timeout took 3.2 s, as before: the watch costs it
   nothing.
+- With the launcher check in, at 22fc9bb: the test launcher brought up
+  one copy of its real app and the launch answered as 2.3.0's does;
+  the refusing app and the crashing one behaved as before the check.
+  In one launch of five the crashing app was started once only,
+  something having counted as handed on that the Mac couldn't name:
+  the safe side of the check, seen once.
 - `openWindow` through the slim profile: TextEdit with no window
   answered `= already running; opened window "Untitled"` in 195 ms and
   the app in front stayed in front; hidden apps stayed hidden with
