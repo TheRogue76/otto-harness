@@ -310,12 +310,7 @@ struct Screenshot: ParsableCommand {
 
     func destination(for window: WindowInfo) throws -> URL {
         if let out { return URL(fileURLWithPath: out) }
-        let directory = TemporaryScreenshots.directory
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        TemporaryScreenshots.prune(directory)
-        let stamp = Int(Date().timeIntervalSince1970 * 1000)
-        let app = window.app.name.replacingOccurrences(of: " ", with: "-")
-        return directory.appendingPathComponent("\(app)-\(window.id)-\(stamp).png")
+        return try TemporaryScreenshots.file(for: window)
     }
 }
 

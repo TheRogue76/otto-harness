@@ -21,13 +21,24 @@ struct LiveCommand: ParsableCommand {
     @Flag(help: "Print the commands as text for a model's prompt and exit.")
     var describe = false
 
+    @Flag(help: "With --describe, add the lines about `see` and pictures.")
+    var pictures = false
+
+    @Option(help: "Longest edge of a picture from `see`, in pixels (default 768).")
+    var pictureSize = LiveSession.defaultPictureSize
+
+    @Flag(help: "Give `see`'s picture in its reply line as a data URL instead of a file's path.")
+    var inlinePictures = false
+
     func validate() throws {
+        if pictures, !describe { throw ValidationError("--pictures only goes with --describe: it adds the lines about pictures to the text.") }
+        if pictureSize <= 0 { throw ValidationError("--picture-size must be more than 0.") }
         if !describe, app == nil { throw ValidationError("Missing expected argument '--app <app>': the app to operate.") }
     }
 
     func run() throws {
         if describe {
-            print(LiveLines.describe)
+            print(LiveLines.describe(pictures: pictures))
             return
         }
         guard let app else { return }
@@ -41,7 +52,10 @@ struct LiveCommand: ParsableCommand {
                 while let line = readLine(strippingNewline: true) { input.append(line) }
                 input.finish()
             }.start()
-            let session = LiveSession(connection: connection, target: Target(app: app, window: windowID), input: input) { line in
+            let session = LiveSession(
+                connection: connection, target: Target(app: app, window: windowID), input: input, pictureSize: pictureSize,
+                inlinePictures: inlinePictures
+            ) { line in
                 FileHandle.standardOutput.write(Data((line + "\n").utf8))
             }
             succeeded = session.run()

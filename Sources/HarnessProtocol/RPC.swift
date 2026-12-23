@@ -93,11 +93,16 @@ public protocol RPCMethod: RPCMethodBase {
     /// Whether the method only reads, so a `live` action still running before it on the
     /// connection finishes reading the window instead of being cut short.
     static var letsLiveWaitFinish: Bool { get }
+    /// Whether the method waits for all of a `live` action's wait still running before it on the
+    /// connection, what comes after its reads included, so that what it shows is what the wait saw
+    /// last.
+    static var waitsOutLiveWait: Bool { get }
 }
 
 extension RPCMethod {
     public static var requiresPairing: Bool { true }
     public static var letsLiveWaitFinish: Bool { false }
+    public static var waitsOutLiveWait: Bool { false }
 }
 
 public struct EmptyParams: Codable, Sendable, Equatable {

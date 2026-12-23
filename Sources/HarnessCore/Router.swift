@@ -118,6 +118,14 @@ public final class ConnectionState: @unchecked Sendable {
         clear(live)
     }
 
+    /// Returns once the running live action has ended on its own, neither cut nor hurried, and its
+    /// last line is sent.
+    public func waitOutLiveAction() async {
+        guard let live = lock.withLock({ running }) else { return }
+        await live.ended()
+        clear(live)
+    }
+
     /// Ends the connection: cuts the running live action, drops whatever it sends later and runs
     /// what `whenClosed` was given, once.
     public func close() {
@@ -184,7 +192,7 @@ extension RequestObserver {
 public final class Router: @unchecked Sendable {
     public typealias RawHandler = @Sendable (JSONValue?, RequestContext) async throws -> JSONValue
 
-    private var handlers: [String: (requiresPairing: Bool, letsLiveWaitFinish: Bool, handler: RawHandler)] = [:]
+    private var handlers: [String: (requiresPairing: Bool, letsLiveWaitFinish: Bool, waitsOutLiveWait: Bool, handler: RawHandler)] = [:]
     private let gate: PairingGate
     private let observer: RequestObserver?
 
@@ -197,7 +205,7 @@ public final class Router: @unchecked Sendable {
         _ method: M.Type,
         _ body: @escaping @Sendable (M.Params, RequestContext) async throws -> M.Result
     ) {
-        handlers[M.name] = (M.requiresPairing, M.letsLiveWaitFinish, { raw, context in
+        handlers[M.name] = (M.requiresPairing, M.letsLiveWaitFinish, M.waitsOutLiveWait, { raw, context in
             let params: M.Params
             do {
                 params = try (raw ?? .object([:])).decode(as: M.Params.self)
@@ -212,6 +220,12 @@ public final class Router: @unchecked Sendable {
     /// wait; false for a method nobody registered.
     public func letsLiveWaitFinish(_ method: String) -> Bool {
         handlers[method]?.letsLiveWaitFinish ?? false
+    }
+
+    /// Whether the method named `method` waits for all of a live action's wait before it; false
+    /// for a method nobody registered.
+    public func waitsOutLiveWait(_ method: String) -> Bool {
+        handlers[method]?.waitsOutLiveWait ?? false
     }
 
     public func handle(_ request: RPCRequest, context: RequestContext) async -> RPCResponse {

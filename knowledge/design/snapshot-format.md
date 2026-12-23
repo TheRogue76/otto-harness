@@ -128,6 +128,12 @@ The helper reads the raw tree (hard limits: 2,000+ nodes, a 3 s budget, a
   larger than the cap is still scaled, with a `scaled` notice giving the
   scale; `pointer` (and the CLI's pointer commands) take that scale
   (`scale`, `--scale`) and divide `x`, `y`, `to_x` and `to_y` by it.
+- A picture of one element (`--element`) is cut from the window before
+  any shrinking, so the cap applies to the element and a small element
+  in a large window comes at its own size (since
+  [otto live's step 6](/design/live.md)). Its `crop` is the area shown,
+  the element's visible part rounded out to whole pixels, and an
+  element the snapshot calls not visible is refused.
 - Screenshots capture one window only, even when it's covered or minimized
   (a minimized window shows its last contents). On-screen windows that one
   display holds whole are taken from that display with only the window

@@ -140,6 +140,7 @@ public enum FindMethod: RPCMethod {
 
 public enum ScreenshotMethod: RPCMethod {
     public static let name = "screenshot"
+    public static let waitsOutLiveWait = true
 
     public struct Params: Codable, Sendable {
         public var target: Target

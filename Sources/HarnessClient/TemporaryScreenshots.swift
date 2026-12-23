@@ -10,6 +10,17 @@ public enum TemporaryScreenshots {
         URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(HarnessProduct.commandName, isDirectory: true)
     }
 
+    /// A new file in `directory` for a screenshot of `window`, named
+    /// `<app name with dashes>-<window id>-<ms timestamp>.png`, after creating the folder if it is
+    /// missing and pruning it.
+    public static func file(for window: WindowInfo, in directory: URL = directory, now: Date = Date()) throws -> URL {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        prune(directory, now: now)
+        let stamp = Int(now.timeIntervalSince1970 * 1000)
+        let app = window.app.name.replacingOccurrences(of: " ", with: "-")
+        return directory.appendingPathComponent("\(app)-\(window.id)-\(stamp).png")
+    }
+
     /// Deletes the folder's PNGs last changed more than `lifetime` ago, and returns how many.
     @discardableResult
     public static func prune(_ directory: URL = directory, now: Date = Date(), lifetime: TimeInterval = lifetime) -> Int {

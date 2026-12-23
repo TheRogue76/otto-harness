@@ -40,6 +40,8 @@ public enum LiveLines {
     public enum Command: Equatable, Sendable {
         /// Lists the window, or only what is inside the element with this ref.
         case look(root: String?)
+        /// Takes a picture of the window, or only of one element.
+        case see(Target?)
         /// Presses, selects, sets, types or sends a key: `press`, `select` and `setValue` name an
         /// element, `setValue`, `type` and `key` carry text.
         case act(ElementAction, element: Target?, text: String?)
@@ -79,7 +81,7 @@ public enum LiveLines {
     }
 
     /// The command words, in the order they're listed.
-    public static let commandWords = ["look", "press", "select", "set", "type", "key", "click", "scroll", "drag", "menu", "read", "wait"]
+    public static let commandWords = ["look", "see", "press", "select", "set", "type", "key", "click", "scroll", "drag", "menu", "read", "wait"]
 
     /// The reply to each line read behind one that failed.
     public static let notRun = "not run: the line before it failed"
@@ -100,6 +102,46 @@ public enum LiveLines {
 
     private static let pointerTargets = "a ref, a label in double quotes, or a point like 120,45"
 
+    /// How a picture's pixels lie on the window: pixels per window point across and down, and the
+    /// window's point at the picture's top-left corner.
+    public struct PictureMeasure: Equatable, Sendable {
+        public var horizontal: Double
+        public var vertical: Double
+        public var corner: Point
+
+        public init(horizontal: Double, vertical: Double, corner: Point) {
+            self.horizontal = horizontal
+            self.vertical = vertical
+            self.corner = corner
+        }
+
+        /// The measure of a picture the helper gave, from its size in pixels over the size in
+        /// window points of what it shows, the element's area or the whole window; the helper's
+        /// rounded `scale` stands in where a size in points isn't above 0, and where the ratio is
+        /// more than a tenth from it, as when the window's frame isn't the space the picture shows.
+        public init(_ result: ScreenshotMethod.Result) {
+            horizontal = Self.ratio(result.width, over: result.crop?.width ?? result.window.frame.width, scale: result.scale)
+            vertical = Self.ratio(result.height, over: result.crop?.height ?? result.window.frame.height, scale: result.scale)
+            corner = Point(x: result.crop?.x ?? 0, y: result.crop?.y ?? 0)
+        }
+
+        /// Pixels per point from `pixels` over `points`, or `scale` when `points` isn't above 0 or
+        /// the ratio is more than a tenth from a `scale` above 0.
+        static func ratio(_ pixels: Int, over points: Double, scale: Double) -> Double {
+            guard points > 0 else { return scale }
+            let own = Double(pixels) / points
+            guard scale > 0 else { return own }
+            return abs(own / scale - 1) <= 0.1 ? own : scale
+        }
+
+        /// The window's point at the middle of the picture's pixel `point`.
+        public func windowPoint(_ point: Point) -> Point {
+            let across = horizontal > 0 ? horizontal : 1
+            let down = vertical > 0 ? vertical : 1
+            return Point(x: (point.x + 0.5) / across + corner.x, y: (point.y + 0.5) / down + corner.y)
+        }
+    }
+
     /// How far `scroll` goes when no amount is given, in points.
     public static let scrollAmount: Double = 300
 
@@ -119,6 +161,9 @@ public enum LiveLines {
             let root = unbracketed(trimmed)
             if isRef(root) { return .command(.look(root: root)) }
             return .problem("look takes nothing, or a ref like e12 to list inside one element")
+        case "see":
+            if trimmed.isEmpty { return .command(.see(nil)) }
+            return element(unbracketed(trimmed), for: "see").map { .command(.see($0)) }
         case "press":
             let pressed = unbracketed(trimmed)
             if pressed.first != "\"", !isRef(pressed), isKey(pressed) {
@@ -484,7 +529,7 @@ extension LiveLines {
     }
 
     /// The kinds of notice live lines leave out.
-    static let unwrittenNotices: Set<String> = ["notFrontmost", "outsideTree", "frontRestored", "cursor"]
+    static let unwrittenNotices: Set<String> = ["notFrontmost", "outsideTree", "frontRestored", "cursor", "scaled"]
 
     /// The messages of the notices a line shows, in the live wording.
     static func messages(_ notices: [Notice]) -> [String] {
@@ -605,6 +650,13 @@ extension LiveLines {
         return (false, result.node.map(element) ?? "found")
     }
 
+    /// The reply to `see`: `picture`, the file at `path` or, with no path, the picture itself as a
+    /// data URL, its size, then its notices.
+    public static func picture(_ result: ScreenshotMethod.Result, path: String?) -> String {
+        let place = path ?? "data:image/png;base64," + result.pngBase64
+        return (["picture \(place) \(result.width)x\(result.height)"] + messages(result.notices)).joined(separator: "; ")
+    }
+
     /// A failure's message on one line, at most `failureLimit` characters.
     public static func failure(_ error: RPCError) -> String {
         failure(message: error.message)
@@ -668,17 +720,23 @@ extension LiveLines {
     }
 
     /// The command list for a model's prompt, as `otto live --describe` prints it.
-    public static var describe: String {
-        """
+    public static var describe: String { describe(pictures: false) }
+
+    /// The command list for a model's prompt, with the lines about pictures when `pictures`, as
+    /// `otto live --describe --pictures` prints it.
+    public static func describe(pictures: Bool) -> String {
+        let seeing = pictures ? "\nsee               a picture of the window\nsee <el>          a picture of one element" : ""
+        let pointing = pictures ? "\nclick <x>,<y>     click a point as it is in the last picture" : ""
+        return """
         You operate one app window by writing commands, one per line, and nothing else. Each line gets one line back.
         look              list what is in the window, each element as: ref role "label" state
-        look <ref>        list only what is inside one element
+        look <ref>        list only what is inside one element\(seeing)
         press <el>        press a button, link, tab or other control
         select <el>       select a row or item, such as a file in a list by its name
         set <el> <text>   replace a field's text or a control's value
         type <text>       type at the keyboard focus
         key <keys>        send a key or shortcut: return, tab, escape, \(exampleShortcut)
-        click <el>        click it with the mouse when press can't reach it; click twice <el>; click right <el> opens a menu whose items come back to press
+        click <el>        click it with the mouse when press can't reach it; click twice <el>; click right <el> opens a menu whose items come back to press\(pointing)
         scroll <el> <dir> scroll over it: up, down, left or right
         drag <el> to <el> drag one thing onto another
         menu <path>       choose a menu bar command, written like: menu File > Save

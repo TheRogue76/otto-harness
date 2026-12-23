@@ -18,33 +18,52 @@ public enum ScreenshotService {
         var notices = await Notices.collect(for: window.info)
         let space = window.space
         let longest = Int(max(space.size.width, space.size.height).rounded())
-        let size = params.points == true && longest > 0 ? (params.maxSize > 0 ? min(params.maxSize, longest) : longest) : params.maxSize
-        var image = try await image(of: window, app: app, maxSize: size)
-        let scale = CGFloat(image.width) / max(space.size.width, 1)
-        if params.points == true, abs(scale - 1) > 0.01 {
-            let rounded = (Double(scale) * 1000).rounded() / 1000
-            notices.append(Notice(
-                kind: "scaled",
-                message: "The window is larger than max_size, so the image has \(rounded) px per point, not 1: pass scale \(rounded) to pointer with coordinates read off it, or divide them by \(rounded)."
-            ))
+        var visible: Rect?
+        if let ref = params.element {
+            let element = try Snapshotter.element(for: ref, app: app)
+            guard let global = ElementResolver.visibleFrame(element, frame: AX.frame(element), clip: space.frame) else {
+                throw notVisible(ref)
+            }
+            visible = space.local(global)
         }
+        let onePixelAPoint = params.points == true && longest > 0
+        let size: Int
+        if visible != nil {
+            size = onePixelAPoint ? longest : 0
+        } else {
+            size = onePixelAPoint ? (params.maxSize > 0 ? min(params.maxSize, longest) : longest) : params.maxSize
+        }
+        var image = try await image(of: window, app: app, maxSize: size)
+        var scale = CGFloat(image.width) / max(space.size.width, 1)
 
         if !window.isSimulator, window.info.minimized || !window.info.onScreen, isBlank(image) {
             notices.append(Notice(kind: "blank", message: "The image is blank: the window is minimized or on another Space."))
         }
 
         var crop: Rect? = nil
-        if let ref = params.element {
-            let element = try Snapshotter.element(for: ref, app: app)
-            guard let global = AX.frame(element)?.intersection(space.frame), !global.isNull, global.width >= 1 else {
-                throw RPCError(code: RPCErrorCode.failed, message: "\(ref) isn't visible in the window, so there's nothing to crop to.")
+        if let ref = params.element, let visible {
+            let pixels = CGRect(x: visible.x * scale, y: visible.y * scale, width: visible.width * scale, height: visible.height * scale).integral
+                .intersection(CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            guard !pixels.isNull, pixels.width > 0, pixels.height > 0, let cropped = image.cropping(to: pixels) else { throw notVisible(ref) }
+            let cut = Rect(
+                x: pixels.minX / scale, y: pixels.minY / scale,
+                width: CGFloat(cropped.width) / scale, height: CGFloat(cropped.height) / scale
+            )
+            image = cropped
+            let edge = max(image.width, image.height)
+            if params.maxSize > 0, edge > params.maxSize, let smaller = resized(image, by: CGFloat(params.maxSize) / CGFloat(edge)) {
+                image = smaller
             }
-            let relative = space.local(global)
-            let pixels = CGRect(x: relative.x * scale, y: relative.y * scale, width: relative.width * scale, height: relative.height * scale).integral
-            if let cropped = image.cropping(to: pixels) {
-                image = cropped
-                crop = relative
-            }
+            scale = CGFloat(image.width) / CGFloat(cut.width)
+            crop = cut
+        }
+
+        if params.points == true, abs(scale - 1) > 0.01 {
+            let rounded = (Double(scale) * 1000).rounded() / 1000
+            let message = crop.map { corner in
+                "The element is larger than max_size, so the image has \(rounded) px per point, not 1: divide coordinates read off it by \(rounded) and add the crop's corner (\(Int(corner.x)),\(Int(corner.y))) to get window points for pointer."
+            } ?? "The window is larger than max_size, so the image has \(rounded) px per point, not 1: pass scale \(rounded) to pointer with coordinates read off it, or divide them by \(rounded)."
+            notices.append(Notice(kind: "scaled", message: message))
         }
 
         var targets: [UINode] = []
@@ -85,6 +104,11 @@ public enum ScreenshotService {
             height: image.height, scale: (Double(scale) * 1000).rounded() / 1000, crop: crop,
             labeledRefs: labeled, notices: notices
         )
+    }
+
+    /// The refusal for an element with no part showing in the window.
+    static func notVisible(_ ref: String) -> RPCError {
+        RPCError(code: RPCErrorCode.failed, message: "\(ref) isn't visible in the window, so there's nothing to crop to.")
     }
 
     /// A window as ScreenCaptureKit lists it, with the displays listed alongside.
@@ -190,7 +214,7 @@ public enum ScreenshotService {
         defer { try? FileManager.default.removeItem(at: url) }
         try await Simctl.run(["io", device.udid, "screenshot", "--type=png", url.path], timeout: 30)
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+              let image = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) else {
             throw RPCError(code: RPCErrorCode.failed, message: "simctl wrote a screenshot of \(device.name) that couldn't be read.")
         }
         let longest = max(image.width, image.height)

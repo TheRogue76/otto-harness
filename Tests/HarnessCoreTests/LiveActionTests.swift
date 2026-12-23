@@ -339,7 +339,8 @@ private enum LiveTestMethod: RPCMethod {
     struct Params: Codable, Sendable {
         /// `early` replies early, sends a change at once and another after 50 ms; `wait` replies
         /// early and waits 20 s unless cut; `settle` replies early, reads after 1 s unless cut, then
-        /// watches for 20 s unless cut or hurried.
+        /// watches for 20 s unless cut or hurried; `watch` replies early, reads after 300 ms unless
+        /// cut, then watches for 1 s unless cut or hurried.
         var mode: String
     }
     typealias Result = ActionResult
@@ -349,6 +350,14 @@ private enum PeekMethod: RPCMethod {
     static let name = "test.peek"
     static let requiresPairing = false
     static let letsLiveWaitFinish = true
+    typealias Params = EmptyParams
+    typealias Result = EmptyParams
+}
+
+private enum LookMethod: RPCMethod {
+    static let name = "test.look"
+    static let requiresPairing = false
+    static let waitsOutLiveWait = true
     typealias Params = EmptyParams
     typealias Result = EmptyParams
 }
@@ -397,14 +406,14 @@ private func startLiveServer(recording cuts: CutRecorder? = nil) throws -> Socke
             case "wait":
                 await reply?.sleep(for: .seconds(20))
                 reply?.send([change(reply?.isCut == true ? "cut" : "slept")])
-            case "settle":
-                await reply?.sleep(for: .seconds(1))
+            case "settle", "watch":
+                await reply?.sleep(for: params.mode == "watch" ? .milliseconds(300) : .seconds(1))
                 if reply?.isCut == true {
                     reply?.send([change("cut")])
                     return result(effect: "confirmed")
                 }
                 reply?.send([change("read")])
-                await reply?.sleep(for: .seconds(20), wakingWhenHurried: true)
+                await reply?.sleep(for: params.mode == "watch" ? .seconds(1) : .seconds(20), wakingWhenHurried: true)
                 reply?.send([change(reply?.isHurried == true ? "hurried" : "watched")])
             default:
                 reply?.send([change("1")])
@@ -416,6 +425,7 @@ private func startLiveServer(recording cuts: CutRecorder? = nil) throws -> Socke
     }
     router.register(PingMethod.self) { _, _ in EmptyParams() }
     router.register(PeekMethod.self) { _, _ in EmptyParams() }
+    router.register(LookMethod.self) { _, _ in EmptyParams() }
     let server = SocketServer(path: "/tmp/mh-live-\(UUID().uuidString.prefix(8)).sock", router: router) { _ in
         CallerIdentity(displayName: "Test Agent", key: "test|unsigned|test", chain: [])
     }
@@ -439,10 +449,10 @@ private func describe(_ line: Data) -> String {
     return "response \(response?.id ?? -1)"
 }
 
-/// Sends a `settle` live request and, as soon as its response is in, a request for `method`;
+/// Sends a `mode` live request and, as soon as its response is in, a request for `method`;
 /// gives what came on the wire until that request's response, the labels of the changes sent,
 /// and the seconds it all took.
-private func settleThenSend(_ method: String) async throws -> ([String], [String], Double) {
+private func settleThenSend(_ method: String, mode: String = "settle") async throws -> ([String], [String], Double) {
     let server = try startLiveServer()
     defer { server.stop() }
     let path = server.path
@@ -450,7 +460,7 @@ private func settleThenSend(_ method: String) async throws -> ([String], [String
         let socket = try LineSocket.connect(path: path)
         socket.setReadTimeout(20)
         let started = Date()
-        let live = RPCRequest(id: 1, method: LiveTestMethod.name, params: try JSONValue(encoding: LiveTestMethod.Params(mode: "settle")))
+        let live = RPCRequest(id: 1, method: LiveTestMethod.name, params: try JSONValue(encoding: LiveTestMethod.Params(mode: mode)))
         try socket.writeLine(try HarnessJSON.encoder.encode(live))
         var lines: [Data] = []
         if let line = try socket.readLine() { lines.append(line) }
@@ -514,11 +524,39 @@ private func settleThenSend(_ method: String) async throws -> ([String], [String
         let router = Router(gate: OpenGate())
         router.register(PeekMethod.self) { _, _ in EmptyParams() }
         router.register(PingMethod.self) { _, _ in EmptyParams() }
-        #expect(router.letsLiveWaitFinish(PeekMethod.name))
-        #expect(!router.letsLiveWaitFinish(PingMethod.name))
-        #expect(!router.letsLiveWaitFinish("no.such.method"))
+        router.register(LookMethod.self) { _, _ in EmptyParams() }
+        #expect(router.letsLiveWaitFinish(PeekMethod.name) && !router.waitsOutLiveWait(PeekMethod.name))
+        #expect(!router.letsLiveWaitFinish(PingMethod.name) && !router.waitsOutLiveWait(PingMethod.name))
+        #expect(router.waitsOutLiveWait(LookMethod.name) && !router.letsLiveWaitFinish(LookMethod.name))
+        #expect(!router.letsLiveWaitFinish("no.such.method") && !router.waitsOutLiveWait("no.such.method"))
         #expect([SnapshotMethod.letsLiveWaitFinish, FindMethod.letsLiveWaitFinish, ReadMethod.letsLiveWaitFinish, WaitMethod.letsLiveWaitFinish].allSatisfy { $0 })
-        #expect(![ActMethod.letsLiveWaitFinish, MenuSelectMethod.letsLiveWaitFinish, PointerMethod.letsLiveWaitFinish].contains(true))
+        #expect(![ActMethod.letsLiveWaitFinish, MenuSelectMethod.letsLiveWaitFinish, PointerMethod.letsLiveWaitFinish, ScreenshotMethod.letsLiveWaitFinish].contains(true))
+        #expect(ScreenshotMethod.waitsOutLiveWait)
+        #expect(![SnapshotMethod.waitsOutLiveWait, FindMethod.waitsOutLiveWait, ReadMethod.waitsOutLiveWait, WaitMethod.waitsOutLiveWait].contains(true))
+        #expect(![ActMethod.waitsOutLiveWait, MenuSelectMethod.waitsOutLiveWait, PointerMethod.waitsOutLiveWait].contains(true))
+    }
+
+    @Test func aPictureWaitsForAllOfTheWaitBeforeItsResponse() async throws {
+        let (order, labels, seconds) = try await settleThenSend(LookMethod.name, mode: "watch")
+        #expect(order == ["response 1", "changes 1", "changes 1", "done 1", "response 2"])
+        #expect(labels == ["read", "watched"])
+        #expect(seconds >= 1.3)
+        #expect(seconds < 10)
+    }
+
+    @Test func aReadStillHurriesTheWatch() async throws {
+        let (order, labels, seconds) = try await settleThenSend(PeekMethod.name, mode: "watch")
+        #expect(order == ["response 1", "changes 1", "changes 1", "done 1", "response 2"])
+        #expect(labels == ["read", "hurried"])
+        #expect(seconds >= 0.3)
+        #expect(seconds < 10)
+    }
+
+    @Test func anActionAfterAWatchStillCutsIt() async throws {
+        let (order, labels, seconds) = try await settleThenSend(PingMethod.name, mode: "watch")
+        #expect(order == ["response 1", "changes 1", "done 1 cut", "response 2"])
+        #expect(labels == ["cut"])
+        #expect(seconds < 10)
     }
 
     @Test func aReadLetsTheWaitFinishReadingBeforeItsResponse() async throws {

@@ -52,7 +52,8 @@ private let editorFocus = FocusMove(element: UINode(ref: "e122", role: "AXTextFi
 
 /// What an action does, by the ref it names: `e1` replies early with a change, sends another and
 /// ends; `s1` replies early, sends `late` after 300 ms (or `cut` when cut), then watches for 20 s
-/// unless hurried; `h1` replies early and waits 20 s unless cut; `n1` replies early and ends with
+/// unless hurried; `w1` does the same but watches for only 500 ms, sending `watched` (or `hurried`)
+/// after; `h1` replies early and waits 20 s unless cut; `n1` replies early and ends with
 /// no change seen; `m1` replies early with the focus in an editor; `m2` replies early, sends only
 /// the focus and ends with no change seen; `x1` fails; `x2` matches nothing; anything else answers
 /// once.
@@ -68,6 +69,12 @@ private func act(_ ref: String?, reply: LiveReply?) async throws -> ActionResult
         await reply?.sleep(for: .milliseconds(300))
         reply?.send([change(reply?.isCut == true ? "cut" : "late")])
         await reply?.sleep(for: .seconds(20), wakingWhenHurried: true)
+    case "w1":
+        reply?.reply(result())
+        await reply?.sleep(for: .milliseconds(300))
+        reply?.send([change(reply?.isCut == true ? "cut" : "late")])
+        await reply?.sleep(for: .milliseconds(500), wakingWhenHurried: true)
+        reply?.send([change(reply?.isHurried == true ? "hurried" : "watched")])
     case "h1":
         reply?.reply(result())
         await reply?.sleep(for: .seconds(20))
@@ -93,6 +100,24 @@ private func act(_ ref: String?, reply: LiveReply?) async throws -> ActionResult
         break
     }
     return result()
+}
+
+/// A 1 by 1 PNG, as base64.
+private let tinyPNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+
+/// The picture the stand-in helper gives: of `e9`, at half a pixel per point from the window's
+/// point 10,20 with a note that it was scaled; of `x9`, a failure; of anything else, at one pixel
+/// per point.
+private func screenshot(_ element: String?) throws -> ScreenshotMethod.Result {
+    if element == "x9" { throw RPCError(code: RPCErrorCode.failed, message: "x9 isn't visible in the window, so there's nothing to crop to.") }
+    guard element == "e9" else {
+        return ScreenshotMethod.Result(window: window, pngBase64: tinyPNG, width: 400, height: 300, scale: 1, crop: nil, labeledRefs: [], notices: [])
+    }
+    let scaled = Notice(kind: "scaled", message: "The window is larger than max_size.")
+    return ScreenshotMethod.Result(
+        window: window, pngBase64: tinyPNG, width: 50, height: 40, scale: 0.5, crop: Rect(x: 10, y: 20, width: 100, height: 80),
+        labeledRefs: [], notices: [scaled]
+    )
 }
 
 private func startServer(_ requests: Requests, gate: any PairingGate = OpenGate(), knowsLiveStart: Bool = true) throws -> SocketServer {
@@ -128,8 +153,22 @@ private func startServer(_ requests: Requests, gate: any PairingGate = OpenGate(
             return result()
         }
     }
+    router.register(ScreenshotMethod.self) { params, _ in
+        requests.record(ScreenshotMethod.name, params)
+        return try screenshot(params.element)
+    }
     router.register(ReadMethod.self) { params, _ in
         requests.record(ReadMethod.name, params)
+        switch params.element?.text {
+        case "Many":
+            throw RPCError(code: RPCErrorCode.ambiguous, message: "2 elements match “Many”: e3; e9. \(SelectorAdvice.severalMatch)")
+        case "Nope":
+            throw RPCError(code: RPCErrorCode.notFound, message: "Nothing matches “Nope”. \(SelectorAdvice.nothingMatches)")
+        case "Canvas":
+            return ReadMethod.Result(app: app, window: window, element: UINode(ref: "e9", role: "AXGroup", label: "Canvas"), text: nil, links: [], notices: [])
+        default:
+            break
+        }
         return ReadMethod.Result(app: app, window: window, element: UINode(ref: "e5", role: "AXTextArea"), text: "Body\ntext", links: [], notices: [])
     }
     router.register(WaitMethod.self) { params, _ in
@@ -153,7 +192,8 @@ private struct Run {
 
 /// Runs a session on `input` against a stand-in helper; `onLine` sees each line as it's written.
 private func session(
-    _ input: LiveInputQueue, _ requests: Requests = Requests(), onLine: @escaping @Sendable (String) -> Void = { _ in }
+    _ input: LiveInputQueue, _ requests: Requests = Requests(), pictureSize: Int = LiveSession.defaultPictureSize, inlinePictures: Bool = false,
+    pictureDirectory: URL = TemporaryScreenshots.directory, onLine: @escaping @Sendable (String) -> Void = { _ in }
 ) async throws -> Run {
     let server = try startServer(requests)
     defer { server.stop() }
@@ -164,7 +204,10 @@ private func session(
                 let connection = try HarnessConnection.connect(socketPath: path)
                 var lines: [String] = []
                 let started = Date()
-                let succeeded = LiveSession(connection: connection, target: Target(app: "Fixture"), input: input) { line in
+                let succeeded = LiveSession(
+                    connection: connection, target: Target(app: "Fixture"), input: input, pictureSize: pictureSize,
+                    inlinePictures: inlinePictures, pictureDirectory: pictureDirectory
+                ) { line in
                     lines.append(line)
                     onLine(line)
                 }.run()
@@ -179,10 +222,10 @@ private func session(_ lines: [String], _ requests: Requests = Requests()) async
 }
 
 /// Runs a session that is given each of `lines` only once the line before it has had its reply.
-private func sessionOneAtATime(_ lines: [String]) async throws -> Run {
+private func sessionOneAtATime(_ lines: [String], _ requests: Requests = Requests(), inlinePictures: Bool = false) async throws -> Run {
     let input = LiveInputQueue(Array(lines.prefix(1)))
     let next = Mutex(1)
-    return try await session(input) { line in
+    return try await session(input, requests, inlinePictures: inlinePictures) { line in
         guard line.hasPrefix("= ") || line.hasPrefix("! ") else { return }
         let index = next.withLock { index in
             defer { index += 1 }
@@ -467,5 +510,133 @@ private func announce(gate: any PairingGate = OpenGate(), knowsLiveStart: Bool =
     @Test func aLiveLineSaysWhatTheLiveCommandsDo() async throws {
         let run = try await session(["press x2"])
         #expect(run.lines == ["! Nothing matches “x2”. look lists what is there."])
+    }
+}
+
+/// A new empty folder for a test's pictures.
+private func pictureFolder() throws -> URL {
+    let folder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("live-pictures-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    return folder
+}
+
+private func pictureFiles(_ folder: URL) -> [URL] {
+    (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+}
+
+@Suite struct LivePictureRunTests {
+    @Test func seeWritesThePictureAndGivesItsPath() async throws {
+        let folder = try pictureFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let requests = Requests()
+        let run = try await session(LiveInputQueue(["see"], ended: true), requests, pictureDirectory: folder)
+        let files = pictureFiles(folder)
+        #expect(files.count == 1)
+        let file = try #require(files.first)
+        #expect(file.lastPathComponent.hasPrefix("Fixture-7-") && file.pathExtension == "png")
+        #expect(try Data(contentsOf: file) == Data(base64Encoded: tinyPNG))
+        let written = folder.appendingPathComponent(file.lastPathComponent).path
+        #expect(run.lines == ["= picture \(written) 400x300"])
+        let params = try #require(requests.params(ScreenshotMethod.self).first)
+        #expect(params.target == Target(app: "Fixture") && params.element == nil)
+        #expect(params.maxSize == 768 && params.points == true && params.labels == false && params.grid == nil)
+        #expect(run.succeeded)
+    }
+
+    @Test func seeARefCropsToItAndTakesTheSizeGiven() async throws {
+        let folder = try pictureFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let requests = Requests()
+        let run = try await session(LiveInputQueue(["see e7", "see <e9>"], ended: true), requests, pictureSize: 300, pictureDirectory: folder)
+        #expect(run.lines.count == 2)
+        #expect(run.lines.allSatisfy { $0.hasPrefix("= picture \(folder.path)/Fixture-7-") })
+        #expect(run.lines.last?.hasSuffix(".png 50x40") == true)
+        #expect(requests.params(ScreenshotMethod.self).map(\.element) == ["e7", "e9"])
+        #expect(requests.params(ScreenshotMethod.self).allSatisfy { $0.maxSize == 300 && $0.points == true })
+    }
+
+    @Test func inlinePicturesComeAsADataURLWithNoFile() async throws {
+        let folder = try pictureFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let run = try await session(LiveInputQueue(["see"], ended: true), inlinePictures: true, pictureDirectory: folder)
+        #expect(run.lines == ["= picture data:image/png;base64,\(tinyPNG) 400x300"])
+        #expect(pictureFiles(folder).isEmpty)
+    }
+
+    @Test func aPointAfterAPictureIsTurnedIntoTheWindowsPoint() async throws {
+        let folder = try pictureFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let requests = Requests()
+        let lines = ["click 100,50", "see e9", "click 100,50", "drag 0,0 to 100,50", "scroll 20,40 down", "click e5", "drag e1 to 4,6", "see", "click 100,50"]
+        let run = try await session(LiveInputQueue(lines, ended: true), requests, inlinePictures: true, pictureDirectory: folder)
+        #expect(run.lines.count == lines.count)
+        #expect(run.succeeded)
+        let pointer = requests.params(PointerMethod.self)
+        #expect(pointer.count == 7)
+        #expect(pointer[0].point == Point(x: 100, y: 50))
+        #expect(pointer[1].point == Point(x: 211, y: 121))
+        #expect(pointer[2].point == Point(x: 11, y: 21) && pointer[2].toPoint == Point(x: 211, y: 121))
+        #expect(pointer[3].point == Point(x: 51, y: 101) && pointer[3].element == nil)
+        #expect(pointer[4].element == ElementSelector(ref: "e5") && pointer[4].point == nil)
+        #expect(pointer[5].element == ElementSelector(ref: "e1") && pointer[5].point == nil && pointer[5].toPoint == Point(x: 19, y: 33))
+        #expect(pointer[6].point == Point(x: 100.5, y: 50.5))
+    }
+
+    @Test func aFailedPictureKeepsTheLastOne() async throws {
+        let requests = Requests()
+        let run = try await sessionOneAtATime(["see e9", "see x9", "click 100,50"], requests, inlinePictures: true)
+        #expect(run.lines.count == 3)
+        #expect(run.lines[1] == "! x9 isn't visible in the window, so there's nothing to crop to.")
+        #expect(run.lines[2] == "= ok")
+        #expect(requests.params(PointerMethod.self).first?.point == Point(x: 211, y: 121))
+    }
+
+    @Test func aPictureThatCantBeWrittenFails() async throws {
+        let folder = try pictureFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let unwritable = folder.appendingPathComponent("file")
+        try Data("x".utf8).write(to: unwritable)
+        let requests = Requests()
+        let run = try await session(LiveInputQueue(["see"], ended: true), requests, pictureDirectory: unwritable)
+        #expect(run.lines.count == 1)
+        #expect(run.lines.first?.hasPrefix("! Couldn't write the picture") == true)
+        #expect(!run.succeeded)
+    }
+
+    @Test func aPictureAfterAnActionWaitsForAllOfItsWait() async throws {
+        let folder = try pictureFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let run = try await session(LiveInputQueue(["press w1", "see"], ended: true), inlinePictures: true, pictureDirectory: folder)
+        #expect(run.lines == ["= ok", #"~ k1 text "0" → "late""#, #"~ k1 text "0" → "watched""#, "= picture data:image/png;base64,\(tinyPNG) 400x300"])
+        #expect(run.seconds >= 0.8)
+        #expect(run.seconds < 10)
+        let look = try await session(["press w1", "look"])
+        #expect(look.lines == ["= ok", #"~ k1 text "0" → "late""#, #"~ k1 text "0" → "hurried""#, #"= e0 window "Fixture" | e3 button "Add""#])
+    }
+
+    @Test func aLabelIsReadForItsRefAndThePictureTakenOfIt() async throws {
+        let requests = Requests()
+        let run = try await sessionOneAtATime([#"see "Canvas""#, "click 100,50"], requests, inlinePictures: true)
+        #expect(run.lines == ["= picture data:image/png;base64,\(tinyPNG) 50x40", "= ok"])
+        #expect(requests.methods == [ReadMethod.name, ScreenshotMethod.name, PointerMethod.name])
+        #expect(requests.params(ReadMethod.self).first?.element == ElementSelector(text: "Canvas"))
+        #expect(requests.params(ScreenshotMethod.self).first?.element == "e9")
+        #expect(requests.params(PointerMethod.self).first?.point == Point(x: 211, y: 121))
+    }
+
+    @Test func anAmbiguousOrMissingLabelIsRefusedWithNoPicture() async throws {
+        let requests = Requests()
+        let run = try await sessionOneAtATime(["see e9", #"see "Many""#, #"see "Nope""#, "click 100,50"], requests, inlinePictures: true)
+        #expect(run.lines.count == 4)
+        #expect(run.lines[1] == "! 2 elements match “Many”: e3; e9. Use one of these refs.")
+        #expect(run.lines[2] == "! Nothing matches “Nope”. look lists what is there.")
+        #expect(requests.params(ScreenshotMethod.self).map(\.element) == ["e9"])
+        #expect(requests.params(PointerMethod.self).first?.point == Point(x: 211, y: 121))
+    }
+
+    @Test func aLabelIsReadOnlyOnceTheActionsWaitHasEnded() async throws {
+        let run = try await session(LiveInputQueue(["press w1", #"see "Canvas""#], ended: true), inlinePictures: true)
+        #expect(run.lines == ["= ok", #"~ k1 text "0" → "late""#, #"~ k1 text "0" → "watched""#, "= picture data:image/png;base64,\(tinyPNG) 50x40"])
+        #expect(run.seconds < 10)
     }
 }
