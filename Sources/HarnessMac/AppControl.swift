@@ -263,15 +263,9 @@ public enum AppControl {
         let limit = params.timeout + 15
         var launchedApp: NSRunningApplication?
         var launchedAt = Date()
-        var withNap = nap && !newInstance
-        var napDropped = false
+        var napStage: NapStage = nap && !newInstance ? .firstStart : .off
         for attempt in 0..<3 where launchedApp == nil {
             if attempt > 0 { try? await Task.sleep(for: .milliseconds(500)) }
-            if attempt > 0, withNap {
-                configuration.arguments = try LaunchArguments.all(params, engine: engine)
-                withNap = false
-                napDropped = true
-            }
             let outcome = LaunchOutcome()
             Task { @MainActor in
                 do {
@@ -291,10 +285,32 @@ public enum AppControl {
             case .success(let pid)?:
                 if let running = NSRunningApplication(processIdentifier: pid), !running.isTerminated {
                     launchedAt = Date()
-                    if withNap, await quitsBeforeWindow(running) { continue }
+                    switch napStage {
+                    case .firstStart:
+                        if await quitsBeforeWindow(running) {
+                            configuration.arguments = try LaunchArguments.all(params, engine: engine)
+                            napStage = .startWithout
+                            continue
+                        }
+                        napStage = .off
+                    case .startWithout:
+                        napStage = await quitsBeforeWindow(running) ? .off : .dropped
+                    case .off, .dropped:
+                        break
+                    }
                     launchedApp = running
+                } else if napStage == .firstStart {
+                    configuration.arguments = try LaunchArguments.all(params, engine: engine)
+                    napStage = .startWithout
+                } else if napStage == .startWithout {
+                    napStage = .off
                 }
             case .failure(let error)?:
+                if napStage == .firstStart {
+                    configuration.arguments = try LaunchArguments.all(params, engine: engine)
+                    napStage = .startWithout
+                    continue
+                }
                 throw RPCError(code: RPCErrorCode.failed, message: "Couldn't launch \(url.lastPathComponent): \(error.localizedDescription)")
             case nil:
                 throw RPCError(code: RPCErrorCode.failed, message: "\(url.deletingPathExtension().lastPathComponent) didn't finish launching within \(Int(limit)) s.")
@@ -307,7 +323,7 @@ public enum AppControl {
             name: launched.localizedName ?? url.deletingPathExtension().lastPathComponent,
             bundleIdentifier: launched.bundleIdentifier, pid: launched.processIdentifier
         )
-        if napDropped {
+        if napStage == .dropped {
             if let identifier = facts?.identifier ?? launched.bundleIdentifier { NapQuitters.shared.remember(identifier) }
             notices.append(Notice(
                 kind: "napArgumentDropped",
@@ -333,6 +349,20 @@ public enum AppControl {
             app: app, windows: windows, alreadyRunning: running != nil,
             milliseconds: Int(Date().timeIntervalSince(started) * 1000), notices: notices.isEmpty ? nil : notices
         )
+    }
+
+    /// Where a fresh launch stands with the App Nap argument.
+    enum NapStage {
+        /// The argument isn't given, or nothing more is watched for.
+        case off
+        /// The first start, given the argument: a failure to launch, a process already gone, or one
+        /// gone before it shows a window all count as quitting with the argument.
+        case firstStart
+        /// The first start quit under the watch, so this start is made without the argument and
+        /// watched the same way.
+        case startWithout
+        /// The start without the argument outlived the watch, so the argument made the first quit.
+        case dropped
     }
 
     /// How long after its start an app given the App Nap argument is watched for quitting before

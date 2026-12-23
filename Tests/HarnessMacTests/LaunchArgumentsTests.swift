@@ -85,20 +85,20 @@ struct LaunchArgumentsTests {
         #expect(LaunchArguments.facts(of: java).contents.contains("Java"))
         #expect(LaunchArguments.facts(of: qt).frameworks == ["QtCore.framework"])
 
-        let params = LaunchMethod.Params(app: "Editor")
-        func applies(_ url: URL, _ params: LaunchMethod.Params = params, engine: HiddenTrees.Engine? = nil, remembered: Set<String> = []) -> Bool {
+        let plain = LaunchMethod.Params(app: "Editor")
+        func applies(_ url: URL, _ params: LaunchMethod.Params, engine: HiddenTrees.Engine? = nil, remembered: Set<String> = []) -> Bool {
             LaunchArguments.napApplies(params, engine: engine, facts: LaunchArguments.facts(of: url), remembered: remembered)
         }
-        #expect(applies(editor))
-        #expect(!applies(script))
-        #expect(!applies(missing))
-        #expect(!applies(java))
-        #expect(!applies(qt))
-        #expect(!applies(toolbox))
-        #expect(!applies(webView))
-        #expect(applies(sparkle))
-        #expect(!applies(editor, engine: .electron))
-        #expect(!applies(editor, remembered: ["com.example.Editor"]))
+        #expect(applies(editor, plain))
+        #expect(!applies(script, plain))
+        #expect(!applies(missing, plain))
+        #expect(!applies(java, plain))
+        #expect(!applies(qt, plain))
+        #expect(!applies(toolbox, plain))
+        #expect(!applies(webView, plain))
+        #expect(applies(sparkle, plain))
+        #expect(!applies(editor, plain, engine: .electron))
+        #expect(!applies(editor, plain, remembered: ["com.example.Editor"]))
         #expect(!applies(editor, LaunchMethod.Params(app: "Editor", allowIdleWhenCovered: true)))
         #expect(!applies(editor, LaunchMethod.Params(app: "Editor", arguments: ["-NSAppSleepDisabled", "NO"])))
     }

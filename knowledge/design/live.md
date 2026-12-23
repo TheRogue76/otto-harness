@@ -2115,6 +2115,20 @@ shown a window, within about 2 s, Otto starts it once more without,
 says so in a notice, and gives that app no argument again while the
 helper runs.
 
+- "Gone" is any of three things for the first start: the system
+  reports that it couldn't be launched, its process is already over
+  when the launch returns, or it quits within the watch. A parser that
+  refuses an option does so in milliseconds, so the first two are the
+  likely ones.
+- The second start is watched the same way, and the argument is held
+  to blame only if that one stays up. If it is gone too, the argument
+  wasn't the cause: nothing is said of it, nothing is remembered, and
+  the launch ends as it would have before this step, with no third
+  start. The Mac session caught this by reading the code before it
+  could build it: as first written, an app that crashes at start for
+  its own reasons, the usual thing under `build --run`, was blamed on
+  the argument and remembered.
+
 - Not when a new copy was asked for: an app that allows one copy
   quits at once by design.
 - If the second start is gone too, the failure is today's and says
