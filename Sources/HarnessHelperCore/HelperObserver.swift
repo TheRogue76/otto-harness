@@ -10,15 +10,32 @@ package struct HelperObserver: RequestObserver {
     let journal: Journal
     /// Where the user stops agents, for the refusal, e.g. " from the macOS Harness menu bar".
     let whereStopped: String
+    /// Called when an agent the user had already allowed live mode starts a live session.
+    let onLiveSessionUnasked: (@Sendable (CallerIdentity) async -> Void)?
 
     package init(
         activity: ActivityCenter, policy: PolicyStore, journal: Journal,
-        whereStopped: String = " from the \(HarnessProduct.displayName) menu bar (or with ⌃⌥⌘.)"
+        whereStopped: String = " from the \(HarnessProduct.displayName) menu bar (or with ⌃⌥⌘.)",
+        onLiveSessionUnasked: (@Sendable (CallerIdentity) async -> Void)? = nil
     ) {
         self.activity = activity
         self.policy = policy
         self.journal = journal
         self.whereStopped = whereStopped
+        self.onLiveSessionUnasked = onLiveSessionUnasked
+    }
+
+    package func liveSession(started: Bool, asked: Bool, context: RequestContext) async {
+        let key = context.caller.instanceKey
+        if started {
+            await activity.liveSessionStarted(key)
+            if !asked, let onLiveSessionUnasked {
+                let caller = context.caller
+                Task { await onLiveSessionUnasked(caller) }
+            }
+        } else {
+            await activity.liveSessionEnded(key)
+        }
     }
 
     package func refusal(for request: RPCRequest, context: RequestContext) async -> RPCError? {

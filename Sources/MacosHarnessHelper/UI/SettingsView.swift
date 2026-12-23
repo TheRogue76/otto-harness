@@ -193,13 +193,14 @@ private struct PairedAgentRow: View {
         .padding(.horizontal, 12)
     }
 
-    /// "Allowed 12 Oct · team 2DC432GLL2", or "· not signed"; the year shows when it isn't this one.
+    /// "Allowed 12 Oct · team 2DC432GLL2", or "· not signed", with "· live mode" after the date
+    /// once the agent is allowed it; the year shows when it isn't this one.
     private var detail: String {
         let thisYear = Calendar.current.isDate(agent.approvedAt, equalTo: Date(), toGranularity: .year)
         let date = thisYear
             ? agent.approvedAt.formatted(.dateTime.day().month(.abbreviated))
             : agent.approvedAt.formatted(.dateTime.day().month(.abbreviated).year())
-        let allowed = "Allowed \(date)"
+        let allowed = agent.liveApprovedAt == nil ? "Allowed \(date)" : "Allowed \(date) · live mode"
         let parts = agent.key.split(separator: "|", omittingEmptySubsequences: false)
         guard parts.count >= 3 else { return allowed }
         return parts[1] == "unsigned" ? "\(allowed) · not signed" : "\(allowed) · team \(parts[1])"

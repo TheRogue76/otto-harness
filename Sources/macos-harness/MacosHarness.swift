@@ -60,6 +60,11 @@ enum Output {
 extension HarnessConnection {
     /// Opens a connection and, if this agent isn't paired yet, tells the user where to approve it.
     static func openAnnouncingPairing() throws -> HarnessConnection {
+        try openAnnouncingPairingWithHello().connection
+    }
+
+    /// Opens a connection as `openAnnouncingPairing` does, returning the helper's `hello` too.
+    static func openAnnouncingPairingWithHello() throws -> (connection: HarnessConnection, hello: HelloMethod.Result) {
         let connection = try HarnessConnection.open()
         let hello = try connection.call(
             HelloMethod.self,
@@ -69,7 +74,7 @@ extension HarnessConnection {
         if !hello.caller.paired {
             Output.note("Waiting for you to allow “\(hello.caller.displayName)” in the \(HarnessProduct.displayName) prompt (up to 2 minutes)…")
         }
-        return connection
+        return (connection, hello)
     }
 }
 

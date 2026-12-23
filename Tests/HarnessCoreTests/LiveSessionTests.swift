@@ -26,6 +26,14 @@ private struct OpenGate: PairingGate {
     func requestApproval(for caller: CallerIdentity) async -> Bool { true }
 }
 
+/// A gate that pairs everyone and refuses live mode.
+private struct NoLiveGate: PairingGate {
+    func isPaired(_ caller: CallerIdentity) async -> Bool { true }
+    func requestApproval(for caller: CallerIdentity) async -> Bool { true }
+    func isLiveApproved(_ caller: CallerIdentity) async -> Bool { false }
+    func requestLiveApproval(for caller: CallerIdentity) async -> Bool { false }
+}
+
 private let app = AppRef(name: "Fixture", bundleIdentifier: nil, pid: 1)
 private let window = WindowInfo(
     id: 7, app: app, title: "Fixture", frame: Rect(x: 0, y: 0, width: 400, height: 300), onScreen: true, minimized: false,
@@ -87,8 +95,14 @@ private func act(_ ref: String?, reply: LiveReply?) async throws -> ActionResult
     return result()
 }
 
-private func startServer(_ requests: Requests) throws -> SocketServer {
-    let router = Router(gate: OpenGate())
+private func startServer(_ requests: Requests, gate: any PairingGate = OpenGate(), knowsLiveStart: Bool = true) throws -> SocketServer {
+    let router = Router(gate: gate)
+    if knowsLiveStart {
+        router.register(LiveStartMethod.self) { params, context in
+            requests.record(LiveStartMethod.name, params)
+            return LiveStartMethod.Result(asked: context.askedForLive)
+        }
+    }
     router.register(SnapshotMethod.self) { params, _ in
         requests.record(SnapshotMethod.name, params)
         let root = UINode(ref: "e0", role: "AXWindow", label: "Fixture", children: [
@@ -313,6 +327,56 @@ private func failedTimes(_ count: Int) -> String {
         }
         #expect(run.lines == ["! No element x1. Take a new listing.", #"= e0 window "Fixture" | e3 button "Add""#])
         #expect(run.succeeded)
+    }
+}
+
+/// What announcing a session to a stand-in helper did: the notes written, the error thrown and
+/// the requests the helper took.
+private func announce(gate: any PairingGate = OpenGate(), knowsLiveStart: Bool = true, liveAllowed: Bool?) async throws -> (notes: [String], error: RPCError?, methods: [String]) {
+    let requests = Requests()
+    let server = try startServer(requests, gate: gate, knowsLiveStart: knowsLiveStart)
+    defer { server.stop() }
+    let path = server.path
+    return try await withCheckedThrowingContinuation { continuation in
+        Thread {
+            continuation.resume(with: Result {
+                let connection = try HarnessConnection.connect(socketPath: path)
+                var notes: [String] = []
+                do {
+                    try LiveSession.announce(on: connection, name: "Test Agent", liveAllowed: liveAllowed) { notes.append($0) }
+                    return (notes, nil, requests.methods)
+                } catch let error as RPCError {
+                    return (notes, error, requests.methods)
+                }
+            })
+        }.start()
+    }
+}
+
+@Suite struct LiveAnnouncementTests {
+    @Test func aSessionAnnouncesItself() async throws {
+        let announced = try await announce(liveAllowed: true)
+        #expect(announced.methods == [LiveStartMethod.name])
+        #expect(announced.notes.isEmpty)
+        #expect(announced.error == nil)
+    }
+
+    @Test func itSaysItWaitsWhenLiveModeIsNotAllowedYet() async throws {
+        let announced = try await announce(liveAllowed: false)
+        #expect(announced.notes == ["Waiting for you to allow live mode for “Test Agent” in the \(HarnessProduct.displayName) prompt (up to 2 minutes)…"])
+        #expect(announced.error == nil)
+    }
+
+    @Test func aRefusalStopsTheSession() async throws {
+        let announced = try await announce(gate: NoLiveGate(), liveAllowed: false)
+        #expect(announced.error?.code == RPCErrorCode.pairingDenied)
+        #expect(announced.error?.message.contains("isn't allowed to use live mode") == true)
+    }
+
+    @Test func aHelperThatDoesNotKnowLiveStartIsLetBe() async throws {
+        let announced = try await announce(knowsLiveStart: false, liveAllowed: nil)
+        #expect(announced.error == nil)
+        #expect(announced.notes.isEmpty)
     }
 }
 

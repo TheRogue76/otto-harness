@@ -42,6 +42,10 @@ sources:
     resource: "`live/honest-replies` at 851b492, b35bdd9 and then 49e2a0f on the owner's MacBook Pro (M3 Pro, macOS 27.2), 23 December 2026, the dev helper built from each: the build and unit tests; ten fixture change lists against 2.3.0; `set-value` on the fixture's field, TextEdit's font-size combo box and fields on a web page in Chrome; Finder by hand in a test folder through `otto live` with and without `-w`, in list and icon view; the Finder rename 9 times and the fixture, Calculator and TextEdit tasks 3 times each with Qwen4-35B-A3B through oMLX driving `otto live`, one command a turn; the fixture, app, Mac, Catalyst and iOS flows"
     title: Step 3 measured on the Mac
     author: claude-code (the owner's Mac session)
+  - id: step4-mac
+    resource: "`live/notice` at 9c70e20, 67daccd and then 40f456c on the owner's MacBook Pro (M3 Pro, macOS 27.2), 23 December 2026, the dev helper built from it: the build and unit tests; the panel captured with the helper's own `spike screen` at 2x, in light and dark, for `pairing-demo`, `live-demo` and `session-demo live`, with widths measured on the pictures; ten fixture change lists against 2.3.0; the fixture, app, Mac, Catalyst and iOS flows"
+    title: Step 4 seen on the Mac
+    author: claude-code (the owner's Mac session)
   - id: step1-linux
     resource: "`live/reply-early` on the PC, 22 December 2026, the debug build in a headless Sway desktop: each action 7 times by default and with `quick` through `otto mcp`, and with `--live --json` through the CLI's own clock; a throwaway GTK 4 app whose buttons change one label at once and another after 0 to 300 ms, pressed 20 times at 0, 50 and 100 ms and 4 times at every delay, by default and with `--live`"
     title: Step 1 measured on Linux
@@ -1022,6 +1026,166 @@ At 49e2a0f, with the set refused:[^step3-mac]
   line that fails is counted.
 - A listing still puts the ref before the label.
 
+# Step 4: the live notice and the badge
+
+The owner's decision: the first live session from a host shows a prompt
+that explains live mode and waits for approval, as pairing does; later
+sessions show a live badge in the menu bar panel, and on Linux a desktop
+notification.[^interview]
+
+## Who is asked about, and when
+
+- A host is what pairing calls an agent: the caller's key, made of its
+  name, signing team and identifier. A model's loop run from Claude Code
+  is Claude Code; one run from a terminal is that terminal, "typed by
+  you". So the question is asked once for each agent that is paired,
+  and is kept with its pairing: revoking the pairing forgets it.
+- `otto live` announces itself with a new request, `live.start`, right
+  after its hello. That is where the prompt appears, before the model
+  has done anything, and not at the first action, minutes into a task.
+- A request that asks for `live` without that announcement (the hidden
+  `--live`, a client of its own on the socket) meets the same gate, so
+  the prompt can't be gone around.
+- The prompt offers what pairing offers: Deny, This session only,
+  Allow. It waits two minutes, like pairing, and no answer is a no.
+- Refused, the request fails with pairing's error and a message that
+  names live mode and says that starting a live session again asks
+  again; the agent can still work the usual way. This is the one new
+  refusal in otto live, and it is the owner's own.
+- An agent that isn't paired yet and starts with a live session is
+  asked about pairing first, and about live mode only once that is
+  allowed.
+- A helper started for tests, which pairs everyone, allows live too. On
+  Linux without a notification server nobody can be asked, so it is
+  refused at once, as an unpaired agent is.
+
+## What the prompt says
+
+The wording is Otto's own. On the Mac it is the card the menu bar panel
+shows for pairing, in the same shape, the Mac session having read the
+sketch against the panel: who is asking at the top, a short lead and
+three rows, then what doesn't change. A paired agent's signature and
+the chain it was started from are left off.
+
+> AGENT WANTS LIVE MODE
+> **Claude Code** in otto-harness
+> In live mode it
+> · sends one short command at a time
+> · gets each answer before the app has finished changing
+> · acts sooner and more often than through the usual tools
+> Nothing extra is refused in live mode: it can still send any key and
+> choose any menu item a paired agent may, including ones that delete.
+> Pairing, your policy file, Stop and the journal apply as before.
+> [Deny] [This session only] [Allow]
+> Allow asks once for this agent; revoking its pairing takes it back.
+
+The sentence about nothing extra being refused is there on purpose. The
+owner chose to add no guard rails for live mode on the condition that
+the notice says so plainly; "the limits are the same" alone would read
+as reassurance.
+
+On Linux it is a notification with the same three answers: "Let Claude
+Code use live mode?", and a body that says the same in three sentences.
+
+## What shows afterwards
+
+- A connection that has started live is a live session until it closes.
+  The helper counts them for each running agent.
+- On the Mac the agent's row in the panel says "live mode" while it
+  has one, as a muted caption under its Stop button. Not on the line
+  under the name, where "now" and the orange dot already mean that the
+  agent acted in the last ten seconds; and not beside the name, where a
+  chip was tried first: the text column is about 174 points wide, the
+  name "Claude Code" takes 82 and the chip 73, so the name wrapped onto
+  two lines and the folder was cut to four letters.[^step4-mac] The
+  list of paired agents in Settings says "live mode" before the signing
+  team, which is then what gets cut when the line is too long.
+- The helper's `live-demo` spike shows the card for a made-up agent, as
+  `pairing-demo` does for pairing, and `session-demo live` shows a row
+  with the chip, so both can be looked at without a real approval.
+- On Linux a live session started by an agent already allowed sends a
+  notification, "Claude Code started a live session"; the tower's panel
+  shows the same label on the row. The session the prompt was just
+  answered for sends none.
+- `hello` and `doctor` say whether the caller is allowed live mode, so
+  `otto live` can tell the user it is waiting for an answer, as the CLI
+  does for pairing.
+
+## Step 4 on Linux
+
+In a private desktop, with a helper started for tests, which allows
+everyone: an `otto live` session's journal begins with `live.start`
+before its first command, `doctor` says "Caller: Claude Code · … (paired,
+live mode allowed)", and the fixture flows pass as before. What a user
+is asked and told there is covered by unit tests only, the private
+desktop having no notification server: the wording of the notification
+and its three answers, the order of pairing and then live for an agent
+that has neither, the refusal and its message, one prompt and no more
+for an agent allowed, and the count of live sessions going up at the
+first live request on a connection and down when it closes.
+
+## Step 4 seen on the Mac
+
+At 9c70e20, which built as written with no errors or warnings and
+passed its 661 unit tests.[^step4-mac]
+
+- The live card, from `live-demo`, in light and dark: 400 by 424
+  points, nothing clipped. The header in the accent colour; the
+  monogram, the name and "in demo-project" on one line, which looks
+  right without a signature under it; the three rows, two of them
+  wrapping to a second line with their symbols on the first; the plain
+  sentence in three lines; the muted line readable at 11 points. The
+  pairing card is identical to 2.3.0's.
+- The chip beside the name was wrong (above) and became the caption
+  under the button.
+- Ten fixture actions report what 2.3.0 reports, and a plain press
+  raises no prompt.
+- Flows: Mac, Catalyst and iOS passed first time; the pointer flow's
+  hover step stopped once because the owner moved the mouse, and passed
+  alone.
+
+At 67daccd, with the label moved:[^step4-mac]
+
+- The row is right: the name on one line, the folder whole, the row as
+  tall and the button where they were. The caption wasn't: it was drawn
+  across the button's own word, an alignment guide inside an overlay
+  not having moved it. It is moved by an offset in the commit after.
+- The real prompt, with the owner at the Mac: `otto live` wrote
+  "Waiting for you to allow live mode for “Claude Code” in the Otto
+  prompt (up to 2 minutes)…" at once, he chose Allow within a few
+  seconds, and the session went on from there. `doctor` then says
+  "(paired, live mode allowed)", Settings "Allowed 6 Oct · live mode ·
+  team Q…", the row carried the caption while the session was open and
+  lost it when it ended, and the panel's recent list says "started a
+  live session". A second session raised no prompt and wrote nothing
+  to wait for.
+- Not tried on the real card: Deny, "This session only", and an agent
+  that isn't paired yet; the unit tests cover those.
+- Flows: fixture and apps 8 passed, 3 skipped; Mac, Catalyst and iOS
+  passed first time.
+- The fixture task with the Mac's model through `otto live`, live
+  allowed: right, Otto's part 1.6 s for 7 commands, as before.
+
+At 40f456c, with the caption moved by an offset of 15 points:[^step4-mac]
+
+- The caption sits under the button: its top about 4 points below the
+  button's bottom, its bottom about 11 above the card's edge, centred
+  and no wider than the button, readable in both looks. The rows are as
+  tall as a row without it, and the button hasn't moved.
+- `spike panel` brings the panel back from Settings to the dashboard.
+- Flows: fixture and apps 8 passed, 3 skipped; Mac and Catalyst passed.
+  The iOS flow failed twice at its long press, which ran and didn't
+  register, while the local model was still loaded and 17% of the Mac's
+  memory was free; with the model unloaded it passed first time on a
+  fresh simulator. That is the third time it has failed only with the
+  model in memory (the [release process](/plan/release-process.md) has
+  the note).
+
+## Left out of this step
+
+- A way to take back live mode and keep the pairing.
+- A line for live mode in the policy file.
+
 [^interview]: The owner's decisions on otto live
 [^mac-runs]: Model runs on the Mac
 [^pc-runs]: Model runs on the PC
@@ -1031,5 +1195,6 @@ At 49e2a0f, with the set refused:[^step3-mac]
 [^step2-mac]: Step 2 measured on the Mac
 [^step3-linux]: Step 3 measured on Linux
 [^step3-mac]: Step 3 measured on the Mac
+[^step4-mac]: Step 4 seen on the Mac
 [^step1-linux]: Step 1 measured on Linux
 [^step1-mac]: Step 1 measured on the Mac
