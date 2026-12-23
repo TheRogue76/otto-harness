@@ -1,7 +1,7 @@
 ---
 type: Design
 title: "Otto live: one line per command, replies before the window settles"
-description: A second, leaner way for a model to drive Otto beside the MCP tools and the CLI, where a host keeps one connection open, writes one short command per line and gets a one-line reply at once and later changes as they land; the owner's decisions, the measurements behind it, the nine build steps, how steps 1 to 7 work (the early reply, the hidden `otto live` command and its lines, focus and honest results, the live notice, pointer actions, pictures, the slim MCP profile), and what each measured.
+description: A second, leaner way for a model to drive Otto beside the MCP tools and the CLI, where a host keeps one connection open, writes one short command per line and gets a one-line reply at once and later changes as they land; the owner's decisions, the measurements behind it, the nine build steps, how steps 1 to 8 work (the early reply, the hidden `otto live` command and its lines, focus and honest results, the live notice, pointer actions, pictures, the slim MCP profile, the guide and example loop), and what each measured.
 tags: [design, live, protocol, settle, performance, local-models, experimental]
 status: draft
 generated: { by: claude-code/claude-fable-5-2, at: 2026-12-22T18:30:00Z }
@@ -59,7 +59,7 @@ sources:
     title: Step 5 measured on the Mac
     author: claude-code (the owner's Mac session)
   - id: step7-mac
-    resource: "`live/slim-mcp` at aa79b62 on the owner's MacBook Pro, 23 December 2026: the dev helper built from it; the slim profile driven by hand through an MCP client on the fixture, Calculator and TextEdit; the fixture task three times each through `otto-dev mcp`, `otto-dev mcp --slim` and `otto-dev live` with Qwen 4 through oMLX, thinking off; the three picture tasks through `--slim`, three runs each"
+    resource: "`live/slim-mcp` at aa79b62 and then fc97a9e on the owner's MacBook Pro, 23 December 2026: the dev helper built from it; the slim profile driven by hand through an MCP client on the fixture, Calculator and TextEdit; the fixture task three times each through `otto-dev mcp`, `otto-dev mcp --slim` and `otto-dev live` with Qwen 4 through oMLX, thinking off; the three picture tasks through `--slim`, three runs each"
     title: Step 7 measured on the Mac
     author: claude-code (the owner's Mac session)
   - id: step7-linux
@@ -539,8 +539,8 @@ next turn each time.[^batch-runs]
 
 ## `--describe`
 
-The text below, with `cmd+s` as the example on the Mac and `ctrl+s` on
-Linux. The wording is Otto's own. The bare `wait` isn't in it: a model
+The text below, as it stands after step 7, with `cmd+s` as the example
+on the Mac and `ctrl+s` on Linux. The wording is Otto's own. The bare `wait` isn't in it: a model
 doesn't need it once reads wait. Its phrases come from the runs:
 
 - "and nothing else": in 2 of its first 8 runs the PC's model wrote
@@ -562,16 +562,18 @@ You operate one app window by writing commands, one per line, and nothing else. 
 look              list what is in the window, each element as: ref role "label" state
 look <ref>        list only what is inside one element
 press <el>        press a button, link, tab or other control
-select <el>       select a row or item
+select <el>       select a row or item, such as a file in a list by its name
 set <el> <text>   replace a field's text or a control's value
 type <text>       type at the keyboard focus
-key <keys>        send a key or shortcut: return, tab, escape, cmd+s
+key <keys>        send a key or shortcut: return, tab, escape, ctrl+s
+click <el>        click it with the mouse when press can't reach it; click twice <el>; click right <el> opens a menu whose items come back to press
+scroll <el> <dir> scroll over it: up, down, left or right
+drag <el> to <el> drag one thing onto another
 menu <path>       choose a menu bar command, written like: menu File > Save
 read <el>         the whole text of one element
 wait <text>       wait until that text shows in the window
 <el> is the element's label in double quotes, like "Save", or its ref, copied from a listing exactly as it is written there; use the ref when a label is shared or missing.
-A reply that starts with = says what changed. One that starts with ! says why the line failed: the lines before it ran, and the lines after it were not run. A line that starts with ~ is a change that landed after the reply.
-Write several lines at once only when the later ones don't depend on a reply you haven't seen.
+A reply that starts with = says what changed, and where the keyboard focus went if it moved. One that starts with ! says why the line failed: the lines before it ran, and the lines after it were not run. A line that starts with ~ is a change that landed after the reply.
 ```
 
 ## In the helper
@@ -1973,6 +1975,55 @@ What the Mac's run changed:
   app that isn't running names a command a model in a session doesn't
   have; live wording drops it.
 
+At fc97a9e, the head that merged, with those changes in:[^step7-mac]
+
+- 766 unit tests pass and the flows pass, iOS first time.
+- The fixture task through `--slim` with the prompt as the server
+  gives it, six runs: no `do` with a letter the listing doesn't have,
+  6 of 6 right, in 6.0 to 7.6 s where it took 9.3 to 10.0 s with the
+  example in the prompt. Five of the six runs were two calls: a
+  `look`, and one `do` with the reads in it. That is as fast as
+  `otto live` itself on this model (5.7 to 7.9 s the same hour).
+- On the owner's desktop `look` with no app is 9 lines and 180
+  characters, where it was 554 with titles; `look` of an app with two
+  windows names the other, cut to 30 characters, and that cut title
+  given as `window` finds it.
+- `press tab` sends the key: typing `a`, `press tab`, `b`, `press
+  Tab`, `c` into a TextEdit document leaves "a⇥b⇥c". `wait 1`, `wait
+  2s` and `wait 500ms` answer `= settled`.
+- The picture tasks through `--slim`: the green square 3 of 3 in 12 to
+  13 s, 4 to 6 points from its middle; the word in Preview 3 of 3.
+
+
+# Step 8: the guide and the example loop
+
+[`docs/live.md`](../../docs/live.md) is the user's guide and
+`docs/examples/live_host.py` the example it links to: one Python file
+on the standard library, for any endpoint that speaks the OpenAI chat
+API. The guide says what the measurements taught and no more:
+
+- One `otto live` for the whole task; starting one per command gives
+  the speed back.
+- The model is stopped at the first newline, so it sees a reply before
+  it writes the next line. A model allowed several lines wrote its
+  answer beside commands whose replies it hadn't seen (step 2), and
+  taking the first line that is a command still paid when it wrote
+  only the sentence (the Mac's narration runs).
+- `~` lines read before a reply belong to the command before and go to
+  the model too.
+- How to finish is the host's own sentence in the prompt, `done
+  <answer>` in the example: Otto has no line for it.
+- For picture tasks: the picture attached to the next turn, `--inline-
+  pictures` for a host that would only read the file to encode it, a
+  larger `--picture-size` for small targets, and the model's thinking
+  turned on where it talks before its commands.
+- `otto mcp --slim` for a host that can't be given a loop.
+- What doesn't change: pairing, policy, stop, the journal; the live
+  notice.
+
+CI compiles the example so that it can't rot unseen. The guide calls
+both commands experimental and says they don't show in `--help` yet;
+what the release calls them is the owner's to decide.
 
 [^interview]: The owner's decisions on otto live
 [^mac-runs]: Model runs on the Mac

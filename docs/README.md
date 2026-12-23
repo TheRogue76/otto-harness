@@ -10,6 +10,8 @@
   emulators and phones with the same commands.
 - [Unattended runs](unattended.md): running agents on a schedule (launchd), approving them
   once, keeping the Mac unlocked, and where their windows should be.
+- [Otto live](live.md) (experimental): a leaner way in for fast local models, one command
+  per line or three MCP tools, with an example loop for an OpenAI-style endpoint.
 - [Staying in control](security-model.md): pairing, stopping agents, the policy file, the
   journal, and what the guard rails don't protect against.
 - [Troubleshooting](troubleshooting.md): permissions, pairing, stops, Device Hub and other
