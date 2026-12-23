@@ -550,6 +550,10 @@ doesn't need it once reads wait. Its phrases come from the runs:
   its whole turn again and pressed a button twice more.[^step2-linux]
 - "menu <path> … written like": the Mac's model read `menu <A > B>` as
   written and sent the brackets.[^step2-mac]
+- "copied from a listing exactly as it is written there": the sentence
+  used to end "its ref from a listing, like e12", and the model wrote
+  refs with that e whatever letter the listing had, in 5 of 9 runs
+  behind the slim MCP profile.[^step7-mac]
 - The label before the ref: the Mac's model mistyped five-character
   refs when it wrote several presses at once.[^step2-mac]
 
@@ -565,7 +569,7 @@ key <keys>        send a key or shortcut: return, tab, escape, cmd+s
 menu <path>       choose a menu bar command, written like: menu File > Save
 read <el>         the whole text of one element
 wait <text>       wait until that text shows in the window
-<el> is the element's label in double quotes, like "Save", or its ref from a listing, like e12; use the ref when a label is shared or missing.
+<el> is the element's label in double quotes, like "Save", or its ref, copied from a listing exactly as it is written there; use the ref when a label is shared or missing.
 A reply that starts with = says what changed. One that starts with ! says why the line failed: the lines before it ran, and the lines after it were not run. A line that starts with ~ is a change that landed after the reply.
 Write several lines at once only when the later ones don't depend on a reply you haven't seen.
 ```
@@ -1932,8 +1936,21 @@ What the Mac's run changed:
   for a number it has itself listed: a server restarted under a
   conversation that holds an old start's refs would then press a
   different element than the one named, which is what the letter is
-  there to stop. Wordings of the prompt without a letter are being
-  measured.
+  there to stop. The cure was the prompt: with "its ref from a
+  listing, like e12" the first `do` had the wrong letter in 5 of 9
+  runs; with "its ref, the first word of each element in a listing"
+  in 0 of 12, though once a ref lost its letter altogether; with "its
+  ref, copied from a listing exactly as it is written there" in 0 of
+  12 with the task right 12 of 12. The last is the wording now, in
+  `--describe` and in `do`, and no refusal shows a made-up ref any
+  more.
+- **Lines worth taking as they were meant**, from the 33 runs of that
+  measurement: `press tab` for `key tab` five times, and `wait 1` for
+  a pause twice, which waited for the text "1". A `press` with a bare
+  key name now presses the element labelled exactly that when there is
+  one, and sends the key when there isn't; `press "tab"` in quotes is
+  always the element. A `wait` with a bare number is a plain `wait`.
+  A line `do` inside `do`'s lines, twice, stays refused.
 - **`look` with no app** listed each app's window titles, up to 85
   characters each of the owner's notes, pages and commands, at the
   head of every session. It gives names and a count now, as the other
@@ -1943,11 +1960,15 @@ What the Mac's run changed:
   closed. `look` says it has no windows, and `launch` answered
   `= already running` and opened none, because the helper's launch
   returns as soon as the app runs. The line now answers `= already
-  running, with no window`. The cure is in the helper's launch and
-  goes with step 9, which changes that code on the Mac: `open -g -a`
-  does give such an app a window, and the care it needs is a menu bar
-  app, running with no windows by design, which must not start
-  costing a wait for a window that never comes.
+  running, with no window; a menu command may open one, like menu File
+  > New`, which the Mac confirmed opens TextEdit's window through the
+  session. The cure is in the helper's launch and goes with step 9,
+  which changes that code on the Mac: `open -g -a` does give such an
+  app a window, and the care it needs is a menu bar app, running with
+  no windows by design, which must not start costing a wait for a
+  window that never comes. With it goes the reply of an action that
+  opens an app's first window: the helper compares the window with
+  itself, there was none, and it says "no change seen in the window".
 - **"Run `otto apps` to see what's running"** in the failure for an
   app that isn't running names a command a model in a session doesn't
   have; live wording drops it.

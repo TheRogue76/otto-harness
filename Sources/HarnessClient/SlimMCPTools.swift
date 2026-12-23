@@ -251,7 +251,7 @@ public final class SlimMCPTools {
                 if try !connection.call(WindowsMethod.self, .init(app: app)).windows.isEmpty { return "already running" }
             } catch let error as RPCError where Self.isNotRunning(error) {}
             let result = try connection.call(LaunchMethod.self, .init(app: app))
-            if result.alreadyRunning { return result.windows.isEmpty ? "already running, with no window" : "already running" }
+            if result.alreadyRunning { return result.windows.isEmpty ? "already running, with no window; a menu command may open one, like menu File > New" : "already running" }
             return (["launched"] + result.windows.prefix(1).map { "window \"\($0.title)\"" }).joined(separator: "; ")
         }
     }

@@ -285,6 +285,8 @@ public final class LiveSession {
             } else {
                 succeed(reply.text)
             }
+        case .pressKey(let key):
+            pressKey(key)
         case .waitUntilSettled:
             settle()
             if !lost { succeed("settled") }
@@ -332,6 +334,31 @@ public final class LiveSession {
         case .handed(let give):
             picture = LiveLines.PictureMeasure(result)
             succeed(LiveLines.picture(result)) { give(result, $0) }
+        }
+    }
+
+    /// Presses the element whose label is exactly `key`, or sends `key` when there is none; when
+    /// the window can't be searched, refuses the line as before.
+    private func pressKey(_ key: String) {
+        let found: FindMethod.Result
+        do {
+            found = try connection.call(FindMethod.self, .init(target: target, text: key, exact: true, limit: 1))
+            connection.takeQueuedNotifications().forEach(take)
+        } catch let error as SocketError {
+            lose(error)
+            return
+        } catch let error as HarnessClientError {
+            lose(error)
+            return
+        } catch {
+            connection.takeQueuedNotifications().forEach(take)
+            fail(LiveLines.keyRefusal(key))
+            return
+        }
+        if found.matches.isEmpty {
+            act(ActMethod.self, .init(target: target, element: nil, action: .key, value: key, live: true))
+        } else {
+            act(ActMethod.self, .init(target: target, element: ElementSelector(text: key, exact: true), action: .press, value: nil, live: true))
         }
     }
 

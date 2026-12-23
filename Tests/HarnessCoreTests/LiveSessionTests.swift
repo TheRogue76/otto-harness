@@ -134,7 +134,9 @@ private func screenshot(_ element: String?) throws -> ScreenshotMethod.Result {
 /// screenshot, read, wait and launch; `connected` is given each connection's descriptor. The apps
 /// `Gone` and `Broken` aren't running: `Gone` starts on `launch`, `Broken` fails to; `Empty` runs
 /// with no window and opens one on `launch`, `Closed` runs with none and opens none. Every app has
-/// one window but `Notes`, which has two, and `Many`, which has twelve.
+/// one window but `Notes`, which has two, and `Many`, which has twelve. `find` sees buttons
+/// labelled "Tab" and "New Tab" in `Tabs`, "New Tab" in `Browser`, none elsewhere, and fails in
+/// `Unsearchable`.
 func liveStandIn(
     _ requests: Requests, gate: any PairingGate = OpenGate(), connected: @escaping @Sendable (Int32) -> Void = { _ in }
 ) throws -> SocketServer {
@@ -234,6 +236,18 @@ private func startServer(
         requests.record(ScreenshotMethod.name, params)
         try notRunning(params.target.app, requests)
         return try screenshot(params.element)
+    }
+    router.register(FindMethod.self) { params, _ in
+        requests.record(FindMethod.name, params)
+        if params.target.app == "Unsearchable" { throw RPCError(code: RPCErrorCode.failed, message: "The window can't be searched.") }
+        let labels = ["Tabs": ["Tab", "New Tab"], "Browser": ["New Tab"]][params.target.app] ?? []
+        let matches = labels.filter { label in
+            params.exact ? label.lowercased() == params.text?.lowercased() : label.lowercased().contains(params.text?.lowercased() ?? "")
+        }
+        return FindMethod.Result(
+            window: window, matches: matches.prefix(params.limit).map { FindMethod.Match(node: UINode(ref: "e4", role: "AXButton", label: $0), path: []) },
+            notices: []
+        )
     }
     router.register(ReadMethod.self) { params, _ in
         requests.record(ReadMethod.name, params)

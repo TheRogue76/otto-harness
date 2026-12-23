@@ -303,9 +303,35 @@ private func count(_ requests: Requests, _ method: String) -> Int {
     @Test func aRunningAppWithNoWindowAfterLaunchSaysSo() async throws {
         let requests = Requests()
         let run = try await slim([call("do", ["app": "Closed", "lines": "launch\nlook"])], requests)
-        #expect(run.answers.map(text) == [["= already running, with no window", "! Closed has no windows. It may be closed, or a menu bar app."].joined(separator: "\n")])
+        #expect(run.answers.map(text) == [["= already running, with no window; a menu command may open one, like menu File > New", "! Closed has no windows. It may be closed, or a menu bar app."].joined(separator: "\n")])
         #expect(run.answers.map(failed) == [true])
         #expect(requests.params(LaunchMethod.self).map(\.app) == ["Closed"])
+    }
+
+    @Test func pressWithAKeysNameSendsTheKeyUnlessALabelIsExactlyThat() async throws {
+        let requests = Requests()
+        let run = try await slim([
+            call("do", ["app": "Fixture", "lines": "press tab"]),
+            call("do", ["app": "Tabs", "lines": "press tab"]),
+            call("do", ["app": "Browser", "lines": "press tab"]),
+            call("do", ["app": "Tabs", "lines": "press \"tab\""]),
+        ], requests)
+        #expect(run.answers.map(text) == ["= ok", "= ok", "= ok", "= ok"])
+        let acts = requests.params(ActMethod.self)
+        #expect(acts.map(\.action) == [.key, .press, .key, .press])
+        #expect(acts[0].value == "tab" && acts[0].element == nil && acts[2].value == "tab")
+        #expect(acts[1].element == ElementSelector(text: "tab", exact: true) && acts[1].value == nil)
+        #expect(acts[3].element == ElementSelector(text: "tab"))
+        let finds = requests.params(FindMethod.self)
+        #expect(finds.count == 3)
+        #expect(finds.allSatisfy { $0.text == "tab" && $0.exact && $0.limit == 1 })
+    }
+
+    @Test func pressWithAKeysNameIsRefusedWhenTheWindowCantBeSearched() async throws {
+        let requests = Requests()
+        let run = try await slim([call("do", ["app": "Unsearchable", "lines": "press tab\nlook"])], requests)
+        #expect(run.answers.map(text) == [[#"! tab is a key: write key tab, or press "tab" for an element with that label"#, notRun].joined(separator: "\n")])
+        #expect(count(requests, ActMethod.name) == 0)
     }
 
     @Test func launchForARunningAppLaunchesNothing() async throws {

@@ -86,16 +86,16 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
     }
 
     @Test func everyProblem() {
-        #expect(problem("press") == "press needs an element: a ref like e12 or a label in double quotes")
-        #expect(problem("select   ") == "select needs an element: a ref like e12 or a label in double quotes")
-        #expect(problem("read") == "read needs an element: a ref like e12 or a label in double quotes")
+        #expect(problem("press") == "press needs an element: a ref from a listing or a label in double quotes")
+        #expect(problem("select   ") == "select needs an element: a ref from a listing or a label in double quotes")
+        #expect(problem("read") == "read needs an element: a ref from a listing or a label in double quotes")
         #expect(problem("press \"Save") == "press needs a closing double quote after the label")
         #expect(problem("press \"Save\" now") == "press takes one element; nothing goes after the label's closing quote")
         #expect(problem("press e12 now") == "press takes one element; nothing goes after e12")
-        #expect(problem("set e3") == "set needs text after the element, like set e3 hello, or set e3 \"\" to empty it")
-        #expect(problem("set e3 ") == "set needs text after the element, like set e3 hello, or set e3 \"\" to empty it")
-        #expect(problem("set Name Ada") == "set needs an element first, a ref like e12 or a label in double quotes, then the text")
-        #expect(problem("set") == "set needs an element first, a ref like e12 or a label in double quotes, then the text")
+        #expect(problem("set e3") == "set needs text after the element, like set \"Name\" hello, or set \"Name\" \"\" to empty it")
+        #expect(problem("set e3 ") == "set needs text after the element, like set \"Name\" hello, or set \"Name\" \"\" to empty it")
+        #expect(problem("set Name Ada") == "set needs an element first, a ref from a listing or a label in double quotes, then the text")
+        #expect(problem("set") == "set needs an element first, a ref from a listing or a label in double quotes, then the text")
         #expect(problem("set \"Name") == "set needs a closing double quote after the label")
         #expect(problem("type") == "type needs the text to type, like type hello")
         #expect(problem("type ") == "type needs the text to type, like type hello")
@@ -103,16 +103,16 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
         #expect(problem("menu") == "menu needs menu titles separated by >, like menu File > Save")
         #expect(problem("menu File >") == "menu needs menu titles separated by >, like menu File > Save")
         #expect(problem("menu > Save") == "menu needs menu titles separated by >, like menu File > Save")
-        #expect(problem("look Save") == "look takes nothing, or a ref like e12 to list inside one element")
+        #expect(problem("look Save") == "look takes nothing, or a ref from a listing to list inside one element")
         #expect(problem("wait \"\"") == "wait needs the text to wait for, like wait Saved")
     }
 
-    @Test func aKeyAfterPressIsAProblem() {
-        for word in ["tab", "Return", "ENTER", "escape", "esc"] {
-            #expect(problem("press \(word)") == "\(word) is a key: write key \(word), or press \"\(word)\" for an element with that label")
+    @Test func aKeyAfterPressIsAPressOfAKey() {
+        for word in ["tab", "Return", "ENTER", "escape", "esc", "cmd+s", "Ctrl+Shift+T"] {
+            #expect(command("press \(word)") == .pressKey(word))
         }
-        #expect(problem("press cmd+s") == "cmd+s is a key: write key cmd+s, or press \"cmd+s\" for an element with that label")
-        #expect(problem("press Ctrl+Shift+T") == "Ctrl+Shift+T is a key: write key Ctrl+Shift+T, or press \"Ctrl+Shift+T\" for an element with that label")
+        #expect(LiveLines.keyRefusal("tab") == "tab is a key: write key tab, or press \"tab\" for an element with that label")
+        #expect(problem("press y2747 return") == "press takes one element; nothing goes after y2747")
         #expect(command("press Delete") == .act(.press, element: .label("Delete"), text: nil))
         #expect(command("press \"tab\"") == .act(.press, element: .label("tab"), text: nil))
         #expect(command("press C++") == .act(.press, element: .label("C++"), text: nil))
@@ -325,7 +325,7 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
         #expect(text.hasPrefix("You operate one app window by writing commands, one per line, and nothing else. Each line gets one line back.\n"))
         #expect(!text.hasSuffix("\n"))
         #expect(text.contains("\nmenu <path>       choose a menu bar command, written like: menu File > Save\n"))
-        #expect(text.contains(#"<el> is the element's label in double quotes, like "Save", or its ref from a listing, like e12; use the ref when a label is shared or missing."#))
+        #expect(text.contains(#"<el> is the element's label in double quotes, like "Save", or its ref, copied from a listing exactly as it is written there; use the ref when a label is shared or missing."#))
         #expect(text.hasSuffix("\nA reply that starts with = says what changed, and where the keyboard focus went if it moved. One that starts with ! says why the line failed: the lines before it ran, and the lines after it were not run. A line that starts with ~ is a change that landed after the reply."))
         #expect(text.contains("\nselect <el>       select a row or item, such as a file in a list by its name\n"))
         #expect(!text.contains("Write several lines at once"))
@@ -509,15 +509,15 @@ private let targetsTaken = "a ref, a label in double quotes, or a point like 120
     }
 
     @Test func scrollProblems() {
-        #expect(problem("scroll down") == "scroll needs a target before the direction, like scroll e12 down")
-        #expect(problem("scroll Up 30") == "scroll needs a target before the direction, like scroll e12 down")
-        #expect(problem("scroll") == "scroll needs a target, then a direction, like scroll e12 down")
+        #expect(problem("scroll down") == "scroll needs a target before the direction, like scroll \"Notes\" down")
+        #expect(problem("scroll Up 30") == "scroll needs a target before the direction, like scroll \"Notes\" down")
+        #expect(problem("scroll") == "scroll needs a target, then a direction, like scroll \"Notes\" down")
         #expect(problem("scroll List down") == "scroll takes \(targetsTaken)")
         #expect(problem("scroll e12") == "scroll needs a direction after the target: up, down, left or right")
         #expect(problem("scroll e12 sideways") == "scroll's direction is up, down, left or right")
-        #expect(problem("scroll e12 down 0") == "scroll's amount is a positive number of points, like scroll e12 down 300")
-        #expect(problem("scroll e12 down -40") == "scroll's amount is a positive number of points, like scroll e12 down 300")
-        #expect(problem("scroll e12 down lots") == "scroll's amount is a positive number of points, like scroll e12 down 300")
+        #expect(problem("scroll e12 down 0") == "scroll's amount is a positive number of points, like scroll \"Notes\" down 300")
+        #expect(problem("scroll e12 down -40") == "scroll's amount is a positive number of points, like scroll \"Notes\" down 300")
+        #expect(problem("scroll e12 down lots") == "scroll's amount is a positive number of points, like scroll \"Notes\" down 300")
         #expect(problem("scroll e12 down 30 more") == "scroll takes a target, a direction and an amount; nothing goes after the amount")
     }
 
@@ -530,12 +530,12 @@ private let targetsTaken = "a ref, a label in double quotes, or a point like 120
     }
 
     @Test func dragProblems() {
-        #expect(problem("drag e1 e2") == "drag needs to between its two targets, like drag e1 to e2")
-        #expect(problem(#"drag "a"to e2"#) == "drag needs to between its two targets, like drag e1 to e2")
-        #expect(problem("drag e1 to") == "drag needs a target after to, like drag e1 to e2")
-        #expect(problem("drag e1 to  ") == "drag needs a target after to, like drag e1 to e2")
-        #expect(problem("drag e1") == "drag needs to between its two targets, like drag e1 to e2")
-        #expect(problem("drag") == "drag needs two targets, like drag e1 to e2")
+        #expect(problem("drag e1 e2") == "drag needs to between its two targets, like drag \"Report\" to \"Trash\"")
+        #expect(problem(#"drag "a"to e2"#) == "drag needs to between its two targets, like drag \"Report\" to \"Trash\"")
+        #expect(problem("drag e1 to") == "drag needs a target after to, like drag \"Report\" to \"Trash\"")
+        #expect(problem("drag e1 to  ") == "drag needs a target after to, like drag \"Report\" to \"Trash\"")
+        #expect(problem("drag e1") == "drag needs to between its two targets, like drag \"Report\" to \"Trash\"")
+        #expect(problem("drag") == "drag needs two targets, like drag \"Report\" to \"Trash\"")
         #expect(problem("drag Icon to e2") == "drag takes \(targetsTaken)")
         #expect(problem("drag e1 to Trash") == "drag takes \(targetsTaken)")
         #expect(problem("drag e1 to e2 now") == "drag takes two targets; nothing goes after the second")
@@ -747,6 +747,23 @@ private let targetsTaken = "a ref, a label in double quotes, or a point like 120
         let other = RPCError(code: RPCErrorCode.notFound, message: "Nothing matches “e1714”. \(SelectorAdvice.nothingMatches)")
         #expect(LiveLines.failure(other, refLetters: "x") == LiveLines.failure(other))
         #expect(LiveLines.refLetters("x1714") == "x" && LiveLines.refLetters("Save") == nil)
+    }
+
+    @Test func aWaitForANumberIsAPause() {
+        for line in ["wait 1", "wait 2s", "wait 500ms", "wait 1.5", "wait 3 seconds", "wait  2 s"] {
+            #expect(command(line) == .waitUntilSettled, "\(line)")
+        }
+        #expect(command(#"wait "1""#) == .waitFor("1"))
+        #expect(command("wait 1 item") == .waitFor("1 item"))
+        #expect(command("wait 2024 report") == .waitFor("2024 report"))
+    }
+
+    @Test func noRefusalShowsAMadeUpRef() {
+        let lines = ["press", "look Save", "set Name Ada", "set \"Name\"", "scroll", "scroll down", "scroll \"Notes\" down 0", "click", "drag", "read", "see \"", "select"]
+        for line in lines {
+            guard case .problem(let message) = LiveLines.parse(line) else { continue }
+            #expect(message.range(of: #"\b[a-z]+[0-9]+\b"#, options: .regularExpression) == nil, "\(message)")
+        }
     }
 
     @Test func adviceToRunTheAppsCommandIsDropped() {

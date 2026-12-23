@@ -60,12 +60,15 @@ public enum LiveLines {
         case scroll(PointerTarget, dx: Double, dy: Double)
         /// Drags from one target onto another.
         case drag(PointerTarget, to: PointerTarget)
+        /// `press` with a key's name and no quotes: presses the element whose label is exactly
+        /// that, or sends the key when there is none.
+        case pressKey(String)
 
         /// Whether the command only reads the window, so running it again changes nothing.
         public var onlyReads: Bool {
             switch self {
             case .look, .see, .read, .waitFor, .waitUntilSettled: true
-            case .act, .menu, .click, .scroll, .drag: false
+            case .act, .menu, .click, .scroll, .drag, .pressKey: false
             }
         }
     }
@@ -106,7 +109,7 @@ public enum LiveLines {
     /// Most characters a failure's message holds.
     public static let failureLimit = 400
 
-    private static let elementNeeded = "a ref like e12 or a label in double quotes"
+    private static let elementNeeded = "a ref from a listing or a label in double quotes"
 
     private static let pointerTargets = "a ref, a label in double quotes, or a point like 120,45"
 
@@ -172,15 +175,13 @@ public enum LiveLines {
             if trimmed.isEmpty { return .command(.look(root: nil)) }
             let root = unbracketed(trimmed)
             if isRef(root) { return .command(.look(root: root)) }
-            return .problem("look takes nothing, or a ref like e12 to list inside one element")
+            return .problem("look takes nothing, or a ref from a listing to list inside one element")
         case "see":
             if trimmed.isEmpty { return .command(.see(nil)) }
             return element(unbracketed(trimmed), for: "see").map { .command(.see($0)) }
         case "press":
             let pressed = unbracketed(trimmed)
-            if pressed.first != "\"", !isRef(pressed), isKey(pressed) {
-                return .problem("\(pressed) is a key: write key \(pressed), or press \"\(pressed)\" for an element with that label")
-            }
+            if pressed.first != "\"", !isRef(pressed), isKey(pressed) { return .command(.pressKey(pressed)) }
             return element(pressed, for: "press").map { .command(.act(.press, element: $0, text: nil)) }
         case "select":
             return element(unbracketed(trimmed), for: "select").map { .command(.act(.select, element: $0, text: nil)) }
@@ -208,7 +209,7 @@ public enum LiveLines {
         case "drag":
             return drag(argument ?? "")
         case "wait":
-            guard let argument, !argument.isEmpty else { return .command(.waitUntilSettled) }
+            guard let argument, !argument.isEmpty, !isPause(trimmed) else { return .command(.waitUntilSettled) }
             let wanted = unquoted(argument)
             guard !wanted.isEmpty else { return .problem("wait needs the text to wait for, like wait Saved") }
             return .command(.waitFor(wanted))
@@ -216,6 +217,21 @@ public enum LiveLines {
             let list = commandWords.dropLast().joined(separator: ", ") + " and " + (commandWords.last ?? "")
             return .problem("\"\(word)\" isn't a command; the commands are \(list)")
         }
+    }
+
+    /// The refusal of `press` with a key's name, for when the window couldn't be searched for an
+    /// element with that label.
+    public static func keyRefusal(_ key: String) -> String {
+        "\(key) is a key: write key \(key), or press \"\(key)\" for an element with that label"
+    }
+
+    /// Whether `text` is a length of time, a number with or without a unit: `1`, `1.5`, `2s`,
+    /// `500ms`; `wait` then lets the window settle.
+    static func isPause(_ text: String) -> Bool {
+        let number = text.prefix { $0.isASCII && ($0.isNumber || $0 == ".") }
+        guard !number.isEmpty, Double(number) != nil else { return false }
+        let unit = text.dropFirst(number.count).trimmingCharacters(in: .whitespaces).lowercased()
+        return ["", "s", "ms", "sec", "secs", "second", "seconds"].contains(unit)
     }
 
     /// Whether `text` names a key rather than a label: tab, return, enter, escape or esc, or a
@@ -299,7 +315,7 @@ public enum LiveLines {
             after = start.dropFirst(first.count)
         }
         guard let separator = after.first, separator.isWhitespace, after.count > 1 else {
-            return .problem("set needs text after the element, like set e3 hello, or set e3 \"\" to empty it")
+            return .problem("set needs text after the element, like set \"Name\" hello, or set \"Name\" \"\" to empty it")
         }
         return .command(.act(.setValue, element: target, text: unquoted(String(after.dropFirst()))))
     }
@@ -330,7 +346,7 @@ public enum LiveLines {
     /// `scroll <target> <direction> [amount]`, from what follows the command word.
     private static func scroll(_ argument: String) -> Parsed {
         let start = Substring(argument).drop { $0.isWhitespace }
-        let example = "like scroll e12 down"
+        let example = "like scroll \"Notes\" down"
         guard !start.isEmpty else { return .problem("scroll needs a target, then a direction, \(example)") }
         guard let (target, after) = pointerTarget(start) else {
             let first = start.prefix { !$0.isWhitespace }.lowercased()
@@ -346,7 +362,7 @@ public enum LiveLines {
         var amount = scrollAmount
         if words.count == 2 {
             guard let given = Double(words[1]), given.isFinite, given > 0 else {
-                return .problem("scroll's amount is a positive number of points, like scroll e12 down 300")
+                return .problem("scroll's amount is a positive number of points, like scroll \"Notes\" down 300")
             }
             amount = given
         }
@@ -361,7 +377,7 @@ public enum LiveLines {
     /// `drag <target> to <target>`, from what follows the command word.
     private static func drag(_ argument: String) -> Parsed {
         let start = Substring(argument).drop { $0.isWhitespace }
-        let example = "like drag e1 to e2"
+        let example = "like drag \"Report\" to \"Trash\""
         guard !start.isEmpty else { return .problem("drag needs two targets, \(example)") }
         guard let (from, after) = pointerTarget(start) else { return .problem("drag takes \(pointerTargets)") }
         let words = after.drop { $0.isWhitespace }
@@ -836,7 +852,7 @@ extension LiveLines {
 
     /// What the list says `<el>` is.
     static let elementSentence =
-        #"<el> is the element's label in double quotes, like "Save", or its ref from a listing, like e12; use the ref when a label is shared or missing."#
+        #"<el> is the element's label in double quotes, like "Save", or its ref, copied from a listing exactly as it is written there; use the ref when a label is shared or missing."#
 
     /// What the list says the marks of the replies mean.
     static let replySentence =
