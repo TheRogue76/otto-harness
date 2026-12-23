@@ -43,7 +43,7 @@ sources:
     title: Step 3 measured on the Mac
     author: claude-code (the owner's Mac session)
   - id: step4-mac
-    resource: "`live/notice` at 9c70e20 on the owner's MacBook Pro (M3 Pro, macOS 27.2), 23 December 2026, the dev helper built from it: the build and unit tests; the panel captured with the helper's own `spike screen` at 2x, in light and dark, for `pairing-demo`, `live-demo` and `session-demo live`, with widths measured on the pictures; ten fixture change lists against 2.3.0; the fixture, app, Mac, Catalyst and iOS flows"
+    resource: "`live/notice` at 9c70e20 and then 67daccd on the owner's MacBook Pro (M3 Pro, macOS 27.2), 23 December 2026, the dev helper built from it: the build and unit tests; the panel captured with the helper's own `spike screen` at 2x, in light and dark, for `pairing-demo`, `live-demo` and `session-demo live`, with widths measured on the pictures; ten fixture change lists against 2.3.0; the fixture, app, Mac, Catalyst and iOS flows"
     title: Step 4 seen on the Mac
     author: claude-code (the owner's Mac session)
   - id: step1-linux
@@ -1144,8 +1144,27 @@ passed its 661 unit tests.[^step4-mac]
   hover step stopped once because the owner moved the mouse, and passed
   alone.
 
-Still to come from the Mac: the caption seen in a picture, and a real
-live session with the owner answering the card.
+At 67daccd, with the label moved:[^step4-mac]
+
+- The row is right: the name on one line, the folder whole, the row as
+  tall and the button where they were. The caption wasn't: it was drawn
+  across the button's own word, an alignment guide inside an overlay
+  not having moved it. It is moved by an offset in the commit after.
+- The real prompt, with the owner at the Mac: `otto live` wrote
+  "Waiting for you to allow live mode for “Claude Code” in the Otto
+  prompt (up to 2 minutes)…" at once, he chose Allow within a few
+  seconds, and the session went on from there. `doctor` then says
+  "(paired, live mode allowed)", Settings "Allowed 6 Oct · live mode ·
+  team Q…", the row carried the caption while the session was open and
+  lost it when it ended, and the panel's recent list says "started a
+  live session". A second session raised no prompt and wrote nothing
+  to wait for.
+- Not tried on the real card: Deny, "This session only", and an agent
+  that isn't paired yet; the unit tests cover those.
+- Flows: fixture and apps 8 passed, 3 skipped; Mac, Catalyst and iOS
+  passed first time.
+- The fixture task with the Mac's model through `otto live`, live
+  allowed: right, Otto's part 1.6 s for 7 commands, as before.
 
 ## Left out of this step
 

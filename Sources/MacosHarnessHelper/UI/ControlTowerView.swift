@@ -326,7 +326,7 @@ private struct SessionCard: View {
                             .foregroundStyle(Theme.textMuted)
                             .lineLimit(1)
                             .fixedSize()
-                            .alignmentGuide(.bottom) { $0[.top] - 3 }
+                            .offset(y: 15)
                     }
                 }
         }

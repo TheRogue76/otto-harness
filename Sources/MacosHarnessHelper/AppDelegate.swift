@@ -72,7 +72,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             thumbnails: thumbnails
         )
         self.statusItem = statusItem
-        hooks.showPanel = { statusItem.show() }
+        hooks.showPanel = { [navigation] in
+            navigation.showingSettings = false
+            statusItem.show()
+        }
         hooks.showSettings = { [navigation] in
             navigation.showingSettings = true
             statusItem.show()
