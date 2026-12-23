@@ -39,7 +39,7 @@ sources:
     title: Step 3 measured on Linux
     author: claude-code/claude-fable-5-2
   - id: step3-mac
-    resource: "`live/honest-replies` at 851b492 and then b35bdd9 on the owner's MacBook Pro (M3 Pro, macOS 27.2), 23 December 2026, the dev helper built from each: the build and unit tests; ten fixture change lists against 2.3.0; `set-value` on the fixture's field, TextEdit's font-size combo box and fields on a web page in Chrome; Finder by hand in a test folder through `otto live` with and without `-w`, in list and icon view; the Finder rename 9 times and the fixture, Calculator and TextEdit tasks 3 times each with Qwen4-35B-A3B through oMLX driving `otto live`, one command a turn; the fixture, app, Mac, Catalyst and iOS flows"
+    resource: "`live/honest-replies` at 851b492, b35bdd9 and then 49e2a0f on the owner's MacBook Pro (M3 Pro, macOS 27.2), 23 December 2026, the dev helper built from each: the build and unit tests; ten fixture change lists against 2.3.0; `set-value` on the fixture's field, TextEdit's font-size combo box and fields on a web page in Chrome; Finder by hand in a test folder through `otto live` with and without `-w`, in list and icon view; the Finder rename 9 times and the fixture, Calculator and TextEdit tasks 3 times each with Qwen4-35B-A3B through oMLX driving `otto live`, one command a turn; the fixture, app, Mac, Catalyst and iOS flows"
     title: Step 3 measured on the Mac
     author: claude-code (the owner's Mac session)
   - id: step1-linux
@@ -920,7 +920,9 @@ prompt, one command a turn:
 | | Right | Whole task | Commands |
 |---|---:|---:|---:|
 | Before otto live, MCP tools and one-line rig | 0 of 9 | | |
-| Step 3 | 8 of 9 | 5.7 to 20.4 s | 4 to 21 |
+| Step 3 at 851b492 | 8 of 9 | 5.7 to 20.4 s | 4 to 21 |
+| at b35bdd9, the window named | 8 of 9 | 5.8 to 15.1 s | 4 to 10 |
+| at 49e2a0f, the window named | 9 of 9 | 5.9 to 12.8 s | 4 to 13 |
 
 - When it is quick it is four commands: `select` the name field,
   `key return`, `set` on the ref the focus item gave with the whole new
@@ -986,7 +988,27 @@ At b35bdd9, with the fixes:[^step3-mac]
 - Flows: fixture and apps 8 passed, 3 skipped; Mac, Catalyst and iOS
   passed first time, iOS on a fresh simulator.
 
-The Mac's run with the set refused goes here.
+At 49e2a0f, with the set refused:[^step3-mac]
+
+- Built first time; 633 unit tests pass.
+- `set "notes.txt" zzz.txt` on the row's field is refused in 126 ms
+  with the advice, and nothing is left behind: the field still reads
+  `notes.txt` and `read "zzz.txt"` finds nothing. `set` on the editor's
+  ref works. TextEdit's font-size box, the fixture's field without the
+  focus and Chrome's field and combo box are set as before.
+- The Finder rename: 9 of 9. Twice the model went straight to `set` on
+  the row's field, was refused, and got there by other keys in up to 13
+  commands: typing the name's first letters selects the row in Finder,
+  and return then opens the editor. It didn't follow the refusal's
+  advice word for word, but it ended right and said so truthfully.
+- Nothing in the nine runs ended with a wrong claim of success. Still
+  worth watching: `press` on the row's name field and `key return` with
+  no row selected both answer `= ok` and do nothing, and a model reads
+  three of those in a row as progress.
+- The other refused lines in the nine runs were sentences (7), one
+  `find`, and one ref with the wrong letter.
+- Flows: fixture and apps 8 passed, 3 skipped; Mac, Catalyst and iOS
+  passed first time, iOS on a fresh simulator.
 
 
 ## Left out of this step
