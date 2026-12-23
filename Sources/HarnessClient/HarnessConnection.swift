@@ -263,3 +263,15 @@ public final class HarnessConnection {
         var method: String?
     }
 }
+
+extension HarnessConnection {
+    /// Says hello to the helper as a client of `kind` and, if this agent isn't paired yet, gives
+    /// `note` a line saying where the user approves it.
+    public func helloAnnouncingPairing(kind: String, note: (String) -> Void) throws -> HelloMethod.Result {
+        let hello = try call(HelloMethod.self, .init(clientVersion: HarnessVersion.string, clientKind: kind), timeout: 10)
+        if !hello.caller.paired {
+            note("Waiting for you to allow “\(hello.caller.displayName)” in the \(HarnessProduct.displayName) prompt (up to 2 minutes)…")
+        }
+        return hello
+    }
+}

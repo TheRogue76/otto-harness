@@ -6,7 +6,7 @@ import Synchronization
 import Testing
 
 /// The requests the stand-in helper took, by method name, with their params.
-private final class Requests: Sendable {
+final class Requests: Sendable {
     private let taken = Mutex<[(String, JSONValue)]>([])
 
     func record<P: Encodable>(_ method: String, _ params: P) {
@@ -27,7 +27,7 @@ private struct OpenGate: PairingGate {
 }
 
 /// A gate that pairs everyone and refuses live mode.
-private struct NoLiveGate: PairingGate {
+struct NoLiveGate: PairingGate {
     func isPaired(_ caller: CallerIdentity) async -> Bool { true }
     func requestApproval(for caller: CallerIdentity) async -> Bool { true }
     func isLiveApproved(_ caller: CallerIdentity) async -> Bool { false }
@@ -55,8 +55,9 @@ private let editorFocus = FocusMove(element: UINode(ref: "e122", role: "AXTextFi
 /// unless hurried; `w1` does the same but watches for only 500 ms, sending `watched` (or `hurried`)
 /// after; `h1` replies early and waits 20 s unless cut; `n1` replies early and ends with
 /// no change seen; `m1` replies early with the focus in an editor; `m2` replies early, sends only
-/// the focus and ends with no change seen; `x1` fails; `x2` matches nothing; anything else answers
-/// once.
+/// the focus and ends with no change seen; `x1` fails; `x2` matches nothing; `q1714` is from before
+/// the helper restarted; `z1` takes 3 s to answer; `u1` replies early and sends its change only
+/// when hurried or cut; anything else answers once.
 private func act(_ ref: String?, reply: LiveReply?) async throws -> ActionResult {
     switch ref {
     case "e1":
@@ -96,6 +97,14 @@ private func act(_ ref: String?, reply: LiveReply?) async throws -> ActionResult
         throw RPCError(code: RPCErrorCode.notFound, message: "No element x1.\nTake a new listing.")
     case "x2":
         throw RPCError(code: RPCErrorCode.notFound, message: "Nothing matches “x2”. \(SelectorAdvice.nothingMatches)")
+    case "q1714":
+        throw RPCError(code: RPCErrorCode.notFound, message: RefAdvice.stale("q1714", of: "Fixture"))
+    case "u1":
+        reply?.reply(result())
+        await reply?.sleep(for: .seconds(20), wakingWhenHurried: true)
+        if reply?.isHurried == true || reply?.isCut == true { reply?.send([change("hurried")]) }
+    case "z1":
+        try await Task.sleep(for: .seconds(3))
     default:
         break
     }
@@ -103,7 +112,7 @@ private func act(_ ref: String?, reply: LiveReply?) async throws -> ActionResult
 }
 
 /// A 1 by 1 PNG, as base64.
-private let tinyPNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+let tinyPNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
 
 /// The picture the stand-in helper gives: of `e9`, at half a pixel per point from the window's
 /// point 10,20 with a note that it was scaled; of `x9`, a failure; of anything else, at one pixel
@@ -120,16 +129,86 @@ private func screenshot(_ element: String?) throws -> ScreenshotMethod.Result {
     )
 }
 
-private func startServer(_ requests: Requests, gate: any PairingGate = OpenGate(), knowsLiveStart: Bool = true) throws -> SocketServer {
+/// A stand-in helper on a socket of its own, recording the requests it takes in `requests`:
+/// `live.start` (when it knows it), hello, apps, windows, snapshot, act, menu-select, pointer,
+/// screenshot, read, wait and launch; `connected` is given each connection's descriptor. The apps
+/// `Gone` and `Broken` aren't running: `Gone` starts on `launch`, `Broken` fails to; `Empty` runs
+/// with no window and opens one on `launch`, `Closed` runs with none and opens none. Every app has
+/// one window but `Notes`, which has two, and `Many`, which has twelve. `find` sees buttons
+/// labelled "Tab" and "New Tab" in `Tabs`, "New Tab" in `Browser`, none elsewhere, and fails in
+/// `Unsearchable`.
+func liveStandIn(
+    _ requests: Requests, gate: any PairingGate = OpenGate(), connected: @escaping @Sendable (Int32) -> Void = { _ in }
+) throws -> SocketServer {
+    try startServer(requests, gate: gate, connected: connected)
+}
+
+/// The stand-in's window with another id and title.
+private func titled(_ id: UInt32, _ title: String) -> WindowInfo {
+    var other = window
+    other.id = id
+    other.title = title
+    return other
+}
+
+/// Throws the Linux helper's error for an app that isn't running when `app` is `Broken`, or `Gone`
+/// before it was launched.
+private func notRunning(_ app: String?, _ requests: Requests) throws {
+    guard app == "Broken" || (app == "Gone" && !requests.methods.contains(LaunchMethod.name)) else { return }
+    throw RPCError(code: RPCErrorCode.notFound, message: "No app matching “\(app ?? "")” has an accessibility tree. Apps that do: Fixture.")
+}
+
+private func startServer(
+    _ requests: Requests, gate: any PairingGate = OpenGate(), knowsLiveStart: Bool = true, connected: @escaping @Sendable (Int32) -> Void = { _ in }
+) throws -> SocketServer {
     let router = Router(gate: gate)
+    router.register(HelloMethod.self) { params, context in
+        requests.record(HelloMethod.name, params)
+        let caller = CallerInfo(
+            displayName: context.caller.displayName, identityKey: context.caller.key, paired: true, chain: [],
+            liveAllowed: await gate.isLiveApproved(context.caller)
+        )
+        return HelloMethod.Result(helperVersion: HarnessVersion.string, protocolVersion: HarnessVersion.protocolVersion, bundleIdentifier: "test", caller: caller)
+    }
+    router.register(AppsMethod.self) { params, _ in
+        requests.record(AppsMethod.name, params)
+        return AppsMethod.Result(apps: [
+            AppsMethod.App(name: "Fixture", bundleIdentifier: nil, pid: 1, active: true, hidden: false, activationPolicy: "regular", windowCount: 1),
+            AppsMethod.App(name: "Idle", bundleIdentifier: nil, pid: 2, active: false, hidden: false, activationPolicy: "regular", windowCount: 0),
+        ])
+    }
+    router.register(WindowsMethod.self) { params, _ in
+        requests.record(WindowsMethod.name, params)
+        try notRunning(params.app, requests)
+        switch params.app {
+        case "Empty", "Closed":
+            return WindowsMethod.Result(windows: [])
+        case nil, "Notes":
+            return WindowsMethod.Result(windows: [window, titled(8, "Other")])
+        case "Many":
+            return WindowsMethod.Result(windows: [window] + (1...11).map { titled(UInt32(10 + $0), "Window number \($0) with a long title to cut") })
+        default:
+            return WindowsMethod.Result(windows: [window])
+        }
+    }
     if knowsLiveStart {
         router.register(LiveStartMethod.self) { params, context in
             requests.record(LiveStartMethod.name, params)
             return LiveStartMethod.Result(asked: context.askedForLive)
         }
     }
+    router.register(LaunchMethod.self) { params, _ in
+        requests.record(LaunchMethod.name, params)
+        if params.app == "Broken" { throw RPCError(code: RPCErrorCode.failed, message: "Couldn't start Broken.") }
+        if params.app == "Closed" { return LaunchMethod.Result(app: app, windows: [], alreadyRunning: true, milliseconds: 5) }
+        return LaunchMethod.Result(app: app, windows: [window], alreadyRunning: false, milliseconds: 5)
+    }
     router.register(SnapshotMethod.self) { params, _ in
         requests.record(SnapshotMethod.name, params)
+        try notRunning(params.target.app, requests)
+        if params.target.app == "Closed" {
+            throw RPCError(code: RPCErrorCode.failed, message: "Closed has no windows. It may be closed, or a menu bar app.")
+        }
         let root = UINode(ref: "e0", role: "AXWindow", label: "Fixture", children: [
             UINode(ref: "e2", role: "AXGroup", children: [UINode(ref: "e3", role: "AXButton", label: "Add", hit: Point(x: 5, y: 5))]),
         ])
@@ -155,7 +234,20 @@ private func startServer(_ requests: Requests, gate: any PairingGate = OpenGate(
     }
     router.register(ScreenshotMethod.self) { params, _ in
         requests.record(ScreenshotMethod.name, params)
+        try notRunning(params.target.app, requests)
         return try screenshot(params.element)
+    }
+    router.register(FindMethod.self) { params, _ in
+        requests.record(FindMethod.name, params)
+        if params.target.app == "Unsearchable" { throw RPCError(code: RPCErrorCode.failed, message: "The window can't be searched.") }
+        let labels = ["Tabs": ["Tab", "New Tab"], "Browser": ["New Tab"]][params.target.app] ?? []
+        let matches = labels.filter { label in
+            params.exact ? label.lowercased() == params.text?.lowercased() : label.lowercased().contains(params.text?.lowercased() ?? "")
+        }
+        return FindMethod.Result(
+            window: window, matches: matches.prefix(params.limit).map { FindMethod.Match(node: UINode(ref: "e4", role: "AXButton", label: $0), path: []) },
+            notices: []
+        )
     }
     router.register(ReadMethod.self) { params, _ in
         requests.record(ReadMethod.name, params)
@@ -173,11 +265,16 @@ private func startServer(_ requests: Requests, gate: any PairingGate = OpenGate(
     }
     router.register(WaitMethod.self) { params, _ in
         requests.record(WaitMethod.name, params)
+        if params.element.text == "Slow" {
+            try await Task.sleep(for: .seconds(3))
+            return WaitMethod.Result(satisfied: true, node: UINode(ref: "e8", role: "AXStaticText", label: "Slow"), window: nil, milliseconds: 3_000)
+        }
         guard params.element.text == "Saved" else { return WaitMethod.Result(satisfied: false, node: nil, window: nil, milliseconds: 10_000) }
         return WaitMethod.Result(satisfied: true, node: UINode(ref: "e8", role: "AXStaticText", label: "Saved"), window: nil, milliseconds: 40)
     }
-    let server = SocketServer(path: "/tmp/mh-ls-\(UUID().uuidString.prefix(8)).sock", router: router) { _ in
-        CallerIdentity(displayName: "Test Agent", key: "test|unsigned|test", chain: [])
+    let server = SocketServer(path: "/tmp/mh-ls-\(UUID().uuidString.prefix(8)).sock", router: router) { descriptor in
+        connected(descriptor)
+        return CallerIdentity(displayName: "Test Agent", key: "test|unsigned|test", chain: [])
     }
     try server.start()
     return server
@@ -205,12 +302,12 @@ private func session(
                 var lines: [String] = []
                 let started = Date()
                 let succeeded = LiveSession(
-                    connection: connection, target: Target(app: "Fixture"), input: input, pictureSize: pictureSize,
-                    inlinePictures: inlinePictures, pictureDirectory: pictureDirectory
+                    connection: connection, target: Target(app: "Fixture"), pictureSize: pictureSize,
+                    pictures: inlinePictures ? .inline : .files(in: pictureDirectory)
                 ) { line in
                     lines.append(line)
                     onLine(line)
-                }.run()
+                }.run(input)
                 return Run(lines: lines, succeeded: succeeded, seconds: Date().timeIntervalSince(started))
             })
         }.start()
@@ -505,6 +602,20 @@ private func announce(gate: any PairingGate = OpenGate(), knowsLiveStart: Bool =
             var refs = ["e3", "e9"].makeIterator()
             return try ElementSearch.single([hit, hit], selector: selector) { _ in refs.next() ?? "" }
         }
+    }
+
+    @Test func aRefWithAnotherLetterIsSaidToBeNoRefHere() async throws {
+        let run = try await session(["press q1714"])
+        #expect(run.lines == ["! q1714 is from before the helper restarted: look again."])
+        let after = try await session(["look", "press q1714"])
+        #expect(after.lines == [#"= e0 window "Fixture" | e3 button "Add""#, "! q1714 isn't a ref here: refs start with e now. look lists them."])
+        let acted = try await session(["press e1", "press q1714"])
+        #expect(acted.lines.last == "! q1714 isn't a ref here: refs start with k now. look lists them.")
+    }
+
+    @Test func aColonBeforeACommandIsForgiven() async throws {
+        let run = try await session([": look", "  :press e5"])
+        #expect(run.lines == [#"= e0 window "Fixture" | e3 button "Add""#, "= ok"])
     }
 
     @Test func aLiveLineSaysWhatTheLiveCommandsDo() async throws {

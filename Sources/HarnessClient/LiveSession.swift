@@ -68,8 +68,19 @@ public final class LiveInputQueue: LiveInput, @unchecked Sendable {
     }
 }
 
-/// An `otto live` session: runs the commands of an input's lines on one connection, one at a
-/// time, and writes a reply line for each and the lines that follow an action's reply.
+/// Where an `otto live` session puts the pictures `see` takes.
+public enum LivePictures {
+    /// Each in a file of its own in this directory, its path in the reply line.
+    case files(in: URL)
+    /// In the reply line, as a data URL.
+    case inline
+    /// Handed to this closure with the reply line, which then leaves out where the picture is; the
+    /// closure writes that line in place of the session.
+    case handed((ScreenshotMethod.Result, String) -> Void)
+}
+
+/// An `otto live` session: runs the commands of lines on one connection, one at a time, and
+/// writes a reply line for each and the lines that follow an action's reply.
 public final class LiveSession {
     /// How long to wait for a running action's last line, for a bare `wait` and at the end.
     public static let patience: TimeInterval = 10
@@ -79,11 +90,17 @@ public final class LiveSession {
 
     private let connection: HarnessConnection
     private let target: Target
-    private let input: any LiveInput
     private let write: (String) -> Void
     private let pictureSize: Int
-    private let inlinePictures: Bool
-    private let pictureDirectory: URL
+    private let pictures: LivePictures
+    /// What to add to the failure line for a helper's error; nil adds nothing.
+    private let adding: (RPCError) -> String?
+    /// The window the last listing showed.
+    public private(set) var listedWindow: WindowInfo?
+    /// The letters the refs of the last reply that named one start with.
+    private var refLetters: String?
+    /// The command being run; nil between lines.
+    private var command: LiveLines.Command?
     /// How the last picture given lies on the window.
     private var picture: LiveLines.PictureMeasure?
     /// The request id of the live action whose wait may still be running.
@@ -91,7 +108,11 @@ public final class LiveSession {
     /// Whether a change or a notice has been written for the running action.
     private var reported = false
     private var lastSucceeded = true
-    private var lost = false
+    /// Whether the line being handled has failed.
+    private var lineFailed = false
+    /// Why the connection was lost, once it has been.
+    private var lostTo: (any Error)?
+    private var lost: Bool { lostTo != nil }
     /// The line being handled, trimmed.
     private var current = ""
     /// The last line that failed, trimmed, and how many times running it has failed.
@@ -103,20 +124,19 @@ public final class LiveSession {
     /// The longest edge of a picture from `see` when none is given, in pixels.
     public static let defaultPictureSize = 768
 
-    /// A session on `connection` for the window `target` names, reading `input` and passing each
-    /// line it writes to `write`. A picture from `see` has a longest edge of at most `pictureSize`
-    /// pixels and is written to a file in `pictureDirectory`, or given in its reply as a data URL
-    /// when `inlinePictures`.
+    /// A session on `connection` for the window `target` names, passing each line it writes to
+    /// `write`. A picture from `see` has a longest edge of at most `pictureSize` pixels and goes
+    /// where `pictures` says. A failure the helper gives has what `adding` returns for it after it.
     public init(
-        connection: HarnessConnection, target: Target, input: any LiveInput, pictureSize: Int = defaultPictureSize,
-        inlinePictures: Bool = false, pictureDirectory: URL = TemporaryScreenshots.directory, write: @escaping (String) -> Void
+        connection: HarnessConnection, target: Target, pictureSize: Int = defaultPictureSize,
+        pictures: LivePictures = .files(in: TemporaryScreenshots.directory), adding: @escaping (RPCError) -> String? = { _ in nil },
+        write: @escaping (String) -> Void
     ) {
+        self.adding = adding
         self.connection = connection
         self.target = target
-        self.input = input
         self.pictureSize = pictureSize
-        self.inlinePictures = inlinePictures
-        self.pictureDirectory = pictureDirectory
+        self.pictures = pictures
         self.write = write
     }
 
@@ -140,14 +160,14 @@ public final class LiveSession {
         }
     }
 
-    /// Runs until the input ends and the last action's wait has ended, or the connection is
-    /// lost; returns whether the last command run succeeded.
-    public func run() -> Bool {
+    /// Runs the lines of `input` until it ends and the last action's wait has ended, or the
+    /// connection is lost; returns whether the last command run succeeded.
+    public func run(_ input: any LiveInput) -> Bool {
         while !lost {
             if running != nil { pollLater() }
             if lost { break }
             if let line = input.nextLine(timeout: running == nil ? nil : Self.pollInterval) {
-                handle(line)
+                step(line, behind: input.takeReadLines)
             } else if input.hasEnded {
                 settle()
                 break
@@ -156,12 +176,73 @@ public final class LiveSession {
         return lastSucceeded && !lost
     }
 
+    /// What `perform` did with its lines.
+    public struct Performed {
+        /// Whether a line failed or the connection was lost.
+        public var failed: Bool
+        /// Why the connection was lost, with the index of the line being run then; nil when it
+        /// wasn't.
+        public var lost: (error: any Error, line: Int)?
+    }
+
+    /// Writes the lines that have come for the running action since the last call, then runs
+    /// `lines` in order, a failed one writing `not run` for each line behind it, and returns
+    /// without waiting for the last action's wait to end.
+    public func perform(_ lines: [String]) -> Performed {
+        if running != nil { pollLater() }
+        if let lostTo { return Performed(failed: true, lost: (lostTo, 0)) }
+        for (index, line) in lines.enumerated() {
+            let succeeded = step(line, behind: { Array(lines[(index + 1)...]) })
+            if let lostTo { return Performed(failed: true, lost: (lostTo, index)) }
+            if !succeeded { return Performed(failed: true, lost: nil) }
+        }
+        return Performed(failed: false, lost: nil)
+    }
+
+    /// Whether the connection to the helper has been lost.
+    public var isLost: Bool { lost }
+
+    /// Writes the lines that have come for the running action, and finds out if the helper closed
+    /// the connection while the session had nothing running.
+    public func catchUp() {
+        guard !lost else { return }
+        do {
+            repeat {
+                guard let notification = try connection.nextNotification(timeout: 0.001) else { break }
+                take(notification)
+            } while running != nil
+        } catch {
+            lose(error)
+        }
+    }
+
+    /// Writes the lines of the running action until its last, giving up after `patience`.
+    public func finish() {
+        if running != nil { settle() }
+    }
+
+    /// Handles one line; when it fails, writes `not run` for each line `behind` gives that isn't
+    /// blank. Returns whether it didn't fail.
+    @discardableResult
+    private func step(_ line: String, behind: () -> [String]) -> Bool {
+        lineFailed = false
+        handle(line)
+        guard lineFailed else { return true }
+        for line in behind() where LiveLines.parse(line) != .blank {
+            write(LiveLines.line(.failure, LiveLines.notRun))
+        }
+        return false
+    }
+
     private func handle(_ line: String) {
         current = line.trimmingCharacters(in: .whitespacesAndNewlines)
         switch LiveLines.parse(line) {
         case .blank: return
         case .problem(let message): fail(message)
-        case .command(let command): execute(command)
+        case .command(let command):
+            self.command = command
+            execute(command)
+            self.command = nil
         }
     }
 
@@ -169,6 +250,8 @@ public final class LiveSession {
         switch command {
         case .look(let root):
             guard let result = send(SnapshotMethod.self, .init(target: target, root: root, maxNodes: 250, maxDepth: 40)) else { return }
+            remember(result.root.ref)
+            listedWindow = result.window
             succeed(LiveLines.listing(result))
         case .see(let element):
             see(element)
@@ -191,24 +274,28 @@ public final class LiveSession {
             act(MenuSelectMethod.self, .init(app: target.app, path: path, live: true))
         case .read(let element):
             guard let result = send(ReadMethod.self, .init(target: target, element: element.selector)) else { return }
+            remember(result.element.ref)
             succeed(LiveLines.read(result))
         case .waitFor(let text):
             guard let result = send(WaitMethod.self, .init(target: target, element: ElementSelector(text: text))) else { return }
+            remember(result.node?.ref)
             let reply = LiveLines.wait(result, text: text)
             if reply.failed {
                 fail(reply.text)
             } else {
                 succeed(reply.text)
             }
+        case .pressKey(let key):
+            pressKey(key)
         case .waitUntilSettled:
             settle()
             if !lost { succeed("settled") }
         }
     }
 
-    /// Takes a picture of the window or of one element, writes it to a file unless pictures go
-    /// inline, and remembers how it lies on the window for the points of later lines. An element
-    /// named by its label is first read for its ref, once the running action's wait has ended.
+    /// Takes a picture of the window or of one element, puts it where pictures go, and remembers
+    /// how it lies on the window for the points of later lines. An element named by its label is
+    /// first read for its ref, once the running action's wait has ended.
     private func see(_ element: LiveLines.Target?) {
         var ref: String?
         switch element {
@@ -218,28 +305,61 @@ public final class LiveSession {
             if running != nil { settle() }
             guard !lost, let found = send(ReadMethod.self, .init(target: target, element: element?.selector)) else { return }
             ref = found.element.ref
+            remember(ref)
         case nil:
             break
         }
         let params = ScreenshotMethod.Params(target: target, element: ref, maxSize: pictureSize, labels: false, grid: nil, points: true)
         guard let result = send(ScreenshotMethod.self, params) else { return }
-        var path: String?
-        if !inlinePictures {
+        switch pictures {
+        case .files(let directory):
             guard let data = Data(base64Encoded: result.pngBase64) else {
                 fail(LiveLines.failure(message: "The picture's data from the helper isn't valid base64."))
                 return
             }
+            let path: String
             do {
-                let file = try TemporaryScreenshots.file(for: result.window, in: pictureDirectory)
+                let file = try TemporaryScreenshots.file(for: result.window, in: directory)
                 try data.write(to: file)
                 path = file.path
             } catch {
                 fail(LiveLines.failure(message: "Couldn't write the picture: \(error.localizedDescription)"))
                 return
             }
+            picture = LiveLines.PictureMeasure(result)
+            succeed(LiveLines.picture(result, path: path))
+        case .inline:
+            picture = LiveLines.PictureMeasure(result)
+            succeed(LiveLines.picture(result, path: nil))
+        case .handed(let give):
+            picture = LiveLines.PictureMeasure(result)
+            succeed(LiveLines.picture(result)) { give(result, $0) }
         }
-        picture = LiveLines.PictureMeasure(result)
-        succeed(LiveLines.picture(result, path: path))
+    }
+
+    /// Presses the element whose label is exactly `key`, or sends `key` when there is none; when
+    /// the window can't be searched, refuses the line as before.
+    private func pressKey(_ key: String) {
+        let found: FindMethod.Result
+        do {
+            found = try connection.call(FindMethod.self, .init(target: target, text: key, exact: true, limit: 1))
+            connection.takeQueuedNotifications().forEach(take)
+        } catch let error as SocketError {
+            lose(error)
+            return
+        } catch let error as HarnessClientError {
+            lose(error)
+            return
+        } catch {
+            connection.takeQueuedNotifications().forEach(take)
+            fail(LiveLines.keyRefusal(key))
+            return
+        }
+        if found.matches.isEmpty {
+            act(ActMethod.self, .init(target: target, element: nil, action: .key, value: key, live: true))
+        } else {
+            act(ActMethod.self, .init(target: target, element: ElementSelector(text: key, exact: true), action: .press, value: nil, live: true))
+        }
     }
 
     /// The point a pointer target sends, in the window's points: as written before any picture,
@@ -255,6 +375,7 @@ public final class LiveSession {
         let result = send(method, params)
         running = result?.following == true ? connection.lastRequestID : nil
         reported = result.map(LiveLines.reports) ?? false
+        remember(result?.changes.first?.node.ref ?? result?.focus?.element.ref)
         if let result { succeed(LiveLines.reply(result)) }
     }
 
@@ -267,11 +388,11 @@ public final class LiveSession {
             return result
         } catch let error as RPCError {
             connection.takeQueuedNotifications().forEach(take)
-            fail(LiveLines.failure(error))
+            fail(LiveLines.failure(error, refLetters: refLetters, adding: adding(error)))
         } catch let error as SocketError {
-            lose(error.description)
+            lose(error)
         } catch let error as HarnessClientError {
-            lose(error.description)
+            lose(error)
         } catch {
             connection.takeQueuedNotifications().forEach(take)
             fail(LiveLines.failure(message: String(describing: error)))
@@ -286,7 +407,7 @@ public final class LiveSession {
                 take(notification)
             }
         } catch {
-            lose(String(describing: error))
+            lose(error)
         }
     }
 
@@ -299,7 +420,7 @@ public final class LiveSession {
                 take(notification)
             }
         } catch {
-            lose(String(describing: error))
+            lose(error)
         }
     }
 
@@ -312,28 +433,36 @@ public final class LiveSession {
         if later.done { self.running = nil }
     }
 
-    private func succeed(_ text: String) {
-        write(LiveLines.line(.reply, text))
+    /// Writes the reply line, or passes it to `writing` to write.
+    private func succeed(_ text: String, writing: ((String) -> Void)? = nil) {
+        (writing ?? write)(LiveLines.line(.reply, text))
         lastSucceeded = true
         failing = nil
     }
 
     /// Writes the failure, saying so when the same line has failed `repeatedFailures` times
-    /// running, then a `not run` line for each line already read behind it.
+    /// running.
     private func fail(_ text: String) {
         let count = failing?.line == current ? (failing?.count ?? 0) + 1 : 1
         failing = (current, count)
         let note = count >= Self.repeatedFailures ? " This line has failed \(count) times; look, then try another way." : ""
         write(LiveLines.line(.failure, text + note))
         lastSucceeded = false
-        for line in input.takeReadLines() where LiveLines.parse(line) != .blank {
-            write(LiveLines.line(.failure, LiveLines.notRun))
-        }
+        lineFailed = true
     }
 
-    private func lose(_ detail: String) {
-        write(LiveLines.line(.failure, LiveLines.failure(message: "Lost the connection to the helper: \(detail)")))
+    /// Remembers the letters `ref` starts with, for the failure of a ref with others.
+    private func remember(_ ref: String?) {
+        if let letters = ref.flatMap(LiveLines.refLetters) { refLetters = letters }
+    }
+
+    /// Writes that the connection was lost and, when an action was being sent, that it may or may
+    /// not have happened.
+    private func lose(_ error: any Error) {
+        let lost = LiveLines.failure(message: "Lost the connection to the helper: \(String(describing: error))")
+        let unsure = command.map { !$0.onlyReads } == true ? " The line may or may not have run; look before writing it again." : ""
+        write(LiveLines.line(.failure, lost + unsure))
         lastSucceeded = false
-        lost = true
+        lostTo = error
     }
 }
