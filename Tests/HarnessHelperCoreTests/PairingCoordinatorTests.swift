@@ -149,6 +149,23 @@ struct PairingCoordinatorTests {
         #expect(store.isLiveApproved("agent|TEAM|id"))
     }
 
+    @Test func theDemoLiveRequestKeepsNoAnswer() async {
+        let pairing = PairingCoordinator(store: PairingStore(defaults: defaults()))
+        var shown: [CallerIdentity] = []
+        pairing.onNewRequest = { request in
+            #expect(request.kind == .live)
+            shown.append(request.caller)
+            pairing.resolve(request.id, .allow)
+        }
+        let pid = getpid()
+        await pairing.showDemoLiveRequest(chain: caller("demo-agent", pid: pid).chain, agentPID: pid)
+        #expect(shown.map(\.displayName) == ["Demo Agent"])
+        #expect(shown.first?.folder == "demo-project")
+        #expect(shown.allSatisfy { pairing.isLiveAllowed($0) == false })
+        #expect(pairing.paired.isEmpty)
+        #expect(pairing.pending.isEmpty)
+    }
+
     @Test func liveModeIsOnlyApprovedForAPairedKey() {
         let store = PairingStore(defaults: defaults())
         #expect(store.approveLive(key: "stranger|TEAM|id") == false)

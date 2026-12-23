@@ -3,7 +3,8 @@ import HarnessHelperCore
 import HarnessMac
 import SwiftUI
 
-/// "New agent wants access": who it is, who signed it, what it can do, where it came from.
+/// "New agent wants access": who it is, who signed it, what it can do, where it came from. For a
+/// paired agent asking for live mode: who it is, what live mode changes and what it doesn't.
 struct PairingView: View {
     var request: PairingCoordinator.Request
     var othersWaiting: Int
@@ -11,22 +12,21 @@ struct PairingView: View {
 
     private var caller: CallerIdentity { request.caller }
 
-    var body: some View {
+    @ViewBuilder var body: some View {
+        switch request.kind {
+        case .pairing: pairingCard
+        case .live: liveCard
+        }
+    }
+
+    private var pairingCard: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("NEW AGENT WANTS ACCESS")
-                .font(.system(size: 11, weight: .semibold))
-                .tracking(0.6)
-                .foregroundStyle(Theme.accentText)
+            heading("NEW AGENT WANTS ACCESS")
 
             HStack(spacing: 12) {
                 Monogram(name: caller.displayName)
                 VStack(alignment: .leading, spacing: 3) {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(caller.displayName).font(.system(size: 17, weight: .bold)).foregroundStyle(Theme.textPrimary)
-                        if let folder = caller.folder {
-                            Text("in \(folder)").font(.system(size: 13)).foregroundStyle(Theme.textSecondary).lineLimit(1)
-                        }
-                    }
+                    nameLine
                     signature
                 }
             }
@@ -46,29 +46,88 @@ struct PairingView: View {
                 startedFrom
             }
 
-            HStack(spacing: 8) {
-                Button { decide(.deny) } label: { Text("Deny").padding(.horizontal, 6) }
-                    .buttonStyle(.tower(.outline, height: 34))
-                    .fixedSize()
-                Button { decide(.session) } label: { Text("This session only").lineLimit(1) }
-                    .buttonStyle(.tower(.outline, height: 34))
-                    .fixedSize()
-                    .help("Allowed until \(caller.agentProcess?.name ?? "this agent") quits")
-                Button { decide(.allow) } label: { Text("Allow").frame(maxWidth: .infinity) }
-                    .buttonStyle(.tower(.primary, height: 34))
-                    .keyboardShortcut(.defaultAction)
-            }
-            .padding(.top, 2)
+            buttons
 
-            Text(othersWaiting > 0
-                 ? "\(othersWaiting) more waiting after this one."
-                 : "Revoke any time from the gear menu. Pairing is a consent step; macOS permissions are the real lock.")
-                .font(.system(size: 11))
-                .foregroundStyle(Theme.textMuted)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity)
-                .fixedSize(horizontal: false, vertical: true)
+            footer("Revoke any time from the gear menu. Pairing is a consent step; macOS permissions are the real lock.")
         }
+    }
+
+    private var liveCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            heading("AGENT WANTS LIVE MODE")
+
+            HStack(spacing: 12) {
+                Monogram(name: caller.displayName)
+                nameLine
+            }
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("In live mode it").font(.system(size: 12)).foregroundStyle(Theme.textMuted)
+                liveChange("paperplane", "Sends one short command at a time")
+                liveChange("clock", "Gets each answer before the app has finished changing")
+                liveChange("bolt", "Acts sooner and more often than through the usual tools")
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.card))
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Nothing extra is refused in live mode: it can still send any key and choose any menu item a paired agent may, including ones that delete.")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Theme.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("Pairing, your policy file, Stop and the journal apply as before.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.textMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            buttons
+
+            footer("Allow asks once for this agent; revoking its pairing takes it back.")
+        }
+    }
+
+    private func heading(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 11, weight: .semibold))
+            .tracking(0.6)
+            .foregroundStyle(Theme.accentText)
+    }
+
+    private var nameLine: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(caller.displayName).font(.system(size: 17, weight: .bold)).foregroundStyle(Theme.textPrimary)
+            if let folder = caller.folder {
+                Text("in \(folder)").font(.system(size: 13)).foregroundStyle(Theme.textSecondary).lineLimit(1)
+            }
+        }
+    }
+
+    private var buttons: some View {
+        HStack(spacing: 8) {
+            Button { decide(.deny) } label: { Text("Deny").padding(.horizontal, 6) }
+                .buttonStyle(.tower(.outline, height: 34))
+                .fixedSize()
+            Button { decide(.session) } label: { Text("This session only").lineLimit(1) }
+                .buttonStyle(.tower(.outline, height: 34))
+                .fixedSize()
+                .help("Allowed until \(caller.agentProcess?.name ?? "this agent") quits")
+            Button { decide(.allow) } label: { Text("Allow").frame(maxWidth: .infinity) }
+                .buttonStyle(.tower(.primary, height: 34))
+                .keyboardShortcut(.defaultAction)
+        }
+        .padding(.top, 2)
+    }
+
+    /// The line under the buttons: how many requests wait after this one, else `otherwise`.
+    private func footer(_ otherwise: String) -> some View {
+        Text(othersWaiting > 0 ? "\(othersWaiting) more waiting after this one." : otherwise)
+            .font(.system(size: 11))
+            .foregroundStyle(Theme.textMuted)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     @ViewBuilder private var signature: some View {
@@ -94,6 +153,15 @@ struct PairingView: View {
         HStack(spacing: 10) {
             Image(systemName: symbol).frame(width: 18).foregroundStyle(Theme.textSecondary)
             Text(text).foregroundStyle(Theme.textPrimary)
+        }
+        .font(.system(size: 13))
+    }
+
+    /// A row like a capability's, whose text wraps onto more lines with the symbol by its first.
+    private func liveChange(_ symbol: String, _ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: symbol).frame(width: 18).foregroundStyle(Theme.textSecondary)
+            Text(text).foregroundStyle(Theme.textPrimary).fixedSize(horizontal: false, vertical: true)
         }
         .font(.system(size: 13))
     }

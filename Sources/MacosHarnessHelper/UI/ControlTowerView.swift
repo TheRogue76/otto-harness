@@ -138,6 +138,7 @@ struct ControlTowerView: View {
                         session: session,
                         thumbnail: session.lastWindowID.flatMap { thumbnails.images[$0] },
                         stopped: activity.isStopped(session.agentKey),
+                        inLiveMode: activity.isLive(session.agentKey),
                         now: context.date,
                         siblings: activity.sessionCount(of: session.kindKey) - 1,
                         toggle: {
@@ -273,6 +274,8 @@ private struct SessionCard: View {
     var session: AgentSession
     var thumbnail: NSImage?
     var stopped: Bool
+    /// Whether the session's agent process has a live session open.
+    var inLiveMode: Bool
     var now: Date
     /// How many other sessions of the same agent are active.
     var siblings: Int
@@ -288,6 +291,10 @@ private struct SessionCard: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(session.agentName).font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.textPrimary)
+                    if inLiveMode {
+                        Chip { Text("live mode") }
+                            .fixedSize()
+                    }
                     if let detail = nameDetail {
                         Text(detail).font(.system(size: namedApart ? 12 : 13)).foregroundStyle(Theme.textSecondary).lineLimit(1)
                     }

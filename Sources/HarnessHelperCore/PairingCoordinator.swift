@@ -156,4 +156,18 @@ package final class PairingCoordinator: PairingGate {
         store.approve(key: Self.demoKey, displayName: "Demo Agent")
         paired = store.all
     }
+
+    /// The key of the made-up agent whose live mode request the debug commands show; it is never
+    /// paired, so an answer to that request can't reach the store.
+    package static let demoLiveKey = "Demo Agent|DEMO123456|live-preview"
+
+    /// Shows a live mode request from the made-up Demo Agent, started from `chain`, so the card
+    /// can be reviewed, and forgets whatever the user answers.
+    package func showDemoLiveRequest(chain: [ProcessSnapshot], agentPID: pid_t?) async {
+        let caller = CallerIdentity(
+            displayName: "Demo Agent", key: Self.demoLiveKey, chain: chain, agentPID: agentPID, workingDirectory: "/tmp/demo-project"
+        )
+        _ = await wait(for: caller, kind: .live)
+        liveSessionApprovals.remove(caller.instanceKey)
+    }
 }

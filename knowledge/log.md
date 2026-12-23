@@ -2,6 +2,7 @@
 
 ## 2026-12-23
 
+* **Update**: [Otto live](/design/live.md): step 4, the live notice and the badge, is built on Linux: an agent is asked once whether it may use live mode, when `otto live` announces itself with `live.start` or at its first live request, with pairing's three answers and kept with its pairing; a connection that started live is a live session, shown on the agent's row; the prompt says plainly that live mode refuses nothing extra. The Mac panel's card and chip not built on a Mac yet.
 * **Update**: [Otto live](/design/live.md) and [Platform quirks](/research/implementation-notes.md): step 3, focus and honest results, is built on Linux: `select` reaches the row, an action says where the focus went when the changes don't, Linux reports a window that opened or closed, a label means the element labelled so before one whose value matches, live notices get short wording of their own, and `--describe` no longer invites several commands a turn. What Finder's list and rename editor look like to accessibility, from the Mac. The Mac's rerun of step 2 on 934e2c2. On the Mac step 3 built as written three times running, and the Finder rename went from 0 of 9 to 9 of 9 with its model once a `set` on a name in the list was refused instead of warned about.
 
 ## 2026-12-22

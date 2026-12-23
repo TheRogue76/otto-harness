@@ -1104,6 +1104,21 @@ Code use live mode?", and a body that says the same in three sentences.
   `otto live` can tell the user it is waiting for an answer, as the CLI
   does for pairing.
 
+## Step 4 on Linux
+
+In a private desktop, with a helper started for tests, which allows
+everyone: an `otto live` session's journal begins with `live.start`
+before its first command, `doctor` says "Caller: Claude Code · … (paired,
+live mode allowed)", and the fixture flows pass as before. What a user
+is asked and told there is covered by unit tests only, the private
+desktop having no notification server: the wording of the notification
+and its three answers, the order of pairing and then live for an agent
+that has neither, the refusal and its message, one prompt and no more
+for an agent allowed, and the count of live sessions going up at the
+first live request on a connection and down when it closes.
+
+The Mac's look at the card and the chip goes here.
+
 ## Left out of this step
 
 - A way to take back live mode and keep the pairing.
