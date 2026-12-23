@@ -32,11 +32,12 @@ enum LaunchArguments {
         return arguments
     }
 
-    /// Every argument for a fresh launch of an app built on `engine` (nil for other apps), with
-    /// the App Nap argument first when `nap` is true, so that none of the caller's comes between
-    /// or before its two halves.
+    /// Every argument for a fresh launch of an app built on `engine` (nil for other apps): the App
+    /// Nap argument when `nap` is true, then the presets, then the caller's arguments, then the
+    /// Chromium switches. Otto's own name-and-value pairs come before the caller's, since an
+    /// argument of the caller's that starts with a dash would take the next one as its value.
     static func all(_ params: LaunchMethod.Params, engine: HiddenTrees.Engine?, nap: Bool = false) throws -> [String] {
-        var arguments = (nap ? NapArgument.arguments : []) + params.arguments + (try presets(params))
+        var arguments = (nap ? NapArgument.arguments : []) + (try presets(params)) + params.arguments
         if engine != nil, params.allowIdleWhenCovered != true, !arguments.contains(keepAwake) {
             arguments.append(keepAwake)
         }

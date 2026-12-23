@@ -45,10 +45,12 @@ struct LaunchArgumentsTests {
 
     @Test func theNapArgumentComesFirst() throws {
         let params = LaunchMethod.Params(app: "TextEdit", arguments: ["-x"], appearance: "light")
-        #expect(try LaunchArguments.all(params, engine: nil, nap: true) == ["-NSAppSleepDisabled", "YES", "-x", "-NSRequiresAquaSystemAppearance", "YES"])
+        #expect(try LaunchArguments.all(params, engine: nil, nap: true) == ["-NSAppSleepDisabled", "YES", "-NSRequiresAquaSystemAppearance", "YES", "-x"])
         #expect(try LaunchArguments.all(LaunchMethod.Params(app: "Fixture", arguments: ["--menu-extra"]), engine: nil, nap: true) == ["-NSAppSleepDisabled", "YES", "--menu-extra"])
-        #expect(try LaunchArguments.all(params, engine: nil, nap: false) == ["-x", "-NSRequiresAquaSystemAppearance", "YES"])
-        #expect(try LaunchArguments.all(params, engine: nil) == ["-x", "-NSRequiresAquaSystemAppearance", "YES"])
+        #expect(try LaunchArguments.all(params, engine: nil, nap: false) == ["-NSRequiresAquaSystemAppearance", "YES", "-x"])
+        #expect(try LaunchArguments.all(params, engine: nil) == ["-NSRequiresAquaSystemAppearance", "YES", "-x"])
+        let menuExtra = LaunchMethod.Params(app: "Fixture", arguments: ["--menu-extra"], appearance: "dark")
+        #expect(try LaunchArguments.all(menuExtra, engine: nil) == ["-AppleInterfaceStyle", "Dark", "-NSRequiresAquaSystemAppearance", "NO", "--menu-extra"])
     }
 
     @Test func aBundlesFactsDecideTheNapArgument() throws {

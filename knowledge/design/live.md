@@ -2057,7 +2057,11 @@ like it and nothing changes there.
   arguments: a Cocoa app gives an argument that starts with a dash the
   next one as its value, so after a caller's `--menu-extra` the pair
   was split, `YES` was left as a file to open, and the app showed no
-  window. CI's macOS flows caught that on the first build.
+  window. CI's macOS flows caught that on the first build, and the Mac
+  showed the cause by hand. The appearance, language and locale
+  presets had the same fault in every release so far and move in front
+  of the caller's arguments with the pair: a fix to released
+  behaviour, for the release notes.
 - The same option leaves it off, and so does naming the argument
   oneself. The option's words widen from Chromium and Electron apps to
   every app, and say how long it lasts: an argument holds until the

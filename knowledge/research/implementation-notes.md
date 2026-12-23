@@ -925,12 +925,16 @@ the API facts behind it, checked on macOS 27 with the installed layouts
   bare argument is a file to open: the app is asked to open "YES" and
   shows no empty window of its own. CI's macOS flows found it in the
   one flow that launches the fixture with an argument (`launch` waited
-  its 15 s for a window that never came). Otto's own pair therefore
-  goes first, before the caller's arguments. The appearance, language
-  and locale presets still come after them, as they always have, and
-  would be split the same way by a caller's lone flag; no flow passes
-  both, and moving them is a change to released behaviour left for
-  another day.
+  its 15 s for a window that never came), and the Mac session showed
+  it by hand: the fixture started with `--menu-extra -NSAppSleepDisabled
+  YES` has no window, and with the pair first it has. Otto's own
+  arguments therefore go first, before the caller's: the App Nap pair,
+  then the appearance, language and locale presets. The presets used
+  to come after the caller's arguments and were split the same way, so
+  through 2.3.0 a launch with a lone flag and an appearance gave an app
+  with no window (`--menu-extra -AppleInterfaceStyle Dark …`: none; the
+  presets first: the window). What no order cures is a caller who ends
+  their own arguments with a name that wants a value.
 
 # The 2.0 folder rename
 
