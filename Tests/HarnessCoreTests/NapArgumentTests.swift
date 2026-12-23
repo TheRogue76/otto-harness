@@ -53,6 +53,13 @@ struct NapArgumentTests {
         #expect(NapArgument.holdsOtherRuntime(contents: ["MacOS", "Frameworks"], plugIns: [], frameworks: ["Python.framework"]))
         #expect(!NapArgument.holdsOtherRuntime(contents: ["MacOS", "Frameworks", "PlugIns"], plugIns: ["Share.appex"], frameworks: ["Sparkle.framework", "Quartz.framework"]))
         #expect(!NapArgument.holdsOtherRuntime(contents: [], plugIns: [], frameworks: []))
+        #expect(NapArgument.holdsOtherRuntime(contents: ["Info.plist", "jre", "MacOS"], plugIns: [], frameworks: []))
+        #expect(NapArgument.holdsOtherRuntime(contents: ["Info.plist", "jbr", "MacOS"], plugIns: [], frameworks: []))
+        #expect(NapArgument.holdsOtherRuntime(contents: ["Info.plist", "JRE", "MacOS"], plugIns: [], frameworks: []))
+        #expect(NapArgument.holdsOtherRuntime(contents: ["Info.plist", "jdk", "MacOS"], plugIns: [], frameworks: []))
+        #expect(NapArgument.holdsOtherRuntime(contents: ["Info.plist", "java", "MacOS"], plugIns: [], frameworks: []))
+        #expect(NapArgument.holdsOtherRuntime(contents: ["MacOS", "Frameworks"], plugIns: [], frameworks: ["MSWebView2.framework", "Sparkle.framework"]))
+        #expect(!NapArgument.holdsOtherRuntime(contents: ["MacOS", "Frameworks", "Resources"], plugIns: [], frameworks: ["Sparkle.framework"]))
     }
 
     @Test func appleAppsAndCocoaAppsGetTheArgument() {
@@ -84,5 +91,9 @@ struct NapArgumentTests {
         #expect(!applies("org.python.IDLE", frameworks: ["Python.framework"]))
         #expect(!applies("com.apple.Java", frameworks: ["Python.framework"]))
         #expect(applies("com.example.Editor", frameworks: ["Sparkle.framework"]))
+        #expect(!applies("com.jetbrains.toolbox", contents: ["Info.plist", "MacOS", "jre"]))
+        #expect(!applies("com.jetbrains.goland", contents: ["Info.plist", "MacOS", "jbr"]))
+        #expect(!applies("com.example.Shouty", contents: ["Info.plist", "MacOS", "JRE"]))
+        #expect(!applies("com.microsoft.teams2", frameworks: ["MSWebView2.framework"]))
     }
 }

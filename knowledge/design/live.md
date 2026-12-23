@@ -62,6 +62,10 @@ sources:
     resource: "The owner's Mac session, 23 December 2026, before step 9's code: the 122 apps on the owner's Mac sorted by what their main executable loads (`otool -L`); a reading of AppControl.launch, AppBuilder and SimulatorScreens for where apps are started; the Catalyst fixture started by hand with `-NSAppSleepDisabled YES`; `open -g -a TextEdit` on a TextEdit with no window"
     title: Where apps are started on the Mac and which take the argument
     author: claude-code (the owner's Mac session)
+  - id: step9-mac-rule
+    resource: "The owner's Mac session, 23 December 2026, on battery and before building f545f18: the rule of `NapArgument` written out as a script and run over the 122 installed apps, each beside `otool -L` of its main executable"
+    title: The App Nap rule against every app on the Mac
+    author: claude-code (the owner's Mac session)
   - id: step7-mac
     resource: "`live/slim-mcp` at aa79b62 and then fc97a9e on the owner's MacBook Pro, 23 December 2026: the dev helper built from it; the slim profile driven by hand through an MCP client on the fixture, Calculator and TextEdit; the fixture task three times each through `otto-dev mcp`, `otto-dev mcp --slim` and `otto-dev live` with Qwen 4 through oMLX, thinking off; the three picture tasks through `--slim`, three runs each"
     title: Step 7 measured on the Mac
@@ -2075,10 +2079,29 @@ A launcher for another runtime can load Cocoa itself and hand its
 arguments on to a program that doesn't expect them: a Java app's stub
 is one. Nothing quits then, so the net below wouldn't catch it. So an
 app gets no argument, whatever it loads, when its bundle holds
-`Contents/Java` or `Contents/runtime`, a `.jre` or `.jdk` under
-`Contents/PlugIns`, or a `Qt*.framework` or `Python.framework` under
+`Java`, `runtime`, `jre`, `jbr` or `jdk` directly in `Contents`, a
+`.jre` or `.jdk` under `Contents/PlugIns`, or a `Qt*.framework`,
+`Python.framework` or `MSWebView2.framework` under
 `Contents/Frameworks`. This part is from knowing how such apps are
-built; the owner's Mac has none to run.[^step9-mac-views]
+built more than from runs.[^step9-mac-views]
+
+The Mac ran the rule as a script over its 122 apps, beside `otool -L`,
+before any of it was built:[^step9-mac-rule]
+
+- The byte search and `otool` agree on all 120 that have an
+  executable: nothing matched that shouldn't, and nothing was missed.
+- 75 of Apple's apps get the argument, six of them by their bundle ID
+  alone; 27 others get it for naming Cocoa; 11 have an engine and keep
+  their own switch; 9 name none of the four frameworks and are started
+  as before, Firefox, the JetBrains IDEs and Chrome's app shims among
+  them; 2 are iPhone or iPad apps.
+- Two of the 27 were on the wrong side, and the list above grew by
+  them: JetBrains Toolbox, a Java app whose runtime is `Contents/jre`
+  and whose small launcher names Cocoa, and Microsoft Teams, a native
+  shell around `MSWebView2.framework`, which is Edge's engine and one
+  the engine test doesn't know.
+- Docker is a third worth knowing: a native launcher with flags of its
+  own, which gets the argument. If it refuses it the net catches it.
 
 Everything else is started as before: a script as the main executable
 names no framework, and an iPhone or iPad app has no `Contents/MacOS`.
@@ -2163,6 +2186,7 @@ to open the app again, which is what makes such an app show a window.
 [^pointer-use]: What agents used the pointer for on the Mac
 [^step5-linux]: Step 5 measured on Linux
 [^step5-mac]: Step 5 measured on the Mac
+[^step9-mac-rule]: The App Nap rule against every app on the Mac
 [^step9-mac-views]: Where apps are started on the Mac and which take the argument
 [^step7-mac]: Step 7 measured on the Mac
 [^step7-linux]: Step 7 measured on Linux

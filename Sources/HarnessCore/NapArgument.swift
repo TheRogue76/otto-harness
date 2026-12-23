@@ -28,12 +28,19 @@ public enum NapArgument {
         cocoaFrameworks.contains { bytes.range(of: Data($0.utf8)) != nil }
     }
 
+    /// The names directly inside `Contents`, in any case, that mean another runtime.
+    public static let runtimeFolders: Set<String> = ["java", "runtime", "jre", "jbr", "jdk"]
+
     /// Whether a bundle holds another runtime that its launcher would hand the arguments to,
-    /// given the names directly inside `Contents`, `Contents/PlugIns` and `Contents/Frameworks`.
+    /// given the names directly inside `Contents`, `Contents/PlugIns` and `Contents/Frameworks`:
+    /// `Java`, `runtime`, `jre`, `jbr` or `jdk` in `Contents` in any case, a `.jre` or `.jdk` in
+    /// `PlugIns`, or `Python.framework`, `MSWebView2.framework` or a `Qt*.framework` in `Frameworks`.
     public static func holdsOtherRuntime(contents: [String], plugIns: [String], frameworks: [String]) -> Bool {
-        if contents.contains("Java") || contents.contains("runtime") { return true }
+        if contents.contains(where: { runtimeFolders.contains($0.lowercased()) }) { return true }
         if plugIns.contains(where: { $0.hasSuffix(".jre") || $0.hasSuffix(".jdk") }) { return true }
-        return frameworks.contains { $0 == "Python.framework" || ($0.hasPrefix("Qt") && $0.hasSuffix(".framework")) }
+        return frameworks.contains {
+            $0 == "Python.framework" || $0 == "MSWebView2.framework" || ($0.hasPrefix("Qt") && $0.hasSuffix(".framework"))
+        }
     }
 
     /// What is known about a bundle and its launch that decides whether it is given the argument.
