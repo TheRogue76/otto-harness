@@ -61,8 +61,8 @@ therogue76/tap` first.
 - **Which element a label means.** An element whose label is exactly the text comes before
   one that only has it as a value, so `press "0"` in Calculator isn't refused as
   ambiguous; `read` no longer prefers things that can be pressed; and a row that has
-  scrolled out of view is found by its exact name even when rows in view contain it (`Row
-  1` beside `Row 14`) ([#212](https://github.com/TheRogue76/otto-harness/pull/212),
+  scrolled out of view is found by its exact name even when rows in view contain it
+  (`Row 1` beside `Row 14`) ([#212](https://github.com/TheRogue76/otto-harness/pull/212),
   [#215](https://github.com/TheRogue76/otto-harness/pull/215)).
 - **The journal's times.** An entry's `time` is when the helper took the request, to the
   millisecond; it was when the entry was written, to the second
