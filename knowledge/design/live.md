@@ -43,7 +43,7 @@ sources:
     title: Step 3 measured on the Mac
     author: claude-code (the owner's Mac session)
   - id: step4-mac
-    resource: "`live/notice` at 9c70e20 and then 67daccd on the owner's MacBook Pro (M3 Pro, macOS 27.2), 23 December 2026, the dev helper built from it: the build and unit tests; the panel captured with the helper's own `spike screen` at 2x, in light and dark, for `pairing-demo`, `live-demo` and `session-demo live`, with widths measured on the pictures; ten fixture change lists against 2.3.0; the fixture, app, Mac, Catalyst and iOS flows"
+    resource: "`live/notice` at 9c70e20, 67daccd and then 40f456c on the owner's MacBook Pro (M3 Pro, macOS 27.2), 23 December 2026, the dev helper built from it: the build and unit tests; the panel captured with the helper's own `spike screen` at 2x, in light and dark, for `pairing-demo`, `live-demo` and `session-demo live`, with widths measured on the pictures; ten fixture change lists against 2.3.0; the fixture, app, Mac, Catalyst and iOS flows"
     title: Step 4 seen on the Mac
     author: claude-code (the owner's Mac session)
   - id: step1-linux
@@ -1165,6 +1165,21 @@ At 67daccd, with the label moved:[^step4-mac]
   passed first time.
 - The fixture task with the Mac's model through `otto live`, live
   allowed: right, Otto's part 1.6 s for 7 commands, as before.
+
+At 40f456c, with the caption moved by an offset of 15 points:[^step4-mac]
+
+- The caption sits under the button: its top about 4 points below the
+  button's bottom, its bottom about 11 above the card's edge, centred
+  and no wider than the button, readable in both looks. The rows are as
+  tall as a row without it, and the button hasn't moved.
+- `spike panel` brings the panel back from Settings to the dashboard.
+- Flows: fixture and apps 8 passed, 3 skipped; Mac and Catalyst passed.
+  The iOS flow failed twice at its long press, which ran and didn't
+  register, while the local model was still loaded and 17% of the Mac's
+  memory was free; with the model unloaded it passed first time on a
+  fresh simulator. That is the third time it has failed only with the
+  model in memory (the [release process](/plan/release-process.md) has
+  the note).
 
 ## Left out of this step
 

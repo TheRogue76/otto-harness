@@ -22,6 +22,11 @@ sources:
    flows/catalyst`; `flows/ios` on a simulator created for the run; and
    `flows/android` on an emulator created for the run. The owner asked for
    this before every commit and release (2026-10-15).
+   Run `flows/ios` with nothing heavy in memory: on the owner's MacBook
+   it failed three times in December 2026 only while a local model was
+   loaded and under a quarter of memory was free, at a setup step that
+   timed out or at the long press, which ran and didn't register, and
+   passed first time each time once the model was unloaded.
 1. Bump `HarnessVersion.string` and add a `## <version>` section to
    `CHANGELOG.md` (it becomes the release notes).
 2. Commit and push `main`; wait for CI.
