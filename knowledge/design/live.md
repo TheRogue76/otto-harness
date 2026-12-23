@@ -1,7 +1,7 @@
 ---
 type: Design
 title: "Otto live: one line per command, replies before the window settles"
-description: A second, leaner way for a model to drive Otto beside the MCP tools and the CLI, where a host keeps one connection open, writes one short command per line and gets a one-line reply at once and later changes as they land; the owner's decisions, the measurements behind it, the nine build steps, how steps 1 to 5 work (the early reply, the hidden `otto live` command and its lines, focus and honest results, the live notice, pointer actions), and what each measured.
+description: A second, leaner way for a model to drive Otto beside the MCP tools and the CLI, where a host keeps one connection open, writes one short command per line and gets a one-line reply at once and later changes as they land; the owner's decisions, the measurements behind it, the nine build steps, how steps 1 to 6 work (the early reply, the hidden `otto live` command and its lines, focus and honest results, the live notice, pointer actions, pictures), and what each measured.
 tags: [design, live, protocol, settle, performance, local-models, experimental]
 status: draft
 generated: { by: claude-code/claude-fable-5-2, at: 2026-12-22T18:30:00Z }
@@ -55,9 +55,13 @@ sources:
     title: Step 5 measured on Linux
     author: claude-code/claude-fable-5-2
   - id: step5-mac
-    resource: "`live/pointer` at c066fb6 and then 6b140b2 on the owner's MacBook Pro (M3 Pro, macOS 27.2), 23 December 2026, the dev helper built from it, apps launched with App Nap off: the build and unit tests; pointer actions without `live` against 2.3.0; each pointer action 3 to 7 times by default and with `quick` through `otto mcp` and with `--live --json`, taken in turn; the lines by hand through `otto live` on the fixture; four `click real` lines in one live session with Chrome in front and the front app sampled every 20 ms, at three paces; the fixture, app, Mac, Catalyst and iOS flows with no model in memory"
+    resource: "`live/pointer` at c066fb6, 6b140b2, 6422ccf and then 594b13a on the owner's MacBook Pro (M3 Pro, macOS 27.2), 23 December 2026, the dev helper built from it, apps launched with App Nap off: the build and unit tests; pointer actions without `live` against 2.3.0; each pointer action 3 to 7 times by default and with `quick` through `otto mcp` and with `--live --json`, taken in turn; the lines by hand through `otto live` on the fixture; four `click real` lines in one live session with Chrome in front and the front app sampled every 20 ms, at three paces; the fixture, app, Mac, Catalyst and iOS flows with no model in memory"
     title: Step 5 measured on the Mac
     author: claude-code (the owner's Mac session)
+  - id: step6-linux
+    resource: "`live/pictures` on the PC, 23 December 2026, the debug build in a headless Sway desktop on the GTK 4 fixture: a scripted `otto live` session taking pictures of the window and of the canvas and clicking points worked out from the canvas's known place; three runs of a task that needs a picture with Qwen4-35B-A3B through basalt 0.7.3, the pictures attached by the host as data URLs"
+    title: Step 6 measured on Linux
+    author: claude-code/claude-fable-5-2
   - id: step1-linux
     resource: "`live/reply-early` on the PC, 22 December 2026, the debug build in a headless Sway desktop: each action 7 times by default and with `quick` through `otto mcp`, and with `--live --json` through the CLI's own clock; a throwaway GTK 4 app whose buttons change one label at once and another after 0 to 300 ms, pressed 20 times at 0, 50 and 100 ms and 4 times at every delay, by default and with `--live`"
     title: Step 1 measured on Linux
@@ -1453,6 +1457,107 @@ With it, at 6b140b2:[^step5-mac]
 - Without `live`, four real clicks handed the front back four times, as
   in 2.3.0.
 
+At 594b13a, the head that merged, with acting back on 2.3.0's
+order:[^step5-mac]
+
+- 696 unit tests pass. The five commands that had differed from 2.3.0
+  at 6422ccf (`press --text Enabled`, `Name`, `Flavor`, `Volume`, and
+  `set-value --text Name`) do what 2.3.0 does again; through `otto
+  live`, `set "Name" Cy` sets the field and `press "Enabled"` turns the
+  switch on in 189 ms.
+- After the list has scrolled, `scroll "Row 1" down 100`, `read "Row
+  1"` and the CLI's `read --text "Row 1"` all find Row 1.
+- The flows pass, the new steps in `basics.yaml` on the Mac fixture
+  among them, and iOS first time on a fresh simulator.
+
+
+# Step 6: pictures
+
+`see` gives a model that can take images a picture of the window, and
+`see <ref>` of one element. On the Mac's model a 440 by 648 picture
+cost 1.1 s to read and a 1440 by 900 one 3.8 s, so a picture is small
+unless the host asks otherwise.[^mac-runs]
+
+## The line and its reply
+
+- `see` is sent as `screenshot`, which already makes a picture of one
+  window and never of another app's. `see <ref>` crops to an element,
+  as `look <ref>` lists one.
+- The reply is one line like any other: `= picture <file> 420x628`. The
+  file is a PNG in the folder `screenshot` uses, where pictures are
+  deleted after an hour since they can show personal data. A host
+  attaches the file to what it gives its model. With `otto live
+  --inline-pictures` the line carries the picture itself,
+  `= picture data:image/png;base64,… 420x628`, for a host that would
+  only read the file to encode it.
+- The longest edge is at most 768 pixels, one pixel to a window point
+  when the window fits: the fixture's window comes whole at 420 by 628,
+  a 1440 by 900 window at 768 by 480. `otto live --picture-size <n>`
+  changes the limit.
+- A `screenshot` now lets a live wait before it finish its reads, as
+  `look` does, so a picture after an action shows the window as the
+  action left it.
+
+## Clicking what was seen
+
+A picture that had to be made smaller no longer has one pixel to a
+point, and one of a single element starts at that element's corner. An
+agent that had to divide every coordinate by 0.741 by hand once got it
+wrong, which is why `screenshot` makes one pixel a point when it can.
+`see` can't always, being small on purpose. So the session keeps the
+arithmetic to itself:
+
+- A point in a line, `click 120,45`, is a point as it is in the last
+  picture the session gave: Otto turns it into the window's point from
+  that picture's scale and corner. `scroll` and `drag` take points the
+  same way.
+- Before any picture, a point is in the window's own points, as in
+  step 5.
+- The Mac's note that a picture was scaled is left out of the reply,
+  the model having no use for it.
+
+## `--describe`
+
+Pictures are for a host that passes them on, so the lines about them
+are added to the text only with `otto live --describe --pictures`:
+
+```
+see               a picture of the window
+see <ref>         a picture of one element
+click <x>,<y>     click a point as it is in the last picture
+```
+
+A host whose model can't take pictures, or that doesn't attach them,
+leaves the flag off and its model is never told of `see`.
+
+## Step 6 measured on Linux
+
+On the fixture in Sway, whose window is 1276 by 773 points
+there:[^step6-linux]
+
+| Line | Reply |
+|---|---|
+| `see` | `= picture /tmp/otto/harness-fixture-….png 768x465`, a 22 KB file, 0.60 pixels to a point, after about 0.5 s |
+| `click 575,48`, the canvas's middle as the picture shows it | `"No clicks yet" → "Clicked at 305,35"`: the middle of the canvas |
+| `see <the canvas's ref>` | a picture 368 by 43 of the canvas alone |
+| `click 184,21`, the middle of that picture | `"Clicked at 305,34"`: the middle again |
+| `see zz1` | `! Unknown ref zz1: look again for the refs there are now.` |
+| `see` with `--inline-pictures --picture-size 200` | the same line with a data URL of 3,800 characters, 200 by 121 |
+
+- So a point taken off a picture lands where it was pointed, for a
+  picture made smaller and for one of a single element.
+- A picture takes 0.5 to 0.8 s in the debug build on Linux, most of it
+  shrinking and encoding the image.
+- With the PC's model the plumbing held and the model didn't: asked to
+  take a picture and click in the canvas, it took the picture (its
+  prompt grew by about 390 tokens) and clicked in three runs at points
+  nowhere near the canvas, 130,100 and the like, then read "No clicks
+  yet". It can't place things in a picture this size, or at all. What
+  the Mac's model does with the same task is the test that counts; a
+  grid drawn on the picture, which `screenshot` can do, is the thing to
+  try if it does no better.
+
+The Mac's numbers for step 6 go here.
 
 [^interview]: The owner's decisions on otto live
 [^mac-runs]: Model runs on the Mac
@@ -1467,5 +1572,6 @@ With it, at 6b140b2:[^step5-mac]
 [^pointer-use]: What agents used the pointer for on the Mac
 [^step5-linux]: Step 5 measured on Linux
 [^step5-mac]: Step 5 measured on the Mac
+[^step6-linux]: Step 6 measured on Linux
 [^step1-linux]: Step 1 measured on Linux
 [^step1-mac]: Step 1 measured on the Mac

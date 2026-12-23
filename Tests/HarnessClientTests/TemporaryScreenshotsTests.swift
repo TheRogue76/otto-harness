@@ -1,5 +1,6 @@
 import Foundation
 import HarnessClient
+import HarnessProtocol
 import Testing
 
 struct TemporaryScreenshotsTests {
@@ -25,5 +26,37 @@ struct TemporaryScreenshotsTests {
 
     @Test func aMissingFolderIsFine() {
         #expect(TemporaryScreenshots.prune(URL(fileURLWithPath: "/nonexistent/macos-harness-\(UUID().uuidString)")) == 0)
+    }
+
+    @Test func aNewFileIsNamedForTheAppTheWindowAndTheTime() throws {
+        let folder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("screenshot-name-\(UUID().uuidString)/inner")
+        defer { try? FileManager.default.removeItem(at: folder.deletingLastPathComponent()) }
+        let app = AppRef(name: "Text Edit Pro", bundleIdentifier: nil, pid: 1)
+        let window = WindowInfo(
+            id: 42, app: app, title: "Notes", frame: Rect(x: 0, y: 0, width: 400, height: 300), onScreen: true, minimized: false,
+            focused: true, main: true, subrole: nil, hasSheet: false
+        )
+        let now = Date(timeIntervalSince1970: 1_700_000_000.5)
+        let file = try TemporaryScreenshots.file(for: window, in: folder, now: now)
+        #expect(file.lastPathComponent == "Text-Edit-Pro-42-1700000000500.png")
+        #expect(file.deletingLastPathComponent().standardizedFileURL.path == folder.standardizedFileURL.path)
+        #expect((try folder.resourceValues(forKeys: [.isDirectoryKey])).isDirectory == true)
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+    }
+
+    @Test func aNewFilePrunesTheFolder() throws {
+        let folder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("screenshot-name-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let now = Date()
+        let old = folder.appendingPathComponent("Old-1-1.png")
+        try Data("x".utf8).write(to: old)
+        try FileManager.default.setAttributes([.modificationDate: now.addingTimeInterval(-7200)], ofItemAtPath: old.path)
+        let window = WindowInfo(
+            id: 1, app: AppRef(name: "Fixture", bundleIdentifier: nil, pid: 1), title: "", frame: Rect(x: 0, y: 0, width: 1, height: 1),
+            onScreen: true, minimized: false, focused: true, main: true, subrole: nil, hasSheet: false
+        )
+        _ = try TemporaryScreenshots.file(for: window, in: folder, now: now)
+        #expect(!FileManager.default.fileExists(atPath: old.path))
     }
 }

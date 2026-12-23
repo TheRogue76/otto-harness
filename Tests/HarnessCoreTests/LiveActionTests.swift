@@ -517,7 +517,7 @@ private func settleThenSend(_ method: String) async throws -> ([String], [String
         #expect(router.letsLiveWaitFinish(PeekMethod.name))
         #expect(!router.letsLiveWaitFinish(PingMethod.name))
         #expect(!router.letsLiveWaitFinish("no.such.method"))
-        #expect([SnapshotMethod.letsLiveWaitFinish, FindMethod.letsLiveWaitFinish, ReadMethod.letsLiveWaitFinish, WaitMethod.letsLiveWaitFinish].allSatisfy { $0 })
+        #expect([SnapshotMethod.letsLiveWaitFinish, FindMethod.letsLiveWaitFinish, ReadMethod.letsLiveWaitFinish, WaitMethod.letsLiveWaitFinish, ScreenshotMethod.letsLiveWaitFinish].allSatisfy { $0 })
         #expect(![ActMethod.letsLiveWaitFinish, MenuSelectMethod.letsLiveWaitFinish, PointerMethod.letsLiveWaitFinish].contains(true))
     }
 

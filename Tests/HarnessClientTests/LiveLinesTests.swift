@@ -135,7 +135,7 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
 
     @Test func anUnknownWordListsTheCommands() {
         let message = problem("I will now press the button")
-        #expect(message == "\"I\" isn't a command; the commands are look, press, select, set, type, key, click, scroll, drag, menu, read and wait")
+        #expect(message == "\"I\" isn't a command; the commands are look, see, press, select, set, type, key, click, scroll, drag, menu, read and wait")
         #expect(problem("hover e3")?.hasPrefix("\"hover\" isn't a command") == true)
     }
 
@@ -313,9 +313,10 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
 
     @Test func describeNamesEveryCommand() {
         let text = LiveLines.describe
-        for word in LiveLines.commandWords {
+        for word in LiveLines.commandWords where word != "see" {
             #expect(text.contains("\n\(word) "))
         }
+        #expect(LiveLines.describe(pictures: true).contains("\nsee "))
         #if os(macOS)
         #expect(text.contains("key <keys>        send a key or shortcut: return, tab, escape, cmd+s"))
         #else
@@ -612,5 +613,65 @@ private let targetsTaken = "a ref, a label in double quotes, or a point like 120
         var dropped = action()
         dropped.destination = ActionResult.Destination(window: window, changes: [changed("e2", from: "a", to: "b")])
         #expect(LiveLines.reply(dropped) == "ok")
+    }
+}
+
+@Suite struct LivePictureTests {
+    private func picture(scale: Double = 1, crop: Rect? = nil, notices: [Notice] = []) -> ScreenshotMethod.Result {
+        ScreenshotMethod.Result(window: window, pngBase64: "iVBORw0KGgo=", width: 420, height: 628, scale: scale, crop: crop, labeledRefs: [], notices: notices)
+    }
+
+    @Test func seeTakesNothingOrARef() {
+        #expect(command("see") == .see(element: nil))
+        #expect(command("see e12") == .see(element: "e12"))
+        #expect(command("see <e12>") == .see(element: "e12"))
+        #expect(command("  SEE  ") == .see(element: nil))
+        let refused = "see takes nothing, or a ref like e12 for a picture of one element"
+        #expect(problem(#"see "Save""#) == refused)
+        #expect(problem("see e12 extra") == refused)
+        #expect(LiveLines.commandWords.prefix(2) == ["look", "see"])
+    }
+
+    @Test func aPointInAPictureBecomesAWindowPoint() {
+        let origin = Point(x: 0, y: 0)
+        #expect(LiveLines.windowPoint(Point(x: 120, y: 45), scale: 1, corner: origin) == Point(x: 120, y: 45))
+        #expect(LiveLines.windowPoint(Point(x: 120, y: 45), scale: 0.5, corner: origin) == Point(x: 240, y: 90))
+        #expect(LiveLines.windowPoint(Point(x: 120, y: 45), scale: 1, corner: Point(x: 10, y: 20)) == Point(x: 130, y: 65))
+        #expect(LiveLines.windowPoint(Point(x: 100, y: 50), scale: 0.5, corner: Point(x: 10, y: 20)) == Point(x: 210, y: 120))
+        #expect(LiveLines.windowPoint(Point(x: 30, y: 60), scale: 2, corner: Point(x: 5, y: 5)) == Point(x: 20, y: 35))
+    }
+
+    @Test func describeHasThePictureLinesOnlyWhenAsked() {
+        let plain = LiveLines.describe
+        let pictures = LiveLines.describe(pictures: true)
+        let lines = [
+            "see               a picture of the window",
+            "see <ref>         a picture of one element",
+            "click <x>,<y>     click a point as it is in the last picture",
+        ]
+        #expect(LiveLines.describe(pictures: false) == plain)
+        for line in lines {
+            #expect(pictures.contains("\n\(line)\n"))
+            #expect(!plain.contains(line))
+        }
+        #expect(!plain.contains("see") && !plain.contains("picture"))
+        #expect(pictures.contains("\nlook <ref>        list only what is inside one element\nsee               a picture of the window\nsee <ref>         a picture of one element\npress <el>"))
+        #expect(pictures.contains("opens a menu whose items come back to press\nclick <x>,<y>     click a point as it is in the last picture\nscroll <el> <dir>"))
+        let withoutThem = pictures.split(separator: "\n", omittingEmptySubsequences: false).filter { !lines.contains(String($0)) }.joined(separator: "\n")
+        #expect(withoutThem == plain)
+    }
+
+    @Test func thePictureReplyGivesAFileOrTheDataAndItsSize() {
+        #expect(LiveLines.picture(picture(), path: "/tmp/otto/Fixture-7-1.png") == "picture /tmp/otto/Fixture-7-1.png 420x628")
+        #expect(LiveLines.picture(picture(), path: nil) == "picture data:image/png;base64,iVBORw0KGgo= 420x628")
+        #expect(LiveLines.line(.reply, LiveLines.picture(picture(), path: "/p.png")) == "= picture /p.png 420x628")
+    }
+
+    @Test func thePictureReplyLeavesOutTheScaleAndTheFrontButNotOtherNotes() {
+        let scaled = Notice(kind: "scaled", message: "The window is larger than max_size, so the image has 0.5 px per point.")
+        let front = Notice(kind: "notFrontmost", message: "Fixture isn't frontmost.")
+        let blank = Notice(kind: "blank", message: "The image is blank: the window is minimized or on another Space.")
+        #expect(LiveLines.picture(picture(scale: 0.5, notices: [scaled, front]), path: "/p.png") == "picture /p.png 420x628")
+        #expect(LiveLines.picture(picture(notices: [scaled, blank]), path: "/p.png") == "picture /p.png 420x628; The image is blank: the window is minimized or on another Space.")
     }
 }

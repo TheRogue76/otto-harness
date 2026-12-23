@@ -40,6 +40,8 @@ public enum LiveLines {
     public enum Command: Equatable, Sendable {
         /// Lists the window, or only what is inside the element with this ref.
         case look(root: String?)
+        /// Takes a picture of the window, or only of the element with this ref.
+        case see(element: String?)
         /// Presses, selects, sets, types or sends a key: `press`, `select` and `setValue` name an
         /// element, `setValue`, `type` and `key` carry text.
         case act(ElementAction, element: Target?, text: String?)
@@ -79,7 +81,7 @@ public enum LiveLines {
     }
 
     /// The command words, in the order they're listed.
-    public static let commandWords = ["look", "press", "select", "set", "type", "key", "click", "scroll", "drag", "menu", "read", "wait"]
+    public static let commandWords = ["look", "see", "press", "select", "set", "type", "key", "click", "scroll", "drag", "menu", "read", "wait"]
 
     /// The reply to each line read behind one that failed.
     public static let notRun = "not run: the line before it failed"
@@ -100,6 +102,13 @@ public enum LiveLines {
 
     private static let pointerTargets = "a ref, a label in double quotes, or a point like 120,45"
 
+    /// The window's point for `point` as it is in a picture with `scale` pixels per window point
+    /// whose top-left corner is the window's point `corner`.
+    public static func windowPoint(_ point: Point, scale: Double, corner: Point) -> Point {
+        let divisor = scale > 0 ? scale : 1
+        return Point(x: point.x / divisor + corner.x, y: point.y / divisor + corner.y)
+    }
+
     /// How far `scroll` goes when no amount is given, in points.
     public static let scrollAmount: Double = 300
 
@@ -119,6 +128,11 @@ public enum LiveLines {
             let root = unbracketed(trimmed)
             if isRef(root) { return .command(.look(root: root)) }
             return .problem("look takes nothing, or a ref like e12 to list inside one element")
+        case "see":
+            if trimmed.isEmpty { return .command(.see(element: nil)) }
+            let element = unbracketed(trimmed)
+            if isRef(element) { return .command(.see(element: element)) }
+            return .problem("see takes nothing, or a ref like e12 for a picture of one element")
         case "press":
             let pressed = unbracketed(trimmed)
             if pressed.first != "\"", !isRef(pressed), isKey(pressed) {
@@ -484,7 +498,7 @@ extension LiveLines {
     }
 
     /// The kinds of notice live lines leave out.
-    static let unwrittenNotices: Set<String> = ["notFrontmost", "outsideTree", "frontRestored", "cursor"]
+    static let unwrittenNotices: Set<String> = ["notFrontmost", "outsideTree", "frontRestored", "cursor", "scaled"]
 
     /// The messages of the notices a line shows, in the live wording.
     static func messages(_ notices: [Notice]) -> [String] {
@@ -605,6 +619,13 @@ extension LiveLines {
         return (false, result.node.map(element) ?? "found")
     }
 
+    /// The reply to `see`: `picture`, the file at `path` or, with no path, the picture itself as a
+    /// data URL, its size, then its notices.
+    public static func picture(_ result: ScreenshotMethod.Result, path: String?) -> String {
+        let place = path ?? "data:image/png;base64," + result.pngBase64
+        return (["picture \(place) \(result.width)x\(result.height)"] + messages(result.notices)).joined(separator: "; ")
+    }
+
     /// A failure's message on one line, at most `failureLimit` characters.
     public static func failure(_ error: RPCError) -> String {
         failure(message: error.message)
@@ -668,17 +689,23 @@ extension LiveLines {
     }
 
     /// The command list for a model's prompt, as `otto live --describe` prints it.
-    public static var describe: String {
-        """
+    public static var describe: String { describe(pictures: false) }
+
+    /// The command list for a model's prompt, with the lines about pictures when `pictures`, as
+    /// `otto live --describe --pictures` prints it.
+    public static func describe(pictures: Bool) -> String {
+        let seeing = pictures ? "\nsee               a picture of the window\nsee <ref>         a picture of one element" : ""
+        let pointing = pictures ? "\nclick <x>,<y>     click a point as it is in the last picture" : ""
+        return """
         You operate one app window by writing commands, one per line, and nothing else. Each line gets one line back.
         look              list what is in the window, each element as: ref role "label" state
-        look <ref>        list only what is inside one element
+        look <ref>        list only what is inside one element\(seeing)
         press <el>        press a button, link, tab or other control
         select <el>       select a row or item, such as a file in a list by its name
         set <el> <text>   replace a field's text or a control's value
         type <text>       type at the keyboard focus
         key <keys>        send a key or shortcut: return, tab, escape, \(exampleShortcut)
-        click <el>        click it with the mouse when press can't reach it; click twice <el>; click right <el> opens a menu whose items come back to press
+        click <el>        click it with the mouse when press can't reach it; click twice <el>; click right <el> opens a menu whose items come back to press\(pointing)
         scroll <el> <dir> scroll over it: up, down, left or right
         drag <el> to <el> drag one thing onto another
         menu <path>       choose a menu bar command, written like: menu File > Save

@@ -81,6 +81,11 @@ public final class LiveSession {
     private let target: Target
     private let input: any LiveInput
     private let write: (String) -> Void
+    private let pictureSize: Int
+    private let inlinePictures: Bool
+    private let pictureDirectory: URL
+    /// The scale and top-left corner, in window points, of the last picture given.
+    private var picture: (scale: Double, corner: Point)?
     /// The request id of the live action whose wait may still be running.
     private var running: Int?
     /// Whether a change or a notice has been written for the running action.
@@ -95,12 +100,23 @@ public final class LiveSession {
     /// How many times running a line fails before its failure says so.
     static let repeatedFailures = 3
 
+    /// The longest edge of a picture from `see` when none is given, in pixels.
+    public static let defaultPictureSize = 768
+
     /// A session on `connection` for the window `target` names, reading `input` and passing each
-    /// line it writes to `write`.
-    public init(connection: HarnessConnection, target: Target, input: any LiveInput, write: @escaping (String) -> Void) {
+    /// line it writes to `write`. A picture from `see` has a longest edge of at most `pictureSize`
+    /// pixels and is written to a file in `pictureDirectory`, or given in its reply as a data URL
+    /// when `inlinePictures`.
+    public init(
+        connection: HarnessConnection, target: Target, input: any LiveInput, pictureSize: Int = defaultPictureSize,
+        inlinePictures: Bool = false, pictureDirectory: URL = TemporaryScreenshots.directory, write: @escaping (String) -> Void
+    ) {
         self.connection = connection
         self.target = target
         self.input = input
+        self.pictureSize = pictureSize
+        self.inlinePictures = inlinePictures
+        self.pictureDirectory = pictureDirectory
         self.write = write
     }
 
@@ -154,19 +170,21 @@ public final class LiveSession {
         case .look(let root):
             guard let result = send(SnapshotMethod.self, .init(target: target, root: root, maxNodes: 250, maxDepth: 40)) else { return }
             succeed(LiveLines.listing(result))
+        case .see(let element):
+            see(element)
         case .act(let action, let element, let text):
             act(ActMethod.self, .init(target: target, element: element?.selector, action: action, value: text, live: true))
         case .click(let action, let place, let real):
             act(PointerMethod.self, .init(
-                target: target, action: action, element: place.selector, point: place.point, diff: true, real: real ? true : nil, live: true
+                target: target, action: action, element: place.selector, point: windowPoint(place), diff: true, real: real ? true : nil, live: true
             ))
         case .scroll(let place, let dx, let dy):
             act(PointerMethod.self, .init(
-                target: target, action: .scroll, element: place.selector, point: place.point, dx: dx, dy: dy, diff: true, live: true
+                target: target, action: .scroll, element: place.selector, point: windowPoint(place), dx: dx, dy: dy, diff: true, live: true
             ))
         case .drag(let from, let to):
             act(PointerMethod.self, .init(
-                target: target, action: .drag, element: from.selector, point: from.point, to: to.selector, toPoint: to.point,
+                target: target, action: .drag, element: from.selector, point: windowPoint(from), to: to.selector, toPoint: windowPoint(to),
                 diff: true, live: true
             ))
         case .menu(let path):
@@ -186,6 +204,38 @@ public final class LiveSession {
             settle()
             if !lost { succeed("settled") }
         }
+    }
+
+    /// Takes a picture of the window or of one element, writes it to a file unless pictures go
+    /// inline, and remembers its scale and corner for the points of later lines.
+    private func see(_ element: String?) {
+        let params = ScreenshotMethod.Params(target: target, element: element, maxSize: pictureSize, labels: false, grid: nil, points: true)
+        guard let result = send(ScreenshotMethod.self, params) else { return }
+        var path: String?
+        if !inlinePictures {
+            guard let data = Data(base64Encoded: result.pngBase64) else {
+                fail(LiveLines.failure(message: "The picture's data from the helper isn't valid base64."))
+                return
+            }
+            do {
+                let file = try TemporaryScreenshots.file(for: result.window, in: pictureDirectory)
+                try data.write(to: file)
+                path = file.path
+            } catch {
+                fail(LiveLines.failure(message: "Couldn't write the picture: \(error.localizedDescription)"))
+                return
+            }
+        }
+        picture = (result.scale, Point(x: result.crop?.x ?? 0, y: result.crop?.y ?? 0))
+        succeed(LiveLines.picture(result, path: path))
+    }
+
+    /// The point a pointer target sends, in the window's points: as written before any picture,
+    /// else turned from the last picture's pixels; nil for an element.
+    private func windowPoint(_ place: LiveLines.PointerTarget) -> Point? {
+        guard let point = place.point else { return nil }
+        guard let picture else { return point }
+        return LiveLines.windowPoint(point, scale: picture.scale, corner: picture.corner)
     }
 
     /// Sends an action that may answer before its wait ends; it is then the running one.
