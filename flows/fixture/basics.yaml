@@ -18,6 +18,12 @@ steps:
   - expect: { id: greeting, value: "Hello, ${name}" }
   - press: { id: enabled-toggle }
   - expect: { id: enabled-toggle, checked: true }
+  - set-value: { text: "Name", value: "Grace" }
+  - key: tab
+    platform: macos
+  - expect: { id: greeting, value: "Hello, Grace" }
+  - press: { text: "Enabled" }
+  - expect: { id: enabled-toggle, checked: false }
   - press: { id: show-sheet-button }
   - wait: { id: sheet-title }
   - press: { id: sheet-done-button }

@@ -516,7 +516,7 @@ extension ActionService {
         } else {
             ActionEffect.judge(&result, step: .element(params.action), checked: params.diff)
         }
-        if let notice = await foreground?.finish() {
+        if let notice = await foreground?.finish(handingOn: context.live?.isCutForRealInput == true) {
             result.notices.append(notice)
         }
         if let menuTurn {

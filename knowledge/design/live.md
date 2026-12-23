@@ -1,7 +1,7 @@
 ---
 type: Design
 title: "Otto live: one line per command, replies before the window settles"
-description: A second, leaner way for a model to drive Otto beside the MCP tools and the CLI, where a host keeps one connection open, writes one short command per line and gets a one-line reply at once and later changes as they land; the owner's decisions, the measurements behind it, the nine build steps, how step 1 (the reply before the wait ends), step 2 (the hidden `otto live` command and its lines) and step 3 (focus and honest results) work, and what each measured.
+description: A second, leaner way for a model to drive Otto beside the MCP tools and the CLI, where a host keeps one connection open, writes one short command per line and gets a one-line reply at once and later changes as they land; the owner's decisions, the measurements behind it, the nine build steps, how steps 1 to 5 work (the early reply, the hidden `otto live` command and its lines, focus and honest results, the live notice, pointer actions), and what each measured.
 tags: [design, live, protocol, settle, performance, local-models, experimental]
 status: draft
 generated: { by: claude-code/claude-fable-5-2, at: 2026-12-22T18:30:00Z }
@@ -45,6 +45,18 @@ sources:
   - id: step4-mac
     resource: "`live/notice` at 9c70e20, 67daccd and then 40f456c on the owner's MacBook Pro (M3 Pro, macOS 27.2), 23 December 2026, the dev helper built from it: the build and unit tests; the panel captured with the helper's own `spike screen` at 2x, in light and dark, for `pairing-demo`, `live-demo` and `session-demo live`, with widths measured on the pictures; ten fixture change lists against 2.3.0; the fixture, app, Mac, Catalyst and iOS flows"
     title: Step 4 seen on the Mac
+    author: claude-code (the owner's Mac session)
+  - id: pointer-use
+    resource: "The owner's Mac session, 23 December 2026: the pointer requests in the released helper's journal on the owner's Mac from 27 November to 23 December 2026, about a hundred agent sessions, most of them Claude Code"
+    title: What agents used the pointer for on the Mac
+    author: claude-code (the owner's Mac session)
+  - id: step5-linux
+    resource: "`live/pointer` on the PC, 23 December 2026, the debug build in a headless Sway desktop on the GTK 4 fixture: scripted `otto live` sessions with the pointer lines, each line timed; a click timed by default, with `quick` and with `--live`; the fixture task 12 times with Qwen4-35B-A3B through basalt 0.7.3 driving `otto live` with the longer `--describe`"
+    title: Step 5 measured on Linux
+    author: claude-code/claude-fable-5-2
+  - id: step5-mac
+    resource: "`live/pointer` at c066fb6 and then 6b140b2 on the owner's MacBook Pro (M3 Pro, macOS 27.2), 23 December 2026, the dev helper built from it, apps launched with App Nap off: the build and unit tests; pointer actions without `live` against 2.3.0; each pointer action 3 to 7 times by default and with `quick` through `otto mcp` and with `--live --json`, taken in turn; the lines by hand through `otto live` on the fixture; four `click real` lines in one live session with Chrome in front and the front app sampled every 20 ms, at three paces; the fixture, app, Mac, Catalyst and iOS flows with no model in memory"
+    title: Step 5 measured on the Mac
     author: claude-code (the owner's Mac session)
   - id: step1-linux
     resource: "`live/reply-early` on the PC, 22 December 2026, the debug build in a headless Sway desktop: each action 7 times by default and with `quick` through `otto mcp`, and with `--live --json` through the CLI's own clock; a throwaway GTK 4 app whose buttons change one label at once and another after 0 to 300 ms, pressed 20 times at 0, 50 and 100 ms and 4 times at every delay, by default and with `--live`"
@@ -877,6 +889,36 @@ cells; the name is a text field in the first cell.[^finder-facts]
 - For an action, an element that can be acted on still comes first.
   `read` no longer prefers those: it takes the exact match, so `read
   "Count"` gives the text Count and not the menu item Reset Count.
+- Step 5 took this further, after a row that had scrolled out of view
+  lost to rows that contain its name ("Row 1" against "Row 14" to "Row
+  17"). An element matches exactly when its label is the text, or when
+  it has no label and its value is, which is how a Mac static text
+  holds its words; a labelled element whose value happens to be the
+  text doesn't count, or Calculator's checkbox with the value 0 would
+  be back.
+- For a read the order is: elements that match exactly, in view or
+  not; of those, the ones in view; then those whose label is the text;
+  then those whose label, value or identifier is. A step that would
+  leave nothing is skipped.
+- For an action it is the order 2.3.0 had: the ones in view; the ones
+  that can be acted on; then label; then label, value or identifier.
+  With one exception at the first step: when nothing in view matches
+  exactly or can be acted on, and something out of view matches
+  exactly, the exact ones are taken. That is the rows, and nothing
+  else.
+- Exact first for an action as well was tried for one commit and was
+  wrong on the Mac. There a control often has no label, and the words
+  sit in a static text beside it: `text "Name"` and then a text field
+  known only by its identifier. Naming the control by those words
+  worked because the control matched too, through its identifier, and
+  could take the action, and the text lost. With exact first the text
+  won: `set "Name" Ada` was refused and `press "Enabled"` clicked a
+  label.[^step5-mac] On Linux the fixture's controls carry their
+  labels, which is why it looked right there. So `press "Count"` still
+  presses a menu item "Reset Count" when the text Count is all else
+  that matches, as it did before.
+- A fixture flow now names the field and the switch by the words beside
+  them, so the macOS flows job holds this.
 
 ## `--describe`
 
@@ -1186,6 +1228,232 @@ At 40f456c, with the caption moved by an offset of 15 points:[^step4-mac]
 - A way to take back live mode and keep the pairing.
 - A line for live mode in the policy file.
 
+# Step 5: pointer actions
+
+## What the pointer is used for
+
+A month of agent sessions on the owner's Mac made 215 pointer requests,
+a few per cent of all requests:[^pointer-use]
+
+| Action | Requests | Notes |
+|---|---:|---|
+| click | 198 | 121 by the real mouse, 71 in the background; median 1.3 s |
+| scroll | 12 | 8 in the background; median 1.4 s |
+| drag | 3 | one session; median 2.9 s |
+| double-click, right-click | 1 each | |
+| hover | 0 | |
+
+About half named an element and half gave a point. So `click` gets the
+care; `scroll` is second; right-click and double-click are rare and have
+no substitute, so they are forms of `click`; `drag` is rare and stays;
+hover is left to the CLI. A click costs about 1.3 s where a press costs
+0.2 to 0.3, so an early reply is worth more here than it was for
+presses.
+
+## The lines
+
+| Line | What it does |
+|---|---|
+| `click <el>` | clicks the element's click point |
+| `click twice <el>`, `click right <el>` | a double-click; a right-click, whose menu items come back to press |
+| `click real <el>` | with the real mouse, without trying the background first |
+| `click <x>,<y>` | a point in the window, in its own points |
+| `scroll <el> <direction> [amount]` | scrolls over it: `up`, `down`, `left`, `right`; 300 points unless an amount is given |
+| `drag <el> to <el>` | drags one onto the other; either end may be a point |
+
+- The words after `click` combine: `click real right <el>`.
+- For these lines an element is a ref or a label in double quotes. A
+  label without quotes isn't taken, as it is after `press`: `click Real
+  time` would otherwise click something called "time" with the real
+  mouse.
+- A point is of use to a model that has seen the window, which comes
+  with pictures in step 6; until then `--describe` shows the element
+  forms only.
+- A drag names its two ends and Otto moves through the points between,
+  as `drag` does today (at least 12 moves, eased). Stops on the way
+  aren't built: three drags in a month. The line leaves room for them,
+  `drag <a> via <p> to <b>`.
+- A drag into another window or app, hover, swipe and long-press are
+  left to the CLI and the MCP tools.
+
+## Answered live
+
+- `pointer` takes `live`, as `act` and `menu-select` do, and a pointer
+  request cuts the wait before it like any action.
+- On the Mac a click or scroll that goes to the window in the
+  background answers after its first read; whether it showed an effect,
+  and the note when it didn't, come on the last line, since the route
+  compares the window's pixels after its wait. A reply sent early there
+  is never followed by a second try with the real mouse: the route
+  gives up before its wait when the events can't be sent, and after it
+  only for a right-click whose menu didn't show.[^pointer-use]
+- One sent with the real mouse answers after its first read too, and
+  the pixel watch for a click on a canvas, which is most of a real
+  click's wait, no longer holds the reply.
+- What the reply can't shorten is what comes before the wait: a
+  background click focuses the window without raising it, pauses 150 ms
+  and takes its pictures, about 0.8 s in all; a real click takes its
+  turn, raises the app, clicks and puts the cursor back, about 0.6 s.
+  So a click's reply should come at about 0.6 to 0.7 s where the whole
+  click takes 1.2 to 1.8 s.[^pointer-use]
+- A right-click answers once, when its menu has been read, so the items
+  are in the reply. So does a drag that ends in another window.
+- On Linux the pointer is always the real one, through the compositor,
+  and acts at once, so its early read is the ordinary one, not the
+  patient one a press through accessibility needs.
+
+## The front, with the real mouse
+
+A step with the real mouse brings the app forward and, when its wait
+ends, gives the front back to the app the owner had there. That is per
+action, and live makes the actions come faster: with four real clicks
+in one live session, each sent as soon as the last had answered, the
+owner's app came back in front for about a quarter of a second between
+every two clicks.[^step5-mac]
+
+The owner's decision, asked by his Mac session with those numbers:
+"keep the target app in front, go ahead". What is built is the smaller
+of the two versions that session proposed:
+
+- When a live wait is cut by a request that itself asks for real input,
+  the front isn't given back: the app that had it is remembered for the
+  agent, and the next real-input step takes that over as the app to
+  give the front back to. The front goes back once, when a wait ends
+  without being cut that way: uncut, cut by a command that doesn't use
+  real input, or let finish by a read.
+- The turn with the mouse and keyboard is released after every step, as
+  before. Another session waits no longer than it did, and nothing new
+  is refused.
+- If the remembered app isn't taken over within a second and a half
+  (the next request failed before it reached the mouse, or the
+  connection dropped), the front is given back then.
+- If the owner brings another app forward himself during the run, the
+  front is his: nothing is given back over him, and the remembered app
+  is dropped.
+- Without `live` every step gives the front back as it always did.
+
+## What the replies say
+
+- The notes about the background route get a few words each: a click
+  that showed nothing says that nothing visible changed, that it may
+  still have worked, and that `click real <el>` uses the real mouse;
+  one that went by the real mouse says so.
+- A line stopped because the user moved the mouse or typed ends with
+  "Wait a moment before writing it again", so that a model doesn't
+  fight the owner for the mouse; the note after three failures of the
+  same line backs it.
+- The refusals that say "`click` it instead" now name a line that
+  exists. Two on Linux still said a click was something "Linux desktop
+  apps can't do yet", which stopped being so when the pointer came;
+  they say to click.
+
+## Step 5 measured on Linux
+
+On the fixture in Sway, where the pointer is a virtual one in the
+private desktop:[^step5-linux]
+
+| Line | Reply |
+|---|---|
+| `click "Click canvas"` | `= … "No clicks yet" → "Clicked at 39,35"` |
+| `click right "Right-click me"` | the menu added, its two items in a `~` line; `press "Mark as done"` then gives "Chosen: done" |
+| `drag "Drag me" to "Nothing dropped"` | `= … "Nothing dropped" → "Dropped: token"`, after 1.1 s, most of it the drag itself |
+| `scroll "rows-scroll" down` | the rows that came into view added and those that left removed |
+| `click Click canvas` | refused: a ref, a quoted label or a point |
+
+- A click answers in 177 ms, its read 60 ms after the click, where the
+  usual wait and `quick` both take about 310 ms.
+- The fixture task with the PC's model and the three new lines in its
+  prompt (1,524 characters): 12 of 12 right in 1.7 to 2.2 s, as before,
+  and the model didn't reach for the pointer where a press would do.
+- GTK makes an empty tooltip window as the pointer passes over things,
+  and it shows in a reply as `+ e48 group id=GtkTooltipWindow`. Left as
+  it is.
+
+## Step 5 measured on the Mac
+
+At c066fb6, which built as written with no errors or warnings and
+passed its 682 unit tests. Usual and `quick` through `otto mcp`, live
+through `--live --json`, the three taken in turn, medians in
+milliseconds:[^step5-mac]
+
+| Action | Usual | `quick` | Live: reply | Live: done |
+|---|---:|---:|---:|---:|
+| click on a button, background | 1148 | 1124 | 872 | 1114 |
+| click on the canvas, same point, background | 1789 | 1760 | 914 | 1754 |
+| double-click on the canvas | 1894 | 1832 | 1010 | 1841 |
+| click on the canvas, real mouse | 1629 | 1627 | 774 | 1592 |
+| scroll the rows, background | 729 | 709 | 428 | 668 |
+| scroll the rows, real wheel | 1125 | 1113 | 836 | 1058 |
+| the drag | 2813 | 2840 | 1966 | 2802 |
+
+- The change is in the reply whenever there is one: the button's label,
+  "Clicked at …" for a click at a new point, the ten rows that moved,
+  "Dropped: token". The notes and the verdict are on the last line every
+  time: `backgroundUnconfirmed` for a click that showed nothing, the
+  front given back after a real one.
+- A background click's reply comes at about 0.9 s, later than the
+  0.6 to 0.7 guessed: the preparation before the event is sent is most
+  of it, and live doesn't touch that. A real click's comes sooner, at
+  about 0.8 s, and is half its whole time.
+- `quick` makes no difference to a pointer action on the Mac, as before.
+- A right-click with `--live` answers once, at about 1.6 s, with its
+  menu's items among the changes.
+- Without `live`, every pointer action reports what 2.3.0 reports, in
+  the same time.
+- The lines by hand through `otto live` all did what they say; a click
+  on a text field answered "the real mouse was used, as text fields
+  don't take background clicks; set <el> <text> puts text in one
+  without a click".
+- `scroll "Row 1" down` after the list had scrolled was refused as
+  ambiguous: "Row 1" itself was out of view and "Row 14" to "Row 17",
+  which contain it, were in view. A label that matches exactly now
+  comes before ones that contain it, in view or not. On the Mac a
+  static text has no label and holds its words as its value, so "a
+  label that matches exactly" includes the value of an element that has
+  no label; the first version, labels only, passed on Linux and changed
+  nothing on the Mac.
+- Flows, with no model in memory: fixture and apps 8 passed, 3 skipped;
+  Mac, Catalyst and iOS passed first time.
+
+The chain of four real clicks in one live session, Chrome in front,
+the front app sampled every 20 ms:[^step5-mac]
+
+| The next click sent | The fixture in front, per click | Chrome back between clicks |
+|---|---:|---:|
+| as soon as the reply arrives | about 0.5 to 0.6 s | 0.25 to 0.28 s |
+| 0.5 s after the reply | about 1.0 to 1.1 s | 0.24 to 0.29 s |
+| 1.5 s after the reply | about 1.3 to 1.4 s, the whole wait | 0.9 to 1.0 s |
+
+So with a host that sends the next click at once, the owner's app comes
+back for a quarter of a second between every two clicks: four flips in
+3.2 s. The Mac session's smaller proposal, after measuring: keep the
+front when a live wait is cut by another real-input command on the same
+connection, and still release the turn after every click, so that no
+other session waits longer than today. The owner said to keep the target
+app in front, and that version is what was built (above).
+
+With it, at 6b140b2:[^step5-mac]
+
+| The next click sent | The fixture in front | Chrome back |
+|---|---|---|
+| as soon as the reply arrives | one stretch of 3.7 s | once, 0.9 s after the last reply |
+| 0.5 s after the reply | one stretch of 5.1 s | once, after the last |
+| 1.5 s after the reply | four stretches of about 1.3 s | about 1 s between, as before |
+
+- A `press` after two real clicks gave the front back about 70 ms after
+  it was sent, a `look` about 190 ms after.
+- The host killed after the second reply: the front back about 85 ms
+  later. A third line naming a ref that doesn't exist: refused at once,
+  and the front back 1.47 s later, the hand-off's patience.
+- Another session's real click on another app between two of the run's
+  clicks waited 0.4 s for its turn, clicked, and gave the front back to
+  the owner's app as it would have without the run.
+- Another app opened in the middle of the run kept the front; nothing
+  was given back over it.
+- Without `live`, four real clicks handed the front back four times, as
+  in 2.3.0.
+
+
 [^interview]: The owner's decisions on otto live
 [^mac-runs]: Model runs on the Mac
 [^pc-runs]: Model runs on the PC
@@ -1196,5 +1464,8 @@ At 40f456c, with the caption moved by an offset of 15 points:[^step4-mac]
 [^step3-linux]: Step 3 measured on Linux
 [^step3-mac]: Step 3 measured on the Mac
 [^step4-mac]: Step 4 seen on the Mac
+[^pointer-use]: What agents used the pointer for on the Mac
+[^step5-linux]: Step 5 measured on Linux
+[^step5-mac]: Step 5 measured on the Mac
 [^step1-linux]: Step 1 measured on Linux
 [^step1-mac]: Step 1 measured on the Mac

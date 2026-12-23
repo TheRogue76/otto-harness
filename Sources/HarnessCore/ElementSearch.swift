@@ -151,9 +151,14 @@ public enum ElementSearch {
         case reading
     }
 
-    /// Picks the one element a selector means, preferring visible matches, then for `acting`
-    /// actionable ones, then those whose label is the text, then those whose label, value or
-    /// identifier is. Throws with the candidates when it's ambiguous.
+    /// Picks the one element a selector means. Reading takes exact matches first (those whose
+    /// label is the text or, with no label, whose value is), in view or not; then of those left,
+    /// the ones in view; then those whose label is the text; then those whose label, value or
+    /// identifier is. Acting takes the ones in view, unless nothing in view is an exact match or
+    /// can be acted on while something out of view is an exact match, when it takes the exact
+    /// matches instead; then the ones that can be acted on; then those whose label is the text;
+    /// then those whose label, value or identifier is. A step that would leave none is skipped.
+    /// Throws with the candidates when it's ambiguous.
     package static func single(
         _ hits: [Hit], selector: ElementSelector, purpose: Purpose = .acting, describe: (Hit) -> String
     ) throws -> Hit {
@@ -165,14 +170,30 @@ public enum ElementSearch {
             let kept = pool.filter(keep)
             if !kept.isEmpty { pool = kept }
         }
-        narrow { $0.visible != nil }
-        if purpose == .acting {
-            narrow { TreeShaper.interactiveRoles.contains($0.raw.role) || !TreeShaper.meaningfulActions($0.raw.actions).isEmpty }
+        let text = selector.text?.lowercased()
+        let exact: (Hit) -> Bool = { hit in
+            guard let text else { return false }
+            let label = hit.raw.label.flatMap { $0.isEmpty ? nil : $0 }
+            return (label ?? hit.raw.value)?.lowercased() == text
         }
-        if pool.count > 1, let text = selector.text?.lowercased() {
+        let actionable: (Hit) -> Bool = {
+            TreeShaper.interactiveRoles.contains($0.raw.role) || !TreeShaper.meaningfulActions($0.raw.actions).isEmpty
+        }
+        switch purpose {
+        case .reading:
+            narrow(exact)
+        case .acting:
+            let inView = hits.filter { $0.visible != nil }
+            if !inView.contains(where: { exact($0) || actionable($0) }), hits.contains(where: { $0.visible == nil && exact($0) }) {
+                narrow(exact)
+            }
+        }
+        narrow { $0.visible != nil }
+        if purpose == .acting { narrow(actionable) }
+        if pool.count > 1, let text {
             narrow { $0.raw.label?.lowercased() == text }
         }
-        if pool.count > 1, let text = selector.text?.lowercased() {
+        if pool.count > 1, let text {
             narrow { [$0.raw.label, $0.raw.value, $0.raw.identifier].compactMap { $0?.lowercased() }.contains(text) }
         }
         guard pool.count == 1 else {

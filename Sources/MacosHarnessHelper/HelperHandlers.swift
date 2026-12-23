@@ -158,7 +158,11 @@ enum HelperHandlers {
         router.register(CollectMethod.self) { params, context in try await CollectService.collect(params, context: actionContext(context)) }
         router.register(ClipboardMethod.self) { _, _ in try await MainActor.run { try Clipboard.read() } }
         router.register(PointerMethod.self) { params, context in
-            try await PointerService.pointer(params, context: actionContext(context))
+            try await LiveAction.run(live: params.live, context: context) { live in
+                var acting = actionContext(context)
+                acting.live = live
+                return try await PointerService.pointer(params, context: acting)
+            }
         }
         router.register(MenuMethod.self) { params, context in try await MenuService.menu(params, context: actionContext(context)) }
         router.register(MenuSelectMethod.self) { params, context in

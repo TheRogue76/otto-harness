@@ -34,6 +34,19 @@ struct BackgroundInputTests {
         #expect(BackgroundInput.gesture(for: params(.click, toTarget: Target(app: "Finder"))) == nil)
     }
 
+    @Test func clicksScrollsAndDragsInTheirWindowAnswerLive() {
+        for action in [PointerAction.click, .doubleClick, .scroll, .drag] {
+            #expect(PointerService.answersLive(action, dropsElsewhere: false, onSimulator: false))
+        }
+        #expect(!PointerService.answersLive(.drag, dropsElsewhere: true, onSimulator: false))
+        for action in [PointerAction.rightClick, .hover, .longPress, .swipe] {
+            #expect(!PointerService.answersLive(action, dropsElsewhere: false, onSimulator: false))
+        }
+        for action in PointerAction.allCases {
+            #expect(!PointerService.answersLive(action, dropsElsewhere: false, onSimulator: true))
+        }
+    }
+
     @Test func aLeftClickPrimesThenPresses() {
         let point = CGPoint(x: 100, y: 50)
         let single = BackgroundClick.plan(at: point, count: 1, button: .left)

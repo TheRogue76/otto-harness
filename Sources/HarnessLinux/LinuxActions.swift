@@ -401,7 +401,7 @@ extension LinuxDesktop {
                 if names.allSatisfy({ $0.isEmpty || $0.contains(".") }) {
                     throw RPCError(
                         code: RPCErrorCode.failed,
-                        message: "\(name) offers no accessibility actions, as GTK 4 check buttons don't; it can only be clicked, which Linux desktop apps can't do yet."
+                        message: "\(name) offers no accessibility actions, as GTK 4 check buttons don't; `click` it instead."
                     )
                 }
                 throw RPCError(code: RPCErrorCode.failed, message: "\(name) has no \(wanted == "AXPress" ? "press" : wanted) action.")

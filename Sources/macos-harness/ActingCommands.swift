@@ -36,7 +36,8 @@ struct DiffOptions: ParsableArguments {
     var quick = false
 }
 
-/// The hidden `--live` flag of the commands that go through `act`.
+/// The hidden `--live` flag of the commands that go through `act`, and of `click`, `scroll` and
+/// `drag`.
 struct LiveOptions: ParsableArguments {
     @Flag(help: .hidden)
     var live = false
@@ -58,7 +59,7 @@ struct ElementActionRunner {
                 let result = try connection.call(ActMethod.self, params)
                 return output.json ? try Output.json(result) : print(Render.action(result))
             }
-            try LiveRun.run(params, on: connection, json: output.json)
+            try LiveRun.run(ActMethod.self, params, on: connection, json: output.json)
         }
     }
 }
@@ -75,10 +76,11 @@ enum LiveRun {
         var later: [JSONValue]
     }
 
-    static func run(_ params: ActMethod.Params, on connection: HarnessConnection, json: Bool) throws {
+    static func run<M: RPCMethod>(_ method: M.Type, _ params: M.Params, on connection: HarnessConnection, json: Bool) throws
+    where M.Result == ActionResult {
         let sent = Date()
         func since() -> Int { Int(Date().timeIntervalSince(sent) * 1000) }
-        let result = try connection.call(ActMethod.self, params)
+        let result = try connection.call(method, params)
         let replyMilliseconds = since()
         if !json { print(Render.liveReply(result, milliseconds: replyMilliseconds)) }
         var later: [JSONValue] = []

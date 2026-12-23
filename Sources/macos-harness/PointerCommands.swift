@@ -38,6 +38,18 @@ enum PointerRunner {
             output.json ? try Output.json(result) : print(Render.action(result))
         }
     }
+
+    /// Runs `params`, answered live with its later lines when `live` is given, as the element
+    /// commands' `--live` does.
+    static func run(_ params: PointerMethod.Params, live: LiveOptions, output: OutputOptions) throws {
+        guard live.live else { return try run(params, output: output) }
+        var params = params
+        params.quick = nil
+        params.live = true
+        try reportingErrors(json: output.json) {
+            try LiveRun.run(PointerMethod.self, params, on: HarnessConnection.openAnnouncingPairing(), json: output.json)
+        }
+    }
 }
 
 struct Click: ParsableCommand {
@@ -56,6 +68,7 @@ struct Click: ParsableCommand {
     var real = false
     @OptionGroup var modifiers: ModifierOptions
     @OptionGroup var diff: DiffOptions
+    @OptionGroup var live: LiveOptions
     @OptionGroup var output: OutputOptions
 
     func run() throws {
@@ -63,7 +76,7 @@ struct Click: ParsableCommand {
         try PointerRunner.run(
             .init(target: target.target, action: action, element: element.selector, point: point.point,
                   modifiers: modifiers.list, diff: !diff.noDiff, real: real ? true : nil, quick: diff.quick ? true : nil),
-            output: output
+            live: live, output: output
         )
     }
 }
@@ -163,6 +176,7 @@ struct Drag: ParsableCommand {
     @OptionGroup var target: TargetOptions
     @OptionGroup var modifiers: ModifierOptions
     @OptionGroup var diff: DiffOptions
+    @OptionGroup var live: LiveOptions
     @OptionGroup var output: OutputOptions
 
     func run() throws {
@@ -176,7 +190,7 @@ struct Drag: ParsableCommand {
                   to: destination.isEmpty ? nil : destination, toPoint: destinationPoint,
                   toTarget: target.target.drop(app: toApp, window: toWindow), modifiers: modifiers.list,
                   hold: hold, duration: duration, diff: !diff.noDiff, quick: diff.quick ? true : nil),
-            output: output
+            live: live, output: output
         )
     }
 }
@@ -194,6 +208,7 @@ struct Scroll: ParsableCommand {
     @Flag(help: "Use the real wheel without trying the background first.") var real = false
     @OptionGroup var target: TargetOptions
     @OptionGroup var diff: DiffOptions
+    @OptionGroup var live: LiveOptions
     @OptionGroup var output: OutputOptions
 
     func run() throws {
@@ -201,7 +216,7 @@ struct Scroll: ParsableCommand {
         try PointerRunner.run(
             .init(target: target.target, action: .scroll, element: element.selector, point: point.point,
                   dx: left - right, dy: up - down, diff: !diff.noDiff, real: real ? true : nil, quick: diff.quick ? true : nil),
-            output: output
+            live: live, output: output
         )
     }
 }

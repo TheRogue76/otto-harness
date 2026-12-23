@@ -18,6 +18,24 @@ public enum LiveLines {
         }
     }
 
+    /// Where a pointer command acts: an element, or a point in the window, in its own points.
+    public enum PointerTarget: Equatable, Sendable {
+        case element(Target)
+        case point(Point)
+
+        /// The selector the helper takes for it; nil for a point.
+        public var selector: ElementSelector? {
+            guard case .element(let target) = self else { return nil }
+            return target.selector
+        }
+
+        /// The point the helper takes for it; nil for an element.
+        public var point: Point? {
+            guard case .point(let point) = self else { return nil }
+            return point
+        }
+    }
+
     /// One command a host wrote.
     public enum Command: Equatable, Sendable {
         /// Lists the window, or only what is inside the element with this ref.
@@ -33,6 +51,13 @@ public enum LiveLines {
         case waitFor(String)
         /// Waits until the last action's wait has ended.
         case waitUntilSettled
+        /// Clicks once, twice or with the right button, with the real mouse when `real`.
+        case click(PointerAction, PointerTarget, real: Bool)
+        /// Scrolls over a target by these amounts, as `pointer` takes them: positive `dx` left,
+        /// positive `dy` up.
+        case scroll(PointerTarget, dx: Double, dy: Double)
+        /// Drags from one target onto another.
+        case drag(PointerTarget, to: PointerTarget)
     }
 
     /// What one line of input is.
@@ -54,7 +79,7 @@ public enum LiveLines {
     }
 
     /// The command words, in the order they're listed.
-    public static let commandWords = ["look", "press", "select", "set", "type", "key", "menu", "read", "wait"]
+    public static let commandWords = ["look", "press", "select", "set", "type", "key", "click", "scroll", "drag", "menu", "read", "wait"]
 
     /// The reply to each line read behind one that failed.
     public static let notRun = "not run: the line before it failed"
@@ -72,6 +97,11 @@ public enum LiveLines {
     public static let failureLimit = 400
 
     private static let elementNeeded = "a ref like e12 or a label in double quotes"
+
+    private static let pointerTargets = "a ref, a label in double quotes, or a point like 120,45"
+
+    /// How far `scroll` goes when no amount is given, in points.
+    public static let scrollAmount: Double = 300
 
     /// What one line of a host's input says.
     public static func parse(_ line: String) -> Parsed {
@@ -114,6 +144,12 @@ public enum LiveLines {
                 return .problem("menu needs menu titles separated by >, like menu File > Save")
             }
             return .command(.menu(path))
+        case "click":
+            return click(argument ?? "")
+        case "scroll":
+            return scroll(argument ?? "")
+        case "drag":
+            return drag(argument ?? "")
         case "wait":
             guard let argument, !argument.isEmpty else { return .command(.waitUntilSettled) }
             let wanted = unquoted(argument)
@@ -209,6 +245,111 @@ public enum LiveLines {
             return .problem("set needs text after the element, like set e3 hello, or set e3 \"\" to empty it")
         }
         return .command(.act(.setValue, element: target, text: unquoted(String(after.dropFirst()))))
+    }
+
+    /// `click [twice] [right] [real] <target>`, from what follows the command word.
+    private static func click(_ argument: String) -> Parsed {
+        var rest = Substring(argument).drop { $0.isWhitespace }
+        var words: Set<String> = []
+        while true {
+            let word = rest.prefix { !$0.isWhitespace }
+            let lowered = word.lowercased()
+            guard ["twice", "right", "real"].contains(lowered) else { break }
+            guard words.insert(lowered).inserted else { return .problem("click takes \(lowered) once") }
+            rest = rest.dropFirst(word.count).drop { $0.isWhitespace }
+        }
+        if words.contains("twice"), words.contains("right") {
+            return .problem("click takes twice or right, not both: a right-click is one click")
+        }
+        guard !rest.isEmpty else { return .problem("click needs a target: \(pointerTargets)") }
+        guard let (target, after) = pointerTarget(rest) else { return .problem("click takes \(pointerTargets)") }
+        guard after.allSatisfy(\.isWhitespace) else { return .problem("click takes one target; nothing goes after it") }
+        let action: PointerAction = words.contains("twice") ? .doubleClick : words.contains("right") ? .rightClick : .click
+        return .command(.click(action, target, real: words.contains("real")))
+    }
+
+    private static let scrollDirections = ["up", "down", "left", "right"]
+
+    /// `scroll <target> <direction> [amount]`, from what follows the command word.
+    private static func scroll(_ argument: String) -> Parsed {
+        let start = Substring(argument).drop { $0.isWhitespace }
+        let example = "like scroll e12 down"
+        guard !start.isEmpty else { return .problem("scroll needs a target, then a direction, \(example)") }
+        guard let (target, after) = pointerTarget(start) else {
+            let first = start.prefix { !$0.isWhitespace }.lowercased()
+            if scrollDirections.contains(first) { return .problem("scroll needs a target before the direction, \(example)") }
+            return .problem("scroll takes \(pointerTargets)")
+        }
+        let words = after.split(whereSeparator: \.isWhitespace)
+        guard after.first?.isWhitespace == true, let direction = words.first?.lowercased() else {
+            return .problem("scroll needs a direction after the target: up, down, left or right")
+        }
+        guard scrollDirections.contains(direction) else { return .problem("scroll's direction is up, down, left or right") }
+        guard words.count <= 2 else { return .problem("scroll takes a target, a direction and an amount; nothing goes after the amount") }
+        var amount = scrollAmount
+        if words.count == 2 {
+            guard let given = Double(words[1]), given.isFinite, given > 0 else {
+                return .problem("scroll's amount is a positive number of points, like scroll e12 down 300")
+            }
+            amount = given
+        }
+        switch direction {
+        case "up": return .command(.scroll(target, dx: 0, dy: amount))
+        case "down": return .command(.scroll(target, dx: 0, dy: -amount))
+        case "left": return .command(.scroll(target, dx: amount, dy: 0))
+        default: return .command(.scroll(target, dx: -amount, dy: 0))
+        }
+    }
+
+    /// `drag <target> to <target>`, from what follows the command word.
+    private static func drag(_ argument: String) -> Parsed {
+        let start = Substring(argument).drop { $0.isWhitespace }
+        let example = "like drag e1 to e2"
+        guard !start.isEmpty else { return .problem("drag needs two targets, \(example)") }
+        guard let (from, after) = pointerTarget(start) else { return .problem("drag takes \(pointerTargets)") }
+        let words = after.drop { $0.isWhitespace }
+        let joiner = words.prefix { !$0.isWhitespace }
+        guard after.first?.isWhitespace == true, joiner.lowercased() == "to" else {
+            return .problem("drag needs to between its two targets, \(example)")
+        }
+        let second = words.dropFirst(joiner.count)
+        let destination = second.drop { $0.isWhitespace }
+        guard !destination.isEmpty else { return .problem("drag needs a target after to, \(example)") }
+        guard second.first?.isWhitespace == true, let (to, end) = pointerTarget(destination) else {
+            return .problem("drag takes \(pointerTargets)")
+        }
+        guard end.allSatisfy(\.isWhitespace) else { return .problem("drag takes two targets; nothing goes after the second") }
+        return .command(.drag(from, to: to))
+    }
+
+    /// The pointer target `text` starts with, and what follows it: a ref, a label in double
+    /// quotes, either in angle brackets, or a point `x,y`; nil when it starts with none of them.
+    static func pointerTarget(_ text: Substring) -> (PointerTarget, Substring)? {
+        if let (target, after) = bracketedElement(text) { return (.element(target), after) }
+        if text.first == "\"" {
+            guard let (label, after) = quotedLabel(text) else { return nil }
+            return (.element(.label(label)), after)
+        }
+        if let (point, after) = point(text) { return (.point(point), after) }
+        let word = String(text.prefix { !$0.isWhitespace })
+        guard isRef(word) else { return nil }
+        return (.element(.ref(word)), text.dropFirst(word.count))
+    }
+
+    /// The point `x,y` `text` starts with, spaces allowed around the comma, and what follows it;
+    /// nil when it doesn't start with one.
+    private static func point(_ text: Substring) -> (Point, Substring)? {
+        func number(_ text: Substring) -> (Double, Substring)? {
+            let digits = text.prefix { ($0.isASCII && $0.isNumber) || $0 == "." }
+            guard digits.contains(where: \.isNumber), let value = Double(digits) else { return nil }
+            return (value, text.dropFirst(digits.count))
+        }
+        guard let (x, afterX) = number(text) else { return nil }
+        let comma = afterX.drop { $0 == " " || $0 == "\t" }
+        guard comma.first == "," else { return nil }
+        guard let (y, afterY) = number(comma.dropFirst().drop { $0 == " " || $0 == "\t" }) else { return nil }
+        guard afterY.first?.isWhitespace ?? true else { return nil }
+        return (Point(x: x, y: y), afterY)
     }
 
     /// The label inside the double quotes `text` starts with, unescaped, and what follows the
@@ -343,7 +484,7 @@ extension LiveLines {
     }
 
     /// The kinds of notice live lines leave out.
-    static let unwrittenNotices: Set<String> = ["notFrontmost", "outsideTree"]
+    static let unwrittenNotices: Set<String> = ["notFrontmost", "outsideTree", "frontRestored", "cursor"]
 
     /// The messages of the notices a line shows, in the live wording.
     static func messages(_ notices: [Notice]) -> [String] {
@@ -359,14 +500,20 @@ extension LiveLines {
         "changedOutOfView": "elements out of view changed",
         "pixelsOnly": "only the window's pixels changed",
         "focusUnknown": "it isn't known what has the focus, so the keys went to the window",
+        "backgroundUnconfirmed": "nothing visible changed after the background click; it may still have worked. If it didn't, click real uses the real mouse",
+        "backgroundNoEffect": "the real mouse was used",
+        "backgroundOff": "the real mouse was used: background clicks are turned off",
     ]
 
-    /// A notice's message in the live wording: wording of its own for the common kinds, the
-    /// helper's message without the commands it names for a listing's notes, and otherwise the
-    /// helper's message.
+    /// A notice's message in the live wording: wording of its own for the common kinds and for a
+    /// click that skipped the background (by why), the helper's message without the commands it
+    /// names for a listing's notes, and otherwise the helper's message.
     static func message(_ notice: Notice) -> String {
         if let wording = noticeWording[notice.kind] { return wording }
         switch notice.kind {
+        case "backgroundSkipped":
+            guard notice.message.hasPrefix("Text fields") else { return "the real mouse was used, as sheets don't take background clicks" }
+            return "the real mouse was used, as text fields don't take background clicks; set <el> <text> puts text in one without a click"
         case "offscreen":
             let count = notice.message.prefix { $0 != ";" }
             return count + "; a label still finds them"
@@ -470,13 +617,21 @@ extension LiveLines {
         (SelectorAdvice.severalMatch, "Use one of these refs."),
     ]
 
+    /// The ending of the message for real input stopped because the user moved the mouse, typed,
+    /// or the app left the front.
+    static let stoppedPartway = "so the action stopped partway."
+
+    /// What a failure that ends with `stoppedPartway` says after it.
+    static let waitAMoment = " Wait a moment before writing it again."
+
     /// A message on one line, at most `failureLimit` characters, its closing advice in the live
-    /// wording.
+    /// wording; real input stopped by the user also says to wait a moment.
     public static func failure(message: String) -> String {
         var message = refMessage(message) ?? message
         if let (helper, live) = advice.first(where: { message.hasSuffix($0.0) }) {
             message = String(message.dropLast(helper.count)) + live
         }
+        if message.hasSuffix(stoppedPartway) { message += waitAMoment }
         let flat = message.split(omittingEmptySubsequences: false) { $0 == "\n" || $0 == "\r" || $0 == "\r\n" }.joined(separator: " ")
         guard flat.count > failureLimit else { return flat }
         return String(flat.prefix(failureLimit - 1)) + "…"
@@ -523,6 +678,9 @@ extension LiveLines {
         set <el> <text>   replace a field's text or a control's value
         type <text>       type at the keyboard focus
         key <keys>        send a key or shortcut: return, tab, escape, \(exampleShortcut)
+        click <el>        click it with the mouse when press can't reach it; click twice <el>; click right <el> opens a menu whose items come back to press
+        scroll <el> <dir> scroll over it: up, down, left or right
+        drag <el> to <el> drag one thing onto another
         menu <path>       choose a menu bar command, written like: menu File > Save
         read <el>         the whole text of one element
         wait <text>       wait until that text shows in the window

@@ -121,6 +121,13 @@ private func startServer(_ requests: Requests, gate: any PairingGate = OpenGate(
             return result()
         }
     }
+    router.register(PointerMethod.self) { params, context in
+        requests.record(PointerMethod.name, params)
+        return try await LiveAction.run(live: params.live, context: context) { reply in
+            reply?.reply(result())
+            return result()
+        }
+    }
     router.register(ReadMethod.self) { params, _ in
         requests.record(ReadMethod.name, params)
         return ReadMethod.Result(app: app, window: window, element: UINode(ref: "e5", role: "AXTextArea"), text: "Body\ntext", links: [], notices: [])
@@ -238,9 +245,9 @@ private func failedTimes(_ count: Int) -> String {
 
     @Test func anUnknownWordIsAFailedLine() async throws {
         let requests = Requests()
-        let run = try await session(["click e3", "look"], requests)
+        let run = try await session(["hover e3", "look"], requests)
         #expect(run.lines.count == 2)
-        #expect(run.lines.first?.hasPrefix(#"! "click" isn't a command; the commands are look"#) == true)
+        #expect(run.lines.first?.hasPrefix(#"! "hover" isn't a command; the commands are look"#) == true)
         #expect(run.lines.last == "! not run: the line before it failed")
         #expect(requests.methods.isEmpty)
         #expect(!run.succeeded)
@@ -268,6 +275,39 @@ private func failedTimes(_ count: Int) -> String {
         #expect(menu.path == ["File", "Save As…"])
         #expect(menu.app == "Fixture")
         #expect(menu.live == true)
+    }
+
+    @Test func pointerLinesReachTheHelper() async throws {
+        let requests = Requests()
+        let run = try await session(["click e5", #"click right "Menu""#, "click real 10,20", "click twice e6", "scroll e7 down", "scroll e8 left 100", "drag e1 to 30,40"], requests)
+        #expect(run.lines == Array(repeating: "= ok", count: 7))
+        #expect(requests.methods == Array(repeating: PointerMethod.name, count: 7))
+        let pointer = requests.params(PointerMethod.self)
+        #expect(pointer.map(\.action) == [.click, .rightClick, .click, .doubleClick, .scroll, .scroll, .drag])
+        #expect(pointer[0].element == ElementSelector(ref: "e5") && pointer[0].point == nil && pointer[0].real == nil)
+        #expect(pointer[1].element == ElementSelector(text: "Menu"))
+        #expect(pointer[2].element == nil && pointer[2].point == Point(x: 10, y: 20) && pointer[2].real == true)
+        #expect(pointer[3].element == ElementSelector(ref: "e6"))
+        #expect(pointer[4].element == ElementSelector(ref: "e7") && pointer[4].dx == 0 && pointer[4].dy == -300)
+        #expect(pointer[5].dx == 100 && pointer[5].dy == 0)
+        #expect(pointer[6].element == ElementSelector(ref: "e1") && pointer[6].to == nil && pointer[6].toPoint == Point(x: 30, y: 40))
+        #expect(pointer.allSatisfy { $0.live == true && $0.diff && $0.quick == nil && $0.toTarget == nil && $0.modifiers.isEmpty })
+        #expect(pointer.allSatisfy { $0.target == Target(app: "Fixture") })
+    }
+
+    @Test func aDragToALabelSendsItAsTheDestination() async throws {
+        let requests = Requests()
+        let run = try await session([#"drag 5,6 to "Trash""#], requests)
+        #expect(run.lines == ["= ok"])
+        let drag = try #require(requests.params(PointerMethod.self).first)
+        #expect(drag.point == Point(x: 5, y: 6) && drag.element == nil)
+        #expect(drag.to == ElementSelector(text: "Trash") && drag.toPoint == nil)
+    }
+
+    @Test func aPointerLineCutsTheActionBeforeIt() async throws {
+        let run = try await session(["press h1", "click e5"])
+        #expect(run.lines == ["= ok", #"~ k1 text "0" → "cut""#, "= ok"])
+        #expect(run.seconds < 10)
     }
 
     @Test func readAndWaitForText() async throws {
@@ -399,12 +439,12 @@ private func announce(gate: any PairingGate = OpenGate(), knowsLiveStart: Bool =
     }
 
     @Test func anotherLineOrASuccessStartsTheCountAgain() async throws {
-        let other = try await sessionOneAtATime(["press x1", "press x1", "click e3", "press x1", "press x1"])
+        let other = try await sessionOneAtATime(["press x1", "press x1", "hover e3", "press x1", "press x1"])
         #expect(other.lines.count == 5)
         #expect(other.lines.allSatisfy { !$0.contains("This line has failed") })
         let success = try await sessionOneAtATime(["press x1", "press x1", "look", "press x1", "press x1"])
         #expect(success.lines == [noElement, noElement, #"= e0 window "Fixture" | e3 button "Add""#, noElement, noElement])
-        let problems = try await sessionOneAtATime(["click e3", "click e3", "click e3"])
+        let problems = try await sessionOneAtATime(["hover e3", "hover e3", "hover e3"])
         #expect(problems.lines.last?.hasSuffix("This line has failed 3 times; look, then try another way.") == true)
     }
 }

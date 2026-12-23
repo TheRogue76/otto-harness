@@ -121,9 +121,6 @@ enum BackgroundInput {
         }
     }
 
-    /// Makes the window key without raising it, then sends the gesture and settles `result`; true
-    /// when something changed after the window became key: the tree, a window, an opened context
-    /// menu or, failing those, the window's pixels.
     /// What happened to a gesture sent in the background.
     enum Outcome: Equatable {
         /// Something changed: the tree, a window, a context menu or the pixels.
@@ -139,9 +136,17 @@ enum BackgroundInput {
         case unchecked
     }
 
+    /// Makes the window key without raising it (for a click), then sends the gesture and settles
+    /// `result`, judging it by what changed after the window became key: the tree, a window, an
+    /// opened context menu or, failing those, the window's pixels.
+    /// With `live`, the settle is paced by the notifications the app posts from just before the
+    /// gesture is sent, and `live` gets the early reply after the first read; the pixel comparison
+    /// and its notice, and whether there was an effect, come after it, in `result` only. A reply
+    /// sent early is never followed by the real mouse: `.notSent` comes before the settle, and
+    /// `.noMenu` is for a right-click, which the caller doesn't send live.
     static func attempt(
         _ gesture: Gesture, app: AppRef, window: WindowService.Window, at point: CGPoint,
-        before: Settle.Capture?, result: inout ActionResult
+        before: Settle.Capture?, live: LiveReply? = nil, result: inout ActionResult
     ) async -> Outcome {
         var baseline = before
         if case .click = gesture, SkyLight.focusWithoutRaise(pid: app.pid, window: window.info.id) {
@@ -155,8 +160,9 @@ enum BackgroundInput {
             picture = await look(window, app: app)
         }
         guard let baseline else { return await sendUnchecked(gesture, app: app, window: window, at: point, result: &result) }
+        let changes = await ActionService.watchChanges(diff: true, quick: nil, live: live != nil, window: window, app: app)
         guard await send(gesture, app: app, window: window, at: point) else { return .notSent }
-        await Settle.finish(&result, before: baseline, window: window, app: app, watchPixels: false)
+        await Settle.finish(&result, before: baseline, window: window, app: app, watchPixels: false, changes: changes, live: live)
         if !result.changes.isEmpty || result.notices.contains(where: { ["windowOpened", "windowClosed", "changedOutOfView"].contains($0.kind) }) {
             return .effect
         }

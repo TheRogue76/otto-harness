@@ -9,8 +9,10 @@ import Testing
 struct LabelMatchTests {
     private static let window = CGRect(x: 0, y: 0, width: 400, height: 300)
 
-    private func node(_ role: String, title: String? = nil, value: String? = nil, actions: [String] = [], y: Double) -> RawNode {
-        RawNode(role: role, title: title, value: value, actions: actions, frame: CGRect(x: 10, y: y, width: 40, height: 20))
+    private func node(
+        _ role: String, title: String? = nil, value: String? = nil, identifier: String? = nil, actions: [String] = [], y: Double
+    ) -> RawNode {
+        RawNode(role: role, title: title, value: value, identifier: identifier, actions: actions, frame: CGRect(x: 10, y: y, width: 40, height: 20))
     }
 
     private func hits(_ text: String, in children: [RawNode]) -> (ElementSelector, [ElementSearch.Hit]) {
@@ -40,6 +42,45 @@ struct LabelMatchTests {
         #expect(try ElementSearch.single(found, selector: selector, purpose: .reading) { _ in "" }.raw.value == "Count")
     }
 
+    @Test func aControlIsNamedByTheTextBesideIt() throws {
+        for (text, role, identifier, actions) in [("Name", "AXTextField", "name-field", []), ("Enabled", "AXCheckBox", "enabled-toggle", ["AXPress"])] {
+            let (selector, found) = hits(text, in: [
+                node("AXStaticText", value: text, y: 10),
+                node(role, identifier: identifier, actions: actions, y: 40),
+            ])
+            #expect(found.count == 2)
+            #expect(try ElementSearch.single(found, selector: selector, purpose: .acting) { _ in "" }.raw.identifier == identifier)
+            #expect(try ElementSearch.single(found, selector: selector, purpose: .reading) { _ in "" }.raw.role == "AXStaticText")
+        }
+    }
+
+    @Test func anExactTextInViewBeatsAButtonOutOfViewThatContainsIt() throws {
+        let (selector, found) = hits("Save", in: [
+            node("AXStaticText", value: "Save", y: 10),
+            node("AXButton", title: "Save All", actions: ["AXPress"], y: 900),
+        ])
+        #expect(found.count == 2)
+        #expect(try ElementSearch.single(found, selector: selector, purpose: .acting) { _ in "" }.raw.value == "Save")
+    }
+
+    @Test func anActionablePartialMatchInViewBeatsAnExactTextOutOfView() throws {
+        let (selector, found) = hits("Save", in: [
+            node("AXButton", title: "Save All", actions: ["AXPress"], y: 10),
+            node("AXStaticText", value: "Save", y: 900),
+        ])
+        #expect(found.count == 2)
+        #expect(try ElementSearch.single(found, selector: selector, purpose: .acting) { _ in "" }.raw.title == "Save All")
+    }
+
+    @Test func amongExactMatchesActingPrefersWhatCanBeActedOn() throws {
+        let (selector, found) = hits("Save", in: [
+            node("AXStaticText", value: "Save", y: 10),
+            node("AXButton", title: "Save", actions: ["AXPress"], y: 40),
+        ])
+        #expect(found.count == 2)
+        #expect(try ElementSearch.single(found, selector: selector, purpose: .acting) { _ in "" }.raw.role == "AXButton")
+    }
+
     @Test func aSingleMatchIsTakenEitherWay() throws {
         let (selector, found) = hits("Total", in: [node("AXStaticText", value: "Total due", y: 10)])
         for purpose in [ElementSearch.Purpose.acting, .reading] {
@@ -60,6 +101,70 @@ struct LabelMatchTests {
         }
         #expect(throws: RPCError(code: RPCErrorCode.notFound, message: "Nothing matches “OK”. \(SelectorAdvice.nothingMatches)")) {
             try ElementSearch.single([], selector: selector, purpose: .reading) { _ in "" }
+        }
+    }
+
+    @Test func anExactLabelOutOfViewBeatsLabelsInViewThatContainIt() throws {
+        let (selector, found) = hits("Row 1", in: [node("AXStaticText", title: "Row 1", y: -200)] + (14...17).map {
+            node("AXStaticText", title: "Row \($0)", y: Double($0 - 14) * 30 + 10)
+        })
+        #expect(found.count == 5)
+        #expect(found.filter { $0.visible == nil }.map(\.raw.title) == ["Row 1"])
+        for purpose in [ElementSearch.Purpose.acting, .reading] {
+            #expect(try ElementSearch.single(found, selector: selector, purpose: purpose) { _ in "" }.raw.title == "Row 1")
+        }
+    }
+
+    @Test func anUnlabelledValueOutOfViewBeatsValuesInViewThatContainIt() throws {
+        let (selector, found) = hits("Row 1", in: [node("AXStaticText", value: "Row 1", y: -200)] + (14...17).map {
+            node("AXStaticText", value: "Row \($0)", y: Double($0 - 14) * 30 + 10)
+        })
+        #expect(found.count == 5)
+        #expect(found.filter { $0.visible == nil }.map(\.raw.value) == ["Row 1"])
+        for purpose in [ElementSearch.Purpose.acting, .reading] {
+            #expect(try ElementSearch.single(found, selector: selector, purpose: purpose) { _ in "" }.raw.value == "Row 1")
+        }
+    }
+
+    @Test func aLabelledElementsValueIsntAnExactMatch() throws {
+        let (selector, found) = hits("0", in: [
+            node("AXCheckBox", title: "Secondary Functions", value: "0", actions: ["AXPress"], y: 10),
+            node("AXButton", title: "0", actions: ["AXPress"], y: 40),
+            node("AXStaticText", value: "0", y: 70),
+        ])
+        #expect(found.count == 3)
+        #expect(try ElementSearch.single(found, selector: selector, purpose: .acting) { _ in "" }.raw.role == "AXButton")
+        #expect(try ElementSearch.single(found, selector: selector, purpose: .reading) { _ in "" }.raw.role == "AXButton")
+    }
+
+    @Test func ofTwoExactLabelsTheOneInViewWins() throws {
+        let (selector, found) = hits("Row 1", in: [
+            node("AXStaticText", title: "Row 1", value: "hidden", y: -200),
+            node("AXStaticText", title: "Row 1", value: "shown", y: 40),
+            node("AXStaticText", title: "Row 14", y: 70),
+        ])
+        #expect(found.count == 3)
+        for purpose in [ElementSearch.Purpose.acting, .reading] {
+            #expect(try ElementSearch.single(found, selector: selector, purpose: purpose) { _ in "" }.raw.value == "shown")
+        }
+    }
+
+    @Test func withoutAnExactLabelWhatIsInViewStillComesFirst() throws {
+        let (selector, found) = hits("Row", in: [
+            node("AXStaticText", title: "Row 1", y: -200),
+            node("AXStaticText", title: "Row 14", y: 10),
+        ])
+        #expect(found.count == 2)
+        #expect(try ElementSearch.single(found, selector: selector) { _ in "" }.raw.title == "Row 14")
+        let (several, inView) = hits("Row 1", in: [
+            node("AXStaticText", title: "Row 10", y: -200),
+            node("AXStaticText", title: "Row 14", y: 10),
+            node("AXStaticText", title: "Row 15", y: 40),
+        ])
+        #expect(inView.count == 3)
+        #expect(throws: RPCError(code: RPCErrorCode.ambiguous, message: "2 elements match “Row 1”: e14; e15. \(SelectorAdvice.severalMatch)")) {
+            var refs = ["e14", "e15"].makeIterator()
+            return try ElementSearch.single(inView, selector: several) { _ in refs.next() ?? "" }
         }
     }
 }
