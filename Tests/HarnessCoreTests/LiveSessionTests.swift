@@ -40,10 +40,14 @@ private func change(_ label: String) -> UIChange {
     UIChange(kind: "changed", node: UINode(ref: "k1", role: "AXStaticText", label: label), before: UINode(ref: "k1", role: "AXStaticText", label: "0"))
 }
 
+private let editorFocus = FocusMove(element: UINode(ref: "e122", role: "AXTextField", value: "notes.txt"), selectedText: "notes")
+
 /// What an action does, by the ref it names: `e1` replies early with a change, sends another and
 /// ends; `s1` replies early, sends `late` after 300 ms (or `cut` when cut), then watches for 20 s
 /// unless hurried; `h1` replies early and waits 20 s unless cut; `n1` replies early and ends with
-/// no change seen; `x1` fails; `x2` matches nothing; anything else answers once.
+/// no change seen; `m1` replies early with the focus in an editor; `m2` replies early, sends only
+/// the focus and ends with no change seen; `x1` fails; `x2` matches nothing; anything else answers
+/// once.
 private func act(_ ref: String?, reply: LiveReply?) async throws -> ActionResult {
     switch ref {
     case "e1":
@@ -62,6 +66,16 @@ private func act(_ ref: String?, reply: LiveReply?) async throws -> ActionResult
         reply?.send([change(reply?.isCut == true ? "cut" : "slept")])
     case "n1":
         reply?.reply(result())
+        return result(effect: "noChange")
+    case "m1":
+        var moved = result()
+        moved.focus = editorFocus
+        reply?.reply(moved)
+    case "m2":
+        reply?.reply(result())
+        try await Task.sleep(for: .milliseconds(50))
+        reply?.send([], focus: editorFocus)
+        try await Task.sleep(for: .milliseconds(50))
         return result(effect: "noChange")
     case "x1":
         throw RPCError(code: RPCErrorCode.notFound, message: "No element x1.\nTake a new listing.")
@@ -141,6 +155,32 @@ private func session(
 
 private func session(_ lines: [String], _ requests: Requests = Requests()) async throws -> Run {
     try await session(LiveInputQueue(lines, ended: true), requests)
+}
+
+/// Runs a session that is given each of `lines` only once the line before it has had its reply.
+private func sessionOneAtATime(_ lines: [String]) async throws -> Run {
+    let input = LiveInputQueue(Array(lines.prefix(1)))
+    let next = Mutex(1)
+    return try await session(input) { line in
+        guard line.hasPrefix("= ") || line.hasPrefix("! ") else { return }
+        let index = next.withLock { index in
+            defer { index += 1 }
+            return index
+        }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) {
+            if index < lines.count {
+                input.append(lines[index])
+            } else {
+                input.finish()
+            }
+        }
+    }
+}
+
+private let noElement = "! No element x1. Take a new listing."
+
+private func failedTimes(_ count: Int) -> String {
+    noElement + " This line has failed \(count) times; look, then try another way."
 }
 
 @Suite struct LiveSessionTests {
@@ -273,6 +313,35 @@ private func session(_ lines: [String], _ requests: Requests = Requests()) async
         }
         #expect(run.lines == ["! No element x1. Take a new listing.", #"= e0 window "Fixture" | e3 button "Add""#])
         #expect(run.succeeded)
+    }
+}
+
+@Suite struct LiveHonestyRunTests {
+    @Test func aReplyWithAFocusSaysWhereItWent() async throws {
+        let run = try await session(["press m1"])
+        #expect(run.lines == [#"= focus is now in e122 textfield "notes.txt", with "notes" selected"#])
+        #expect(run.seconds < 10)
+    }
+
+    @Test func aLaterFocusIsALineAndNoVerdictFollows() async throws {
+        let run = try await session(["press m2"])
+        #expect(run.lines == ["= ok", #"~ focus is now in e122 textfield "notes.txt", with "notes" selected"#])
+        #expect(run.seconds < 10)
+    }
+
+    @Test func aLineThatKeepsFailingSaysSo() async throws {
+        let run = try await sessionOneAtATime(["press x1", " press x1", "press x1", "press x1 "])
+        #expect(run.lines == [noElement, noElement, failedTimes(3), failedTimes(4)])
+    }
+
+    @Test func anotherLineOrASuccessStartsTheCountAgain() async throws {
+        let other = try await sessionOneAtATime(["press x1", "press x1", "click e3", "press x1", "press x1"])
+        #expect(other.lines.count == 5)
+        #expect(other.lines.allSatisfy { !$0.contains("This line has failed") })
+        let success = try await sessionOneAtATime(["press x1", "press x1", "look", "press x1", "press x1"])
+        #expect(success.lines == [noElement, noElement, #"= e0 window "Fixture" | e3 button "Add""#, noElement, noElement])
+        let problems = try await sessionOneAtATime(["click e3", "click e3", "click e3"])
+        #expect(problems.lines.last?.hasSuffix("This line has failed 3 times; look, then try another way.") == true)
     }
 }
 

@@ -325,6 +325,99 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
         #expect(!text.hasSuffix("\n"))
         #expect(text.contains("\nmenu <path>       choose a menu bar command, written like: menu File > Save\n"))
         #expect(text.contains(#"<el> is the element's label in double quotes, like "Save", or its ref from a listing, like e12; use the ref when a label is shared or missing."#))
-        #expect(text.contains("\nA reply that starts with = says what changed. One that starts with ! says why the line failed: the lines before it ran, and the lines after it were not run. A line that starts with ~ is a change that landed after the reply.\n"))
+        #expect(text.hasSuffix("\nA reply that starts with = says what changed, and where the keyboard focus went if it moved. One that starts with ! says why the line failed: the lines before it ran, and the lines after it were not run. A line that starts with ~ is a change that landed after the reply."))
+        #expect(text.contains("\nselect <el>       select a row or item, such as a file in a list by its name\n"))
+        #expect(!text.contains("Write several lines at once"))
+    }
+}
+
+private let editor = FocusMove(element: UINode(ref: "e122", role: "AXTextField", value: "notes.txt", hit: Point(x: 1, y: 1)), selectedText: "notes")
+
+@Suite struct LiveHonestyTests {
+    @Test func theFocusItemComesAfterTheChanges() {
+        let outline = UIChange(
+            kind: "changed", node: UINode(ref: "e54", role: "AXOutline", label: "list view", focused: false),
+            before: UINode(ref: "e54", role: "AXOutline", label: "list view", focused: true)
+        )
+        let removed = UIChange(kind: "removed", node: UINode(ref: "e68", role: "AXTextField", value: "notes.txt"))
+        var result = action(changes: [outline, removed], notices: [Notice(kind: "sheet", message: "A sheet opened.")])
+        result.focus = editor
+        #expect(LiveLines.reply(result) == #"e54 outline "list view" lost focus; - e68 textfield "notes.txt"; focus is now in e122 textfield "notes.txt", with "notes" selected; A sheet opened."#)
+    }
+
+    @Test func aFocusAloneIsReported() {
+        var result = action()
+        result.effect = "noChange"
+        result.focus = FocusMove(element: UINode(ref: "e9", role: "AXTextField", label: "Name"))
+        #expect(LiveLines.reply(result) == #"focus is now in e9 textfield "Name""#)
+        #expect(LiveLines.reports(result))
+        result.focus?.selectedText = ""
+        #expect(LiveLines.reply(result) == #"focus is now in e9 textfield "Name""#)
+        let later = LaterChanges(request: 1, milliseconds: 300, done: true, effect: "noChange", focus: editor)
+        #expect(LiveLines.later(later, reported: false) == #"focus is now in e122 textfield "notes.txt", with "notes" selected"#)
+        #expect(LiveLines.reports(later))
+    }
+
+    @Test func longSelectedTextIsClippedAndFlattened() {
+        let long = FocusMove(element: UINode(ref: "e3", role: "AXTextArea"), selectedText: "one\n" + String(repeating: "x", count: 60))
+        let item = LiveLines.reply({ var result = action(); result.focus = long; return result }())
+        #expect(item == "focus is now in e3 textarea, with \"one ⏎ \(String(repeating: "x", count: 34))…\" selected")
+    }
+
+    @Test func noticesTakeTheLiveWording() {
+        let wording = [
+            "editing": "not kept until editing ends: key tab or key return",
+            "notEditing": "the field shows the text but isn't being edited, so the app may not keep it; to edit a name in a list, select it and send key return",
+            "outsideTree": "the text went into a field outside this window's listing",
+            "fieldHoldsText": "nothing else changed, but the field now holds the text",
+            "fieldUnreadable": "the field's value can't be read",
+            "unconfirmed": "the app didn't confirm it; it may be showing a dialog",
+            "changedOutOfView": "elements out of view changed",
+            "pixelsOnly": "only the window's pixels changed",
+            "focusUnknown": "it isn't known what has the focus, so the keys went to the window",
+        ]
+        for (kind, live) in wording {
+            #expect(LiveLines.reply(action(notices: [Notice(kind: kind, message: "The helper's long message naming `snapshot`.")])) == live)
+            let later = LaterChanges(request: 1, notices: [Notice(kind: kind, message: "Long.")], milliseconds: 300)
+            #expect(LiveLines.later(later, reported: true) == live)
+        }
+        #expect(LiveLines.reply(action(notices: [Notice(kind: "windowOpened", message: "A window opened: \"Save\".")])) == #"A window opened: "Save"."#)
+        #expect(LiveLines.reply(action(notices: [Notice(kind: "notFrontmost", message: "Behind.")])) == "ok")
+    }
+
+    @Test func aListingsNotesTakeTheLiveWording() {
+        let notices = [
+            Notice(kind: "offscreen", message: "12 elements are scrolled or clipped out of view; `find` still searches them."),
+            Notice(kind: "rowsOutOfView", message: "Tables show only their rows on screen; 30 more are scrolled out of view. `read` on a table gives its columns and every row, and `collect` with item row returns each row once."),
+            Notice(kind: "editing", message: "Long."),
+            Notice(kind: "panel", message: "A panel is open."),
+        ]
+        #expect(LiveLines.listing(snapshot(text("e1", "x"), notices: notices)) == [
+            #"e1 text "x""#,
+            "(note: 12 elements are scrolled or clipped out of view; a label still finds them)",
+            "(note: Tables show only their rows on screen; 30 more are scrolled out of view. read <ref> on the table gives every row)",
+            "(note: not kept until editing ends: key tab or key return)",
+            "(note: A panel is open.)",
+        ].joined(separator: " | "))
+    }
+
+    @Test func theRefMessagesSayLookAgain() {
+        #expect(LiveLines.failure(message: RefAdvice.unknown("e12", for: "Fixture")) == "Unknown ref e12: look again for the refs there are now.")
+        #expect(LiveLines.failure(message: RefAdvice.unknown("a4", for: "Pixel 8", device: true)) == "Unknown ref a4: look again for the refs there are now.")
+        #expect(LiveLines.failure(message: RefAdvice.stale("e12", of: "Text Editor")) == "e12 is from before the helper restarted: look again.")
+        #expect(LiveLines.failure(message: RefAdvice.gone("e12", in: "Fixture")) == "e12 no longer exists: look again.")
+        let mention = "e12 is a button; take a new snapshot."
+        #expect(LiveLines.failure(message: mention) == mention)
+        let wrapped = "Couldn't press: \(RefAdvice.gone("e12", in: "Fixture"))"
+        #expect(LiveLines.failure(message: wrapped) == wrapped)
+    }
+
+    @Test func aSelectedRowIsListed() {
+        let root = UINode(ref: "e1", role: "AXOutline", label: "list view", children: [
+            UINode(ref: "e64", role: "AXRow", children: [UINode(ref: "e66", role: "AXTextField", value: "ideas.txt")]),
+            UINode(ref: "e65", role: "AXRow", selected: true, children: [UINode(ref: "e68", role: "AXTextField", value: "notes.txt")]),
+            UINode(ref: "e70", role: "AXGroup", selected: true, children: [text("e71", "x")]),
+        ])
+        #expect(LiveLines.listing(snapshot(root)) == #"e1 outline "list view" | e66 textfield "ideas.txt" | e65 row selected | e68 textfield "notes.txt" | e71 text "x""#)
     }
 }

@@ -77,11 +77,12 @@ public enum AppControl {
         if let window {
             changes = await ActionService.watchChanges(diff: params.diff, quick: nil, live: context.live != nil, window: window, app: app)
         }
+        let focusBefore = Settle.FocusBefore(app: app)
         try ActionService.check(AX.perform(item, "AXPress"), doing: "choose \(path)", notices: &notices)
 
         var result = ActionResult(app: app, window: window?.info, element: nil, performed: "chose \(path) in \(app.name)", via: "AX", notices: notices)
         if let before, let window {
-            await Settle.finish(&result, before: before, window: window, app: app, changes: changes, live: context.live)
+            await Settle.finish(&result, before: before, window: window, app: app, changes: changes, live: context.live, focusBefore: focusBefore)
         }
         if tookFocus, let typed = UserActivity.typedSince(focusTaken, appName: app.name) {
             result.notices.append(typed)

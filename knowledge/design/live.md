@@ -34,6 +34,10 @@ sources:
     resource: "The owner's Mac session on main at 6d46ad7, 23 December 2026 (macOS 27.2): a Finder window in list view, then icon view, on a test folder of three files it made and removed, read with `otto-dev`'s commands and the helper's `axtree` and `axattrs` spikes, with a row selected, the rename editor open, and after a rename"
     title: How Finder's list, selection and rename editor look to accessibility
     author: claude-code (the owner's Mac session)
+  - id: step3-linux
+    resource: "`live/honest-replies` on the PC, 23 December 2026, the debug build in a headless Sway desktop on the GTK 4 fixture (and the sheet under KWin): scripted `otto live` sessions, and the fixture task 18 times with Qwen4-35B-A3B through basalt 0.7.3 driving `otto live`"
+    title: Step 3 measured on Linux
+    author: claude-code/claude-fable-5-2
   - id: step1-linux
     resource: "`live/reply-early` on the PC, 22 December 2026, the debug build in a headless Sway desktop: each action 7 times by default and with `quick` through `otto mcp`, and with `--live --json` through the CLI's own clock; a throwaway GTK 4 app whose buttons change one label at once and another after 0 to 300 ms, pressed 20 times at 0, 50 and 100 ms and 4 times at every delay, by default and with `--live`"
     title: Step 1 measured on Linux
@@ -853,6 +857,35 @@ cells; the name is a text field in the first cell.[^finder-facts]
 - The reply paragraph says that a reply also tells where the keyboard
   focus went.
 
+## Step 3 measured on Linux
+
+On the fixture, in scripted sessions:[^step3-linux]
+
+| Line | Before | Now |
+|---|---|---|
+| `press "Show Sheet"` | `= ok`, then `~ nothing changed` | `= Opened window 96558447 “Sheet”.` |
+| `press "Done"` in the sheet | `= ok` | `= The window closed.` |
+| `read "Count"` | `= Reset Count` | `= Count` |
+| `press e999` | "…take a new snapshot of harness-fixture." | `! e999 is from before the helper restarted: look again.` |
+| the same failing line, third time | the same reply | the reply, then `This line has failed 3 times; look, then try another way.` |
+| a listing's note | "…`find` still searches them." | `…; a label still finds them` |
+
+- The focus is reported where the toolkit says where it is. Under KWin
+  the press that opens the sheet answers with the focus in the sheet's
+  field, and the press that closes it with the focus back on a button
+  of the main window. Under Sway GTK marks nothing as focused or
+  active, so nothing is said.
+- `select` through a row has only its unit tests: the fixture's rows
+  aren't a list that takes a selection, so `select "Row 2"` is refused
+  there as before.
+- The fixture task with the PC's model, 18 runs across the three ways
+  of writing: 18 right, 1.25 to 2.40 s, and no line that wasn't a
+  command.
+- The fixture flows pass unchanged.
+
+The Mac's numbers for step 3, and the Finder rename, go here when its
+session has run them.
+
 ## Left out of this step
 
 - The role words in the "N elements match" refusal (`checkbox`,
@@ -871,5 +904,6 @@ cells; the name is a text field in the first cell.[^finder-facts]
 [^step2-linux]: Step 2 measured on Linux
 [^finder-facts]: How Finder's list, selection and rename editor look to accessibility
 [^step2-mac]: Step 2 measured on the Mac
+[^step3-linux]: Step 3 measured on Linux
 [^step1-linux]: Step 1 measured on Linux
 [^step1-mac]: Step 1 measured on the Mac

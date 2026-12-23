@@ -225,6 +225,7 @@ extension ActionService {
         var foreground: RealInputSession?
         var menuTurn: UUID?
         var changes = await watchChanges(diff: params.diff, quick: params.quick, live: context.live != nil, window: window, app: app)
+        let focusBefore: Settle.FocusBefore? = window.isSimulator ? nil : Settle.FocusBefore(app: app)
         switch params.action {
         case .press:
             if let action = try? pressAction(for: target, name: name) {
@@ -296,28 +297,16 @@ extension ActionService {
                 try setValue(value, on: target, name: name)
             }
             performed = "set \(name) to “\(value)”"
-            if isText {
+            if isText, !window.isSimulator, !hasKeyboardFocus(target.element, app: app) {
+                notices.append(Notice(kind: "notEditing", message: "The field shows the text but isn't being edited, so the app may not keep it. A name in a list is edited by selecting it and sending `key return`, then typing."))
+            } else if isText {
                 notices.append(Notice(kind: "editing", message: "The field is still being edited; many apps save it only when editing ends. If labels elsewhere don't show the new text, send `key tab` or `key return`."))
             }
         case .focus:
             try check(AX.set(target.element, "AXFocused", kCFBooleanTrue), doing: "focus \(name)", notices: &notices)
             performed = "focused \(name)"
         case .select:
-            if isSettable(target.element, "AXSelected") {
-                try check(AX.set(target.element, "AXSelected", kCFBooleanTrue), doing: "select \(name)", notices: &notices)
-                if (AX.attribute(target.element, "AXSelected") as? Bool) == false {
-                    try? await Task.sleep(for: .milliseconds(200))
-                    if (AX.attribute(target.element, "AXSelected") as? Bool) == false {
-                        throw RPCError(code: RPCErrorCode.failed, message: "\(name) says it can be selected, but stayed unselected; `click` it instead.")
-                    }
-                }
-            } else if let action = pressActionName(actions: target.raw.actions, role: target.raw.role) {
-                try check(AX.perform(target.element, action), doing: "select \(name)", notices: &notices)
-            } else {
-                let offered = target.raw.actions.isEmpty ? "none" : target.raw.actions.map { $0.replacingOccurrences(of: "AX", with: "").lowercased() }.joined(separator: ", ")
-                throw RPCError(code: RPCErrorCode.failed, message: "\(name) can't be selected through accessibility (its actions: \(offered)); `click` it instead.")
-            }
-            performed = "selected \(name)"
+            performed = try await select(target, name: name, window: window, notices: &notices)
         case .increment, .decrement:
             let action = params.action == .increment ? "AXIncrement" : "AXDecrement"
             guard target.raw.actions.contains(action) else {
@@ -488,7 +477,7 @@ extension ActionService {
             result.screenPoint = Point(x: global.x, y: global.y)
         }
         if let before, settle {
-            await Settle.finish(&result, before: before, window: window, app: app, changes: changes, live: context.live)
+            await Settle.finish(&result, before: before, window: window, app: app, changes: changes, live: context.live, focusBefore: focusBefore)
             if [.type, .paste].contains(params.action), !window.isSimulator, target.raw.subrole != "AXSecureTextField",
                let text = params.value, let value = AX.value(target.element),
                let notice = TypedText.notice(typed: text, pasted: params.action == .paste, field: name, value: value) {
@@ -648,6 +637,139 @@ extension ActionService {
         return nil
     }
 
+    /// The AX action that selects an element by pressing it, as tabs and radio buttons are; nil
+    /// when it has none, since confirming, opening or showing a menu doesn't select.
+    static func selectPressActionName(actions: [String]) -> String? {
+        ["AXPress", "AXPick"].first(where: actions.contains)
+    }
+
+    /// What `select` needs to know of an element above the one it was asked to select.
+    struct SelectionLink: Equatable {
+        var role: String
+        /// Whether the element's `AXSelected` can be set.
+        var selectable: Bool
+        /// The attribute through which its selected children can be set, if any.
+        var chooser: String?
+    }
+
+    /// One way to select an element through what holds it.
+    enum SelectionRoute: Equatable {
+        /// Select the row at this index among the links.
+        case row(Int)
+        /// Set the selected children of the container at this index among the links.
+        case children(Int, attribute: String)
+    }
+
+    /// The ways to select an element through the elements above it, given nearest first, in the
+    /// order to try them: the nearest row whose `AXSelected` can be set, then the nearest
+    /// container whose selected children can be set.
+    static func selectionRoutes(_ links: [SelectionLink]) -> [SelectionRoute] {
+        var routes: [SelectionRoute] = []
+        if let row = links.firstIndex(where: { $0.role == "AXRow" && $0.selectable }) {
+            routes.append(.row(row))
+        }
+        if let index = links.firstIndex(where: { $0.chooser != nil }), let attribute = links[index].chooser {
+            routes.append(.children(index, attribute: attribute))
+        }
+        return routes
+    }
+
+    /// Up to `limit` elements above `element`, nearest first, stopping below the window and the
+    /// application.
+    static func ancestors(of element: AXUIElement, below window: AXUIElement, limit: Int = 6) -> [AXUIElement] {
+        var found: [AXUIElement] = []
+        var current = AX.element(element, "AXParent")
+        while let node = current, found.count < limit, !CFEqual(node, window), !["AXWindow", "AXApplication"].contains(AX.role(node)) {
+            found.append(node)
+            current = AX.element(node, "AXParent")
+        }
+        return found
+    }
+
+    /// What `select` needs to know of `element`, an element above the one it selects.
+    static func selectionLink(_ element: AXUIElement) -> SelectionLink {
+        let role = AX.role(element)
+        return SelectionLink(
+            role: role,
+            selectable: role == "AXRow" && isSettable(element, "AXSelected"),
+            chooser: ["AXSelectedRows", "AXSelectedChildren"].first { isSettable(element, $0) }
+        )
+    }
+
+    /// Sets `AXSelected` on `element`: the set's error, and whether the element then reads as
+    /// selected (or doesn't say), read again after 200 ms when it didn't at once.
+    static func setSelected(_ element: AXUIElement) async -> (error: AXError, selected: Bool) {
+        let error = AX.set(element, "AXSelected", kCFBooleanTrue)
+        guard error == .success || error == .cannotComplete else { return (error, false) }
+        if (AX.attribute(element, "AXSelected") as? Bool) == false {
+            try? await Task.sleep(for: .milliseconds(200))
+            if (AX.attribute(element, "AXSelected") as? Bool) == false { return (error, false) }
+        }
+        return (error, true)
+    }
+
+    /// Sets `child` as the one selected child of `holder` through `attribute`: the set's error,
+    /// and whether `attribute` then holds it, read again after 200 ms when it didn't at once.
+    static func setSelectedChild(_ child: AXUIElement, of holder: AXUIElement, attribute: String) async -> (error: AXError, selected: Bool) {
+        let error = AX.set(holder, attribute, [child] as CFArray)
+        guard error == .success || error == .cannotComplete else { return (error, false) }
+        if AX.elements(holder, attribute).contains(where: { CFEqual($0, child) }) { return (error, true) }
+        try? await Task.sleep(for: .milliseconds(200))
+        return (error, AX.elements(holder, attribute).contains(where: { CFEqual($0, child) }))
+    }
+
+    /// Selects `target`, or else what holds it, and says what was selected: the element itself
+    /// when its `AXSelected` can be set, then the nearest row above it whose `AXSelected` can be
+    /// set, then the nearest container above it whose selected children can be set, then a press
+    /// for tabs and radio buttons; throws when none of them selected anything.
+    static func select(_ target: ResolvedElement, name: String, window: WindowService.Window, notices: inout [Notice]) async throws -> String {
+        var stayedUnselected = false
+        if isSettable(target.element, "AXSelected") {
+            let outcome = await setSelected(target.element)
+            if outcome.selected {
+                try check(outcome.error, doing: "select \(name)", notices: &notices)
+                return "selected \(name)"
+            }
+            stayedUnselected = true
+        }
+        let above = ancestors(of: target.element, below: window.element)
+        let routes = selectionRoutes(above.map { selectionLink($0) })
+        for route in routes {
+            switch route {
+            case .row(let index):
+                let outcome = await setSelected(above[index])
+                if outcome.selected {
+                    try check(outcome.error, doing: "select the row holding \(name)", notices: &notices)
+                    return "selected the row holding \(name)"
+                }
+                stayedUnselected = true
+            case .children(let index, attribute: let attribute):
+                let child = index == 0 ? target.element : above[index - 1]
+                let outcome = await setSelectedChild(child, of: above[index], attribute: attribute)
+                if outcome.selected {
+                    try check(outcome.error, doing: "select \(name)", notices: &notices)
+                    return "selected \(name)"
+                }
+            }
+        }
+        if let action = selectPressActionName(actions: target.raw.actions) {
+            try check(AX.perform(target.element, action), doing: "select \(name)", notices: &notices)
+            return "selected \(name)"
+        }
+        if stayedUnselected {
+            throw RPCError(code: RPCErrorCode.failed, message: "\(name) says it can be selected, but stayed unselected; `click` it instead.")
+        }
+        let offered = target.raw.actions.isEmpty ? "none" : target.raw.actions.map { $0.replacingOccurrences(of: "AX", with: "").lowercased() }.joined(separator: ", ")
+        throw RPCError(code: RPCErrorCode.failed, message: "\(name) can't be selected through accessibility (its actions: \(offered)); `click` it instead.")
+    }
+
+    /// Whether `element` has the app's keyboard focus: it is the app's focused element, or says
+    /// it has the focus.
+    static func hasKeyboardFocus(_ element: AXUIElement, app: AppRef) -> Bool {
+        if let focused = AX.element(AX.application(app.pid), "AXFocusedUIElement"), CFEqual(focused, element) { return true }
+        return (AX.attribute(element, "AXFocused") as? Bool) == true
+    }
+
     static func setValue(_ value: String, on target: ResolvedElement, name: String) throws {
         guard isSettable(target.element, "AXValue") else {
             throw RPCError(code: RPCErrorCode.failed, message: "\(name)'s value can't be set directly; try `type` or `press`.")
@@ -689,8 +811,16 @@ extension ActionService {
 
     /// Makes a named window the app's focused window before keys are posted to the app, since
     /// background keys go to its focused window; refuses when it can't, so they don't land elsewhere.
+    /// Leaves things as they are when the named window is the app's main window and its focused
+    /// one is minor (small and untitled, like Finder's rename editor), since taking the focus from
+    /// that would close it.
     static func focusNamedWindow(_ window: WindowService.Window, of app: AppRef, named: Bool) async throws -> Notice? {
         guard named, !window.info.hasSheet, WindowService.focusedWindowID(of: app) != window.info.id else { return nil }
+        let windows = (try? WindowService.windows(of: app)) ?? []
+        if windows.contains(where: { $0.info.id == window.info.id && $0.info.main }),
+           let focused = windows.first(where: { $0.info.focused }), Settle.isMinor(focused.info) {
+            return nil
+        }
         _ = AX.set(window.element, "AXMain", kCFBooleanTrue)
         _ = AX.set(window.element, "AXFocused", kCFBooleanTrue)
         for _ in 0..<10 {
@@ -803,6 +933,33 @@ extension Settle {
         }
     }
 
+    /// The element that had the app's keyboard focus before an action, for `finish` to tell where
+    /// the focus went.
+    struct FocusBefore {
+        /// The app's focused element then; nil when nothing had the focus.
+        var element: AXUIElement?
+
+        /// The app's focused element now.
+        init(app: AppRef) {
+            element = AX.element(AX.application(app.pid), "AXFocusedUIElement")
+        }
+    }
+
+    /// Where the app's keyboard focus is now, as a result reports it, when it moved off the
+    /// element that had it `before` to one that `shown`, the capture being reported, doesn't hold:
+    /// outside the acted-on window's tree, or in another window; nil otherwise.
+    static func movedFocus(from before: FocusBefore, shown: Capture, window: WindowService.Window, app: AppRef) -> FocusMove? {
+        guard let now = AX.element(AX.application(app.pid), "AXFocusedUIElement") else { return nil }
+        if let previous = before.element, CFEqual(previous, now) { return nil }
+        let focused = ElementResolver.single(now, clip: window.space.frame)
+        var node = TreeShaper(space: window.space, maxNodes: 1, maxDepth: 0, ref: Snapshotter.registrar(for: app))
+            .makeNode(focused.raw, visible: focused.visible)
+        guard !shown.nodes.contains(where: { $0.ref == node.ref }) else { return nil }
+        node.children = []
+        node.omitted = 0
+        return FocusMove(element: node, selectedText: AX.string(now, "AXSelectedText"))
+    }
+
     /// Paces the wait after an action by the accessibility notifications its app posts.
     static let pacer = SettlePacer(quiet: .milliseconds(120), silent: .milliseconds(120))
     /// When a `live` action looks at the window for its early reply: 50 ms after the app's
@@ -837,10 +994,14 @@ extension Settle {
     /// on at the times it would without `changes`, sending each read that differs from what was
     /// last sent; a cut reads once more and stops. A hurry lets those reads run their course and
     /// skips the pixel watch, or ends it when it comes during the watch.
+    /// With `focusBefore`, outside simulators, the early reply, each later line and the result say
+    /// where the app's keyboard focus went when it moved somewhere the changes don't show (see
+    /// `movedFocus`); a later line carries it when it differs from the focus last sent.
     static func finish(
         _ result: inout ActionResult, before: Capture, window: WindowService.Window, app: AppRef, subject: String = "The window",
-        watchPixels: Bool = true, changes: ChangeWatch? = nil, live: LiveReply? = nil
+        watchPixels: Bool = true, changes: ChangeWatch? = nil, live: LiveReply? = nil, focusBefore: FocusBefore? = nil
     ) async {
+        let focusFrom = window.isSimulator ? nil : focusBefore
         let started = Date()
         let original = before.signature
         var previous = original
@@ -888,6 +1049,7 @@ extension Settle {
                 var early = result
                 early.settledMilliseconds = Int(Date().timeIntervalSince(started) * 1000)
                 reportChanges(&early, before: before, after: after, window: window)
+                if let focusFrom { early.focus = movedFocus(from: focusFrom, shown: after, window: window, app: app) }
                 live.reply(early)
                 if case .open = first.look, Duration.seconds(first.began.timeIntervalSince(started)) < interval {
                     previous = original
@@ -912,9 +1074,14 @@ extension Settle {
             let current = Capture.take(window: window, app: app)
             let signature = current.signature
             after = current
-            if let live, let last = sent, signature != last.signature {
-                live.send(diff(before: last.nodes, after: current.nodes))
-                sent = current
+            if let live, let last = sent {
+                let focus = focusFrom.flatMap { movedFocus(from: $0, shown: current, window: window, app: app) }
+                if signature != last.signature {
+                    live.send(diff(before: last.nodes, after: current.nodes), focus: focus)
+                    sent = current
+                } else if let focus {
+                    live.send([], focus: focus)
+                }
             }
             if live?.isCut == true {
                 cutShort = true
@@ -930,6 +1097,7 @@ extension Settle {
         }
         result.settledMilliseconds = Int(Date().timeIntervalSince(started) * 1000)
         reportChanges(&result, before: before, after: after, window: window)
+        if let focusFrom { result.focus = movedFocus(from: focusFrom, shown: after, window: window, app: app) }
     }
 
     /// Puts what changed between `before` and `after` into `result`: windows that opened or

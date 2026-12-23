@@ -87,6 +87,13 @@ public final class LiveSession {
     private var reported = false
     private var lastSucceeded = true
     private var lost = false
+    /// The line being handled, trimmed.
+    private var current = ""
+    /// The last line that failed, trimmed, and how many times running it has failed.
+    private var failing: (line: String, count: Int)?
+
+    /// How many times running a line fails before its failure says so.
+    static let repeatedFailures = 3
 
     /// A session on `connection` for the window `target` names, reading `input` and passing each
     /// line it writes to `write`.
@@ -114,6 +121,7 @@ public final class LiveSession {
     }
 
     private func handle(_ line: String) {
+        current = line.trimmingCharacters(in: .whitespacesAndNewlines)
         switch LiveLines.parse(line) {
         case .blank: return
         case .problem(let message): fail(message)
@@ -212,11 +220,16 @@ public final class LiveSession {
     private func succeed(_ text: String) {
         write(LiveLines.line(.reply, text))
         lastSucceeded = true
+        failing = nil
     }
 
-    /// Writes the failure, then a `not run` line for each line already read behind it.
+    /// Writes the failure, saying so when the same line has failed `repeatedFailures` times
+    /// running, then a `not run` line for each line already read behind it.
     private func fail(_ text: String) {
-        write(LiveLines.line(.failure, text))
+        let count = failing?.line == current ? (failing?.count ?? 0) + 1 : 1
+        failing = (current, count)
+        let note = count >= Self.repeatedFailures ? " This line has failed \(count) times; look, then try another way." : ""
+        write(LiveLines.line(.failure, text + note))
         lastSucceeded = false
         for line in input.takeReadLines() where LiveLines.parse(line) != .blank {
             write(LiveLines.line(.failure, LiveLines.notRun))

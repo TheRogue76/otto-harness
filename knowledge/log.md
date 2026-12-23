@@ -1,5 +1,9 @@
 # Knowledge log
 
+## 2026-12-23
+
+* **Update**: [Otto live](/design/live.md) and [Platform quirks](/research/implementation-notes.md): step 3, focus and honest results, is built on Linux: `select` reaches the row, an action says where the focus went when the changes don't, Linux reports a window that opened or closed, a label means the element labelled so before one whose value matches, live notices get short wording of their own, and `--describe` no longer invites several commands a turn. What Finder's list and rename editor look like to accessibility, from the Mac. The Mac's rerun of step 2 on 934e2c2. The Mac half of step 3 not built on a Mac yet.
+
 ## 2026-12-22
 
 * **Update**: [Otto live](/design/live.md), [Actions](/design/actions.md), [Journal and policy](/design/journal-and-policy.md) and [Platform quirks](/research/implementation-notes.md): step 2 is built on Linux, the hidden `otto live` with its lines for elements, keys and menus; a read after an action waits for the window, an action cuts the wait before it, a failed line stops the ones behind it, `menu-select` answers live, and the journal's time is the request's start to the millisecond. The PC's model does the fixture task through it in 1.8 to 2.5 s against 2.9 s, 24 runs of 24 right. GTK ignores a second press of a button within 250 ms, so the Linux helper holds it; and a live press's reply on Linux now waits for GTK's click, since an empty reply at 70 ms made a model press a third time. The Mac built it as written; its model runs changed three lines of `--describe`. App Nap off for launched apps is step 9.
