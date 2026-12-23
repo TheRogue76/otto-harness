@@ -141,7 +141,10 @@ extension PointerService {
             let seen = Set(result.changes.map(\.node.ref))
             result.changes += contextMenuItems(app: app, window: window).filter { !seen.contains($0.node.ref) }
         }
-        if let notice = await session.finish(keepFront: params.action == .hover || params.action == .rightClick, holdOpenMenu: params.action == .rightClick) {
+        if let notice = await session.finish(
+            keepFront: params.action == .hover || params.action == .rightClick, holdOpenMenu: params.action == .rightClick,
+            handingOn: liveReply?.isCutForRealInput == true
+        ) {
             result.notices.append(notice)
         }
         ActionEffect.judge(&result, step: .pointer(params.action), checked: params.diff)

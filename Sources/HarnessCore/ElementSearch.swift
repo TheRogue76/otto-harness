@@ -151,9 +151,10 @@ public enum ElementSearch {
         case reading
     }
 
-    /// Picks the one element a selector means, preferring visible matches, then for `acting`
-    /// actionable ones, then those whose label is the text, then those whose label, value or
-    /// identifier is. Throws with the candidates when it's ambiguous.
+    /// Picks the one element a selector means, preferring those whose label is the text, in view
+    /// or not, then visible matches, then for `acting` actionable ones, then those whose label is
+    /// the text, then those whose label, value or identifier is. Throws with the candidates when
+    /// it's ambiguous.
     package static func single(
         _ hits: [Hit], selector: ElementSelector, purpose: Purpose = .acting, describe: (Hit) -> String
     ) throws -> Hit {
@@ -164,6 +165,9 @@ public enum ElementSearch {
         func narrow(_ keep: (Hit) -> Bool) {
             let kept = pool.filter(keep)
             if !kept.isEmpty { pool = kept }
+        }
+        if let text = selector.text?.lowercased() {
+            narrow { $0.raw.label?.lowercased() == text }
         }
         narrow { $0.visible != nil }
         if purpose == .acting {

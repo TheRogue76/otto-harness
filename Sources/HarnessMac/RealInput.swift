@@ -177,6 +177,62 @@ public enum RealInput {
     }
 }
 
+/// The front a live run of real-input steps hands from one step to the next: when a step's wait
+/// is cut by the same agent's next real-input request, the step leaves its app in front and holds
+/// here the app that had the front before it, for the next step to give back when the run ends.
+/// What isn't taken within `patience` is given back once the mouse and keyboard are free (see
+/// `RealInputSession.giveBackFront(to:from:named:keepFront:)`), or dropped if they aren't free
+/// within `busyLimit`.
+actor FrontHandOff {
+    /// What a step handed on: the app to give the front back to, and the step's app, which it
+    /// left in front.
+    struct Held: Sendable, Equatable {
+        var previous: pid_t
+        var target: pid_t
+        var targetName: String
+    }
+
+    static let shared = FrontHandOff()
+    /// How long a held front waits for the next step to take it.
+    static let patience: Duration = .milliseconds(1500)
+    /// How long an untaken front waits for another session's turn to end before it is dropped.
+    static let busyLimit: Duration = .seconds(30)
+
+    private var held: [String: (id: UUID, front: Held)] = [:]
+
+    /// Holds `front` for the agent `owner`, replacing whatever it held.
+    func hold(_ front: Held, for owner: String) {
+        let id = UUID()
+        held[owner] = (id, front)
+        Task { await self.expire(owner, id: id) }
+    }
+
+    /// What `owner` held, now no longer held; nil when nothing was.
+    func take(for owner: String) -> Held? {
+        held.removeValue(forKey: owner)?.front
+    }
+
+    /// Gives back the front held as `id` for `owner` if nobody takes it within `patience`.
+    private func expire(_ owner: String, id: UUID) async {
+        try? await Task.sleep(for: Self.patience)
+        let deadline = ContinuousClock.now + Self.busyLimit
+        while held[owner]?.id == id {
+            let free = await RealInput.Lease.shared.status().holder == nil
+            guard let entry = held[owner], entry.id == id else { return }
+            if free {
+                held[owner] = nil
+                _ = await RealInputSession.giveBackFront(to: entry.front.previous, from: entry.front.target, named: entry.front.targetName)
+                return
+            }
+            if ContinuousClock.now >= deadline {
+                held[owner] = nil
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+    }
+}
+
 /// The window a drag ends in when it isn't the one it starts in, and that window's app.
 struct DropTarget {
     var app: AppRef
@@ -236,7 +292,11 @@ final class RealInputSession {
     }
 
     /// Starts a session: takes the lease, waits for the user to be idle, releases stale modifiers
-    /// and brings the app to the front, with a drag's `drop` window right behind it.
+    /// and brings the app to the front, with a drag's `drop` window right behind it. When the
+    /// agent's previous step handed the front on (see `FrontHandOff`) and its app is still in
+    /// front, the app to give the front back to is the one that had it before that step;
+    /// otherwise what was handed on is dropped. If the session can't start after taking it, it is
+    /// held again so it is given back.
     static func begin(
         app: AppRef, window: WindowService.Window?, context: ActionContext, keyboard: Bool, drop: DropTarget? = nil
     ) async throws -> RealInputSession {
@@ -255,6 +315,7 @@ final class RealInputSession {
             throw RPCError(code: RPCErrorCode.failed, message: "Secure Input is on (a password field has focus), so macOS blocks synthetic typing.")
         }
         let grant = try await RealInput.Lease.shared.acquire(owner: context.owner, name: context.ownerName)
+        var handedOn: FrontHandOff.Held?
         do {
             guard await RealInput.waitForUserIdle() else {
                 throw RPCError(code: RPCErrorCode.failed, message: "The user is using the mouse or keyboard, so no real input was sent. Try again in a moment.")
@@ -271,7 +332,8 @@ final class RealInputSession {
                 ))
             }
             let front = await AppControl.frontmostPID()
-            session.previousFront = front == app.pid || front == getpid() ? nil : front
+            handedOn = await FrontHandOff.shared.take(for: context.owner)
+            session.previousFront = frontToGiveBack(front: front, target: app.pid, handedOn: handedOn, own: getpid())
             let released = RealInput.releaseStaleModifiers(source: session.source)
             if !released.isEmpty {
                 session.notices.append(Notice(kind: "modifiers", message: "macOS reported \(released.joined()) as held with no key pressed (a lost key-up); released it first so input isn't read as shortcuts."))
@@ -279,9 +341,20 @@ final class RealInputSession {
             try await session.bringToFront(window: window, drop: drop)
             return session
         } catch {
+            if let handedOn { await FrontHandOff.shared.hold(handedOn, for: context.owner) }
             await RealInput.Lease.shared.release(grant.token)
             throw error
         }
+    }
+
+    /// The app a session gives the front back to when it ends: the one that had it before the
+    /// step that handed it on, when that step's app is still `front`; otherwise `front`, unless
+    /// that is the session's own app or `own`, the helper.
+    static func frontToGiveBack(front: pid_t?, target: pid_t, handedOn: FrontHandOff.Held?, own: pid_t) -> pid_t? {
+        if let handedOn, front == handedOn.target {
+            return handedOn.previous == target ? nil : handedOn.previous
+        }
+        return front == target || front == own ? nil : front
     }
 
     /// Releases any held button and modifiers and puts the cursor back where the user left it. The
@@ -308,24 +381,48 @@ final class RealInputSession {
     /// that had it (unless `keepFront`, a menu is open, someone else took the front, or the user
     /// is typing) and hands the turn to the next session in line, or, with `holdOpenMenu`, keeps
     /// it while a menu the step opened stays open. Returns a notice when it gave the front back.
+    /// With `handingOn`, when the step's wait was cut by the agent's next real-input request, the
+    /// step's app stays in front if it still is, and the app to give the front back to is held in
+    /// `FrontHandOff` for that request; the turn is handed on all the same.
     @discardableResult
-    func finish(keepFront: Bool = false, holdOpenMenu: Bool = false) async -> Notice? {
+    func finish(keepFront: Bool = false, holdOpenMenu: Bool = false, handingOn: Bool = false) async -> Notice? {
         guard !finished else { return nil }
         finished = true
-        let notice = await giveBackFront(keepFront: keepFront)
+        let notice: Notice?
+        if handingOn, let previous = previousFront,
+           Self.handsOnFront(previous: previous, frontmost: await AppControl.frontmostPID(), target: app.pid, keepFront: keepFront) {
+            await FrontHandOff.shared.hold(FrontHandOff.Held(previous: previous, target: app.pid, targetName: app.name), for: context.owner)
+            notice = nil
+        } else {
+            notice = await giveBackFront(keepFront: keepFront)
+        }
         await RealInput.Lease.shared.finish(token, holdingMenuOf: holdOpenMenu ? app.pid : nil)
         return notice
     }
 
     private func giveBackFront(keepFront: Bool) async -> Notice? {
         guard let previous = previousFront else { return nil }
-        let menuOpen = MenuExtras.menuOnScreen(pid: app.pid)
-        guard Self.shouldGiveBackFront(
-            previous: previous, frontmost: await AppControl.frontmostPID(), target: app.pid, menuOpen: menuOpen, keepFront: keepFront
+        return await Self.giveBackFront(to: previous, from: app.pid, named: app.name, keepFront: keepFront)
+    }
+
+    /// Gives the front back to the app `previous` after a step that brought `target`, named
+    /// `targetName`, forward, when `shouldGiveBackFront` says to, `previous` still runs and the
+    /// user isn't typing; returns the notice saying so, or nil when it left the front as it is.
+    static func giveBackFront(to previous: pid_t, from target: pid_t, named targetName: String, keepFront: Bool = false) async -> Notice? {
+        let menuOpen = MenuExtras.menuOnScreen(pid: target)
+        guard shouldGiveBackFront(
+            previous: previous, frontmost: await AppControl.frontmostPID(), target: target, menuOpen: menuOpen, keepFront: keepFront
         ), let running = NSRunningApplication(processIdentifier: previous), !running.isTerminated,
               (try? await UserActivity.guardFocusChange(for: running.localizedName ?? "the previous app")) != nil else { return nil }
         _ = AX.set(AX.application(previous), "AXFrontmost", kCFBooleanTrue)
-        return Notice(kind: "frontRestored", message: "Gave the front back to \(running.localizedName ?? "the app that had it"); \(app.name) stays as it is behind it.")
+        return Notice(kind: "frontRestored", message: "Gave the front back to \(running.localizedName ?? "the app that had it"); \(targetName) stays as it is behind it.")
+    }
+
+    /// Whether a step whose wait was cut by the agent's next real-input request leaves its app in
+    /// front for that request instead of giving the front back: it brought the app forward from
+    /// another, the app is still in front, and the action didn't ask to keep the front anyway.
+    static func handsOnFront(previous: pid_t, frontmost: pid_t?, target: pid_t, keepFront: Bool) -> Bool {
+        previous != target && !keepFront && frontmost == target
     }
 
     /// Whether to give the front back after a step: the session brought its app forward, it's

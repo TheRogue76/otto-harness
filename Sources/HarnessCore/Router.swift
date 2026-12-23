@@ -109,10 +109,11 @@ public final class ConnectionState: @unchecked Sendable {
     /// Ends the running live action and returns once its last line is sent. With `cut` it ends
     /// now: it reads once more and the line says `cut`. Without, it is hurried: it finishes reading
     /// the window as its usual wait would, skips what comes after (the Mac's pixel watch), and the
-    /// line comes without `cut`.
-    public func endLiveAction(cut: Bool = true) async {
+    /// line comes without `cut`. `forRealInput`, with `cut`, says the request that ends it asks for
+    /// the real mouse or keyboard (see `LiveReply.isCutForRealInput`).
+    public func endLiveAction(cut: Bool = true, forRealInput: Bool = false) async {
         guard let live = lock.withLock({ running }) else { return }
-        if cut { live.cut() } else { live.hurry() }
+        if cut { live.cut(forRealInput: forRealInput) } else { live.hurry() }
         await live.ended()
         clear(live)
     }
@@ -235,6 +236,11 @@ public final class Router: @unchecked Sendable {
     /// Whether a request starts or uses live mode: `live.start`, or params with `live: true`.
     static func asksForLive(_ request: RPCRequest) -> Bool {
         request.method == LiveStartMethod.name || request.params?["live"]?.boolValue == true
+    }
+
+    /// Whether a request asks for the real mouse or keyboard: params with `real: true`.
+    static func asksForRealInput(_ request: RPCRequest) -> Bool {
+        request.params?["real"]?.boolValue == true
     }
 
     /// Makes the connection a live session the first time, telling the observer now and again

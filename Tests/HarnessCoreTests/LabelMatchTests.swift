@@ -62,4 +62,46 @@ struct LabelMatchTests {
             try ElementSearch.single([], selector: selector, purpose: .reading) { _ in "" }
         }
     }
+
+    @Test func anExactLabelOutOfViewBeatsLabelsInViewThatContainIt() throws {
+        let (selector, found) = hits("Row 1", in: [node("AXStaticText", title: "Row 1", y: -200)] + (14...17).map {
+            node("AXStaticText", title: "Row \($0)", y: Double($0 - 14) * 30 + 10)
+        })
+        #expect(found.count == 5)
+        #expect(found.filter { $0.visible == nil }.map(\.raw.title) == ["Row 1"])
+        for purpose in [ElementSearch.Purpose.acting, .reading] {
+            #expect(try ElementSearch.single(found, selector: selector, purpose: purpose) { _ in "" }.raw.title == "Row 1")
+        }
+    }
+
+    @Test func ofTwoExactLabelsTheOneInViewWins() throws {
+        let (selector, found) = hits("Row 1", in: [
+            node("AXStaticText", title: "Row 1", value: "hidden", y: -200),
+            node("AXStaticText", title: "Row 1", value: "shown", y: 40),
+            node("AXStaticText", title: "Row 14", y: 70),
+        ])
+        #expect(found.count == 3)
+        for purpose in [ElementSearch.Purpose.acting, .reading] {
+            #expect(try ElementSearch.single(found, selector: selector, purpose: purpose) { _ in "" }.raw.value == "shown")
+        }
+    }
+
+    @Test func withoutAnExactLabelWhatIsInViewStillComesFirst() throws {
+        let (selector, found) = hits("Row", in: [
+            node("AXStaticText", title: "Row 1", y: -200),
+            node("AXStaticText", title: "Row 14", y: 10),
+        ])
+        #expect(found.count == 2)
+        #expect(try ElementSearch.single(found, selector: selector) { _ in "" }.raw.title == "Row 14")
+        let (several, inView) = hits("Row 1", in: [
+            node("AXStaticText", title: "Row 10", y: -200),
+            node("AXStaticText", title: "Row 14", y: 10),
+            node("AXStaticText", title: "Row 15", y: 40),
+        ])
+        #expect(inView.count == 3)
+        #expect(throws: RPCError(code: RPCErrorCode.ambiguous, message: "2 elements match “Row 1”: e14; e15. \(SelectorAdvice.severalMatch)")) {
+            var refs = ["e14", "e15"].makeIterator()
+            return try ElementSearch.single(inView, selector: several) { _ in refs.next() ?? "" }
+        }
+    }
 }

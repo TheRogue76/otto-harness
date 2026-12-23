@@ -92,4 +92,24 @@ private actor Order {
         #expect(!RealInputSession.shouldGiveBackFront(previous: 10, frontmost: 20, target: 20, menuOpen: true, keepFront: false))
         #expect(!RealInputSession.shouldGiveBackFront(previous: 10, frontmost: 20, target: 20, menuOpen: false, keepFront: true))
     }
+
+    @Test func aCutForRealInputHandsTheFrontOnWhileTheAppIsInFront() {
+        #expect(RealInputSession.handsOnFront(previous: 10, frontmost: 20, target: 20, keepFront: false))
+        #expect(!RealInputSession.handsOnFront(previous: 10, frontmost: 30, target: 20, keepFront: false))
+        #expect(!RealInputSession.handsOnFront(previous: 10, frontmost: nil, target: 20, keepFront: false))
+        #expect(!RealInputSession.handsOnFront(previous: 20, frontmost: 20, target: 20, keepFront: false))
+        #expect(!RealInputSession.handsOnFront(previous: 10, frontmost: 20, target: 20, keepFront: true))
+    }
+
+    @Test func theNextStepGivesTheFrontBackToTheAppBeforeTheRun() {
+        let held = FrontHandOff.Held(previous: 10, target: 20, targetName: "Fixture")
+        #expect(RealInputSession.frontToGiveBack(front: 20, target: 20, handedOn: held, own: 99) == 10)
+        #expect(RealInputSession.frontToGiveBack(front: 20, target: 30, handedOn: held, own: 99) == 10)
+        #expect(RealInputSession.frontToGiveBack(front: 20, target: 10, handedOn: held, own: 99) == nil)
+        #expect(RealInputSession.frontToGiveBack(front: 40, target: 20, handedOn: held, own: 99) == 40)
+        #expect(RealInputSession.frontToGiveBack(front: 20, target: 20, handedOn: nil, own: 99) == nil)
+        #expect(RealInputSession.frontToGiveBack(front: 40, target: 20, handedOn: nil, own: 99) == 40)
+        #expect(RealInputSession.frontToGiveBack(front: 99, target: 20, handedOn: nil, own: 99) == nil)
+        #expect(RealInputSession.frontToGiveBack(front: nil, target: 20, handedOn: held, own: 99) == nil)
+    }
 }

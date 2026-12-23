@@ -11,6 +11,7 @@ public final class LiveReply: Sendable {
         var answer: CheckedContinuation<ActionResult, any Error>?
         var early: ActionResult?
         var cut = false
+        var cutForRealInput = false
         var hurried = false
         var finished = false
         var focus: FocusMove?
@@ -51,6 +52,10 @@ public final class LiveReply: Sendable {
 
     /// Whether the next request ended the wait.
     public var isCut: Bool { state.withLock { $0.cut } }
+
+    /// Whether the wait was ended by a request that itself asks for the real mouse or keyboard,
+    /// so whoever holds the front for this action may leave it where it is for that request.
+    public var isCutForRealInput: Bool { state.withLock { $0.cut && $0.cutForRealInput } }
 
     /// Whether the next request only reads and waits for the action to finish reading the window,
     /// so whatever follows the usual wait's reads is to be skipped.
@@ -108,9 +113,13 @@ public final class LiveReply: Sendable {
         state.withLock { $0.answer = answer }
     }
 
-    /// Ends the wait: the action reads once more and finishes.
-    func cut() {
-        state.withLock { $0.cut = true }
+    /// Ends the wait: the action reads once more and finishes. `forRealInput` says the request
+    /// that ended it asks for the real mouse or keyboard (see `isCutForRealInput`).
+    func cut(forRealInput: Bool = false) {
+        state.withLock { state in
+            if !state.cut { state.cutForRealInput = forRealInput }
+            state.cut = true
+        }
     }
 
     /// Asks the action to finish its usual reads of the window and skip what comes after them.

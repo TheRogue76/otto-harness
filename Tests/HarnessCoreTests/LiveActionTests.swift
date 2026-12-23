@@ -365,11 +365,34 @@ private struct OpenGate: PairingGate {
     func requestApproval(for caller: CallerIdentity) async -> Bool { true }
 }
 
-private func startLiveServer() throws -> SocketServer {
+/// How each live action on a test server found its wait ended: whether it was cut for real input.
+private final class CutRecorder: Sendable {
+    private let cuts = Mutex<[Bool]>([])
+
+    func record(_ forRealInput: Bool) { cuts.withLock { $0.append(forRealInput) } }
+
+    /// Waits up to `seconds` for an action to end, and gives how the first one did.
+    func first(within seconds: Double = 10) async -> Bool? {
+        let deadline = Date().addingTimeInterval(seconds)
+        while Date() < deadline {
+            if let first = cuts.withLock({ $0.first }) { return first }
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        return nil
+    }
+}
+
+/// Params that ask for the real mouse, as `pointer` and `act` take them.
+private struct RealParams: Codable, Sendable {
+    var real: Bool
+}
+
+private func startLiveServer(recording cuts: CutRecorder? = nil) throws -> SocketServer {
     let router = Router(gate: OpenGate())
     router.register(LiveTestMethod.self) { params, context in
         try await LiveAction.run(live: true, context: context) { reply in
             reply?.reply(result())
+            defer { cuts?.record(reply?.isCutForRealInput == true) }
             switch params.mode {
             case "wait":
                 await reply?.sleep(for: .seconds(20))
@@ -511,6 +534,55 @@ private func settleThenSend(_ method: String) async throws -> ([String], [String
         #expect(order == ["response 1", "changes 1", "done 1 cut", "response 2"])
         #expect(labels == ["cut"])
         #expect(seconds < 10)
+    }
+
+    /// Starts a `mode` live request, sends `next` as soon as its response is in (or closes the
+    /// connection when nil), and gives whether the live action found its wait cut for real input.
+    private func cutForRealInput(mode: String = "wait", then next: RPCRequest?) async throws -> Bool? {
+        let cuts = CutRecorder()
+        let server = try startLiveServer(recording: cuts)
+        defer { server.stop() }
+        let path = server.path
+        try await offPool { () -> Void in
+            let socket = try LineSocket.connect(path: path)
+            socket.setReadTimeout(20)
+            let live = RPCRequest(id: 1, method: LiveTestMethod.name, params: try JSONValue(encoding: LiveTestMethod.Params(mode: mode)))
+            try socket.writeLine(try HarnessJSON.encoder.encode(live))
+            _ = try socket.readLine()
+            guard let next else { return }
+            try socket.writeLine(try HarnessJSON.encoder.encode(next))
+            while let line = try socket.readLine() {
+                if describe(line) == "response 2" { break }
+            }
+        }
+        return await cuts.first()
+    }
+
+    @Test func aRequestForTheRealMouseCutsTheWaitForRealInput() async throws {
+        let next = RPCRequest(id: 2, method: PingMethod.name, params: try JSONValue(encoding: RealParams(real: true)))
+        #expect(try await cutForRealInput(then: next) == true)
+    }
+
+    @Test func otherRequestsAndClosingDontCutForRealInput() async throws {
+        let plain = RPCRequest(id: 2, method: PingMethod.name, params: try JSONValue(encoding: RealParams(real: false)))
+        #expect(try await cutForRealInput(then: plain) == false)
+        #expect(try await cutForRealInput(then: RPCRequest(id: 2, method: PingMethod.name, params: nil)) == false)
+        let read = RPCRequest(id: 2, method: PeekMethod.name, params: try JSONValue(encoding: RealParams(real: true)))
+        #expect(try await cutForRealInput(mode: "settle", then: read) == false)
+        #expect(try await cutForRealInput(then: nil) == false)
+    }
+
+    @Test func aCutForRealInputIsACut() {
+        let reply = LiveReply(request: 1, connection: connection(Wire()))
+        #expect(!reply.isCutForRealInput)
+        reply.cut(forRealInput: true)
+        reply.cut()
+        #expect(reply.isCut)
+        #expect(reply.isCutForRealInput)
+        let plain = LiveReply(request: 2, connection: connection(Wire()))
+        plain.cut()
+        #expect(plain.isCut)
+        #expect(!plain.isCutForRealInput)
     }
 
     @Test func theClientQueuesLinesThatComeBeforeAResponse() async throws {

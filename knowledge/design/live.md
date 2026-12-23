@@ -54,6 +54,10 @@ sources:
     resource: "`live/pointer` on the PC, 23 December 2026, the debug build in a headless Sway desktop on the GTK 4 fixture: scripted `otto live` sessions with the pointer lines, each line timed; a click timed by default, with `quick` and with `--live`; the fixture task 12 times with Qwen4-35B-A3B through basalt 0.7.3 driving `otto live` with the longer `--describe`"
     title: Step 5 measured on Linux
     author: claude-code/claude-fable-5-2
+  - id: step5-mac
+    resource: "`live/pointer` at c066fb6 on the owner's MacBook Pro (M3 Pro, macOS 27.2), 23 December 2026, the dev helper built from it, apps launched with App Nap off: the build and unit tests; pointer actions without `live` against 2.3.0; each pointer action 3 to 7 times by default and with `quick` through `otto mcp` and with `--live --json`, taken in turn; the lines by hand through `otto live` on the fixture; four `click real` lines in one live session with Chrome in front and the front app sampled every 20 ms, at three paces; the fixture, app, Mac, Catalyst and iOS flows with no model in memory"
+    title: Step 5 measured on the Mac
+    author: claude-code (the owner's Mac session)
   - id: step1-linux
     resource: "`live/reply-early` on the PC, 22 December 2026, the debug build in a headless Sway desktop: each action 7 times by default and with `quick` through `otto mcp`, and with `--live --json` through the CLI's own clock; a throwaway GTK 4 app whose buttons change one label at once and another after 0 to 300 ms, pressed 20 times at 0, 50 and 100 ms and 4 times at every delay, by default and with `--live`"
     title: Step 1 measured on Linux
@@ -1272,19 +1276,31 @@ presses.
 
 A step with the real mouse brings the app forward and, when its wait
 ends, gives the front back to the app the owner had there. That is per
-action, and four real clicks in a row on the Mac moved the front from
-Chrome to the fixture and back four times.[^pointer-use] Live doesn't
-change this, but it makes the clicks come faster: when the next command
-cuts the wait, the front goes back and is taken again at once.
+action, and live makes the actions come faster: with four real clicks
+in one live session, each sent as soon as the last had answered, the
+owner's app came back in front for about a quarter of a second between
+every two clicks.[^step5-mac]
 
-The Mac session proposed keeping the front, and the turn with the mouse
-and keyboard, from one real-input command to the next within a live
-connection, and giving the front back once, when a wait ends uncut or
-the connection closes. That isn't built in this step. Turns and the
-front being given back are among the guard rails the owner chose to
-leave as they are for live mode, and holding a turn across commands
-would make other sessions wait longer; so it is his to choose, with the
-Mac's timing of a chain of clicks to go by.
+The owner's decision, asked by his Mac session with those numbers:
+"keep the target app in front, go ahead". What is built is the smaller
+of the two versions that session proposed:
+
+- When a live wait is cut by a request that itself asks for real input,
+  the front isn't given back: the app that had it is remembered for the
+  agent, and the next real-input step takes that over as the app to
+  give the front back to. The front goes back once, when a wait ends
+  without being cut that way: uncut, cut by a command that doesn't use
+  real input, or let finish by a read.
+- The turn with the mouse and keyboard is released after every step, as
+  before. Another session waits no longer than it did, and nothing new
+  is refused.
+- If the remembered app isn't taken over within a second and a half
+  (the next request failed before it reached the mouse, or the
+  connection dropped), the front is given back then.
+- If the owner brings another app forward himself during the run, the
+  front is his: nothing is given back over him, and the remembered app
+  is dropped.
+- Without `live` every step gives the front back as it always did.
 
 ## What the replies say
 
@@ -1323,7 +1339,65 @@ private desktop:[^step5-linux]
   and it shows in a reply as `+ e48 group id=GtkTooltipWindow`. Left as
   it is.
 
-The Mac's numbers for step 5 go here.
+## Step 5 measured on the Mac
+
+At c066fb6, which built as written with no errors or warnings and
+passed its 682 unit tests. Usual and `quick` through `otto mcp`, live
+through `--live --json`, the three taken in turn, medians in
+milliseconds:[^step5-mac]
+
+| Action | Usual | `quick` | Live: reply | Live: done |
+|---|---:|---:|---:|---:|
+| click on a button, background | 1148 | 1124 | 872 | 1114 |
+| click on the canvas, same point, background | 1789 | 1760 | 914 | 1754 |
+| double-click on the canvas | 1894 | 1832 | 1010 | 1841 |
+| click on the canvas, real mouse | 1629 | 1627 | 774 | 1592 |
+| scroll the rows, background | 729 | 709 | 428 | 668 |
+| scroll the rows, real wheel | 1125 | 1113 | 836 | 1058 |
+| the drag | 2813 | 2840 | 1966 | 2802 |
+
+- The change is in the reply whenever there is one: the button's label,
+  "Clicked at …" for a click at a new point, the ten rows that moved,
+  "Dropped: token". The notes and the verdict are on the last line every
+  time: `backgroundUnconfirmed` for a click that showed nothing, the
+  front given back after a real one.
+- A background click's reply comes at about 0.9 s, later than the
+  0.6 to 0.7 guessed: the preparation before the event is sent is most
+  of it, and live doesn't touch that. A real click's comes sooner, at
+  about 0.8 s, and is half its whole time.
+- `quick` makes no difference to a pointer action on the Mac, as before.
+- A right-click with `--live` answers once, at about 1.6 s, with its
+  menu's items among the changes.
+- Without `live`, every pointer action reports what 2.3.0 reports, in
+  the same time.
+- The lines by hand through `otto live` all did what they say; a click
+  on a text field answered "the real mouse was used, as text fields
+  don't take background clicks; set <el> <text> puts text in one
+  without a click".
+- `scroll "Row 1" down` after the list had scrolled was refused as
+  ambiguous: "Row 1" itself was out of view and "Row 14" to "Row 17",
+  which contain it, were in view. A label that matches exactly now
+  comes before ones that contain it, in view or not.
+- Flows, with no model in memory: fixture and apps 8 passed, 3 skipped;
+  Mac, Catalyst and iOS passed first time.
+
+The chain of four real clicks in one live session, Chrome in front,
+the front app sampled every 20 ms:[^step5-mac]
+
+| The next click sent | The fixture in front, per click | Chrome back between clicks |
+|---|---:|---:|
+| as soon as the reply arrives | about 0.5 to 0.6 s | 0.25 to 0.28 s |
+| 0.5 s after the reply | about 1.0 to 1.1 s | 0.24 to 0.29 s |
+| 1.5 s after the reply | about 1.3 to 1.4 s, the whole wait | 0.9 to 1.0 s |
+
+So with a host that sends the next click at once, the owner's app comes
+back for a quarter of a second between every two clicks: four flips in
+3.2 s. The Mac session's smaller proposal, after measuring: keep the
+front when a live wait is cut by another real-input command on the same
+connection, and still release the turn after every click, so that no
+other session waits longer than today. The owner said to keep the target
+app in front, and that version is what was built (above).
+
 
 [^interview]: The owner's decisions on otto live
 [^mac-runs]: Model runs on the Mac
@@ -1337,5 +1411,6 @@ The Mac's numbers for step 5 go here.
 [^step4-mac]: Step 4 seen on the Mac
 [^pointer-use]: What agents used the pointer for on the Mac
 [^step5-linux]: Step 5 measured on Linux
+[^step5-mac]: Step 5 measured on the Mac
 [^step1-linux]: Step 1 measured on Linux
 [^step1-mac]: Step 1 measured on the Mac
