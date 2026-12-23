@@ -890,19 +890,35 @@ cells; the name is a text field in the first cell.[^finder-facts]
   `read` no longer prefers those: it takes the exact match, so `read
   "Count"` gives the text Count and not the menu item Reset Count.
 - Step 5 took this further, after a row that had scrolled out of view
-  lost to rows that contain its name. The order is now: elements that
-  match exactly, in view or not; of those, the ones in view; for an
-  action, the ones that can be acted on; then those whose label is the
-  text; then those whose label, value or identifier is. A step that
-  would leave nothing is skipped. An element matches exactly when its
-  label is the text, or when it has no label and its value is, which is
-  how a Mac static text holds its words; a labelled element whose value
-  happens to be the text doesn't count, or Calculator's checkbox with
-  the value 0 would be back.
-- So an exact match now comes before one that only contains the text
-  for an action too. `press "Count"` reaches the text Count and is told
-  it can't be pressed, where it used to press Reset Count: a refusal
-  that says why, in place of a wrong action taken silently.
+  lost to rows that contain its name ("Row 1" against "Row 14" to "Row
+  17"). An element matches exactly when its label is the text, or when
+  it has no label and its value is, which is how a Mac static text
+  holds its words; a labelled element whose value happens to be the
+  text doesn't count, or Calculator's checkbox with the value 0 would
+  be back.
+- For a read the order is: elements that match exactly, in view or
+  not; of those, the ones in view; then those whose label is the text;
+  then those whose label, value or identifier is. A step that would
+  leave nothing is skipped.
+- For an action it is the order 2.3.0 had: the ones in view; the ones
+  that can be acted on; then label; then label, value or identifier.
+  With one exception at the first step: when nothing in view matches
+  exactly or can be acted on, and something out of view matches
+  exactly, the exact ones are taken. That is the rows, and nothing
+  else.
+- Exact first for an action as well was tried for one commit and was
+  wrong on the Mac. There a control often has no label, and the words
+  sit in a static text beside it: `text "Name"` and then a text field
+  known only by its identifier. Naming the control by those words
+  worked because the control matched too, through its identifier, and
+  could take the action, and the text lost. With exact first the text
+  won: `set "Name" Ada` was refused and `press "Enabled"` clicked a
+  label.[^step5-mac] On Linux the fixture's controls carry their
+  labels, which is why it looked right there. So `press "Count"` still
+  presses a menu item "Reset Count" when the text Count is all else
+  that matches, as it did before.
+- A fixture flow now names the field and the switch by the words beside
+  them, so the macOS flows job holds this.
 
 ## `--describe`
 

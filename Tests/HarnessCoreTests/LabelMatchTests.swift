@@ -9,8 +9,10 @@ import Testing
 struct LabelMatchTests {
     private static let window = CGRect(x: 0, y: 0, width: 400, height: 300)
 
-    private func node(_ role: String, title: String? = nil, value: String? = nil, actions: [String] = [], y: Double) -> RawNode {
-        RawNode(role: role, title: title, value: value, actions: actions, frame: CGRect(x: 10, y: y, width: 40, height: 20))
+    private func node(
+        _ role: String, title: String? = nil, value: String? = nil, identifier: String? = nil, actions: [String] = [], y: Double
+    ) -> RawNode {
+        RawNode(role: role, title: title, value: value, identifier: identifier, actions: actions, frame: CGRect(x: 10, y: y, width: 40, height: 20))
     }
 
     private func hits(_ text: String, in children: [RawNode]) -> (ElementSelector, [ElementSearch.Hit]) {
@@ -29,15 +31,45 @@ struct LabelMatchTests {
         #expect(chosen.raw.role == "AXButton")
     }
 
-    @Test func anExactMatchComesBeforeOneThatOnlyContainsTheTextForActingAndReading() throws {
+    @Test func actingPrefersWhatCanBeActedOnAndReadingTheExactMatch() throws {
         let (selector, found) = hits("Count", in: [
             node("AXMenuItem", title: "Reset Count", actions: ["AXPress"], y: 10),
             node("AXStaticText", value: "Count", y: 40),
         ])
         #expect(found.count == 2)
-        #expect(try ElementSearch.single(found, selector: selector) { _ in "" }.raw.value == "Count")
-        #expect(try ElementSearch.single(found, selector: selector, purpose: .acting) { _ in "" }.raw.value == "Count")
+        #expect(try ElementSearch.single(found, selector: selector) { _ in "" }.raw.title == "Reset Count")
+        #expect(try ElementSearch.single(found, selector: selector, purpose: .acting) { _ in "" }.raw.title == "Reset Count")
         #expect(try ElementSearch.single(found, selector: selector, purpose: .reading) { _ in "" }.raw.value == "Count")
+    }
+
+    @Test func aControlIsNamedByTheTextBesideIt() throws {
+        for (text, role, identifier, actions) in [("Name", "AXTextField", "name-field", []), ("Enabled", "AXCheckBox", "enabled-toggle", ["AXPress"])] {
+            let (selector, found) = hits(text, in: [
+                node("AXStaticText", value: text, y: 10),
+                node(role, identifier: identifier, actions: actions, y: 40),
+            ])
+            #expect(found.count == 2)
+            #expect(try ElementSearch.single(found, selector: selector, purpose: .acting) { _ in "" }.raw.identifier == identifier)
+            #expect(try ElementSearch.single(found, selector: selector, purpose: .reading) { _ in "" }.raw.role == "AXStaticText")
+        }
+    }
+
+    @Test func anExactTextInViewBeatsAButtonOutOfViewThatContainsIt() throws {
+        let (selector, found) = hits("Save", in: [
+            node("AXStaticText", value: "Save", y: 10),
+            node("AXButton", title: "Save All", actions: ["AXPress"], y: 900),
+        ])
+        #expect(found.count == 2)
+        #expect(try ElementSearch.single(found, selector: selector, purpose: .acting) { _ in "" }.raw.value == "Save")
+    }
+
+    @Test func anActionablePartialMatchInViewBeatsAnExactTextOutOfView() throws {
+        let (selector, found) = hits("Save", in: [
+            node("AXButton", title: "Save All", actions: ["AXPress"], y: 10),
+            node("AXStaticText", value: "Save", y: 900),
+        ])
+        #expect(found.count == 2)
+        #expect(try ElementSearch.single(found, selector: selector, purpose: .acting) { _ in "" }.raw.title == "Save All")
     }
 
     @Test func amongExactMatchesActingPrefersWhatCanBeActedOn() throws {
