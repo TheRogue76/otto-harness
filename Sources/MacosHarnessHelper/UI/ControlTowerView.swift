@@ -291,10 +291,8 @@ private struct SessionCard: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(session.agentName).font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.textPrimary)
-                    if inLiveMode {
-                        Chip { Text("live mode") }
-                            .fixedSize()
-                    }
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                     if let detail = nameDetail {
                         Text(detail).font(.system(size: namedApart ? 12 : 13)).foregroundStyle(Theme.textSecondary).lineLimit(1)
                     }
@@ -319,6 +317,16 @@ private struct SessionCard: View {
                 .contextMenu {
                     if siblings > 0 {
                         Button("Stop All \(session.agentName) Sessions", action: stopAll)
+                    }
+                }
+                .overlay(alignment: .bottom) {
+                    if inLiveMode {
+                        Text("live mode")
+                            .font(.system(size: 11))
+                            .foregroundStyle(Theme.textMuted)
+                            .lineLimit(1)
+                            .fixedSize()
+                            .alignmentGuide(.bottom) { $0[.top] - 3 }
                     }
                 }
         }

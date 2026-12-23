@@ -42,6 +42,10 @@ sources:
     resource: "`live/honest-replies` at 851b492, b35bdd9 and then 49e2a0f on the owner's MacBook Pro (M3 Pro, macOS 27.2), 23 December 2026, the dev helper built from each: the build and unit tests; ten fixture change lists against 2.3.0; `set-value` on the fixture's field, TextEdit's font-size combo box and fields on a web page in Chrome; Finder by hand in a test folder through `otto live` with and without `-w`, in list and icon view; the Finder rename 9 times and the fixture, Calculator and TextEdit tasks 3 times each with Qwen4-35B-A3B through oMLX driving `otto live`, one command a turn; the fixture, app, Mac, Catalyst and iOS flows"
     title: Step 3 measured on the Mac
     author: claude-code (the owner's Mac session)
+  - id: step4-mac
+    resource: "`live/notice` at 9c70e20 on the owner's MacBook Pro (M3 Pro, macOS 27.2), 23 December 2026, the dev helper built from it: the build and unit tests; the panel captured with the helper's own `spike screen` at 2x, in light and dark, for `pairing-demo`, `live-demo` and `session-demo live`, with widths measured on the pictures; ten fixture change lists against 2.3.0; the fixture, app, Mac, Catalyst and iOS flows"
+    title: Step 4 seen on the Mac
+    author: claude-code (the owner's Mac session)
   - id: step1-linux
     resource: "`live/reply-early` on the PC, 22 December 2026, the debug build in a headless Sway desktop: each action 7 times by default and with `quick` through `otto mcp`, and with `--live --json` through the CLI's own clock; a throwaway GTK 4 app whose buttons change one label at once and another after 0 to 300 ms, pressed 20 times at 0, 50 and 100 ms and 4 times at every delay, by default and with `--live`"
     title: Step 1 measured on Linux
@@ -1087,12 +1091,15 @@ Code use live mode?", and a body that says the same in three sentences.
 
 - A connection that has started live is a live session until it closes.
   The helper counts them for each running agent.
-- On the Mac the agent's row in the panel carries a small "live mode"
-  chip beside its name while it has one: a neutral chip, and not on the
-  line below, where "now" and the orange dot already mean that the
-  agent acted in the last ten seconds. The list of paired agents in
-  Settings says "live mode" before the signing team, which is then
-  what gets cut when the line is too long.
+- On the Mac the agent's row in the panel says "live mode" while it
+  has one, as a muted caption under its Stop button. Not on the line
+  under the name, where "now" and the orange dot already mean that the
+  agent acted in the last ten seconds; and not beside the name, where a
+  chip was tried first: the text column is about 174 points wide, the
+  name "Claude Code" takes 82 and the chip 73, so the name wrapped onto
+  two lines and the folder was cut to four letters.[^step4-mac] The
+  list of paired agents in Settings says "live mode" before the signing
+  team, which is then what gets cut when the line is too long.
 - The helper's `live-demo` spike shows the card for a made-up agent, as
   `pairing-demo` does for pairing, and `session-demo live` shows a row
   with the chip, so both can be looked at without a real approval.
@@ -1117,7 +1124,28 @@ that has neither, the refusal and its message, one prompt and no more
 for an agent allowed, and the count of live sessions going up at the
 first live request on a connection and down when it closes.
 
-The Mac's look at the card and the chip goes here.
+## Step 4 seen on the Mac
+
+At 9c70e20, which built as written with no errors or warnings and
+passed its 661 unit tests.[^step4-mac]
+
+- The live card, from `live-demo`, in light and dark: 400 by 424
+  points, nothing clipped. The header in the accent colour; the
+  monogram, the name and "in demo-project" on one line, which looks
+  right without a signature under it; the three rows, two of them
+  wrapping to a second line with their symbols on the first; the plain
+  sentence in three lines; the muted line readable at 11 points. The
+  pairing card is identical to 2.3.0's.
+- The chip beside the name was wrong (above) and became the caption
+  under the button.
+- Ten fixture actions report what 2.3.0 reports, and a plain press
+  raises no prompt.
+- Flows: Mac, Catalyst and iOS passed first time; the pointer flow's
+  hover step stopped once because the owner moved the mouse, and passed
+  alone.
+
+Still to come from the Mac: the caption seen in a picture, and a real
+live session with the owner answering the card.
 
 ## Left out of this step
 
@@ -1133,5 +1161,6 @@ The Mac's look at the card and the chip goes here.
 [^step2-mac]: Step 2 measured on the Mac
 [^step3-linux]: Step 3 measured on Linux
 [^step3-mac]: Step 3 measured on the Mac
+[^step4-mac]: Step 4 seen on the Mac
 [^step1-linux]: Step 1 measured on Linux
 [^step1-mac]: Step 1 measured on the Mac

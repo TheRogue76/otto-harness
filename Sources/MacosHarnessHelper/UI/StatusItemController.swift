@@ -80,7 +80,6 @@ final class StatusItemController: NSObject {
     private func observeModels() {
         withObservationTracking {
             _ = (activity.sessions, activity.recent, activity.stoppedAgents, activity.allStopped, activity.turns, thumbnails.images)
-            _ = activity.liveSessions
             _ = (pairing.pending, pairing.paired)
             _ = (permissions.accessibility, permissions.screenRecording, permissions.screenRecordingRequested)
             _ = (settings.backgroundRoute, settings.windowOutline, settings.outlineReads, settings.drivingPanel)
