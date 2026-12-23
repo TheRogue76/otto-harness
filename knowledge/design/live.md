@@ -1,7 +1,7 @@
 ---
 type: Design
 title: "Otto live: one line per command, replies before the window settles"
-description: A second, leaner way for a model to drive Otto beside the MCP tools and the CLI, where a host keeps one connection open, writes one short command per line and gets a one-line reply at once and later changes as they land; the owner's decisions, the measurements behind it, the nine build steps, how steps 1 to 8 work (the early reply, the hidden `otto live` command and its lines, focus and honest results, the live notice, pointer actions, pictures, the slim MCP profile, the guide and example loop), and what each measured.
+description: A second, leaner way for a model to drive Otto beside the MCP tools and the CLI, where a host keeps one connection open, writes one short command per line and gets a one-line reply at once and later changes as they land; the owner's decisions, the measurements behind it, the nine build steps, how steps 1 to 9 work (the early reply, the hidden `otto live` command and its lines, focus and honest results, the live notice, pointer actions, pictures, the slim MCP profile, the guide and example loop, App Nap off for launched apps), and what each measured.
 tags: [design, live, protocol, settle, performance, local-models, experimental]
 status: draft
 generated: { by: claude-code/claude-fable-5-2, at: 2026-12-22T18:30:00Z }
@@ -57,6 +57,18 @@ sources:
   - id: step5-mac
     resource: "`live/pointer` at c066fb6, 6b140b2, 6422ccf and then 594b13a on the owner's MacBook Pro (M3 Pro, macOS 27.2), 23 December 2026, the dev helper built from it, apps launched with App Nap off: the build and unit tests; pointer actions without `live` against 2.3.0; each pointer action 3 to 7 times by default and with `quick` through `otto mcp` and with `--live --json`, taken in turn; the lines by hand through `otto live` on the fixture; four `click real` lines in one live session with Chrome in front and the front app sampled every 20 ms, at three paces; the fixture, app, Mac, Catalyst and iOS flows with no model in memory"
     title: Step 5 measured on the Mac
+    author: claude-code (the owner's Mac session)
+  - id: step9-mac-views
+    resource: "The owner's Mac session, 23 December 2026, before step 9's code: the 122 apps on the owner's Mac sorted by what their main executable loads (`otool -L`); a reading of AppControl.launch, AppBuilder and SimulatorScreens for where apps are started; the Catalyst fixture started by hand with `-NSAppSleepDisabled YES`; `open -g -a TextEdit` on a TextEdit with no window"
+    title: Where apps are started on the Mac and which take the argument
+    author: claude-code (the owner's Mac session)
+  - id: step9-mac
+    resource: "`live/app-nap` at 64cf61e, 68ae0c5 and then 22fc9bb on the owner's MacBook Pro, on mains, 23 December 2026: the dev helper built from each; the unit tests and the fixture, app, Mac, Catalyst and iOS flows; launches of Calculator, the fixtures, TextEdit, a throwaway Chrome and made-up bundles with the arguments read off each process with `ps -o args=`; `build --run` of the Mac and Catalyst fixtures; three apps left behind another window for 85 s with a usual and a live press every 4 s, with and without the argument, two runs each in turn; four test apps of the session's own for the net (one that exits on any argument, one that dies 0.3 s into every start, a launcher and the app it starts); the slim profile's `launch` on TextEdit with and without a window, hidden apps and menu bar apps"
+    title: Step 9 measured on the Mac
+    author: claude-code (the owner's Mac session)
+  - id: step9-mac-rule
+    resource: "The owner's Mac session, 23 December 2026, on battery and before building f545f18: the rule of `NapArgument` written out as a script and run over the 122 installed apps, each beside `otool -L` of its main executable"
+    title: The App Nap rule against every app on the Mac
     author: claude-code (the owner's Mac session)
   - id: step7-mac
     resource: "`live/slim-mcp` at aa79b62 and then fc97a9e on the owner's MacBook Pro, 23 December 2026: the dev helper built from it; the slim profile driven by hand through an MCP client on the fixture, Calculator and TextEdit; the fixture task three times each through `otto-dev mcp`, `otto-dev mcp --slim` and `otto-dev live` with Qwen 4 through oMLX, thinking off; the three picture tasks through `--slim`, three runs each"
@@ -2025,6 +2037,233 @@ CI compiles the example so that it can't rot unseen. The guide calls
 both commands experimental and says they don't show in `--help` yet;
 what the release calls them is the owner's to decide.
 
+# Step 9: App Nap off for the apps Otto launches
+
+macOS slows an app whose windows are all covered, and an agent's app
+usually is: the Mac measured a covered native app answering about half
+as fast from some 35 s after its launch (step 1). The owner's decision
+is that Otto turns that off for the apps it launches. Linux has nothing
+like it and nothing changes there.
+
+## What launch does now
+
+- Every way Otto starts an app on the Mac goes through one function:
+  `otto launch`, the MCP `launch` tool, the slim profile's `launch`
+  line, a flow's `launch:` step and `build --run`, Catalyst builds
+  among them.[^step9-mac-views]
+- That function already gives Chromium, Electron and CEF apps
+  `--disable-backgrounding-occluded-windows`, unless the caller passes
+  `allow_idle_when_covered`. A native app now gets the same care in
+  its own form: the launch argument `-NSAppSleepDisabled YES`, which an
+  app built on Cocoa reads as a setting for this run only. Nothing is
+  written to the app's saved preferences.
+- The pair goes first on the command line, before the caller's own
+  arguments: a Cocoa app gives an argument that starts with a dash the
+  next one as its value, so after a caller's `--menu-extra` the pair
+  was split, `YES` was left as a file to open, and the app showed no
+  window. CI's macOS flows caught that on the first build, and the Mac
+  showed the cause by hand. The appearance, language and locale
+  presets had the same fault in every release so far and move in front
+  of the caller's arguments with the pair: a fix to released
+  behaviour, for the release notes.
+- The same option leaves it off, and so does naming the argument
+  oneself. The option's words widen from Chromium and Electron apps to
+  every app, and say how long it lasts: an argument holds until the
+  app quits, so an app Otto started keeps App Nap off for as long as
+  it's left open, on battery too.
+
+## Which apps get the argument
+
+An app that doesn't read its arguments as settings may take the bare
+word YES for a file or an address to open: Firefox and the JetBrains
+IDEs do. Of the 122 apps on the owner's Mac, 96 load AppKit, SwiftUI,
+UIKit or Cocoa directly from their main executable, 11 are Chromium,
+Electron or CEF, and 15 load none of those directly, the chokers among
+them.[^step9-mac-views] So the argument goes to an app when:
+
+- its bundle ID starts with `com.apple.` (Safari loads AppKit through
+  a framework of its own), or
+- its main executable names one of those four frameworks among the
+  libraries it loads. Otto reads the first 512 KB of the file and
+  looks for the frameworks' paths; the list of libraries sits at the
+  front of each slice of the file.
+
+A launcher for another runtime can load Cocoa itself and hand its
+arguments on to a program that doesn't expect them: a Java app's stub
+is one. Nothing quits then, so the net below wouldn't catch it. So an
+app gets no argument, whatever it loads, when its bundle holds
+`Java`, `runtime`, `jre`, `jbr` or `jdk` directly in `Contents`, a
+`.jre` or `.jdk` under `Contents/PlugIns`, or a `Qt*.framework`,
+`Python.framework` or `MSWebView2.framework` under
+`Contents/Frameworks`. This part is from knowing how such apps are
+built more than from runs.[^step9-mac-views]
+
+The Mac ran the rule as a script over its 122 apps, beside `otool -L`,
+before any of it was built:[^step9-mac-rule]
+
+- The byte search and `otool` agree on all 120 that have an
+  executable: nothing matched that shouldn't, and nothing was missed.
+- 75 of Apple's apps get the argument, six of them by their bundle ID
+  alone; 27 others get it for naming Cocoa; 11 have an engine and keep
+  their own switch; 9 name none of the four frameworks and are started
+  as before, Firefox, the JetBrains IDEs and Chrome's app shims among
+  them; 2 are iPhone or iPad apps.
+- Two of the 27 were on the wrong side, and the list above grew by
+  them: JetBrains Toolbox, a Java app whose runtime is `Contents/jre`
+  and whose small launcher names Cocoa, and Microsoft Teams, a native
+  shell around `MSWebView2.framework`, which is Edge's engine and one
+  the engine test doesn't know.
+- Docker is a third worth knowing: a native launcher with flags of its
+  own, which gets the argument. If it refuses it the net catches it.
+
+Everything else is started as before: a script as the main executable
+names no framework, and an iPhone or iPad app has no `Contents/MacOS`.
+
+One kind of app hides what it loads: Xcode's Debug builds keep the
+app's code in `<Name>.debug.dylib` beside a 40 KB main executable that
+loads only that library and the system's. Read by its executable alone
+such an app names none of the four frameworks, so every app that
+`build --run` starts got no argument on the first build of this step.
+Otto reads the start of that library too, when there is one, and the
+app counts as naming Cocoa if either file does.[^step9-mac]
+
+## The net under it
+
+The test still lets through an app that loads AppKit and parses its
+own arguments strictly, which may quit on an option it doesn't know.
+So when an app that was given the argument is gone again before it has
+shown a window, within about 2 s, Otto starts it once more without,
+says so in a notice, and gives that app no argument again while the
+helper runs.
+
+- "Gone" is any of three things for the first start: the system
+  reports that it couldn't be launched, its process is already over
+  when the launch returns, or it quits within the watch. A parser that
+  refuses an option does so in milliseconds, so the first two are the
+  likely ones.
+- The second start is watched the same way, and the argument is held
+  to blame only if that one stays up. If it is gone too, the argument
+  wasn't the cause: nothing is said of it, nothing is remembered, and
+  the launch ends as it would have before this step, with no third
+  start. The Mac session caught this by reading the code before it
+  could build it: as first written, an app that crashes at start for
+  its own reasons, the usual thing under `build --run`, was blamed on
+  the argument and remembered.
+
+- Not when a new copy was asked for: an app that allows one copy
+  quits at once by design.
+- If the second start is gone too, the failure is today's and says
+  nothing of the argument, which wasn't the cause.
+- Its known cost: an app under `build --run` that crashes as it starts
+  is started twice, and its developer may see two crash reports.
+- A launcher that starts the real app as another process and then
+  quits looks the same as an app that refused the argument, and as
+  first built it was started a second time: the Mac's test launcher
+  brought its real app up twice on every launch, where 2.3.0 brings up
+  one. What tells them apart is what they leave behind: a parser that
+  refuses, or a crasher, leaves nothing, and a launcher leaves an app
+  running that wasn't before. So the apps running are noted before the
+  first start, and when that start is gone and a new app is there, it
+  handed on: it isn't started again and the launch goes on as it did
+  before this step. The check errs the safe way: an unrelated app that
+  happens to start in those two seconds costs a refusing app its
+  second start, never anyone a second copy.
+- The watch that makes this possible costs a fresh launch nothing: it
+  ends when the app shows its first window, which `launch` waits for
+  anyway, and its time comes out of that wait.
+
+## Step 9 measured on the Mac
+
+On mains, three apps started by `otto launch` and put behind another
+app's window, a usual press and a live press on each every 4 s for
+85 s. The medians of the first 25 s after launch, then of everything
+after 45 s, two runs each way in turn:[^step9-mac]
+
+| App | | Without the argument | With it |
+|---|---|---|---|
+| Mac fixture | usual | 571 → 852 and 554 → 793 ms | 576 → 597 and 566 → 592 |
+| | live reply | 201 → 414 and 203 → 360 | 202 → 202 and 203 → 204 |
+| | live done | 419 → 822 and 420 → 755 | 429 → 429 and 418 → 429 |
+| Calculator | usual | 527 → 711 and 543 → 677 | 532 → 548 and 549 → 549 |
+| | live reply | 180 → 294 and 181 → 273 | 174 → 185 and 177 → 182 |
+| | live done | 407 → 613 and 396 → 570 | 398 → 413 and 403 → 411 |
+| Catalyst fixture | usual | 527 → 538 and 516 → 525 | the same |
+
+- A covered native app's live reply doubles within 45 s of its launch
+  without the argument and stays where it began with it. A Catalyst
+  app doesn't nap.
+- On battery at 10% the same morning the nap didn't show at all; on
+  mains it showed every time. Timings taken on a low battery say
+  nothing about it.
+- The launches came out as designed, read off each process with `ps`:
+  Apple's apps, a third-party AppKit one and apps `build --run` starts
+  get the pair; a script, a bundle with `Contents/jre` and one with
+  `MSWebView2.framework` get none and start as before; Chrome keeps
+  its two switches; the option and a caller's own `-NSAppSleepDisabled
+  NO` leave it off. A lone flag with `--appearance dark` gives a dark
+  window where it used to give none.
+- The net: an app that exits at once on any argument was started with
+  the pair and again without, showed its window, carried the notice,
+  in 1.0 s in all, and the next launch started it once, without. An
+  app that dies 0.3 s into every start was started twice, with no
+  notice and nothing remembered, in 5.4 s for a 4 s timeout where
+  2.3.0 takes 4.3 s and starts it once. A freshly started menu bar
+  app with a 3 s timeout took 3.2 s, as before: the watch costs it
+  nothing.
+- With the launcher check in, at 22fc9bb: the test launcher brought up
+  one copy of its real app and the launch answered as 2.3.0's does;
+  the refusing app and the crashing one behaved as before the check.
+  In one launch of five the crashing app was started once only,
+  something having counted as handed on that the Mac couldn't name:
+  the safe side of the check, seen once.
+- `openWindow` through the slim profile: TextEdit with no window
+  answered `= already running; opened window "Untitled"` in 195 ms and
+  the app in front stayed in front; hidden apps stayed hidden with
+  nothing opened; a running menu bar app answered at once; and `otto
+  launch TextEdit` on the windowless app opened nothing, as before. A
+  window on another desktop wasn't tried: the Mac had one desktop.
+
+## A running app with no window
+
+`launch` returns as soon as it finds the app running, so TextEdit
+with its last window closed stayed windowless and a model behind the
+slim profile had nowhere to go (step 7). The cure is to ask the system
+to open the app again, which is what makes such an app show a window.
+
+- It is asked for, not the rule: `launch` takes `openWindow`, and only
+  the slim profile's `launch` line sets it. `launch` of a running app
+  has never changed anything on screen, models write it as a harmless
+  first step (the Mac's did, unasked, in 3 of about 20 slim runs), and
+  for Mail, Messages or Finder with every window closed the cure opens
+  the owner's main window behind what they're doing. Behind the slim
+  profile that is what the model needs to do anything at all; for
+  `otto launch` and the full MCP tool it would be a change to what
+  they have always done, which is the owner's to decide with the
+  release. Until then the parameter isn't offered on the CLI or the
+  full tool.
+- "No window" means none anywhere: none in accessibility's list, none
+  on a desktop that isn't showing, and the app not hidden. A hidden
+  app has its windows, and opening it again would unhide it; a window
+  on another desktop would get a second beside it, or the desktop
+  would switch. Minimized windows are in accessibility's list and
+  count.[^step9-mac-views]
+- Only an ordinary app is opened again. A menu bar app, whose kind the
+  system knows, is returned at once as before, so it doesn't start
+  costing a wait for a window that will never come.
+- The window is waited for up to 2 s, and the app is opened in the
+  background unless `activate` was asked for.
+- The slim profile's `launch` line then answers `= already running;
+  opened window "Untitled"`.
+
+## Not in it
+
+- Device Hub, which the helper starts itself for simulator screens:
+  it's Apple's and could take the argument, but nothing has measured
+  whether it naps.
+- The reply of an action that opens an app's first window, which says
+  "no change seen in the window" because there was no window to
+  compare with. With `launch` opening one, the case is rarer still.
+
 [^interview]: The owner's decisions on otto live
 [^mac-runs]: Model runs on the Mac
 [^pc-runs]: Model runs on the PC
@@ -2038,6 +2277,9 @@ what the release calls them is the owner's to decide.
 [^pointer-use]: What agents used the pointer for on the Mac
 [^step5-linux]: Step 5 measured on Linux
 [^step5-mac]: Step 5 measured on the Mac
+[^step9-mac]: Step 9 measured on the Mac
+[^step9-mac-rule]: The App Nap rule against every app on the Mac
+[^step9-mac-views]: Where apps are started on the Mac and which take the argument
 [^step7-mac]: Step 7 measured on the Mac
 [^step7-linux]: Step 7 measured on Linux
 [^step6-linux]: Step 6 measured on Linux

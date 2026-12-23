@@ -181,7 +181,7 @@ private func startServer(
         requests.record(WindowsMethod.name, params)
         try notRunning(params.app, requests)
         switch params.app {
-        case "Empty", "Closed":
+        case "Empty", "Closed", "Windowless":
             return WindowsMethod.Result(windows: [])
         case nil, "Notes":
             return WindowsMethod.Result(windows: [window, titled(8, "Other")])
@@ -201,6 +201,9 @@ private func startServer(
         requests.record(LaunchMethod.name, params)
         if params.app == "Broken" { throw RPCError(code: RPCErrorCode.failed, message: "Couldn't start Broken.") }
         if params.app == "Closed" { return LaunchMethod.Result(app: app, windows: [], alreadyRunning: true, milliseconds: 5) }
+        if params.app == "Windowless" {
+            return LaunchMethod.Result(app: app, windows: params.openWindow == true ? [titled(9, "Untitled")] : [], alreadyRunning: true, milliseconds: 5)
+        }
         return LaunchMethod.Result(app: app, windows: [window], alreadyRunning: false, milliseconds: 5)
     }
     router.register(SnapshotMethod.self) { params, _ in

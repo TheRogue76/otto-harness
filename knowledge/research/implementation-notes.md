@@ -903,9 +903,40 @@ the API facts behind it, checked on macOS 27 with the installed layouts
   205 and 210 to 212 throughout. So when timing on the Mac, launch the
   app that way and take the things being compared in turn: timed one
   after another, whichever came last looks slower. Otto starts Chromium
-  apps so that they keep working when covered, and does nothing of the
-  kind for native apps yet, so an agent driving a covered native app
-  pays this on every action.
+  apps so that they keep working when covered, and since
+  [otto live's step 9](/design/live.md) starts native apps with that
+  argument too; an app the user opened themself still naps, and an
+  agent driving it covered pays this on every action. On a battery at
+  10% the nap didn't show at all in the same measurement that showed
+  it every time on mains, so time App Nap with the Mac plugged in.
+- **An app given `-NSAppSleepDisabled YES` must be one that reads its
+  arguments as settings.** An app built on Cocoa does, for that run
+  only and without touching its saved preferences. Firefox and the
+  JetBrains IDEs take the bare word YES for a file or an address to
+  open; a Java app's launcher loads Cocoa and hands every argument to
+  the Java program; an app that loads AppKit with a strict argument
+  parser of its own (the terminals and editors written in Rust) quits
+  on an option it doesn't know. Which apps get it, and the second start
+  without it for one that quits, are in
+  [the design](/design/live.md); `otool -L` on the main executable is
+  how the owner's Mac session sorted the apps installed there.
+- **On a Cocoa app's command line an argument that starts with a dash
+  takes the next argument as its value, whatever that is.** So
+  `--menu-extra -NSAppSleepDisabled YES` gives `--menu-extra` the value
+  `-NSAppSleepDisabled` and leaves `YES` over as a bare argument, and a
+  bare argument is a file to open: the app is asked to open "YES" and
+  shows no empty window of its own. CI's macOS flows found it in the
+  one flow that launches the fixture with an argument (`launch` waited
+  its 15 s for a window that never came), and the Mac session showed
+  it by hand: the fixture started with `--menu-extra -NSAppSleepDisabled
+  YES` has no window, and with the pair first it has. Otto's own
+  arguments therefore go first, before the caller's: the App Nap pair,
+  then the appearance, language and locale presets. The presets used
+  to come after the caller's arguments and were split the same way, so
+  through 2.3.0 a launch with a lone flag and an appearance gave an app
+  with no window (`--menu-extra -AppleInterfaceStyle Dark …`: none; the
+  presets first: the window). What no order cures is a caller who ends
+  their own arguments with a name that wants a value.
 
 # The 2.0 folder rename
 

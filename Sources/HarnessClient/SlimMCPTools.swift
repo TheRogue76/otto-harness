@@ -242,17 +242,19 @@ public final class SlimMCPTools {
     }
 
     /// Starts `app` unless it is running with a window, as the full profile's `launch` tool does,
-    /// and says which it did: `launched` with its window's title when it has one, `already
-    /// running`, or `already running, with no window` when launching a running app with none
-    /// opened none.
+    /// asking a running app with none to open one, and says which it did: `launched` with its
+    /// window's title when it has one, `already running`, `already running; opened window` with
+    /// the title of the window it opened, or `already running, with no window` when it opened none.
     private func launch(_ app: String) throws -> String {
         try link.with { connection in
             do {
                 if try !connection.call(WindowsMethod.self, .init(app: app)).windows.isEmpty { return "already running" }
             } catch let error as RPCError where Self.isNotRunning(error) {}
-            let result = try connection.call(LaunchMethod.self, .init(app: app))
-            if result.alreadyRunning { return result.windows.isEmpty ? "already running, with no window; a menu command may open one, like menu File > New" : "already running" }
-            return (["launched"] + result.windows.prefix(1).map { "window \"\($0.title)\"" }).joined(separator: "; ")
+            let result = try connection.call(LaunchMethod.self, .init(app: app, openWindow: true))
+            let window = result.windows.first.map { "window \"\($0.title)\"" }
+            guard result.alreadyRunning else { return (["launched"] + [window].compactMap(\.self)).joined(separator: "; ") }
+            guard let window else { return "already running, with no window; a menu command may open one, like menu File > New" }
+            return "already running; opened \(window)"
         }
     }
 

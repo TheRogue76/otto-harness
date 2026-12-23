@@ -332,18 +332,23 @@ public enum LaunchMethod: RPCMethod {
         public var language: String?
         /// A locale such as `fr_FR`, for this app only.
         public var locale: String?
-        /// Let a Chromium or Electron app throttle itself when other windows cover it, instead of
-        /// launching it with that turned off.
+        /// Let the app be slowed when other windows cover it (App Nap for a native Mac app,
+        /// occlusion throttling for a Chromium or Electron one), instead of launching it with that
+        /// turned off.
         public var allowIdleWhenCovered: Bool?
         /// The running app's window to open the files or URLs in: it's made the app's main window first.
         public var window: UInt32?
+        /// A running app with no window anywhere is asked to open one.
+        public var openWindow: Bool?
 
         public init(
             app: String, arguments: [String] = [], environment: [String: String] = [:], open: [String] = [],
             activate: Bool = false, timeout: Double = 15, newInstance: Bool? = nil, appearance: String? = nil,
-            language: String? = nil, locale: String? = nil, allowIdleWhenCovered: Bool? = nil, window: UInt32? = nil
+            language: String? = nil, locale: String? = nil, allowIdleWhenCovered: Bool? = nil, window: UInt32? = nil,
+            openWindow: Bool? = nil
         ) {
             self.window = window
+            self.openWindow = openWindow
             self.app = app
             self.arguments = arguments
             self.environment = environment

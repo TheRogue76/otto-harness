@@ -434,7 +434,7 @@ public enum MCPTools {
               "appearance": choice(["light", "dark"], "Launch it in light or dark mode, whatever the system's set to."),
               "language": property("string", "Launch it in this language, e.g. fr or pt-BR."),
               "locale": property("string", "Launch it with this locale, e.g. fr_FR."),
-              "allow_idle_when_covered": property("boolean", "Chromium and Electron apps are launched so they keep working when covered; true leaves that off.")],
+              "allow_idle_when_covered": property("boolean", "Apps are launched so they keep working while covered by other windows, until they quit (App Nap off for Mac apps, throttling off for Chromium and Electron ones); true leaves that off.")],
              required: ["app"]),
         tool("quit", "Quit an app", "Ask an app to quit (force=true kills it; unsaved work is lost).",
              ["app": app, "force": property("boolean", "Kill instead of asking."),

@@ -268,7 +268,7 @@ No parameters.
 | --- | --- | --- |
 | `app` (required) | string | App name, bundle ID or path to an .app. |
 | `activate` | boolean | Bring it to the front. |
-| `allow_idle_when_covered` | boolean | Chromium and Electron apps are launched so they keep working when covered; true leaves that off. |
+| `allow_idle_when_covered` | boolean | Apps are launched so they keep working while covered by other windows, until they quit (App Nap off for Mac apps, throttling off for Chromium and Electron ones); true leaves that off. |
 | `appearance` | `light` \| `dark` | Launch it in light or dark mode, whatever the system's set to. |
 | `args` | array of string | Launch arguments. |
 | `env` | object of string | Environment variables. |
