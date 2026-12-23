@@ -124,7 +124,7 @@ public enum LinuxDesktop {
         let place = try await place(params.target)
         let raw: RawNode
         if let selector = params.element, !selector.isEmpty {
-            raw = try await resolve(selector, in: place)
+            raw = try await resolve(selector, in: place, purpose: .reading)
         } else {
             raw = try await tree(of: place, limit: 8000)
         }
@@ -135,8 +135,11 @@ public enum LinuxDesktop {
         )
     }
 
-    /// The element a selector names in the window, searching `tree` when it's already read.
-    static func resolve(_ selector: ElementSelector, in place: Place, tree: RawNode? = nil) async throws -> RawNode {
+    /// The element a selector names in the window, searching `tree` when it's already read;
+    /// `purpose` says whether it will be acted on or read.
+    static func resolve(
+        _ selector: ElementSelector, in place: Place, tree: RawNode? = nil, purpose: ElementSearch.Purpose = .acting
+    ) async throws -> RawNode {
         if let ref = selector.ref {
             let path = try path(for: ref, in: place)
             guard let (node, _) = await ATSPITree.read(place.items, bus: place.app.bus, from: path, on: place.connection, limit: 8000) else {
@@ -147,7 +150,7 @@ public enum LinuxDesktop {
         let raw = if let tree { tree } else { try await self.tree(of: place, limit: 8000) }
         let registrar = registrar(place)
         let hits = ElementSearch.search(raw, for: selector, clip: place.frame, limit: 60)
-        return try ElementSearch.single(hits, selector: selector) { hit in
+        return try ElementSearch.single(hits, selector: selector, purpose: purpose) { hit in
             let label = hit.raw.label ?? hit.raw.value ?? ""
             return "\(registrar(hit.raw)) \(hit.raw.role.dropFirst(2).lowercased()) \"\(label.prefix(40))\""
         }.raw
@@ -174,18 +177,15 @@ public enum LinuxDesktop {
     static func path(for ref: String, in place: Place) throws -> String {
         guard let key = ElementRegistry.shared.key(for: ref, pid: place.ref.pid)?.base as? ATSPIKey, key.bus == place.app.bus else {
             if ElementRegistry.shared.isStale(ref) {
-                throw RPCError(code: RPCErrorCode.failed, message: "\(ref) is from before the helper restarted; take a new snapshot of \(place.ref.name).")
+                throw RPCError(code: RPCErrorCode.failed, message: RefAdvice.stale(ref, of: place.ref.name))
             }
             if let owner = ElementRegistry.shared.owner(of: ref), owner != place.ref.pid {
                 throw RPCError(code: RPCErrorCode.failed, message: elsewhere(ref, owner: owner, app: place.ref))
             }
-            throw RPCError(
-                code: RPCErrorCode.failed,
-                message: "Unknown ref \(ref) for \(place.ref.name). Refs come from snapshot or find on the same app and end when the app quits; take a new snapshot."
-            )
+            throw RPCError(code: RPCErrorCode.failed, message: RefAdvice.unknown(ref, for: place.ref.name))
         }
         guard place.items.contains(where: { $0.path == key.path }) else {
-            throw RPCError(code: RPCErrorCode.failed, message: "\(ref) no longer exists in \(place.ref.name); take a new snapshot.")
+            throw RPCError(code: RPCErrorCode.failed, message: RefAdvice.gone(ref, in: place.ref.name))
         }
         return key.path
     }

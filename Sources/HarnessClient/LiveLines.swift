@@ -301,19 +301,24 @@ extension LiveLines {
     }
 
     /// A snapshot as one listing: its elements depth first, leaving out those with no label and
-    /// no value that only hold others, then its notices.
+    /// no value that only hold others unless they are selected rows, then its notices.
     public static func listing(_ result: SnapshotMethod.Result) -> String {
         var elements: [String] = []
         func visit(_ node: UINode) {
-            if node.label != nil || node.value != nil || node.children.isEmpty { elements.append(element(node)) }
+            if node.label != nil || node.value != nil || node.children.isEmpty || isSelectedRow(node) { elements.append(element(node)) }
             node.children.forEach(visit)
         }
         visit(result.root)
         var parts = Array(elements.prefix(listingLimit))
         if elements.count > listingLimit { parts.append("(+\(elements.count - listingLimit) more; look <ref> lists inside one element)") }
         if parts.isEmpty { parts.append("nothing listed") }
-        parts += result.notices.filter { $0.kind != "notFrontmost" }.map { "(note: \($0.message))" }
+        parts += messages(result.notices).map { "(note: \($0))" }
         return parts.joined(separator: " | ")
+    }
+
+    /// Whether `node` is a selected row, which a listing shows though it has no label or value.
+    static func isSelectedRow(_ node: UINode) -> Bool {
+        node.role == "AXRow" && node.selected == true
     }
 
     /// One change: `e7 text "0" → "1"`, `+ e45 sheet "Save"`, `- e12 button "OK"`.
@@ -337,35 +342,79 @@ extension LiveLines {
         return text.isEmpty ? nil : text
     }
 
-    /// The messages of the notices a line shows.
+    /// The kinds of notice live lines leave out.
+    static let unwrittenNotices: Set<String> = ["notFrontmost", "outsideTree"]
+
+    /// The messages of the notices a line shows, in the live wording.
     static func messages(_ notices: [Notice]) -> [String] {
-        notices.filter { $0.kind != "notFrontmost" }.map(\.message)
+        notices.filter { !unwrittenNotices.contains($0.kind) }.map(message)
     }
 
-    /// The reply to an action: its changes so far, then its notices; with neither, the verdict of
-    /// an action that answered once, or `ok`.
+    /// The live wording of the notices that come up most, by kind.
+    static let noticeWording = [
+        "editing": "not kept until editing ends: key tab or key return",
+        "fieldHoldsText": "nothing else changed, but the field now holds the text",
+        "fieldUnreadable": "the field's value can't be read",
+        "unconfirmed": "the app didn't confirm it; it may be showing a dialog",
+        "changedOutOfView": "elements out of view changed",
+        "pixelsOnly": "only the window's pixels changed",
+        "focusUnknown": "it isn't known what has the focus, so the keys went to the window",
+    ]
+
+    /// A notice's message in the live wording: wording of its own for the common kinds, the
+    /// helper's message without the commands it names for a listing's notes, and otherwise the
+    /// helper's message.
+    static func message(_ notice: Notice) -> String {
+        if let wording = noticeWording[notice.kind] { return wording }
+        switch notice.kind {
+        case "offscreen":
+            let count = notice.message.prefix { $0 != ";" }
+            return count + "; a label still finds them"
+        case "rowsOutOfView":
+            guard let end = notice.message.range(of: ". ") else { return notice.message }
+            return notice.message[..<end.upperBound] + "read <ref> on the table gives every row"
+        default:
+            return notice.message
+        }
+    }
+
+    /// The item for where the keyboard focus went: `focus is now in e12 textfield "notes.txt",
+    /// with "notes" selected`.
+    static func focus(_ focus: FocusMove) -> String {
+        var text = "focus is now in " + element(focus.element)
+        if let selected = focus.selectedText, !selected.isEmpty { text += ", with \(Render.quote(selected, limit: 40)) selected" }
+        return text
+    }
+
+    /// The items of a reply or a later line: its changes, where the focus went, then its notices.
+    static func items(changes: [UIChange], more: Int, focus: FocusMove?, notices: [Notice]) -> [String] {
+        [self.changes(changes, more: more), focus.map(self.focus)].compactMap { $0 } + messages(notices)
+    }
+
+    /// The reply to an action: its changes so far, where the focus went, then its notices; with
+    /// none of them, the verdict of an action that answered once, or `ok`.
     public static func reply(_ result: ActionResult) -> String {
-        let parts = [changes(result.changes, more: result.moreChanges)].compactMap { $0 } + messages(result.notices)
+        let parts = items(changes: result.changes, more: result.moreChanges, focus: result.focus, notices: result.notices)
         if !parts.isEmpty { return parts.joined(separator: "; ") }
         guard result.following != true else { return "ok" }
         return verdict(result.effect) ?? "ok"
     }
 
-    /// Whether a reply shows a change or a notice.
+    /// Whether a reply shows a change, a focus that moved or a notice.
     public static func reports(_ result: ActionResult) -> Bool {
-        !result.changes.isEmpty || result.moreChanges > 0 || !messages(result.notices).isEmpty
+        !items(changes: result.changes, more: result.moreChanges, focus: result.focus, notices: result.notices).isEmpty
     }
 
-    /// Whether a later line shows a change or a notice.
+    /// Whether a later line shows a change, a focus that moved or a notice.
     public static func reports(_ later: LaterChanges) -> Bool {
-        !later.changes.isEmpty || later.moreChanges > 0 || !messages(later.notices).isEmpty
+        !items(changes: later.changes, more: later.moreChanges, focus: later.focus, notices: later.notices).isEmpty
     }
 
-    /// A line that followed an action's reply: its changes and new notices; on the last line of a
-    /// wait that wasn't cut, when nothing has been `reported` for the action, the verdict
-    /// instead. Nil when there is nothing to say.
+    /// A line that followed an action's reply: its changes, where the focus went and its new
+    /// notices; on the last line of a wait that wasn't cut, when nothing has been `reported` for
+    /// the action, the verdict instead. Nil when there is nothing to say.
     public static func later(_ later: LaterChanges, reported: Bool) -> String? {
-        let parts = [changes(later.changes, more: later.moreChanges)].compactMap { $0 } + messages(later.notices)
+        let parts = items(changes: later.changes, more: later.moreChanges, focus: later.focus, notices: later.notices)
         if !parts.isEmpty { return parts.joined(separator: "; ") }
         guard later.done, later.cut != true, !reported, later.effect != "confirmed" else { return nil }
         return verdict(later.effect) ?? "no change seen in the window"
@@ -424,13 +473,34 @@ extension LiveLines {
     /// A message on one line, at most `failureLimit` characters, its closing advice in the live
     /// wording.
     public static func failure(message: String) -> String {
-        var message = message
+        var message = refMessage(message) ?? message
         if let (helper, live) = advice.first(where: { message.hasSuffix($0.0) }) {
             message = String(message.dropLast(helper.count)) + live
         }
         let flat = message.split(omittingEmptySubsequences: false) { $0 == "\n" || $0 == "\r" || $0 == "\r\n" }.joined(separator: " ")
         guard flat.count > failureLimit else { return flat }
         return String(flat.prefix(failureLimit - 1)) + "…"
+    }
+
+    /// The live wording of the helper's message for a ref that is unknown, from before the helper
+    /// restarted, or gone; nil for any other message.
+    static func refMessage(_ message: String) -> String? {
+        func ref<S: StringProtocol>(_ text: S) -> String? {
+            text.isEmpty || text.contains(where: \.isWhitespace) ? nil : String(text)
+        }
+        if message.hasPrefix(RefAdvice.unknownStart),
+           [RefAdvice.appSource, RefAdvice.deviceSource].contains(where: { message.hasSuffix(". \($0)\(RefAdvice.ending)") }),
+           let name = ref(message.dropFirst(RefAdvice.unknownStart.count).prefix { $0 != " " }),
+           message.dropFirst(RefAdvice.unknownStart.count + name.count).hasPrefix(" for ") {
+            return "\(RefAdvice.unknownStart)\(name): look again for the refs there are now."
+        }
+        if let middle = message.range(of: RefAdvice.staleMiddle), message.hasSuffix("."), let name = ref(message[..<middle.lowerBound]) {
+            return "\(name) is from before the helper restarted: look again."
+        }
+        if let middle = message.range(of: RefAdvice.goneMiddle), message.hasSuffix(RefAdvice.ending), let name = ref(message[..<middle.lowerBound]) {
+            return "\(name) no longer exists: look again."
+        }
+        return nil
     }
 
     /// The shortcut the examples show: `cmd+s` on the Mac, `ctrl+s` elsewhere.
@@ -449,7 +519,7 @@ extension LiveLines {
         look              list what is in the window, each element as: ref role "label" state
         look <ref>        list only what is inside one element
         press <el>        press a button, link, tab or other control
-        select <el>       select a row or item
+        select <el>       select a row or item, such as a file in a list by its name
         set <el> <text>   replace a field's text or a control's value
         type <text>       type at the keyboard focus
         key <keys>        send a key or shortcut: return, tab, escape, \(exampleShortcut)
@@ -457,8 +527,7 @@ extension LiveLines {
         read <el>         the whole text of one element
         wait <text>       wait until that text shows in the window
         <el> is the element's label in double quotes, like "Save", or its ref from a listing, like e12; use the ref when a label is shared or missing.
-        A reply that starts with = says what changed. One that starts with ! says why the line failed: the lines before it ran, and the lines after it were not run. A line that starts with ~ is a change that landed after the reply.
-        Write several lines at once only when the later ones don't depend on a reply you haven't seen.
+        A reply that starts with = says what changed, and where the keyboard focus went if it moved. One that starts with ! says why the line failed: the lines before it ran, and the lines after it were not run. A line that starts with ~ is a change that landed after the reply.
         """
     }
 }

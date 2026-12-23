@@ -23,10 +23,13 @@ public struct LaterChanges: Codable, Sendable, Equatable {
     public var effect: String?
     /// On the last line, what to try next when the effect isn't confirmed.
     public var suggestion: String?
+    /// Where the keyboard focus went since the last reply or line, when `changes` doesn't
+    /// already say so, as in `ActionResult`.
+    public var focus: FocusMove?
 
     public init(
         request: Int, changes: [UIChange] = [], moreChanges: Int = 0, notices: [Notice] = [], milliseconds: Int, done: Bool = false,
-        cut: Bool? = nil, effect: String? = nil, suggestion: String? = nil
+        cut: Bool? = nil, effect: String? = nil, suggestion: String? = nil, focus: FocusMove? = nil
     ) {
         self.request = request
         self.changes = changes
@@ -37,5 +40,6 @@ public struct LaterChanges: Codable, Sendable, Equatable {
         self.cut = cut
         self.effect = effect
         self.suggestion = suggestion
+        self.focus = focus
     }
 }

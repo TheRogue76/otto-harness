@@ -10,9 +10,10 @@ package enum ActionEffect {
     }
 
     /// Sets the result's effect and suggestion from what it saw; `checked` is false when the
-    /// result wasn't diffed.
+    /// result wasn't diffed. A keyboard focus that moved counts as a change.
     package static func judge(_ result: inout ActionResult, step: Step, checked: Bool) {
         let changed = !result.changes.isEmpty || result.moreChanges > 0 || !(result.destination?.changes.isEmpty ?? true)
+            || result.focus != nil
         let assessed = assess(step: step, via: result.via, changed: changed, notices: result.notices.map(\.kind), checked: checked)
         result.effect = assessed.effect
         result.suggestion = assessed.suggestion

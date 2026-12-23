@@ -779,6 +779,17 @@ the API facts behind it, checked on macOS 27 with the installed layouts
   less than 270 ms ago, counted from when that press's call returned,
   until the time is up; presses of other elements aren't held. Five
   quick presses of one button then all land, 270 ms apart.
+- **Telling which of a GTK app's windows opened.** GTK makes a
+  dialog's window before it shows it, untitled, and names it when it
+  shows; a tooltip is an untitled top-level window too; and a dialog
+  that was closed can linger in the tree, hidden. So the Linux helper
+  counts a window as open only while it has a title and says it is
+  showing or minimized, and reports "Opened window" and "Closed window"
+  from that. Before the first rule a second opening of the same dialog
+  reported nothing.
+- **Under Sway, GTK 4 marks no element focused and no window active**,
+  so the Linux helper can't say where the keyboard focus went there.
+  Under KWin both states are set.
 - **A live press's reply on Linux waits for the app's first change.**
   The early read of a live action came 50 ms after it, which for a GTK
   press is 200 ms before the click: the reply was empty, and the change

@@ -304,7 +304,11 @@ extension Render {
         if result.settledMilliseconds > 0 || !result.changes.isEmpty {
             if result.changes.isEmpty {
                 if result.effect != "confirmed" {
-                    lines.append(verdict(result.effect, suggestion: result.suggestion) ?? "No visible change in the window (take a snapshot if you expected one).")
+                    if let verdict = verdict(result.effect, suggestion: result.suggestion) {
+                        lines.append(verdict)
+                    } else if !showsOtherChange(result) {
+                        lines.append("No visible change in the window (take a snapshot if you expected one).")
+                    }
                 }
             } else {
                 lines.append("Changes:")
@@ -322,7 +326,24 @@ extension Render {
                 }
             }
         }
+        if let focus = result.focus { lines.append(self.focus(focus)) }
         return lines.joined(separator: "\n")
+    }
+
+    /// Whether a result says something happened outside its window's changes: a window of the
+    /// app opened or closed, or the keyboard focus moved.
+    static func showsOtherChange(_ result: ActionResult) -> Bool {
+        result.focus != nil || result.notices.contains { $0.kind == "windowOpened" || $0.kind == "windowClosed" }
+    }
+
+    /// `Keyboard focus is now in k12 textField "notes.txt" @40,12 with “notes” selected.`
+    static func focus(_ focus: FocusMove) -> String {
+        var line = "Keyboard focus is now in " + node(focus.element)
+        if let selected = focus.selectedText, !selected.isEmpty {
+            let flat = selected.replacingOccurrences(of: "\n", with: " ⏎ ")
+            line += " with “\(flat.count > 60 ? String(flat.prefix(60)) + "…" : flat)” selected."
+        }
+        return line
     }
 
     /// A `live` action's reply: `pressed button “+” via at-spi · replied in 12 ms`, its notices,
@@ -338,6 +359,7 @@ extension Render {
             lines += result.changes.map { "  " + change($0) }
             if result.moreChanges > 0 { lines.append("  (+\(result.moreChanges) more; take a snapshot)") }
         }
+        if let focus = result.focus { lines.append(self.focus(focus)) }
         return lines.joined(separator: "\n")
     }
 
@@ -349,6 +371,7 @@ extension Render {
         lines += later.notices.map(notice)
         lines += later.changes.map { "  " + change($0) }
         if later.moreChanges > 0 { lines.append("  (+\(later.moreChanges) more; take a snapshot)") }
+        if let focus = later.focus { lines.append(self.focus(focus)) }
         if let verdict = verdict(later.effect, suggestion: later.suggestion) { lines.append(verdict) }
         return lines.joined(separator: "\n")
     }

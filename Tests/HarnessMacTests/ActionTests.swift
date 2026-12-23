@@ -240,3 +240,64 @@ struct RaiseOutcomeTests {
         #expect(AppControl.raiseOutcome(.failure) == .focusInstead)
     }
 }
+
+struct SelectionRouteTests {
+    private typealias Link = ActionService.SelectionLink
+
+    @Test func aFileNameIsSelectedThroughItsRow() {
+        let links = [
+            Link(role: "AXCell", selectable: false, chooser: nil),
+            Link(role: "AXRow", selectable: true, chooser: nil),
+            Link(role: "AXOutline", selectable: false, chooser: "AXSelectedRows"),
+        ]
+        #expect(ActionService.selectionRoutes(links) == [.row(1), .children(2, attribute: "AXSelectedRows")])
+    }
+
+    @Test func aRowThatCantBeSelectedIsPassedOver() {
+        let links = [
+            Link(role: "AXRow", selectable: false, chooser: nil),
+            Link(role: "AXTable", selectable: false, chooser: "AXSelectedRows"),
+        ]
+        #expect(ActionService.selectionRoutes(links) == [.children(1, attribute: "AXSelectedRows")])
+    }
+
+    @Test func anIconIsSelectedThroughItsList() {
+        let links = [
+            Link(role: "AXGroup", selectable: false, chooser: nil),
+            Link(role: "AXGroup", selectable: false, chooser: nil),
+            Link(role: "AXList", selectable: false, chooser: "AXSelectedChildren"),
+        ]
+        #expect(ActionService.selectionRoutes(links) == [.children(2, attribute: "AXSelectedChildren")])
+    }
+
+    @Test func nothingAboveMeansNoRoute() {
+        #expect(ActionService.selectionRoutes([]).isEmpty)
+        #expect(ActionService.selectionRoutes([Link(role: "AXGroup", selectable: false, chooser: nil)]).isEmpty)
+    }
+
+    @Test func aContainerTriesTheElementThenEachOneAboveItNearestFirst() {
+        let above = ["file group", "section group", "list"]
+        #expect(ActionService.candidates("image", above: above, holder: 2) == ["image", "file group", "section group"])
+        #expect(ActionService.candidates("row", above: ["outline"], holder: 0) == ["row"])
+    }
+
+    @Test func onlyAPressOrAPickSelects() {
+        #expect(ActionService.selectPressActionName(actions: ["AXPress"]) == "AXPress")
+        #expect(ActionService.selectPressActionName(actions: ["AXShowMenu", "AXPick"]) == "AXPick")
+        #expect(ActionService.selectPressActionName(actions: ["AXOpen", "AXConfirm"]) == nil)
+        #expect(ActionService.selectPressActionName(actions: ["AXShowMenu"]) == nil)
+    }
+}
+
+struct UneditableFieldTests {
+    @Test func aFieldNoCursorCanBePutInCantBeEdited() {
+        #expect(ActionService.cantBeEdited(hasFocus: false, focusSettable: false, rangeSettable: false))
+    }
+
+    @Test func aFieldThatHasOrCanTakeTheFocusCanBeEdited() {
+        #expect(!ActionService.cantBeEdited(hasFocus: true, focusSettable: false, rangeSettable: false))
+        #expect(!ActionService.cantBeEdited(hasFocus: false, focusSettable: true, rangeSettable: false))
+        #expect(!ActionService.cantBeEdited(hasFocus: false, focusSettable: false, rangeSettable: true))
+        #expect(!ActionService.cantBeEdited(hasFocus: false, focusSettable: true, rangeSettable: true))
+    }
+}

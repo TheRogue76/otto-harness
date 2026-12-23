@@ -13,6 +13,7 @@ public final class LiveReply: Sendable {
         var cut = false
         var hurried = false
         var finished = false
+        var focus: FocusMove?
         var waiters: [CheckedContinuation<Void, Never>] = []
     }
 
@@ -38,6 +39,7 @@ public final class LiveReply: Sendable {
         let answer = state.withLock { state -> CheckedContinuation<ActionResult, any Error>? in
             guard state.early == nil, !state.finished, let answer = state.answer else { return nil }
             state.early = marked
+            state.focus = marked.focus
             state.answer = nil
             return answer
         }
@@ -54,14 +56,24 @@ public final class LiveReply: Sendable {
     /// so whatever follows the usual wait's reads is to be skipped.
     public var isHurried: Bool { state.withLock { $0.hurried } }
 
-    /// Sends changes seen since the last reply or line; nothing when there are none or there was
-    /// no early reply.
-    public func send(_ changes: [UIChange]) {
-        guard !changes.isEmpty, hasReplied, !state.withLock({ $0.finished }) else { return }
+    /// Sends changes seen since the last reply or line, and `focus` when it differs from the
+    /// focus last sent; nothing when there's neither or there was no early reply.
+    public func send(_ changes: [UIChange], focus: FocusMove? = nil) {
+        let moved = state.withLock { state -> FocusMove? in
+            guard state.early != nil, !state.finished, let focus, Self.differs(focus, from: state.focus) else { return nil }
+            state.focus = focus
+            return focus
+        }
+        guard !changes.isEmpty || moved != nil, hasReplied, !state.withLock({ $0.finished }) else { return }
         notify(LaterChanges(
             request: request, changes: Array(changes.prefix(Self.changeLimit)), moreChanges: max(0, changes.count - Self.changeLimit),
-            milliseconds: elapsed
+            milliseconds: elapsed, focus: moved
         ))
+    }
+
+    /// Whether `focus` is news after `sent`: another element, or other text selected in it.
+    static func differs(_ focus: FocusMove, from sent: FocusMove?) -> Bool {
+        focus.element.ref != sent?.element.ref || focus.selectedText != sent?.selectedText
     }
 
     /// Waits for `duration`, returning as soon as the wait is cut, or hurried too when
@@ -120,16 +132,16 @@ public final class LiveReply: Sendable {
 
     /// Takes the action's outcome: the answer when it never replied early, else the last line.
     func finish(_ outcome: Result<ActionResult, any Error>) {
-        let (answer, early, cut) = state.withLock { state in
+        let (answer, early, cut, focus) = state.withLock { state in
             let answer = state.answer
             state.answer = nil
-            return (answer, state.early, state.cut)
+            return (answer, state.early, state.cut, state.focus)
         }
         if let answer {
             connection.clear(self)
             answer.resume(with: outcome)
         } else if let early {
-            notify(Self.lastLine(request: request, early: early, outcome: outcome, cut: cut, milliseconds: elapsed))
+            notify(Self.lastLine(request: request, early: early, outcome: outcome, cut: cut, milliseconds: elapsed, focusSent: focus))
             connection.clear(self)
         }
         let waiters = state.withLock { state in
@@ -141,10 +153,12 @@ public final class LiveReply: Sendable {
         waiters.forEach { $0.resume() }
     }
 
-    /// The `done` line after an early reply: the final result's new notices and verdict, or the
-    /// error the action ended with.
+    /// The `done` line after an early reply: the final result's new notices, verdict and focus
+    /// when it differs from `focusSent` (the early reply's when nil), or the error the action
+    /// ended with.
     static func lastLine(
-        request: Int, early: ActionResult, outcome: Result<ActionResult, any Error>, cut: Bool, milliseconds: Int
+        request: Int, early: ActionResult, outcome: Result<ActionResult, any Error>, cut: Bool, milliseconds: Int,
+        focusSent: FocusMove? = nil
     ) -> LaterChanges {
         var line = LaterChanges(request: request, milliseconds: milliseconds, done: true, cut: cut ? true : nil)
         switch outcome {
@@ -154,6 +168,7 @@ public final class LiveReply: Sendable {
             }
             line.effect = final.effect
             line.suggestion = final.suggestion
+            if let focus = final.focus, differs(focus, from: focusSent ?? early.focus) { line.focus = focus }
         case .failure(let error):
             let message = (error as? RPCError)?.message ?? String(describing: error)
             line.notices = [Notice(kind: "failed", message: message)]

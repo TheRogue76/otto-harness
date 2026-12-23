@@ -90,4 +90,38 @@ struct RenderTests {
         #expect(text.contains("Showing: https://dash.example.com/dns"))
         #expect(text.contains("press <ref>"))
     }
+
+    @Test func noChangeIsntClaimedWhenAWindowOpenedOrTheFocusMoved() {
+        let app = AppRef(name: "Fixture", bundleIdentifier: nil, pid: 1)
+        let noChange = "No visible change in the window (take a snapshot if you expected one)."
+        var result = ActionResult(app: app, window: nil, element: nil, performed: "pressed button “Show Sheet” (b1)", via: "at-spi", changes: [], settledMilliseconds: 308)
+        #expect(Render.action(result) == "pressed button “Show Sheet” (b1) via at-spi · settled in 308 ms\n" + noChange)
+        result.notices = [Notice(kind: "windowOpened", message: "Opened window 497705578 “Sheet”.")]
+        #expect(Render.action(result) == "pressed button “Show Sheet” (b1) via at-spi · settled in 308 ms\n! Opened window 497705578 “Sheet”.")
+        result.notices = [Notice(kind: "windowClosed", message: "Closed window 497705578 “Sheet”.")]
+        #expect(!Render.action(result).contains(noChange))
+        result.notices = []
+        result.focus = FocusMove(element: UINode(ref: "b7", role: "AXTextField", label: "Name"))
+        #expect(Render.action(result) == "pressed button “Show Sheet” (b1) via at-spi · settled in 308 ms\nKeyboard focus is now in b7 textfield \"Name\"")
+        result.effect = "noChange"
+        #expect(Render.action(result).contains("No change seen."))
+    }
+
+    @Test func anActionSaysWhereTheKeyboardFocusWent() {
+        let finder = AppRef(name: "Finder", bundleIdentifier: "com.apple.finder", pid: 10)
+        var result = ActionResult(
+            app: finder, window: nil, element: nil, performed: "sent key return", via: "AX",
+            changes: [UIChange(kind: "removed", node: UINode(ref: "e68", role: "AXTextField", value: "notes.txt"))], settledMilliseconds: 650
+        )
+        let before = Render.action(result)
+        #expect(before == "sent key return via AX · settled in 650 ms\nChanges:\n  - e68 textfield \"notes.txt\"")
+        result.focus = FocusMove(element: UINode(ref: "e122", role: "AXTextField", value: "notes.txt", hit: Point(x: 40, y: 12)), selectedText: "notes")
+        #expect(Render.action(result) == before + "\nKeyboard focus is now in e122 textfield \"notes.txt\" @40,12 with “notes” selected.")
+        result.focus?.selectedText = String(repeating: "n", count: 70)
+        #expect(Render.action(result).hasSuffix(" with “\(String(repeating: "n", count: 60))…” selected."))
+        result.focus?.selectedText = nil
+        #expect(Render.action(result) == before + "\nKeyboard focus is now in e122 textfield \"notes.txt\" @40,12")
+        let later = LaterChanges(request: 1, milliseconds: 300, focus: FocusMove(element: UINode(ref: "e9", role: "AXTextField", label: "Name")))
+        #expect(Render.laterChanges(later, receivedMilliseconds: 310) == "later at 310 ms (helper 300 ms)\nKeyboard focus is now in e9 textfield \"Name\"")
+    }
 }

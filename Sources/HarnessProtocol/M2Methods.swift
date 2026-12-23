@@ -85,6 +85,20 @@ public struct UIChange: Codable, Sendable, Equatable {
 }
 
 /// What an action did and what it changed.
+/// Where the keyboard focus went: the element that has it, and the text selected in it.
+public struct FocusMove: Codable, Equatable, Sendable {
+    /// The element that has the keyboard focus.
+    public var element: UINode
+    /// The text selected in that element, which typing would replace; nil when nothing is
+    /// selected or it can't be read.
+    public var selectedText: String?
+
+    public init(element: UINode, selectedText: String? = nil) {
+        self.element = element
+        self.selectedText = selectedText
+    }
+}
+
 public struct ActionResult: Codable, Sendable {
     public var app: AppRef
     public var window: WindowInfo?
@@ -110,6 +124,10 @@ public struct ActionResult: Codable, Sendable {
     /// True on an early reply to a `live` action when `changes` notifications follow for this
     /// request; absent otherwise.
     public var following: Bool?
+    /// The element that has the keyboard focus now, when the action moved it and `changes`
+    /// doesn't already say so: it went outside the acted-on window's tree, or to another window
+    /// of the app.
+    public var focus: FocusMove?
 
     /// The window a drag ended in, when it isn't the one it started in. Refs in `changes` belong
     /// to that window's app.

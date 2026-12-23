@@ -51,6 +51,10 @@ private func change(_ label: String) -> UIChange {
     UIChange(kind: "changed", node: UINode(ref: "k1", role: "AXStaticText", label: label), before: UINode(ref: "k1", role: "AXStaticText", label: "0"))
 }
 
+private func focus(_ ref: String, selected: String? = nil) -> FocusMove {
+    FocusMove(element: UINode(ref: ref, role: "AXTextField", value: "notes.txt"), selectedText: selected)
+}
+
 private let early = Notice(kind: "editing", message: "Still editing.")
 private let late = Notice(kind: "typedText", message: "Some text is missing.")
 
@@ -84,6 +88,20 @@ private let late = Notice(kind: "typedText", message: "Some text is missing.")
         #expect(try JSONValue(encoding: reply).decode(as: ActionResult.self).following == true)
         let old = #"{"app":{"name":"A","pid":1},"performed":"p","via":"AX","changes":[],"moreChanges":0,"settledMilliseconds":0,"notices":[]}"#
         #expect(try HarnessJSON.decoder.decode(ActionResult.self, from: Data(old.utf8)).following == nil)
+    }
+
+    @Test func focusRoundTripsAndIsLeftOutWhenAbsent() throws {
+        var reply = result()
+        #expect(!String(decoding: try HarnessJSON.encoder.encode(reply), as: UTF8.self).contains("focus"))
+        reply.focus = focus("e77", selected: "notes")
+        #expect(try JSONValue(encoding: reply).decode(as: ActionResult.self).focus == focus("e77", selected: "notes"))
+        let old = #"{"app":{"name":"A","pid":1},"performed":"p","via":"AX","changes":[],"moreChanges":0,"settledMilliseconds":0,"notices":[]}"#
+        #expect(try HarnessJSON.decoder.decode(ActionResult.self, from: Data(old.utf8)).focus == nil)
+        let line = LaterChanges(request: 3, milliseconds: 5, focus: focus("e78"))
+        #expect(try JSONValue(encoding: line).decode(as: LaterChanges.self) == line)
+        let oldLine = #"{"request":3,"changes":[],"moreChanges":0,"notices":[],"milliseconds":5,"done":false}"#
+        #expect(try HarnessJSON.decoder.decode(LaterChanges.self, from: Data(oldLine.utf8)).focus == nil)
+        #expect(try JSONValue(encoding: FocusMove(element: UINode(ref: "e1", role: "AXTextField"))).decode(as: FocusMove.self).selectedText == nil)
     }
 
     @Test func laterChangesRoundTripAsANotification() throws {
@@ -229,6 +247,62 @@ private let late = Notice(kind: "typedText", message: "Some text is missing.")
         await reply.sleep(for: .milliseconds(100))
         #expect(ContinuousClock.now - started >= .milliseconds(100))
         #expect(!reply.isCut)
+    }
+
+    @Test func aFocusInTheReplyIsNotRepeatedOnTheLastLine() async throws {
+        let wire = Wire()
+        let state = connection(wire)
+        let answer = try await LiveAction.run(live: true, context: context(state)) { reply in
+            var first = result()
+            first.focus = focus("e77")
+            reply?.reply(first)
+            reply?.send([], focus: focus("e77"))
+            var final = result()
+            final.focus = focus("e77")
+            return final
+        }
+        #expect(answer.focus == focus("e77"))
+        #expect(await wire.waitForDone())
+        #expect(wire.later.count == 1)
+        #expect(wire.later.last?.focus == nil)
+    }
+
+    @Test func aFocusThatDiffersIsSent() async throws {
+        let wire = Wire()
+        let state = connection(wire)
+        _ = try await LiveAction.run(live: true, context: context(state)) { reply in
+            var first = result()
+            first.focus = focus("e77")
+            reply?.reply(first)
+            reply?.send([], focus: focus("e77", selected: "notes"))
+            var final = result()
+            final.focus = focus("e78")
+            return final
+        }
+        #expect(await wire.waitForDone())
+        let lines = wire.later
+        #expect(lines.count == 2)
+        #expect(lines[0].focus == focus("e77", selected: "notes") && lines[0].changes.isEmpty && !lines[0].done)
+        #expect(lines[1].done && lines[1].focus == focus("e78"))
+    }
+
+    @Test func aLaterLineWithOnlyAFocusIsSent() async throws {
+        let wire = Wire()
+        let state = connection(wire)
+        _ = try await LiveAction.run(live: true, context: context(state)) { reply in
+            reply?.reply(result())
+            reply?.send([])
+            reply?.send([], focus: focus("e9"))
+            reply?.send([], focus: focus("e9"))
+            var final = result()
+            final.focus = focus("e9")
+            return final
+        }
+        #expect(await wire.waitForDone())
+        let lines = wire.later
+        #expect(lines.count == 2)
+        #expect(lines[0].focus == focus("e9") && !lines[0].done)
+        #expect(lines[1].done && lines[1].focus == nil)
     }
 
     @Test func anErrorAfterTheReplyEndsInAFailedNotice() async throws {
