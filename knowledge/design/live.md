@@ -2156,16 +2156,66 @@ helper runs.
   nothing of the argument, which wasn't the cause.
 - Its known cost: an app under `build --run` that crashes as it starts
   is started twice, and its developer may see two crash reports.
-- And one it may have: a launcher that starts the real app as another
-  process and then quits looks the same as an app that refused the
-  argument, and is started a second time. Launchers that hand over by
-  replacing themselves keep their process and aren't touched, and the
-  Java, Qt and Python ones are left out before this; none is known
-  among apps that load Cocoa themselves, but it is the first thing to
-  suspect if an app comes up twice.
+- A launcher that starts the real app as another process and then
+  quits looks the same as an app that refused the argument, and as
+  first built it was started a second time: the Mac's test launcher
+  brought its real app up twice on every launch, where 2.3.0 brings up
+  one. What tells them apart is what they leave behind: a parser that
+  refuses, or a crasher, leaves nothing, and a launcher leaves an app
+  running that wasn't before. So the apps running are noted before the
+  first start, and when that start is gone and a new app is there, it
+  handed on: it isn't started again and the launch goes on as it did
+  before this step. The check errs the safe way: an unrelated app that
+  happens to start in those two seconds costs a refusing app its
+  second start, never anyone a second copy.
 - The watch that makes this possible costs a fresh launch nothing: it
   ends when the app shows its first window, which `launch` waits for
   anyway, and its time comes out of that wait.
+
+## Step 9 measured on the Mac
+
+On mains, three apps started by `otto launch` and put behind another
+app's window, a usual press and a live press on each every 4 s for
+85 s. The medians of the first 25 s after launch, then of everything
+after 45 s, two runs each way in turn:[^step9-mac]
+
+| App | | Without the argument | With it |
+|---|---|---|---|
+| Mac fixture | usual | 571 → 852 and 554 → 793 ms | 576 → 597 and 566 → 592 |
+| | live reply | 201 → 414 and 203 → 360 | 202 → 202 and 203 → 204 |
+| | live done | 419 → 822 and 420 → 755 | 429 → 429 and 418 → 429 |
+| Calculator | usual | 527 → 711 and 543 → 677 | 532 → 548 and 549 → 549 |
+| | live reply | 180 → 294 and 181 → 273 | 174 → 185 and 177 → 182 |
+| | live done | 407 → 613 and 396 → 570 | 398 → 413 and 403 → 411 |
+| Catalyst fixture | usual | 527 → 538 and 516 → 525 | the same |
+
+- A covered native app's live reply doubles within 45 s of its launch
+  without the argument and stays where it began with it. A Catalyst
+  app doesn't nap.
+- On battery at 10% the same morning the nap didn't show at all; on
+  mains it showed every time. Timings taken on a low battery say
+  nothing about it.
+- The launches came out as designed, read off each process with `ps`:
+  Apple's apps, a third-party AppKit one and apps `build --run` starts
+  get the pair; a script, a bundle with `Contents/jre` and one with
+  `MSWebView2.framework` get none and start as before; Chrome keeps
+  its two switches; the option and a caller's own `-NSAppSleepDisabled
+  NO` leave it off. A lone flag with `--appearance dark` gives a dark
+  window where it used to give none.
+- The net: an app that exits at once on any argument was started with
+  the pair and again without, showed its window, carried the notice,
+  in 1.0 s in all, and the next launch started it once, without. An
+  app that dies 0.3 s into every start was started twice, with no
+  notice and nothing remembered, in 5.4 s for a 4 s timeout where
+  2.3.0 takes 4.3 s and starts it once. A freshly started menu bar
+  app with a 3 s timeout took 3.2 s, as before: the watch costs it
+  nothing.
+- `openWindow` through the slim profile: TextEdit with no window
+  answered `= already running; opened window "Untitled"` in 195 ms and
+  the app in front stayed in front; hidden apps stayed hidden with
+  nothing opened; a running menu bar app answered at once; and `otto
+  launch TextEdit` on the windowless app opened nothing, as before. A
+  window on another desktop wasn't tried: the Mac had one desktop.
 
 ## A running app with no window
 

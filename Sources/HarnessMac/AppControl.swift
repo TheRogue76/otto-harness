@@ -264,8 +264,10 @@ public enum AppControl {
         var launchedApp: NSRunningApplication?
         var launchedAt = Date()
         var napStage: NapStage = nap && !newInstance ? .firstStart : .off
+        var runningBefore: Set<pid_t> = []
         for attempt in 0..<3 where launchedApp == nil {
             if attempt > 0 { try? await Task.sleep(for: .milliseconds(500)) }
+            if napStage == .firstStart { runningBefore = Set(NSWorkspace.shared.runningApplications.map(\.processIdentifier)) }
             let outcome = LaunchOutcome()
             Task { @MainActor in
                 do {
@@ -287,7 +289,7 @@ public enum AppControl {
                     launchedAt = Date()
                     switch napStage {
                     case .firstStart:
-                        if await quitsBeforeWindow(running) {
+                        if await quitsBeforeWindow(running), !Self.handedOn(from: pid, besides: runningBefore) {
                             configuration.arguments = try LaunchArguments.all(params, engine: engine)
                             napStage = .startWithout
                             continue
@@ -299,6 +301,8 @@ public enum AppControl {
                         break
                     }
                     launchedApp = running
+                } else if napStage == .firstStart, Self.handedOn(from: pid, besides: runningBefore) {
+                    napStage = .off
                 } else if napStage == .firstStart {
                     configuration.arguments = try LaunchArguments.all(params, engine: engine)
                     napStage = .startWithout
@@ -382,6 +386,16 @@ public enum AppControl {
             try? await Task.sleep(for: .milliseconds(100))
         }
         return started.isTerminated
+    }
+
+    /// Whether an app that wasn't running before, other than the one just started, is running now:
+    /// what a launcher that handed on to another process leaves behind.
+    @MainActor
+    static func handedOn(from started: pid_t, besides before: Set<pid_t>) -> Bool {
+        NSWorkspace.shared.runningApplications.contains { app in
+            app.processIdentifier != started && !before.contains(app.processIdentifier) && !app.isTerminated
+                && app.activationPolicy != .prohibited
+        }
     }
 
     /// Whether a running app is an ordinary one with no window anywhere: none in accessibility's

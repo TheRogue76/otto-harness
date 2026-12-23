@@ -906,7 +906,9 @@ the API facts behind it, checked on macOS 27 with the installed layouts
   apps so that they keep working when covered, and since
   [otto live's step 9](/design/live.md) starts native apps with that
   argument too; an app the user opened themself still naps, and an
-  agent driving it covered pays this on every action.
+  agent driving it covered pays this on every action. On a battery at
+  10% the nap didn't show at all in the same measurement that showed
+  it every time on mains, so time App Nap with the Mac plugged in.
 - **An app given `-NSAppSleepDisabled YES` must be one that reads its
   arguments as settings.** An app built on Cocoa does, for that run
   only and without touching its saved preferences. Firefox and the
