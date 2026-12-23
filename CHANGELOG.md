@@ -1,5 +1,73 @@
 # Changelog
 
+## 2.4.0
+
+Otto live, an experimental leaner way in for fast local models, and Mac apps that keep
+working at full speed while other windows cover them. Upgrade with `brew update && brew
+upgrade --cask otto-harness`; if Homebrew says the tap is untrusted, run `brew trust
+therogue76/tap` first.
+
+- **Otto live (experimental).** A model that runs on your own machine spends most of a
+  task reading the 24 tool definitions and waiting for each action to settle. `otto live`
+  takes one command per line on one connection, answers each with one line as soon as it
+  has read the window once, and sends on what changes later; `otto live --describe` prints
+  the prompt for the model. `otto mcp --slim` is the same thing behind three tools
+  (`look`, `do`, `see`) for a host that speaks MCP. `see` gives the model a small picture
+  of the window or of one element, and a point in a later click is taken as it is in that
+  picture. With a local model on a Mac the same small task took 5.7 to 7.9 s through
+  `otto live` and 6.0 to 7.6 s through `--slim`, against 11.4 to 11.9 s through the full MCP
+  server; the model's first prompt is 985 tokens against 10,380, read cold in 2.3 s
+  against 16.5 s. Neither shows in `--help` yet and the lines may still change. The first
+  time an agent uses live mode you are asked once to allow it; the panel shows its live
+  sessions; pairing, the policy file, Stop and the journal apply as before. The guide,
+  with an example loop for any OpenAI-style endpoint, is [docs/live.md](docs/live.md)
+  ([#210](https://github.com/TheRogue76/otto-harness/pull/210) to
+  [#218](https://github.com/TheRogue76/otto-harness/pull/218)).
+- **Mac apps Otto launches don't nap.** macOS slows an app whose windows are covered:
+  within 45 s of launch a press in two covered apps took 680 to 850 ms where it had taken
+  530 to 570, and a live reply 270 to 410 ms where it had taken 180 to 200. `launch` (and
+  `build --run`, and a flow's launch step) now starts a native Mac app with App Nap off,
+  as it already starts Chromium and Electron apps so that they aren't throttled, and the
+  times stay where they began. It applies when Otto starts the app; one that's already
+  running is left as it is, so quit it first or let Otto launch it. It lasts until the app
+  quits, on battery too, and nothing is written to the app's preferences;
+  `--allow-idle-when-covered` leaves it out. Apps built by Xcode in Debug are covered;
+  Java, Qt, Python and Edge-webview apps, and anything not built on Cocoa, are started as
+  before, and an app that quits on the extra argument is started once more without it
+  ([#219](https://github.com/TheRogue76/otto-harness/pull/219)).
+- **A launch with a flag and an appearance shows its window.** `launch` with an argument
+  such as `--my-flag` together with `--appearance`, `--language` or `--locale` gave an app
+  with no window: the app took the next argument for the flag's value and the one after
+  for a file to open. Otto's own arguments now come before yours
+  ([#219](https://github.com/TheRogue76/otto-harness/pull/219)).
+- **`screenshot --element` gives the element at its own size.** The size limit used to
+  shrink the window first, so a small element in a large window came out smaller than it
+  is on screen: a 47-point button came 31 pixels wide. The limit now applies to the
+  element, for Android and simulator elements too. The crop the result reports is the area
+  the picture shows, and an element scrolled out of sight is refused where it used to come
+  back as a strip of whatever covered it. A simulator's picture at full resolution
+  (`--max-size 0`) no longer fails with "can't encode PNG"
+  ([#216](https://github.com/TheRogue76/otto-harness/pull/216)).
+- **What an action tells you.** An action that moves the keyboard focus somewhere its
+  change list doesn't show, such as Finder's rename editor, says so: "Keyboard focus is
+  now in …", with the text selected there. `select` on something inside a row selects the
+  row, and no longer answers as if it had when nothing was selected. On the Mac
+  `set-value` is refused on a text field that can't be edited in place, where it used to
+  show the new text and change nothing; keys sent while an inline editor is open no longer
+  close it. On Linux an action reports a window of the app that opened or closed, and a
+  second press of the same button within a quarter of a second is no longer lost
+  ([#211](https://github.com/TheRogue76/otto-harness/pull/211),
+  [#212](https://github.com/TheRogue76/otto-harness/pull/212)).
+- **Which element a label means.** An element whose label is exactly the text comes before
+  one that only has it as a value, so `press "0"` in Calculator isn't refused as
+  ambiguous; `read` no longer prefers things that can be pressed; and a row that has
+  scrolled out of view is found by its exact name even when rows in view contain it
+  (`Row 1` beside `Row 14`) ([#212](https://github.com/TheRogue76/otto-harness/pull/212),
+  [#215](https://github.com/TheRogue76/otto-harness/pull/215)).
+- **The journal's times.** An entry's `time` is when the helper took the request, to the
+  millisecond; it was when the entry was written, to the second
+  ([#211](https://github.com/TheRogue76/otto-harness/pull/211)).
+
 ## 2.3.0
 
 Speed: a shorter wait after an action when you ask for one, and less reading and picture

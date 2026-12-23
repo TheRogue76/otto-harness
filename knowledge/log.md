@@ -2,6 +2,7 @@
 
 ## 2026-12-23
 
+* **Update**: 2.4.0 released with #210 to #219: otto live and the slim MCP profile, both experimental and hidden from `--help`, App Nap off for the Mac apps Otto launches, Otto's launch arguments before the caller's, an element's picture at its own size, and focus, `select` and labels in what actions report.
 * **Update**: [Otto live](/design/live.md): step 9 on the Mac: App Nap measured on mains (a covered app's live reply doubles within 45 s without the argument and doesn't move with it), the launch cases, the net with a refusing app, a crashing one and a launcher, and `openWindow`; why Otto's own arguments go before the caller's, which also cures a fault of every release so far; Xcode's Debug builds and their `.debug.dylib`. [Implementation notes](/research/implementation-notes.md): how a Cocoa app pairs its arguments, and that App Nap is to be timed on mains.
 * **Update**: [Otto live](/design/live.md): step 9, App Nap off for the apps Otto launches: which apps get `-NSAppSleepDisabled YES` and which would choke on it, the second start without it for an app that quits, and `openWindow`, which only the slim profile's `launch` sets, for a running app with no window. [Implementation notes](/research/implementation-notes.md): what the argument needs of an app.
 * **Update**: [Otto live](/design/live.md): step 8, the user's guide `docs/live.md` and the example host `docs/examples/live_host.py`, with what the guide says and why; the note's copy of the prompt brought up to step 7.

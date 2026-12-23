@@ -11,7 +11,8 @@ M4 (first public release via Homebrew), M5 (flows, recording, CI), M6
 (VM mode) was dropped. 2.0.0, the rename to Otto with Linux as its headline,
 was released on 6 November 2026, 2.0.1 with fixes from agents' feedback on 13
 November, 2.1.0, for web pages and browser windows, the same day, 2.2.0, for
-tables, on 14 November, and 2.3.0, for speed, on 22 December (see the
+tables, on 14 November, 2.3.0, for speed, on 22 December, and 2.4.0, with
+otto live for fast local models, on 23 December (see the
 [roadmap](knowledge/plan/roadmap.md)).
 CLI: `doctor`, `apps`, `windows`, `snapshot`, `find`, `read`, `tabs`, `collect`,
 `screenshot`, `menu`, `press`, `set-value`, `type`, `paste`, `key`, `focus`,
