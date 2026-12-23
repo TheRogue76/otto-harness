@@ -209,7 +209,8 @@ public enum AppControl {
                 message: "\(running.name) was already running, so its launch arguments, environment, appearance and language weren't applied. Quit it first, or add --new-instance."
             ))
         }
-        if let running, files.isEmpty {
+        let reopening = running.map { files.isEmpty && params.openWindow == true && Self.hasNoWindowAnywhere($0) } ?? false
+        if let running, files.isEmpty, !reopening {
             var windows: [WindowInfo] = []
             if params.activate {
                 NSRunningApplication(processIdentifier: running.pid)?.activate()
@@ -249,17 +250,28 @@ public enum AppControl {
         guard let url = runningBundle ?? appURL(for: params.app) else {
             throw RPCError(code: RPCErrorCode.failed, message: "Can't find an app called “\(params.app)”. Give its name as shown in /Applications, its bundle ID, or a path to the .app.")
         }
+        let engine = HiddenTrees.detect(bundle: url)
+        let facts = running == nil ? LaunchArguments.facts(of: url) : nil
+        let nap = facts.map { LaunchArguments.napApplies(params, engine: engine, facts: $0, remembered: NapQuitters.shared.all) } ?? false
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = params.activate
-        configuration.arguments = try LaunchArguments.all(params, engine: HiddenTrees.detect(bundle: url))
+        configuration.arguments = try LaunchArguments.all(params, engine: engine, nap: nap)
         configuration.environment = params.environment
         configuration.addsToRecentItems = false
         configuration.createsNewApplicationInstance = newInstance
 
         let limit = params.timeout + 15
         var launchedApp: NSRunningApplication?
+        var launchedAt = Date()
+        var withNap = nap && !newInstance
+        var napDropped = false
         for attempt in 0..<3 where launchedApp == nil {
             if attempt > 0 { try? await Task.sleep(for: .milliseconds(500)) }
+            if attempt > 0, withNap {
+                configuration.arguments = try LaunchArguments.all(params, engine: engine)
+                withNap = false
+                napDropped = true
+            }
             let outcome = LaunchOutcome()
             Task { @MainActor in
                 do {
@@ -277,7 +289,11 @@ public enum AppControl {
             }
             switch outcome.result {
             case .success(let pid)?:
-                if let running = NSRunningApplication(processIdentifier: pid), !running.isTerminated { launchedApp = running }
+                if let running = NSRunningApplication(processIdentifier: pid), !running.isTerminated {
+                    launchedAt = Date()
+                    if withNap, await quitsBeforeWindow(running) { continue }
+                    launchedApp = running
+                }
             case .failure(let error)?:
                 throw RPCError(code: RPCErrorCode.failed, message: "Couldn't launch \(url.lastPathComponent): \(error.localizedDescription)")
             case nil:
@@ -291,9 +307,16 @@ public enum AppControl {
             name: launched.localizedName ?? url.deletingPathExtension().lastPathComponent,
             bundleIdentifier: launched.bundleIdentifier, pid: launched.processIdentifier
         )
+        if napDropped {
+            if let identifier = facts?.identifier ?? launched.bundleIdentifier { NapQuitters.shared.remember(identifier) }
+            notices.append(Notice(
+                kind: "napArgumentDropped",
+                message: "\(app.name) quit when started with -NSAppSleepDisabled YES, so it was started again without it; macOS may slow it while other windows cover it."
+            ))
+        }
 
         var windows: [WindowInfo] = []
-        let deadline = Date().addingTimeInterval(params.timeout)
+        let deadline = launchedAt.addingTimeInterval(reopening ? 2 : params.timeout)
         while Date() < deadline {
             windows = (try? WindowService.windows(of: app))?.map(\.info) ?? []
             if !windows.isEmpty { break }
@@ -310,6 +333,35 @@ public enum AppControl {
             app: app, windows: windows, alreadyRunning: running != nil,
             milliseconds: Int(Date().timeIntervalSince(started) * 1000), notices: notices.isEmpty ? nil : notices
         )
+    }
+
+    /// How long after its start an app given the App Nap argument is watched for quitting before
+    /// it shows a window.
+    static let napWatch: TimeInterval = 2
+
+    /// Whether an app just started with the App Nap argument is gone again before it shows a
+    /// window, within `napWatch`.
+    @MainActor
+    static func quitsBeforeWindow(_ started: NSRunningApplication) async -> Bool {
+        let pid = started.processIdentifier
+        let app = AppRef(name: started.localizedName ?? "", bundleIdentifier: started.bundleIdentifier, pid: pid)
+        let deadline = Date().addingTimeInterval(napWatch)
+        while Date() < deadline {
+            if started.isTerminated || NSRunningApplication(processIdentifier: pid) == nil { return true }
+            if !((try? WindowService.windows(of: app))?.isEmpty ?? true) { return false }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        return started.isTerminated
+    }
+
+    /// Whether a running app is an ordinary one with no window anywhere: none in accessibility's
+    /// list, none on a desktop that isn't showing, and not hidden.
+    @MainActor
+    static func hasNoWindowAnywhere(_ app: AppRef) -> Bool {
+        guard let running = NSRunningApplication(processIdentifier: app.pid), running.activationPolicy == .regular, !running.isHidden else {
+            return false
+        }
+        return ((try? WindowService.windows(of: app))?.isEmpty ?? false) && WindowService.onOtherSpaces(of: app, besides: []).isEmpty
     }
 
     /// An app by path, bundle ID, or name in the usual folders.

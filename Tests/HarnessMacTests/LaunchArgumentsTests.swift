@@ -43,6 +43,68 @@ struct LaunchArgumentsTests {
         #expect(try LaunchArguments.all(optedOut, engine: .chromium) == ["https://example.com", LaunchArguments.pageTree])
     }
 
+    @Test func theNapArgumentComesAfterThePresets() throws {
+        let params = LaunchMethod.Params(app: "TextEdit", arguments: ["-x"], appearance: "light")
+        #expect(try LaunchArguments.all(params, engine: nil, nap: true) == ["-x", "-NSRequiresAquaSystemAppearance", "YES", "-NSAppSleepDisabled", "YES"])
+        #expect(try LaunchArguments.all(params, engine: nil, nap: false) == ["-x", "-NSRequiresAquaSystemAppearance", "YES"])
+        #expect(try LaunchArguments.all(params, engine: nil) == ["-x", "-NSRequiresAquaSystemAppearance", "YES"])
+    }
+
+    @Test func aBundlesFactsDecideTheNapArgument() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("nap-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        func bundle(_ name: String, id: String, executable: Data?, folders: [String] = []) throws -> URL {
+            let url = folder.appendingPathComponent("\(name).app")
+            let contents = url.appendingPathComponent("Contents")
+            try FileManager.default.createDirectory(at: contents.appendingPathComponent("MacOS"), withIntermediateDirectories: true)
+            for path in folders {
+                try FileManager.default.createDirectory(at: contents.appendingPathComponent(path), withIntermediateDirectories: true)
+            }
+            let info: [String: Any] = ["CFBundleIdentifier": id, "CFBundleExecutable": name, "CFBundlePackageType": "APPL"]
+            try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0).write(to: contents.appendingPathComponent("Info.plist"))
+            if let executable { try executable.write(to: contents.appendingPathComponent("MacOS/\(name)")) }
+            return url
+        }
+        var cocoa = Data(repeating: 0xCF, count: 4096)
+        cocoa.append(Data("/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit".utf8))
+        let editor = try bundle("Editor", id: "com.example.Editor", executable: cocoa)
+        let script = try bundle("Script", id: "com.example.Script", executable: Data("#!/bin/sh\necho hi\n".utf8))
+        let missing = try bundle("Missing", id: "com.example.Missing", executable: nil)
+        let java = try bundle("Tool", id: "com.example.Tool", executable: cocoa, folders: ["Java"])
+        let qt = try bundle("Viewer", id: "com.example.Viewer", executable: cocoa, folders: ["Frameworks/QtCore.framework"])
+
+        let facts = LaunchArguments.facts(of: editor)
+        #expect(facts.identifier == "com.example.Editor")
+        #expect(facts.executableStart.map(NapArgument.namesCocoa) == true)
+        #expect(facts.contents.contains("MacOS") && facts.contents.contains("Info.plist"))
+        #expect(facts.plugIns.isEmpty && facts.frameworks.isEmpty)
+        #expect(LaunchArguments.facts(of: missing).executableStart == nil)
+        #expect(LaunchArguments.facts(of: java).contents.contains("Java"))
+        #expect(LaunchArguments.facts(of: qt).frameworks == ["QtCore.framework"])
+
+        let params = LaunchMethod.Params(app: "Editor")
+        func applies(_ url: URL, _ params: LaunchMethod.Params = params, engine: HiddenTrees.Engine? = nil, remembered: Set<String> = []) -> Bool {
+            LaunchArguments.napApplies(params, engine: engine, facts: LaunchArguments.facts(of: url), remembered: remembered)
+        }
+        #expect(applies(editor))
+        #expect(!applies(script))
+        #expect(!applies(missing))
+        #expect(!applies(java))
+        #expect(!applies(qt))
+        #expect(!applies(editor, engine: .electron))
+        #expect(!applies(editor, remembered: ["com.example.Editor"]))
+        #expect(!applies(editor, LaunchMethod.Params(app: "Editor", allowIdleWhenCovered: true)))
+        #expect(!applies(editor, LaunchMethod.Params(app: "Editor", arguments: ["-NSAppSleepDisabled", "NO"])))
+    }
+
+    @Test func appsThatQuitWithTheNapArgumentAreRemembered() {
+        let quitters = NapQuitters()
+        #expect(quitters.all.isEmpty)
+        quitters.remember("com.example.Strict")
+        quitters.remember("com.example.Strict")
+        #expect(quitters.all == ["com.example.Strict"])
+    }
+
     @Test func flowsTakeThePresets() throws {
         let flow = try FlowParser.parse("""
             name: Dark French TextEdit

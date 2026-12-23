@@ -802,8 +802,9 @@ OPTIONS:
   --language <language>   Launch it in this language, e.g. fr or pt-BR.
   --locale <locale>       Launch it with this locale, e.g. fr_FR.
   --allow-idle-when-covered
-                          Chromium and Electron apps are launched so they keep working when other
-                          windows cover them; this leaves that off.
+                          Apps are launched so that they keep working while other windows cover
+                          them, until they quit (App Nap off for native Mac apps, occlusion
+                          throttling off for Chromium and Electron ones); this leaves that off.
   --timeout <timeout>     Seconds to wait for a window. (default: 15.0)
   -w, --window <window>   A running app's window to open --open's files or URLs in: its ID, or part
                           of its title.

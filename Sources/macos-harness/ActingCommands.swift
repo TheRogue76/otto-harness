@@ -384,7 +384,7 @@ struct Launch: ParsableCommand {
     var language: String?
     @Option(help: "Launch it with this locale, e.g. fr_FR.")
     var locale: String?
-    @Flag(help: "Chromium and Electron apps are launched so they keep working when other windows cover them; this leaves that off.")
+    @Flag(help: "Apps are launched so that they keep working while other windows cover them, until they quit (App Nap off for native Mac apps, occlusion throttling off for Chromium and Electron ones); this leaves that off.")
     var allowIdleWhenCovered = false
     @Option(help: "Seconds to wait for a window.")
     var timeout = 15.0

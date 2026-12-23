@@ -62,6 +62,11 @@ settings.
   or stop updating, unless the app was started with
   `--disable-backgrounding-occluded-windows`. `launch` adds it when it starts the app; a
   browser you opened yourself doesn't have it.
+- **Covered Mac apps are slowed by App Nap** from about half a minute after they start:
+  everything an agent does in one then takes about half as long again. `launch` starts
+  Mac apps with App Nap off for that run, which lasts until the app quits; an app you
+  opened yourself doesn't have it. `launch --allow-idle-when-covered` leaves both of
+  these off.
 
 ## Give the job a browser of its own
 

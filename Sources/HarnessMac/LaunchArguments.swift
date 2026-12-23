@@ -3,8 +3,9 @@ import HarnessCore
 import HarnessProtocol
 
 /// The launch arguments a `launch` passes: the caller's, the appearance, language and locale
-/// presets, the flag that keeps Chromium apps working when other windows cover them, and the one
-/// that builds Chromium browsers' and CEF apps' page trees.
+/// presets, the argument that turns App Nap off for a native app, the flag that keeps Chromium
+/// apps working when other windows cover them, and the one that builds Chromium browsers' and
+/// CEF apps' page trees.
 enum LaunchArguments {
     /// The Chromium switch that stops a covered window from being throttled.
     static let keepAwake = "--disable-backgrounding-occluded-windows"
@@ -31,9 +32,11 @@ enum LaunchArguments {
         return arguments
     }
 
-    /// Every argument for a fresh launch of an app built on `engine` (nil for other apps).
-    static func all(_ params: LaunchMethod.Params, engine: HiddenTrees.Engine?) throws -> [String] {
+    /// Every argument for a fresh launch of an app built on `engine` (nil for other apps), with
+    /// the App Nap argument when `nap` is true.
+    static func all(_ params: LaunchMethod.Params, engine: HiddenTrees.Engine?, nap: Bool = false) throws -> [String] {
         var arguments = params.arguments + (try presets(params))
+        if nap { arguments += NapArgument.arguments }
         if engine != nil, params.allowIdleWhenCovered != true, !arguments.contains(keepAwake) {
             arguments.append(keepAwake)
         }
@@ -43,6 +46,43 @@ enum LaunchArguments {
         return arguments
     }
 
+    /// Whether a fresh launch of the bundle `facts` describes, built on `engine`, gets the App Nap
+    /// argument, `remembered` being the bundle IDs of apps that quit with it.
+    static func napApplies(
+        _ params: LaunchMethod.Params, engine: HiddenTrees.Engine?, facts: NapArgument.BundleFacts, remembered: Set<String>
+    ) -> Bool {
+        NapArgument.applies(
+            to: facts, hasEngine: engine != nil, allowIdleWhenCovered: params.allowIdleWhenCovered == true,
+            arguments: params.arguments, remembered: remembered
+        )
+    }
+
+    /// What the bundle at `url` holds that decides whether it gets the App Nap argument.
+    static func facts(of url: URL) -> NapArgument.BundleFacts {
+        let bundle = Bundle(url: url)
+        let contents = url.appendingPathComponent("Contents")
+        return NapArgument.BundleFacts(
+            identifier: bundle?.bundleIdentifier,
+            executableStart: bundle?.executableURL.flatMap(start(of:)),
+            contents: names(in: contents),
+            plugIns: names(in: contents.appendingPathComponent("PlugIns")),
+            frameworks: names(in: contents.appendingPathComponent("Frameworks"))
+        )
+    }
+
+    /// The first bytes of a file, as many as are read to see what an executable loads; nil when
+    /// it can't be read.
+    static func start(of file: URL) -> Data? {
+        guard let handle = try? FileHandle(forReadingFrom: file) else { return nil }
+        defer { try? handle.close() }
+        return try? handle.read(upToCount: NapArgument.bytesToRead)
+    }
+
+    /// The names directly inside a folder, none when it's missing.
+    static func names(in folder: URL) -> [String] {
+        (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+    }
+
     /// A language or locale code, checked to be letters, digits, `-` and `_` only.
     static func code(_ value: String?, named name: String) throws -> String? {
         guard let value = value?.trimmingCharacters(in: .whitespaces), !value.isEmpty else { return nil }
@@ -50,5 +90,23 @@ enum LaunchArguments {
             throw RPCError(code: RPCErrorCode.invalidParams, message: "\(name) is a code such as fr, pt-BR or fr_FR, not \(value).")
         }
         return value
+    }
+}
+
+/// The bundle IDs of apps that quit when started with the App Nap argument, kept while the helper
+/// runs so that they are started without it.
+final class NapQuitters: @unchecked Sendable {
+    /// The helper's one list.
+    static let shared = NapQuitters()
+
+    private let lock = NSLock()
+    private var identifiers: Set<String> = []
+
+    /// The bundle IDs remembered so far.
+    var all: Set<String> { lock.withLock { identifiers } }
+
+    /// Remembers `identifier` as an app that quit with the argument.
+    func remember(_ identifier: String) {
+        _ = lock.withLock { identifiers.insert(identifier) }
     }
 }

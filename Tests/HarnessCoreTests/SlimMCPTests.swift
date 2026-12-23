@@ -25,13 +25,15 @@ private struct SlimRun {
 }
 
 /// Runs `calls` through a slim server whose connections go to the socket `path` gives.
-private func slim(_ calls: [Call], pictures: Bool = true, path: @escaping @Sendable () -> String) async throws -> SlimRun {
+private func slim(
+    _ calls: [Call], pictures: Bool = true, profile: MCPProfile? = nil, path: @escaping @Sendable () -> String
+) async throws -> SlimRun {
     try await withCheckedThrowingContinuation { continuation in
         Thread {
             continuation.resume(with: Result {
                 var notes: [String] = []
                 let server = MCPServer(
-                    profile: .slim(pictures: pictures), open: { try HarnessConnection.connect(socketPath: path()) }, note: { notes.append($0) }
+                    profile: profile ?? .slim(pictures: pictures), open: { try HarnessConnection.connect(socketPath: path()) }, note: { notes.append($0) }
                 )
                 var answers: [JSONValue] = []
                 for call in calls {
@@ -280,6 +282,26 @@ private func count(_ requests: Requests, _ method: String) -> Int {
         let run = try await slim([call("do", ["app": "Empty", "lines": "launch\nlook"])], requests)
         #expect(run.answers.map(text) == [#"= launched; window "Fixture""# + "\n" + listing])
         #expect(requests.params(LaunchMethod.self).map(\.app) == ["Empty"])
+    }
+
+    @Test func launchAsksARunningAppWithNoWindowToOpenOne() async throws {
+        let requests = Requests()
+        let run = try await slim([call("do", ["app": "Windowless", "lines": "launch"])], requests)
+        #expect(run.answers.map(text) == [#"= already running; opened window "Untitled""#])
+        #expect(run.answers.map(failed) == [false])
+        #expect(requests.params(LaunchMethod.self).map(\.openWindow) == [true])
+    }
+
+    @Test func theFullProfilesLaunchDoesntAskForAWindow() async throws {
+        let requests = Requests()
+        let server = try liveStandIn(requests)
+        defer { server.stop() }
+        let path = server.path
+        let run = try await slim([call("launch", ["app": "Windowless"])], profile: .full) { path }
+        #expect(run.answers.map(failed) != [true])
+        let launches = requests.params(LaunchMethod.self)
+        #expect(launches.map(\.app) == ["Windowless"])
+        #expect(launches.map(\.openWindow) == [nil])
     }
 
     @Test func lookNamesTheAppsOtherWindows() async throws {

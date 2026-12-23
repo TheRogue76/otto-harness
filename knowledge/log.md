@@ -2,6 +2,7 @@
 
 ## 2026-12-23
 
+* **Update**: [Otto live](/design/live.md): step 9, App Nap off for the apps Otto launches: which apps get `-NSAppSleepDisabled YES` and which would choke on it, the second start without it for an app that quits, and `openWindow`, which only the slim profile's `launch` sets, for a running app with no window. [Implementation notes](/research/implementation-notes.md): what the argument needs of an app.
 * **Update**: [Otto live](/design/live.md): step 8, the user's guide `docs/live.md` and the example host `docs/examples/live_host.py`, with what the guide says and why; the note's copy of the prompt brought up to step 7.
 * **Update**: [Otto live](/design/live.md): step 7's last Mac run at fc97a9e: no wrong letter in six runs with the reworded prompt, the fixture task through `--slim` as fast as through `otto live`, `look` with no app a third the size without titles.
 * **Update**: [Otto live](/design/live.md): step 7, the slim MCP profile (`otto mcp --slim`: `look`, `do` with the lines of `otto live` and one more, `launch`, and `see`), built and measured on Linux: 978 tokens of prompt for 10,224 and the fixture task as fast as through `otto live`. The Mac's measurements of the model talking before its command: no wording cures it, the model's thinking does; a colon before a command is forgiven and a ref with the wrong letter is answered with the letter refs have now.
