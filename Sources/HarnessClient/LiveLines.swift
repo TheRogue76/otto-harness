@@ -342,16 +342,17 @@ extension LiveLines {
         return text.isEmpty ? nil : text
     }
 
+    /// The kinds of notice live lines leave out.
+    static let unwrittenNotices: Set<String> = ["notFrontmost", "outsideTree"]
+
     /// The messages of the notices a line shows, in the live wording.
     static func messages(_ notices: [Notice]) -> [String] {
-        notices.filter { $0.kind != "notFrontmost" }.map(message)
+        notices.filter { !unwrittenNotices.contains($0.kind) }.map(message)
     }
 
     /// The live wording of the notices that come up most, by kind.
     static let noticeWording = [
         "editing": "not kept until editing ends: key tab or key return",
-        "notEditing": "the field shows the text but isn't being edited, so the app may not keep it; to edit a name in a list, select it and send key return",
-        "outsideTree": "the text went into a field outside this window's listing",
         "fieldHoldsText": "nothing else changed, but the field now holds the text",
         "fieldUnreadable": "the field's value can't be read",
         "unconfirmed": "the app didn't confirm it; it may be showing a dialog",

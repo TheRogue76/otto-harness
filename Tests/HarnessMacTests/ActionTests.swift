@@ -289,12 +289,12 @@ struct SelectionRouteTests {
     }
 }
 
-struct NotEditingTests {
-    @Test func aFieldNoCursorCanBePutInIsNotBeingEdited() {
+struct UneditableFieldTests {
+    @Test func aFieldNoCursorCanBePutInCantBeEdited() {
         #expect(ActionService.cantBeEdited(hasFocus: false, focusSettable: false, rangeSettable: false))
     }
 
-    @Test func aFieldThatHasOrCanTakeTheFocusIsBeingEdited() {
+    @Test func aFieldThatHasOrCanTakeTheFocusCanBeEdited() {
         #expect(!ActionService.cantBeEdited(hasFocus: true, focusSettable: false, rangeSettable: false))
         #expect(!ActionService.cantBeEdited(hasFocus: false, focusSettable: true, rangeSettable: false))
         #expect(!ActionService.cantBeEdited(hasFocus: false, focusSettable: false, rangeSettable: true))

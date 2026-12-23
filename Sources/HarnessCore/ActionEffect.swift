@@ -21,9 +21,6 @@ package enum ActionEffect {
 
     package static func assess(step: Step, via: String, changed: Bool, notices: [String], checked: Bool) -> (effect: String, suggestion: String?) {
         guard checked else { return ("unverifiable", "The result wasn't checked; take a snapshot to see it.") }
-        if notices.contains("notEditing") {
-            return ("unverifiable", "The app shows the new text but may not have taken it; edit the field in place to be sure.")
-        }
         if changed || notices.contains(where: ["windowOpened", "windowClosed", "pixelsOnly", "changedOutOfView", "fieldHoldsText"].contains) {
             return ("confirmed", nil)
         }

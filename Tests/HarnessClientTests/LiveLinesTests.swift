@@ -367,8 +367,6 @@ private let editor = FocusMove(element: UINode(ref: "e122", role: "AXTextField",
     @Test func noticesTakeTheLiveWording() {
         let wording = [
             "editing": "not kept until editing ends: key tab or key return",
-            "notEditing": "the field shows the text but isn't being edited, so the app may not keep it; to edit a name in a list, select it and send key return",
-            "outsideTree": "the text went into a field outside this window's listing",
             "fieldHoldsText": "nothing else changed, but the field now holds the text",
             "fieldUnreadable": "the field's value can't be read",
             "unconfirmed": "the app didn't confirm it; it may be showing a dialog",
@@ -383,6 +381,19 @@ private let editor = FocusMove(element: UINode(ref: "e122", role: "AXTextField",
         }
         #expect(LiveLines.reply(action(notices: [Notice(kind: "windowOpened", message: "A window opened: \"Save\".")])) == #"A window opened: "Save"."#)
         #expect(LiveLines.reply(action(notices: [Notice(kind: "notFrontmost", message: "Behind.")])) == "ok")
+    }
+
+    @Test func aTextOutsideTheTreeIsLeftOut() {
+        let outside = Notice(kind: "outsideTree", message: "The text went into a field outside the window's tree.")
+        #expect(LiveLines.reply(action(notices: [outside])) == "ok")
+        #expect(!LiveLines.reports(action(notices: [outside])))
+        let later = LaterChanges(request: 1, notices: [outside], milliseconds: 300)
+        #expect(LiveLines.later(later, reported: true) == nil)
+        #expect(!LiveLines.reports(later))
+        #expect(LiveLines.listing(snapshot(text("e1", "x"), notices: [outside])) == #"e1 text "x""#)
+        var typed = action(changes: [changed("e122", from: "notes.txt", to: "ideas.txt")], notices: [outside])
+        typed.focus = editor
+        #expect(!LiveLines.reply(typed).contains("outside"))
     }
 
     @Test func aListingsNotesTakeTheLiveWording() {

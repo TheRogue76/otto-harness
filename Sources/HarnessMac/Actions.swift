@@ -288,6 +288,15 @@ extension ActionService {
         case .setValue:
             let value = try required(params.value, "set-value needs a value")
             let isText = ["AXTextField", "AXTextArea", "AXComboBox"].contains(target.raw.role)
+            if target.raw.role == "AXTextField", !window.isSimulator, cantBeEdited(
+                hasFocus: hasKeyboardFocus(target.element, app: app), focusSettable: isSettable(target.element, "AXFocused"),
+                rangeSettable: isSettable(target.element, "AXSelectedTextRange")
+            ) {
+                throw RPCError(
+                    code: RPCErrorCode.failed,
+                    message: "\(name) shows its text but can't be edited where it is: no cursor can be put in it. To change a name in a list, select it and send `key return`, then type, or set the field that takes the focus."
+                )
+            }
             if isText, target.raw.focused != true, isSettable(target.element, "AXFocused") {
                 _ = AX.set(target.element, "AXFocused", kCFBooleanTrue)
             }
@@ -297,12 +306,7 @@ extension ActionService {
                 try setValue(value, on: target, name: name)
             }
             performed = "set \(name) to “\(value)”"
-            if isText, !window.isSimulator, cantBeEdited(
-                hasFocus: hasKeyboardFocus(target.element, app: app), focusSettable: isSettable(target.element, "AXFocused"),
-                rangeSettable: isSettable(target.element, "AXSelectedTextRange")
-            ) {
-                notices.append(Notice(kind: "notEditing", message: "The field shows the text but isn't being edited, so the app may not keep it. A name in a list is edited by selecting it and sending `key return`, then typing."))
-            } else if isText {
+            if isText {
                 notices.append(Notice(kind: "editing", message: "The field is still being edited; many apps save it only when editing ends. If labels elsewhere don't show the new text, send `key tab` or `key return`."))
             }
         case .focus:
@@ -791,9 +795,9 @@ extension ActionService {
         throw RPCError(code: RPCErrorCode.failed, message: "\(name) can't be selected through accessibility (its actions: \(offered)); `click` it instead.")
     }
 
-    /// Whether a text field whose value was just set is one no editing reaches, so the app may
-    /// never take the value: it doesn't have the keyboard focus, and neither its focus nor its
-    /// selected range can be set, as with Finder's name field in a list row.
+    /// Whether a text field is one no editing reaches, so `set-value` refuses it rather than set a
+    /// value the app may never take: it doesn't have the keyboard focus, and neither its focus nor
+    /// its selected range can be set, as with Finder's name field in a list row.
     static func cantBeEdited(hasFocus: Bool, focusSettable: Bool, rangeSettable: Bool) -> Bool {
         !hasFocus && !focusSettable && !rangeSettable
     }

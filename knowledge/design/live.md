@@ -39,7 +39,7 @@ sources:
     title: Step 3 measured on Linux
     author: claude-code/claude-fable-5-2
   - id: step3-mac
-    resource: "`live/honest-replies` at 851b492 on the owner's MacBook Pro (M3 Pro, macOS 27.2), 23 December 2026, the dev helper built from it: the build and unit tests; ten fixture change lists against 2.3.0; `set-value` on the fixture's field, TextEdit's font-size combo box and fields on a web page in Chrome; Finder by hand in a test folder through `otto live` with and without `-w`, in list and icon view; the Finder rename 9 times and the fixture, Calculator and TextEdit tasks 3 times each with Qwen4-35B-A3B through oMLX driving `otto live`, one command a turn; the fixture, app, Mac, Catalyst and iOS flows"
+    resource: "`live/honest-replies` at 851b492 and then b35bdd9 on the owner's MacBook Pro (M3 Pro, macOS 27.2), 23 December 2026, the dev helper built from each: the build and unit tests; ten fixture change lists against 2.3.0; `set-value` on the fixture's field, TextEdit's font-size combo box and fields on a web page in Chrome; Finder by hand in a test folder through `otto live` with and without `-w`, in list and icon view; the Finder rename 9 times and the fixture, Calculator and TextEdit tasks 3 times each with Qwen4-35B-A3B through oMLX driving `otto live`, one command a turn; the fixture, app, Mac, Catalyst and iOS flows"
     title: Step 3 measured on the Mac
     author: claude-code (the owner's Mac session)
   - id: step1-linux
@@ -836,14 +836,21 @@ cells; the name is a text field in the first cell.[^finder-facts]
   on a text field says `not kept until editing ends: key tab or key
   return` where the CLI's notice runs to 220 characters. Kinds without
   wording of their own keep the helper's message.
-- On the Mac a value set in a text field that no cursor can be put in
-  gets a different notice, `notEditing`: the field shows the text but
-  isn't being edited, so the app may never take it, as with a file's
-  name in Finder's list. The test is that the field doesn't have the
-  focus and neither its `AXFocused` nor its `AXSelectedTextRange` can
-  be set. "Doesn't have the focus after the set" alone, the first
-  attempt, marked TextEdit's font-size box and fields on a web page,
-  which do keep the value.[^step3-mac] The value isn't put back.
+- On the Mac `set` is refused on a text field that no cursor can be
+  put in: it doesn't have the focus and neither its `AXFocused` nor its
+  `AXSelectedTextRange` can be set, as with a file's name in Finder's
+  list. Finder would show the new name for good and never rename the
+  file. The refusal says how such a name is edited: select it, `key
+  return`, then type or set the field that takes the focus.
+- It took three attempts.[^step3-mac] A warning after the set, on any
+  field without the focus, marked TextEdit's font-size box and fields
+  on a web page, which do keep the value. The same warning on the
+  cursor test still marked the font-size box, a combo box that isn't
+  first responder looking just like Finder's field; so the test is for
+  text fields only. And a warning wasn't enough: in one run of nine the
+  model set the name in the row, was warned, later saw the new name in
+  a listing and reported the file renamed. So the set is refused, and
+  nothing is left in the tree that isn't so.
 - When the element acted on isn't in the window's tree, the result
   reports that element's own change. `type ideas.txt` into Finder's
   editor answered `= ok`, the tree of the list window not having
@@ -953,7 +960,33 @@ pressing wrong refs one at a time (refs had four digits by then).
   task's app as cleanup, which for this task was Finder itself. Never
   quit Finder as teardown.
 
-The Mac's rerun on the commit with the fixes goes here.
+At b35bdd9, with the fixes:[^step3-mac]
+
+- It built first time again; 634 unit tests pass.
+- The Finder session with `-w` naming the window: `type ideas` answers
+  `= j122 textfield "notes.txt" → "ideas.txt"` with the editor still
+  open, and `key return` renames the file, with no notice about focused
+  windows. `set` on the editor's ref shows its change and the file is
+  renamed on return.
+- The rule's other side, TextEdit with two documents in the
+  background: keys for the window that isn't main still make it the
+  focused one first, and say so; keys for the main one go to it as it
+  is, into the right document.
+- Icon view: `select "notes.txt"` selects the image through the list
+  and deselects the other; `key return` opens the editor, reported with
+  the focus item. No file was opened.
+- Ten fixture actions report what 2.3.0 reports, none with its target
+  twice.
+- The Finder rename with the window named: 8 of 9 again, in 5.8 to
+  15.1 s and 4 to 10 commands. The failure this time never selected
+  the row: it set the name in the row, was warned, and later took the
+  listing's word for it. That is the set now refused.
+- Controls, once each: fixture 6.2 s, Calculator 6.8 s, TextEdit 6.1 s,
+  all right.
+- Flows: fixture and apps 8 passed, 3 skipped; Mac, Catalyst and iOS
+  passed first time, iOS on a fresh simulator.
+
+The Mac's run with the set refused goes here.
 
 
 ## Left out of this step
