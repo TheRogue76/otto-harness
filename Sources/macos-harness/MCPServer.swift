@@ -14,9 +14,19 @@ struct MCP: ParsableCommand {
     @Flag(help: "Never use the real mouse or keyboard or bring apps to the front; refuse steps that would.")
     var backgroundOnly = false
 
+    @Flag(help: .hidden)
+    var slim = false
+
+    @Flag(help: .hidden)
+    var noPictures = false
+
+    func validate() throws {
+        if noPictures, !slim { throw ValidationError("--no-pictures only goes with --slim: it leaves `see` out of the slim tools.") }
+    }
+
     func run() throws {
         if backgroundOnly { unsafe setenv(HarnessConnection.backgroundOnlyVariable, "1", 1) }
-        let server = MCPServer()
+        let server = MCPServer(profile: slim ? .slim(pictures: !noPictures) : .full)
         while let line = readLine(strippingNewline: true) {
             guard !line.trimmingCharacters(in: .whitespaces).isEmpty else { continue }
             if let reply = server.handle(line) {

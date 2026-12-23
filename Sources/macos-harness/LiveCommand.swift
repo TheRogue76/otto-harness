@@ -53,12 +53,12 @@ struct LiveCommand: ParsableCommand {
                 input.finish()
             }.start()
             let session = LiveSession(
-                connection: connection, target: Target(app: app, window: windowID), input: input, pictureSize: pictureSize,
-                inlinePictures: inlinePictures
+                connection: connection, target: Target(app: app, window: windowID), pictureSize: pictureSize,
+                pictures: inlinePictures ? .inline : .files(in: TemporaryScreenshots.directory)
             ) { line in
                 FileHandle.standardOutput.write(Data((line + "\n").utf8))
             }
-            succeeded = session.run()
+            succeeded = session.run(input)
         }
         if !succeeded { throw ExitCode.failure }
     }

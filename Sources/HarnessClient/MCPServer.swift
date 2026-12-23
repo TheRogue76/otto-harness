@@ -1,11 +1,31 @@
 import Foundation
 import HarnessProtocol
 
+/// Which tools an MCP server offers.
+public enum MCPProfile: Equatable, Sendable {
+    /// Every tool.
+    case full
+    /// `look`, `do` and, with `pictures`, `see`, working through one live session.
+    case slim(pictures: Bool)
+}
+
 public final class MCPServer {
     public static let supportedVersions = ["2025-06-18", "2025-03-26", "2024-11-05"]
-    private var connection: HarnessConnection?
+    private let link: HelperLink
+    private let slim: SlimMCPTools?
 
-    public init() {}
+    /// A server offering the tools of `profile`, reaching the helper through connections `open`
+    /// makes; the slim profile's notes, such as where to allow live mode, go to `note`.
+    public init(
+        profile: MCPProfile = .full, open: @escaping () throws -> HarnessConnection = { try HarnessConnection.open() },
+        note: @escaping (String) -> Void = SlimMCPTools.standardError
+    ) {
+        link = HelperLink(open: open)
+        switch profile {
+        case .full: slim = nil
+        case .slim(let pictures): slim = SlimMCPTools(pictures: pictures, link: link, open: open, note: note)
+        }
+    }
 
     /// Handles one JSON-RPC message; returns the encoded reply, or nil for notifications.
     public func handle(_ line: String) -> Data? {
@@ -30,16 +50,16 @@ public final class MCPServer {
                     "name": .string(HarnessProduct.mcpServerName), "title": .string(HarnessProduct.displayName),
                     "version": .string(HarnessVersion.string),
                 ]),
-                "instructions": .string(MCPTools.instructions),
+                "instructions": .string(slim.map { SlimMCPTools.instructions(pictures: $0.pictures) } ?? MCPTools.instructions),
             ])
         case "ping":
             result = .object([:])
         case "tools/list":
-            result = .object(["tools": .array(MCPTools.definitions)])
+            result = .object(["tools": .array(slim.map { SlimMCPTools.definitions(pictures: $0.pictures) } ?? MCPTools.definitions)])
         case "tools/call":
             let name = params?["name"]?.stringValue ?? ""
             let arguments = params?["arguments"] ?? .object([:])
-            result = call(name, MCPArguments(arguments))
+            result = slim.map { $0.call(name, MCPArguments(arguments)) } ?? call(name, MCPArguments(arguments))
         default:
             return encode(["jsonrpc": .string("2.0"), "id": id, "error": error(-32601, "method not found: \(method)")])
         }
@@ -48,8 +68,8 @@ public final class MCPServer {
 
     private func call(_ tool: String, _ arguments: MCPArguments) -> JSONValue {
         do {
-            let content = try withConnection { try MCPTools.call(tool, arguments, connection: $0) }
-            return .object(["content": .array(content), "isError": .bool(false)])
+            let content = try link.with { try MCPTools.call(tool, arguments, connection: $0) }
+            return Self.toolResult(content, isError: false)
         } catch let error as RPCError {
             return toolError("\(error.message) (error \(error.code))")
         } catch let error as HarnessClientError {
@@ -59,24 +79,13 @@ public final class MCPServer {
         }
     }
 
-    /// Runs `body` with a connection to the helper, reconnecting once if the helper restarted.
-    private func withConnection<T>(_ body: (HarnessConnection) throws -> T) throws -> T {
-        if connection == nil { connection = try HarnessConnection.open() }
-        do {
-            return try body(connection!)
-        } catch SocketError.timedOut {
-            throw RPCError(code: RPCErrorCode.timedOut, message: "Timed out waiting for the helper. The request may still finish; check before repeating it.")
-        } catch is SocketError {
-            connection = try HarnessConnection.open()
-            return try body(connection!)
-        } catch HarnessClientError.protocolError(let detail) where detail.contains("closed") {
-            connection = try HarnessConnection.open()
-            return try body(connection!)
-        }
+    /// A tool call's result: its content, and whether the call failed.
+    static func toolResult(_ content: [JSONValue], isError: Bool) -> JSONValue {
+        .object(["content": .array(content), "isError": .bool(isError)])
     }
 
     private func toolError(_ message: String) -> JSONValue {
-        .object(["content": .array([MCPTools.text(message)]), "isError": .bool(true)])
+        Self.toolResult([MCPTools.text(message)], isError: true)
     }
 
     private func error(_ code: Int, _ message: String) -> JSONValue {
@@ -85,6 +94,42 @@ public final class MCPServer {
 
     private func encode(_ object: [String: JSONValue]) -> Data {
         (try? HarnessJSON.encoder.encode(JSONValue.object(object))) ?? Data()
+    }
+}
+
+/// A connection to the helper, opened when first needed and opened again, once a call, when the
+/// helper restarted or closed it.
+final class HelperLink {
+    private let open: () throws -> HarnessConnection
+    private var connection: HarnessConnection?
+
+    init(open: @escaping () throws -> HarnessConnection) {
+        self.open = open
+    }
+
+    /// Runs `body` with the connection, reconnecting once if the helper restarted.
+    func with<T>(_ body: (HarnessConnection) throws -> T) throws -> T {
+        let current = try connection ?? open()
+        connection = current
+        do {
+            return try body(current)
+        } catch SocketError.timedOut {
+            throw RPCError(code: RPCErrorCode.timedOut, message: "Timed out waiting for the helper. The request may still finish; check before repeating it.")
+        } catch where Self.isClosed(error) {
+            let reopened = try open()
+            connection = reopened
+            return try body(reopened)
+        }
+    }
+
+    /// Whether `error` says the connection is gone, as when the helper restarted, rather than slow.
+    static func isClosed(_ error: any Error) -> Bool {
+        switch error {
+        case SocketError.timedOut: false
+        case is SocketError: true
+        case HarnessClientError.protocolError(let detail): detail.contains("closed")
+        default: false
+        }
     }
 }
 

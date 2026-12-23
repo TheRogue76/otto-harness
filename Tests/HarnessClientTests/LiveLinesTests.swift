@@ -722,3 +722,52 @@ private let targetsTaken = "a ref, a label in double quotes, or a point like 120
         #expect(LiveLines.picture(picture(notices: [scaled, blank]), path: "/p.png") == "picture /p.png 420x628; The image is blank: the window is minimized or on another Space.")
     }
 }
+
+@Suite struct LiveForgivingTests {
+    @Test func aColonBeforeACommandWordIsDropped() {
+        #expect(LiveLines.parse(": press x12") == LiveLines.parse("press x12"))
+        #expect(LiveLines.parse("  :look") == .command(.look(root: nil)))
+        #expect(LiveLines.parse(":  Read \"Notes\"") == LiveLines.parse("read \"Notes\""))
+        guard case .problem(let message) = LiveLines.parse(": hello there") else {
+            Issue.record("a colon before another word should stay a problem")
+            return
+        }
+        #expect(message.hasPrefix(#"":" isn't a command"#))
+        guard case .problem = LiveLines.parse(":") else {
+            Issue.record("a colon alone should stay a problem")
+            return
+        }
+    }
+
+    @Test func aStaleRefWithAnotherLetterSaysWhatRefsStartWith() {
+        let stale = RPCError(code: RPCErrorCode.notFound, message: RefAdvice.stale("e1714", of: "Text Editor"))
+        #expect(LiveLines.failure(stale, refLetters: "x") == "e1714 isn't a ref here: refs start with x now. look lists them.")
+        #expect(LiveLines.failure(stale, refLetters: "e") == "e1714 is from before the helper restarted: look again.")
+        #expect(LiveLines.failure(stale, refLetters: nil) == "e1714 is from before the helper restarted: look again.")
+        let other = RPCError(code: RPCErrorCode.notFound, message: "Nothing matches “e1714”. \(SelectorAdvice.nothingMatches)")
+        #expect(LiveLines.failure(other, refLetters: "x") == LiveLines.failure(other))
+        #expect(LiveLines.refLetters("x1714") == "x" && LiveLines.refLetters("Save") == nil)
+    }
+
+    @Test func whatIsAddedFitsInTheLimit() {
+        let long = RPCError(code: RPCErrorCode.failed, message: String(repeating: "y", count: 500))
+        let added = LiveLines.failure(long, refLetters: nil, adding: " Start it.")
+        #expect(added.count == LiveLines.failureLimit)
+        #expect(added.hasSuffix("y… Start it."))
+        let short = RPCError(code: RPCErrorCode.failed, message: "No.")
+        #expect(LiveLines.failure(short, refLetters: nil, adding: " Start it.") == "No. Start it.")
+    }
+
+    @Test func onlyReadingCommandsSayTheyOnlyRead() {
+        let reads = ["look", "see", #"read "Notes""#, "wait Saved", "wait"]
+        let acts = ["press e1", "type hi", "click 3,4", "scroll e1 down", "drag e1 to e2", "menu File > Save"]
+        for line in reads {
+            guard case .command(let command) = LiveLines.parse(line) else { continue }
+            #expect(command.onlyReads, "\(line)")
+        }
+        for line in acts {
+            guard case .command(let command) = LiveLines.parse(line) else { continue }
+            #expect(!command.onlyReads, "\(line)")
+        }
+    }
+}

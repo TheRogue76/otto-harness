@@ -66,15 +66,7 @@ extension HarnessConnection {
     /// Opens a connection as `openAnnouncingPairing` does, returning the helper's `hello` too.
     static func openAnnouncingPairingWithHello() throws -> (connection: HarnessConnection, hello: HelloMethod.Result) {
         let connection = try HarnessConnection.open()
-        let hello = try connection.call(
-            HelloMethod.self,
-            .init(clientVersion: HarnessVersion.string, clientKind: "cli"),
-            timeout: 10
-        )
-        if !hello.caller.paired {
-            Output.note("Waiting for you to allow “\(hello.caller.displayName)” in the \(HarnessProduct.displayName) prompt (up to 2 minutes)…")
-        }
-        return (connection, hello)
+        return (connection, try connection.helloAnnouncingPairing(kind: "cli", note: Output.note))
     }
 }
 
