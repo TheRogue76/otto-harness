@@ -113,6 +113,10 @@ private let fullToolNames = [
         #expect(!SlimMCPTools.isNotRunning(RPCError(code: RPCErrorCode.notFound, message: "“g” could be any of gedit, gnome-calculator; use a fuller name or a pid.")))
         #expect(!SlimMCPTools.isNotRunning(RPCError(code: RPCErrorCode.failed, message: "Notes (pid 4) has quit and isn't running now.")))
         #expect(!SlimMCPTools.isNotRunning(RPCError(code: RPCErrorCode.notFound, message: "No running app matches \"Notes\".")))
+        #expect(!SlimMCPTools.isNotRunning(RPCError(code: RPCErrorCode.failed, message: "TextEdit has no windows. It may be closed, or a menu bar app.")))
+        let mac = RPCError(code: RPCErrorCode.failed, message: "No running app matches \"Harness Fixture\". Run `otto apps` to see what's running.")
+        #expect(SlimMCPTools.isNotRunning(mac))
+        #expect(LiveLines.failure(mac, refLetters: nil, adding: SlimMCPTools.launchAdvice) == #"No running app matches "Harness Fixture". Start it with do and the line launch."#)
     }
 
     @Test func anElementIsWrittenAsALineNamesIt() {
@@ -131,8 +135,13 @@ private let fullToolNames = [
         func app(_ name: String, _ pid: Int32) -> AppsMethod.App {
             AppsMethod.App(name: name, bundleIdentifier: nil, pid: pid, active: false, hidden: false, activationPolicy: "regular", windowCount: 0)
         }
-        #expect(SlimMCPTools.appsAndWindows([app("Fixture", 1), app("Idle", 2)], [window(1, "One"), window(2, "Two")]) == #"Fixture: "One", "Two""#)
-        #expect(SlimMCPTools.appsAndWindows([app("Idle", 2), app("Quiet", 3)], [window(1, "One")]) == "Idle\nQuiet")
+        #expect(SlimMCPTools.appsAndWindows([app("Idle", 2), app("Fixture", 1)], [window(1, "One"), window(2, "Two")]) == "Fixture: 2 windows\nIdle: no windows")
+        #expect(SlimMCPTools.appsAndWindows([app("Fixture", 1)], [window(1, "One")]) == "Fixture: 1 window")
+        #expect(SlimMCPTools.appsAndWindows([app("Idle", 2), app("Quiet", 3)], [window(1, "One")]) == "Idle: no windows\nQuiet: no windows")
         #expect(SlimMCPTools.appsAndWindows([], []) == "no apps running")
+        let crowd = [app("Fixture", 1)] + (2...25).map { app("Idle \($0)", Int32($0)) }
+        #expect(SlimMCPTools.appsAndWindows(crowd, [window(1, "One")]) == "Fixture: 1 window")
+        let few = [app("Fixture", 1)] + (2...19).map { app("Idle \($0)", Int32($0)) }
+        #expect(SlimMCPTools.appsAndWindows(few, [window(1, "One")]).split(separator: "\n").count == 19)
     }
 }

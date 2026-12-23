@@ -75,6 +75,7 @@ private func failed(_ answer: JSONValue) -> Bool? {
 
 private let listing = #"= e0 window "Fixture" | e3 button "Add""#
 private let notRun = "! not run: the line before it failed"
+private let otherWindow = #"= 1 other window: "Other"; name one in window to look at it"#
 
 private func count(_ requests: Requests, _ method: String) -> Int {
     requests.methods.filter { $0 == method }.count
@@ -95,7 +96,7 @@ private func count(_ requests: Requests, _ method: String) -> Int {
     @Test func lookWithNoAppListsTheAppsAndTheirWindows() async throws {
         let requests = Requests()
         let run = try await slim([call("look", [:])], requests)
-        #expect(run.answers.map(text) == [#"Fixture: "Fixture", "Other""#])
+        #expect(run.answers.map(text) == ["Fixture: 2 windows\nIdle: no windows"])
         #expect(run.answers.map(failed) == [false])
         #expect(requests.methods == [AppsMethod.name, WindowsMethod.name])
         #expect(requests.params(WindowsMethod.self).first?.app == nil)
@@ -178,11 +179,11 @@ private func count(_ requests: Requests, _ method: String) -> Int {
         ], requests)
         #expect(count(requests, LiveStartMethod.name) == 3)
         #expect(count(requests, HelloMethod.name) == 3)
-        #expect(text(run.answers[2]) == #"~ after your last call: k1 text "0" → "2""# + "\n" + listing)
+        #expect(text(run.answers[2]) == #"~ after your last call: k1 text "0" → "2""# + "\n" + listing + "\n" + otherWindow)
         #expect(requests.params(SnapshotMethod.self).map(\.target) == [
             Target(app: "Fixture"), Target(app: "Notes"), Target(app: "Notes", window: 8), Target(app: "Notes", window: 8),
         ])
-        #expect(requests.params(WindowsMethod.self).map(\.app) == ["Notes"])
+        #expect(requests.params(WindowsMethod.self).map(\.app) == ["Fixture", "Notes", "Notes", "Notes", "Notes"])
     }
 
     @Test func liveModeRefusedIsTheCallsError() async throws {
@@ -279,6 +280,32 @@ private func count(_ requests: Requests, _ method: String) -> Int {
         let run = try await slim([call("do", ["app": "Empty", "lines": "launch\nlook"])], requests)
         #expect(run.answers.map(text) == [#"= launched; window "Fixture""# + "\n" + listing])
         #expect(requests.params(LaunchMethod.self).map(\.app) == ["Empty"])
+    }
+
+    @Test func lookNamesTheAppsOtherWindows() async throws {
+        let requests = Requests()
+        let run = try await slim([
+            call("look", ["app": "Notes"]),
+            call("look", ["app": "Many"]),
+            call("look", ["app": "Notes", "element": "e2"]),
+            call("do", ["app": "Notes", "lines": "look"]),
+        ], requests)
+        #expect(text(run.answers[0]) == listing + "\n" + otherWindow)
+        let many = text(run.answers[1]).split(separator: "\n").map(String.init)
+        #expect(many.count == 2)
+        #expect(many.last?.hasPrefix(#"= 11 other windows: "Window number 1 with a long t…", "Window number 2 with a long t…""#) == true)
+        #expect(many.last?.hasSuffix(#""Window number 8 with a long t…" and 3 more; name one in window to look at it"#) == true)
+        #expect(text(run.answers[2]) == listing)
+        #expect(text(run.answers[3]) == listing)
+        #expect(requests.params(WindowsMethod.self).map(\.app) == ["Notes", "Many"])
+    }
+
+    @Test func aRunningAppWithNoWindowAfterLaunchSaysSo() async throws {
+        let requests = Requests()
+        let run = try await slim([call("do", ["app": "Closed", "lines": "launch\nlook"])], requests)
+        #expect(run.answers.map(text) == [["= already running, with no window", "! Closed has no windows. It may be closed, or a menu bar app."].joined(separator: "\n")])
+        #expect(run.answers.map(failed) == [true])
+        #expect(requests.params(LaunchMethod.self).map(\.app) == ["Closed"])
     }
 
     @Test func launchForARunningAppLaunchesNothing() async throws {

@@ -95,6 +95,8 @@ public final class LiveSession {
     private let pictures: LivePictures
     /// What to add to the failure line for a helper's error; nil adds nothing.
     private let adding: (RPCError) -> String?
+    /// The window the last listing showed.
+    public private(set) var listedWindow: WindowInfo?
     /// The letters the refs of the last reply that named one start with.
     private var refLetters: String?
     /// The command being run; nil between lines.
@@ -249,6 +251,7 @@ public final class LiveSession {
         case .look(let root):
             guard let result = send(SnapshotMethod.self, .init(target: target, root: root, maxNodes: 250, maxDepth: 40)) else { return }
             remember(result.root.ref)
+            listedWindow = result.window
             succeed(LiveLines.listing(result))
         case .see(let element):
             see(element)

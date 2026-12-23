@@ -749,6 +749,13 @@ private let targetsTaken = "a ref, a label in double quotes, or a point like 120
         #expect(LiveLines.refLetters("x1714") == "x" && LiveLines.refLetters("Save") == nil)
     }
 
+    @Test func adviceToRunTheAppsCommandIsDropped() {
+        #expect(LiveLines.failure(message: "No running app matches \"Harness Fixture\". Run `otto apps` to see what's running.") == #"No running app matches "Harness Fixture"."#)
+        #expect(LiveLines.failure(message: "No running app matches \"Notes\". Run `otto-dev apps` to see what's running. Then retry.") == #"No running app matches "Notes". Then retry."#)
+        #expect(LiveLines.failure(message: "No running app matches \"Nots\". Did you mean Notes?") == #"No running app matches "Nots". Did you mean Notes?"#)
+        #expect(LiveLines.failure(message: "Screen Recording is off. Run `otto permissions` to fix it.") == "Screen Recording is off. Run `otto permissions` to fix it.")
+    }
+
     @Test func whatIsAddedFitsInTheLimit() {
         let long = RPCError(code: RPCErrorCode.failed, message: String(repeating: "y", count: 500))
         let added = LiveLines.failure(long, refLetters: nil, adding: " Start it.")

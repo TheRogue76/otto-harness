@@ -67,9 +67,11 @@ public final class SlimMCPTools {
     static let afterLastCall = "~ after your last call: "
 
     /// Whether `error` is the helper's for an app that isn't running: on the Mac no running app
-    /// matches the name, on Linux no app with an accessibility tree does.
+    /// matches the name, on Linux no app with an accessibility tree does. An app with no windows
+    /// is running, and isn't.
     static func isNotRunning(_ error: RPCError) -> Bool {
-        (error.code == RPCErrorCode.failed && error.message.hasPrefix("No running app matches \""))
+        guard !error.message.contains(" has no windows") else { return false }
+        return (error.code == RPCErrorCode.failed && error.message.hasPrefix("No running app matches \""))
             || (error.code == RPCErrorCode.notFound && error.message.hasPrefix("No app matching “") && error.message.contains("” has an accessibility tree."))
     }
 
@@ -131,8 +133,14 @@ public final class SlimMCPTools {
         switch tool {
         case "look":
             guard let app = arguments.string("app") else { return ([.line(try appsAndWindows())], false) }
-            let element = arguments.string("element").map { " " + $0 } ?? ""
-            return try run(["look" + element], app: app, window: window)
+            guard let element = arguments.string("element") else {
+                var (pieces, failed) = try run(["look"], app: app, window: window)
+                if !failed, let listed = session?.listedWindow, let others = try? otherWindows(of: app, besides: listed.id) {
+                    pieces.append(.line(others))
+                }
+                return (pieces, failed)
+            }
+            return try run(["look " + element], app: app, window: window)
         case "do":
             let app = try arguments.requiredString("app")
             let lines = try arguments.requiredString("lines").split(whereSeparator: \.isNewline).map(String.init)
@@ -234,15 +242,16 @@ public final class SlimMCPTools {
     }
 
     /// Starts `app` unless it is running with a window, as the full profile's `launch` tool does,
-    /// and says which it did: `launched` with its window's title when it has one, or `already
-    /// running`. A running app with no window is launched again, which opens one.
+    /// and says which it did: `launched` with its window's title when it has one, `already
+    /// running`, or `already running, with no window` when launching a running app with none
+    /// opened none.
     private func launch(_ app: String) throws -> String {
         try link.with { connection in
             do {
                 if try !connection.call(WindowsMethod.self, .init(app: app)).windows.isEmpty { return "already running" }
             } catch let error as RPCError where Self.isNotRunning(error) {}
             let result = try connection.call(LaunchMethod.self, .init(app: app))
-            if result.alreadyRunning { return "already running" }
+            if result.alreadyRunning { return result.windows.isEmpty ? "already running, with no window" : "already running" }
             return (["launched"] + result.windows.prefix(1).map { "window \"\($0.title)\"" }).joined(separator: "; ")
         }
     }
@@ -256,14 +265,43 @@ public final class SlimMCPTools {
         return Self.appsAndWindows(apps, windows)
     }
 
-    /// Apps and windows as `look` with no app gives them.
+    /// The most lines `look` with no app gives with the apps that have no window in them.
+    static let appListLimit = 20
+
+    /// Apps as `look` with no app gives them, one a line with how many windows it has: those with
+    /// windows, then those with none when every app fits in `appListLimit` lines or none has one.
     static func appsAndWindows(_ apps: [AppsMethod.App], _ windows: [WindowInfo]) -> String {
-        let listed = apps.compactMap { app -> String? in
-            let titles = windows.filter { $0.app.pid == app.pid }.map { "\"\($0.title)\"" }
-            return titles.isEmpty ? nil : "\(app.name): \(titles.joined(separator: ", "))"
+        let counted = apps.map { app in (app.name, windows.filter { $0.app.pid == app.pid }.count) }
+        let shown = counted.filter { $0.1 > 0 }
+        let idle = counted.filter { $0.1 == 0 }
+        let listed = shown.isEmpty || counted.count < appListLimit ? shown + idle : shown
+        guard !listed.isEmpty else { return "no apps running" }
+        return listed.map { name, count in
+            "\(name): " + (count == 0 ? "no windows" : count == 1 ? "1 window" : "\(count) windows")
+        }.joined(separator: "\n")
+    }
+
+    /// The line after a listing naming `app`'s other windows than `listed`; nil when it has none.
+    private func otherWindows(of app: String, besides listed: UInt32) throws -> String? {
+        let windows = try link.with { try $0.call(WindowsMethod.self, .init(app: app)).windows }
+        return Self.otherWindows(windows.filter { $0.id != listed })
+    }
+
+    /// The most other windows the line after a listing names.
+    static let otherWindowLimit = 8
+
+    /// The longest title the line after a listing gives whole.
+    static let otherTitleLimit = 30
+
+    /// The line naming `others`, the windows a listing didn't show, so one can be asked for.
+    static func otherWindows(_ others: [WindowInfo]) -> String? {
+        guard !others.isEmpty else { return nil }
+        let titles = others.prefix(otherWindowLimit).map { window in
+            "\"" + (window.title.count > otherTitleLimit ? window.title.prefix(otherTitleLimit - 1) + "…" : window.title) + "\""
         }
-        if !listed.isEmpty { return listed.joined(separator: "\n") }
-        return apps.isEmpty ? "no apps running" : apps.map(\.name).joined(separator: "\n")
+        let more = others.count > otherWindowLimit ? " and \(others.count - otherWindowLimit) more" : ""
+        let noun = others.count == 1 ? "other window" : "other windows"
+        return LiveLines.line(.reply, "\(others.count) \(noun): \(titles.joined(separator: ", "))\(more); name one in window to look at it")
     }
 
     /// An answer's content: each run of lines as one text block, and each picture as an image
@@ -339,6 +377,9 @@ final class SlimSession {
 
     /// Whether the session's connection has been lost.
     var isLost: Bool { session.isLost }
+
+    /// The window the session's last listing showed.
+    var listedWindow: WindowInfo? { session.listedWindow }
 
     /// Takes the lines that came for the running action, finding out whether the connection was
     /// lost while the session was idle, and gives everything not given yet.

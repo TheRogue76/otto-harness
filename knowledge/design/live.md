@@ -58,6 +58,10 @@ sources:
     resource: "`live/pointer` at c066fb6, 6b140b2, 6422ccf and then 594b13a on the owner's MacBook Pro (M3 Pro, macOS 27.2), 23 December 2026, the dev helper built from it, apps launched with App Nap off: the build and unit tests; pointer actions without `live` against 2.3.0; each pointer action 3 to 7 times by default and with `quick` through `otto mcp` and with `--live --json`, taken in turn; the lines by hand through `otto live` on the fixture; four `click real` lines in one live session with Chrome in front and the front app sampled every 20 ms, at three paces; the fixture, app, Mac, Catalyst and iOS flows with no model in memory"
     title: Step 5 measured on the Mac
     author: claude-code (the owner's Mac session)
+  - id: step7-mac
+    resource: "`live/slim-mcp` at aa79b62 on the owner's MacBook Pro, 23 December 2026: the dev helper built from it; the slim profile driven by hand through an MCP client on the fixture, Calculator and TextEdit; the fixture task three times each through `otto-dev mcp`, `otto-dev mcp --slim` and `otto-dev live` with Qwen 4 through oMLX, thinking off; the three picture tasks through `--slim`, three runs each"
+    title: Step 7 measured on the Mac
+    author: claude-code (the owner's Mac session)
   - id: step7-linux
     resource: "`live/slim-mcp` on the PC, 23 December 2026, the debug build in a headless Sway desktop on the GTK 4 fixture: the fixture task three times through `otto mcp` and three through `otto mcp --slim` with Qwen4-35B-A3B through basalt 0.7.3, thinking off, the tools given to the model as an OpenAI-style tools list; and a scripted client calling the three tools"
     title: Step 7 measured on Linux
@@ -1796,7 +1800,7 @@ is a few hundred.[^mac-runs][^pc-runs]
 
 | Tool | Arguments | Answers with |
 |---|---|---|
-| `look` | `app`, `window`, `element`, all optional | with no `app`, the running apps and their windows; with one, what `look` answers in a live session, or `look <ref>` for an `element` |
+| `look` | `app`, `window`, `element`, all optional | with no `app`, the running apps and how many windows each has; with one, what `look` answers in a live session, or `look <ref>` for an `element`, and the titles of the app's other windows when it has any |
 | `do` | `app`, `window`, `lines` | each line's reply, one a line, as a live session gives them |
 | `see` | `app`, `window`, `element` | the picture as an image, and its size |
 
@@ -1813,9 +1817,9 @@ is a few hundred.[^mac-runs][^pc-runs]
   between calls, and waiting out every action would give back the time
   the early reply saves.
 - `do` has one line a live session doesn't: `launch` starts the call's
-  app when it isn't running or has no window, by the method the other
-  profile's `launch` tool uses, and answers `= already running` when
-  it has one. A
+  app when it isn't running, by the method the other profile's
+  `launch` tool uses, and answers `= already running` when it is
+  (`…, with no window` when it has none; see the Mac's run below). A
   model behind MCP has no shell to start an app with, so without it
   "not running" is a dead end; and step 9 turns App Nap off only for
   apps Otto launches. `look` and `see` of an app that isn't running
@@ -1885,7 +1889,69 @@ each way:[^step7-linux]
   answered that no such app is running and to start it with `do` and
   the line `launch`; `launch` then `look` in one `do` took 0.4 s.
 
-The Mac's numbers for step 7 go here.
+## Step 7 measured on the Mac
+
+At aa79b62 it built as it was, 759 unit tests pass and the flows pass,
+iOS first time.[^step7-mac] The fixture task with the Mac's model,
+three runs each way in the same hour:
+
+| | `otto mcp` | `otto mcp --slim` | `otto live` |
+|---|---|---|---|
+| Tool definitions and instructions | 39,407 bytes | 3,096 | |
+| The model's first prompt | 10,380 tokens | 985 | |
+| Reading it cold, to the first output | 16.5 s | 2.3 s | |
+| The task, once the prompt is cached | 11.4 and 11.9 s | 9.3 and 10.0 s | 6.2 to 7.8 s |
+| Written per call | 36 to 129 tokens | 26 for a `look`, 46 to 87 for a `do` of two to seven lines | |
+| Passed | 3 of 3 | 3 of 3 | 3 of 3 |
+
+- A tenth of the tokens and a cold read of 2 s for 16. Warm, the slim
+  profile is 2 s faster than the other, and would be 4 but for the
+  letter, below.
+- The picture tasks through `--slim`, the picture reaching the model
+  as MCP image content: the green square 3 of 3 in 14 to 15 s, the
+  word in Preview 3 of 3 in 3 to 6 s, the fixture's canvas 2 of 3 (the
+  miss was the model clicking past the canvas's end and never
+  recovering).
+- No line was refused as not a command in nine runs, where plain lines
+  drew 20 that day: behind `do` the model's sentences go beside the
+  call and cost nothing.
+- A `see` straight after a `do` came behind `~ after your last call:
+  no change seen in the window…`, 916 ms after it, so a picture waits
+  out the action before it through MCP as well.
+- The Control Tower shows the slim session as a live one.
+
+What the Mac's run changed:
+
+- **The letter.** In every slim run the model's first `do` was written
+  with the letter of the prompt's example, `press e1241` where the
+  listing said y1241, refused whole with the new sentence and written
+  again right: one call and about 2 s a run. Through plain lines it
+  was three runs in sixty; writing several lines in one call the model
+  takes the prompt's letter every time. On the PC the helper's letter
+  hid it. The session won't take the other letter for the model, even
+  for a number it has itself listed: a server restarted under a
+  conversation that holds an old start's refs would then press a
+  different element than the one named, which is what the letter is
+  there to stop. Wordings of the prompt without a letter are being
+  measured.
+- **`look` with no app** listed each app's window titles, up to 85
+  characters each of the owner's notes, pages and commands, at the
+  head of every session. It gives names and a count now, as the other
+  profile's `apps` does, and `look` of an app with several windows
+  names the others, cut short, so one can be asked for.
+- **An app running with no window**, as TextEdit is with its window
+  closed. `look` says it has no windows, and `launch` answered
+  `= already running` and opened none, because the helper's launch
+  returns as soon as the app runs. The line now answers `= already
+  running, with no window`. The cure is in the helper's launch and
+  goes with step 9, which changes that code on the Mac: `open -g -a`
+  does give such an app a window, and the care it needs is a menu bar
+  app, running with no windows by design, which must not start
+  costing a wait for a window that never comes.
+- **"Run `otto apps` to see what's running"** in the failure for an
+  app that isn't running names a command a model in a session doesn't
+  have; live wording drops it.
+
 
 [^interview]: The owner's decisions on otto live
 [^mac-runs]: Model runs on the Mac
@@ -1900,6 +1966,7 @@ The Mac's numbers for step 7 go here.
 [^pointer-use]: What agents used the pointer for on the Mac
 [^step5-linux]: Step 5 measured on Linux
 [^step5-mac]: Step 5 measured on the Mac
+[^step7-mac]: Step 7 measured on the Mac
 [^step7-linux]: Step 7 measured on Linux
 [^step6-linux]: Step 6 measured on Linux
 [^step6-mac-sketch]: What a picture shows and when, measured on the Mac

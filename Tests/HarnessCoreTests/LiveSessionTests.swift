@@ -133,11 +133,20 @@ private func screenshot(_ element: String?) throws -> ScreenshotMethod.Result {
 /// `live.start` (when it knows it), hello, apps, windows, snapshot, act, menu-select, pointer,
 /// screenshot, read, wait and launch; `connected` is given each connection's descriptor. The apps
 /// `Gone` and `Broken` aren't running: `Gone` starts on `launch`, `Broken` fails to; `Empty` runs
-/// with no window.
+/// with no window and opens one on `launch`, `Closed` runs with none and opens none. Every app has
+/// one window but `Notes`, which has two, and `Many`, which has twelve.
 func liveStandIn(
     _ requests: Requests, gate: any PairingGate = OpenGate(), connected: @escaping @Sendable (Int32) -> Void = { _ in }
 ) throws -> SocketServer {
     try startServer(requests, gate: gate, connected: connected)
+}
+
+/// The stand-in's window with another id and title.
+private func titled(_ id: UInt32, _ title: String) -> WindowInfo {
+    var other = window
+    other.id = id
+    other.title = title
+    return other
 }
 
 /// Throws the Linux helper's error for an app that isn't running when `app` is `Broken`, or `Gone`
@@ -169,11 +178,16 @@ private func startServer(
     router.register(WindowsMethod.self) { params, _ in
         requests.record(WindowsMethod.name, params)
         try notRunning(params.app, requests)
-        if params.app == "Empty" { return WindowsMethod.Result(windows: []) }
-        var other = window
-        other.id = 8
-        other.title = "Other"
-        return WindowsMethod.Result(windows: [window, other])
+        switch params.app {
+        case "Empty", "Closed":
+            return WindowsMethod.Result(windows: [])
+        case nil, "Notes":
+            return WindowsMethod.Result(windows: [window, titled(8, "Other")])
+        case "Many":
+            return WindowsMethod.Result(windows: [window] + (1...11).map { titled(UInt32(10 + $0), "Window number \($0) with a long title to cut") })
+        default:
+            return WindowsMethod.Result(windows: [window])
+        }
     }
     if knowsLiveStart {
         router.register(LiveStartMethod.self) { params, context in
@@ -184,11 +198,15 @@ private func startServer(
     router.register(LaunchMethod.self) { params, _ in
         requests.record(LaunchMethod.name, params)
         if params.app == "Broken" { throw RPCError(code: RPCErrorCode.failed, message: "Couldn't start Broken.") }
+        if params.app == "Closed" { return LaunchMethod.Result(app: app, windows: [], alreadyRunning: true, milliseconds: 5) }
         return LaunchMethod.Result(app: app, windows: [window], alreadyRunning: false, milliseconds: 5)
     }
     router.register(SnapshotMethod.self) { params, _ in
         requests.record(SnapshotMethod.name, params)
         try notRunning(params.target.app, requests)
+        if params.target.app == "Closed" {
+            throw RPCError(code: RPCErrorCode.failed, message: "Closed has no windows. It may be closed, or a menu bar app.")
+        }
         let root = UINode(ref: "e0", role: "AXWindow", label: "Fixture", children: [
             UINode(ref: "e2", role: "AXGroup", children: [UINode(ref: "e3", role: "AXButton", label: "Add", hit: Point(x: 5, y: 5))]),
         ])

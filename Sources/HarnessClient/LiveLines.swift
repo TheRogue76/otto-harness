@@ -722,7 +722,7 @@ extension LiveLines {
     /// A message on one line, at most `failureLimit` characters, its closing advice in the live
     /// wording; real input stopped by the user also says to wait a moment.
     public static func failure(message: String) -> String {
-        var message = refMessage(message) ?? message
+        var message = withoutCommandAdvice(refMessage(message) ?? message)
         if let (helper, live) = advice.first(where: { message.hasSuffix($0.0) }) {
             message = String(message.dropLast(helper.count)) + live
         }
@@ -730,6 +730,19 @@ extension LiveLines {
         let flat = message.split(omittingEmptySubsequences: false) { $0 == "\n" || $0 == "\r" || $0 == "\r\n" }.joined(separator: " ")
         guard flat.count > failureLimit else { return flat }
         return String(flat.prefix(failureLimit - 1)) + "…"
+    }
+
+    /// `message` without a sentence telling the reader to run the `apps` command, which a live
+    /// session has no line for: one that starts with "Run `" and names `apps`.
+    static func withoutCommandAdvice(_ message: String) -> String {
+        guard let start = message.range(of: "Run `") else { return message }
+        let rest = message[start.lowerBound...]
+        let end = rest.range(of: ". ").map(\.lowerBound).map { rest.index(after: $0) } ?? rest.endIndex
+        let sentence = rest[..<end]
+        guard sentence.contains(" apps`") else { return message }
+        let before = message[..<start.lowerBound].trimmingCharacters(in: .whitespaces)
+        let after = message[end...].trimmingCharacters(in: .whitespaces)
+        return [before, after].filter { !$0.isEmpty }.joined(separator: " ")
     }
 
     /// The live wording of the helper's message for a ref that is unknown, from before the helper
