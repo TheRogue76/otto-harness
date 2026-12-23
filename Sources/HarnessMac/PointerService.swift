@@ -5,6 +5,11 @@ import HarnessCore
 import HarnessProtocol
 
 extension PointerService {
+    /// Runs a pointer action on a Mac window or simulator, or on an Android device. With
+    /// `context.live`, a click, double-click, scroll or drag within its window on a Mac window
+    /// answers after the first read of its settle and sends what the rest of the wait adds; the
+    /// verdict on its effect, and the background route's notices, come with the result. The
+    /// rest answer once, when they end (see `answersLive`).
     public static func pointer(_ params: PointerMethod.Params, context: ActionContext) async throws -> ActionResult {
         if params.target.androidDevice != nil { return try await AndroidService.pointer(params, context: context) }
         let (app, window) = try await TargetResolver.resolve(TargetResolver.target(params.target, holding: params.element?.ref))
@@ -12,6 +17,7 @@ extension PointerService {
         let drop = try await params.action == .drag ? dropTarget(params.toTarget, from: app, window: window) : nil
         try await context.claim(window, app: app)
         if let drop { try await context.claim(drop.window, app: drop.app) }
+        let liveReply = answersLive(params.action, dropsElsewhere: drop != nil, onSimulator: window.isSimulator) ? context.live : nil
         let treeNotice = try await Snapshotter.prepare(window, app: app)
         var dropNotice: Notice?
         if let drop { dropNotice = try await Snapshotter.prepare(drop.window, app: drop.app) }
@@ -66,7 +72,7 @@ extension PointerService {
                 app: app, window: window.info, element: target.node, performed: performed, via: gesture.via,
                 notices: [treeNotice, turn?.notice ?? nil].compactMap { $0 }, screenPoint: Point(x: point.x, y: point.y)
             )
-            let outcome = await BackgroundInput.attempt(gesture, app: app, window: window, at: point, before: before, result: &result)
+            let outcome = await BackgroundInput.attempt(gesture, app: app, window: window, at: point, before: before, live: liveReply, result: &result)
             if let turn { await context.endTurn(turn.token, holdingMenuOf: outcome == .effect ? app.pid : nil) }
             if BackgroundInput.stands(outcome) {
                 ActionEffect.judge(&result, step: .pointer(params.action), checked: outcome != .unchecked)
@@ -82,6 +88,8 @@ extension PointerService {
             before = Settle.Capture.take(window: window, app: app)
             dropBefore = drop.map { Settle.Capture.take(window: $0.window, app: $0.app) }
         }
+        let changes = await ActionService.watchChanges(diff: params.diff, quick: nil, live: liveReply != nil, window: window, app: app)
+        let focusBefore: Settle.FocusBefore? = liveReply == nil ? nil : Settle.FocusBefore(app: app)
         let point: CGPoint
         do {
             target = try await bringOnScreen(target, session: session, window: window)
@@ -121,7 +129,10 @@ extension PointerService {
             result.notices.append(Notice(kind: "cursor", message: "The cursor stays over the target so tooltips and hover states remain visible."))
         }
         if let before {
-            await Settle.finish(&result, before: before, window: window, app: app)
+            let acted = liveReply == nil ? nil : target.element.flatMap { element in target.node.map { Settle.Acted(element: element, before: $0) } }
+            await Settle.finish(
+                &result, before: before, window: window, app: app, changes: changes, live: liveReply, focusBefore: focusBefore, acted: acted
+            )
         }
         if let drop, let dropBefore {
             await settleDrop(&result, drop: drop, before: dropBefore)
@@ -135,6 +146,19 @@ extension PointerService {
         }
         ActionEffect.judge(&result, step: .pointer(params.action), checked: params.diff)
         return result
+    }
+
+    /// Whether a pointer action answers early when the request is live: a click, double-click or
+    /// scroll, or a drag that ends in the window it starts in, on a Mac window. A right-click
+    /// answers once, with its context menu's items; so do a drag into another window, a hover, a
+    /// long-press, a swipe, and anything on a simulator.
+    static func answersLive(_ action: PointerAction, dropsElsewhere: Bool, onSimulator: Bool) -> Bool {
+        guard !onSimulator else { return false }
+        switch action {
+        case .click, .doubleClick, .scroll: return true
+        case .drag: return !dropsElsewhere
+        case .rightClick, .hover, .longPress, .swipe: return false
+        }
     }
 
     /// The window a drag ends in when `target` names one other than the window it starts in, or

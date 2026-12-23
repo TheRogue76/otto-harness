@@ -50,6 +50,10 @@ sources:
     resource: "The owner's Mac session, 23 December 2026: the pointer requests in the released helper's journal on the owner's Mac from 27 November to 23 December 2026, about a hundred agent sessions, most of them Claude Code"
     title: What agents used the pointer for on the Mac
     author: claude-code (the owner's Mac session)
+  - id: step5-linux
+    resource: "`live/pointer` on the PC, 23 December 2026, the debug build in a headless Sway desktop on the GTK 4 fixture: scripted `otto live` sessions with the pointer lines, each line timed; a click timed by default, with `quick` and with `--live`; the fixture task 12 times with Qwen4-35B-A3B through basalt 0.7.3 driving `otto live` with the longer `--describe`"
+    title: Step 5 measured on Linux
+    author: claude-code/claude-fable-5-2
   - id: step1-linux
     resource: "`live/reply-early` on the PC, 22 December 2026, the debug build in a headless Sway desktop: each action 7 times by default and with `quick` through `otto mcp`, and with `--live --json` through the CLI's own clock; a throwaway GTK 4 app whose buttons change one label at once and another after 0 to 300 ms, pressed 20 times at 0, 50 and 100 ms and 4 times at every delay, by default and with `--live`"
     title: Step 1 measured on Linux
@@ -1297,6 +1301,30 @@ Mac's timing of a chain of clicks to go by.
   apps can't do yet", which stopped being so when the pointer came;
   they say to click.
 
+## Step 5 measured on Linux
+
+On the fixture in Sway, where the pointer is a virtual one in the
+private desktop:[^step5-linux]
+
+| Line | Reply |
+|---|---|
+| `click "Click canvas"` | `= … "No clicks yet" → "Clicked at 39,35"` |
+| `click right "Right-click me"` | the menu added, its two items in a `~` line; `press "Mark as done"` then gives "Chosen: done" |
+| `drag "Drag me" to "Nothing dropped"` | `= … "Nothing dropped" → "Dropped: token"`, after 1.1 s, most of it the drag itself |
+| `scroll "rows-scroll" down` | the rows that came into view added and those that left removed |
+| `click Click canvas` | refused: a ref, a quoted label or a point |
+
+- A click answers in 177 ms, its read 60 ms after the click, where the
+  usual wait and `quick` both take about 310 ms.
+- The fixture task with the PC's model and the three new lines in its
+  prompt (1,524 characters): 12 of 12 right in 1.7 to 2.2 s, as before,
+  and the model didn't reach for the pointer where a press would do.
+- GTK makes an empty tooltip window as the pointer passes over things,
+  and it shows in a reply as `+ e48 group id=GtkTooltipWindow`. Left as
+  it is.
+
+The Mac's numbers for step 5 go here.
+
 [^interview]: The owner's decisions on otto live
 [^mac-runs]: Model runs on the Mac
 [^pc-runs]: Model runs on the PC
@@ -1308,5 +1336,6 @@ Mac's timing of a chain of clicks to go by.
 [^step3-mac]: Step 3 measured on the Mac
 [^step4-mac]: Step 4 seen on the Mac
 [^pointer-use]: What agents used the pointer for on the Mac
+[^step5-linux]: Step 5 measured on Linux
 [^step1-linux]: Step 1 measured on Linux
 [^step1-mac]: Step 1 measured on the Mac
