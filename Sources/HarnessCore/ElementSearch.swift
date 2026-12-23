@@ -151,10 +151,11 @@ public enum ElementSearch {
         case reading
     }
 
-    /// Picks the one element a selector means, preferring those whose label is the text, in view
-    /// or not, then visible matches, then for `acting` actionable ones, then those whose label is
-    /// the text, then those whose label, value or identifier is. Throws with the candidates when
-    /// it's ambiguous.
+    /// Picks the one element a selector means: exact matches first, those whose label is the text
+    /// or, with no label, whose value is, in view or not; then of those left, the ones in view;
+    /// then for `acting` the ones that can be acted on; then those whose label is the text; then
+    /// those whose label, value or identifier is. A step that would leave none is skipped. Throws
+    /// with the candidates when it's ambiguous.
     package static func single(
         _ hits: [Hit], selector: ElementSelector, purpose: Purpose = .acting, describe: (Hit) -> String
     ) throws -> Hit {
@@ -167,7 +168,10 @@ public enum ElementSearch {
             if !kept.isEmpty { pool = kept }
         }
         if let text = selector.text?.lowercased() {
-            narrow { $0.raw.label?.lowercased() == text }
+            narrow { hit in
+                let label = hit.raw.label.flatMap { $0.isEmpty ? nil : $0 }
+                return (label ?? hit.raw.value)?.lowercased() == text
+            }
         }
         narrow { $0.visible != nil }
         if purpose == .acting {

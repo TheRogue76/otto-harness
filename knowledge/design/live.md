@@ -55,7 +55,7 @@ sources:
     title: Step 5 measured on Linux
     author: claude-code/claude-fable-5-2
   - id: step5-mac
-    resource: "`live/pointer` at c066fb6 on the owner's MacBook Pro (M3 Pro, macOS 27.2), 23 December 2026, the dev helper built from it, apps launched with App Nap off: the build and unit tests; pointer actions without `live` against 2.3.0; each pointer action 3 to 7 times by default and with `quick` through `otto mcp` and with `--live --json`, taken in turn; the lines by hand through `otto live` on the fixture; four `click real` lines in one live session with Chrome in front and the front app sampled every 20 ms, at three paces; the fixture, app, Mac, Catalyst and iOS flows with no model in memory"
+    resource: "`live/pointer` at c066fb6 and then 6b140b2 on the owner's MacBook Pro (M3 Pro, macOS 27.2), 23 December 2026, the dev helper built from it, apps launched with App Nap off: the build and unit tests; pointer actions without `live` against 2.3.0; each pointer action 3 to 7 times by default and with `quick` through `otto mcp` and with `--live --json`, taken in turn; the lines by hand through `otto live` on the fixture; four `click real` lines in one live session with Chrome in front and the front app sampled every 20 ms, at three paces; the fixture, app, Mac, Catalyst and iOS flows with no model in memory"
     title: Step 5 measured on the Mac
     author: claude-code (the owner's Mac session)
   - id: step1-linux
@@ -889,6 +889,20 @@ cells; the name is a text field in the first cell.[^finder-facts]
 - For an action, an element that can be acted on still comes first.
   `read` no longer prefers those: it takes the exact match, so `read
   "Count"` gives the text Count and not the menu item Reset Count.
+- Step 5 took this further, after a row that had scrolled out of view
+  lost to rows that contain its name. The order is now: elements that
+  match exactly, in view or not; of those, the ones in view; for an
+  action, the ones that can be acted on; then those whose label is the
+  text; then those whose label, value or identifier is. A step that
+  would leave nothing is skipped. An element matches exactly when its
+  label is the text, or when it has no label and its value is, which is
+  how a Mac static text holds its words; a labelled element whose value
+  happens to be the text doesn't count, or Calculator's checkbox with
+  the value 0 would be back.
+- So an exact match now comes before one that only contains the text
+  for an action too. `press "Count"` reaches the text Count and is told
+  it can't be pressed, where it used to press Reset Count: a refusal
+  that says why, in place of a wrong action taken silently.
 
 ## `--describe`
 
@@ -1377,7 +1391,11 @@ milliseconds:[^step5-mac]
 - `scroll "Row 1" down` after the list had scrolled was refused as
   ambiguous: "Row 1" itself was out of view and "Row 14" to "Row 17",
   which contain it, were in view. A label that matches exactly now
-  comes before ones that contain it, in view or not.
+  comes before ones that contain it, in view or not. On the Mac a
+  static text has no label and holds its words as its value, so "a
+  label that matches exactly" includes the value of an element that has
+  no label; the first version, labels only, passed on Linux and changed
+  nothing on the Mac.
 - Flows, with no model in memory: fixture and apps 8 passed, 3 skipped;
   Mac, Catalyst and iOS passed first time.
 
@@ -1397,6 +1415,27 @@ front when a live wait is cut by another real-input command on the same
 connection, and still release the turn after every click, so that no
 other session waits longer than today. The owner said to keep the target
 app in front, and that version is what was built (above).
+
+With it, at 6b140b2:[^step5-mac]
+
+| The next click sent | The fixture in front | Chrome back |
+|---|---|---|
+| as soon as the reply arrives | one stretch of 3.7 s | once, 0.9 s after the last reply |
+| 0.5 s after the reply | one stretch of 5.1 s | once, after the last |
+| 1.5 s after the reply | four stretches of about 1.3 s | about 1 s between, as before |
+
+- A `press` after two real clicks gave the front back about 70 ms after
+  it was sent, a `look` about 190 ms after.
+- The host killed after the second reply: the front back about 85 ms
+  later. A third line naming a ref that doesn't exist: refused at once,
+  and the front back 1.47 s later, the hand-off's patience.
+- Another session's real click on another app between two of the run's
+  clicks waited 0.4 s for its turn, clicked, and gave the front back to
+  the owner's app as it would have without the run.
+- Another app opened in the middle of the run kept the front; nothing
+  was given back over it.
+- Without `live`, four real clicks handed the front back four times, as
+  in 2.3.0.
 
 
 [^interview]: The owner's decisions on otto live

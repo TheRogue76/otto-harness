@@ -29,15 +29,24 @@ struct LabelMatchTests {
         #expect(chosen.raw.role == "AXButton")
     }
 
-    @Test func actingPrefersWhatCanBeActedOnAndReadingTheExactMatch() throws {
+    @Test func anExactMatchComesBeforeOneThatOnlyContainsTheTextForActingAndReading() throws {
         let (selector, found) = hits("Count", in: [
             node("AXMenuItem", title: "Reset Count", actions: ["AXPress"], y: 10),
             node("AXStaticText", value: "Count", y: 40),
         ])
         #expect(found.count == 2)
-        #expect(try ElementSearch.single(found, selector: selector) { _ in "" }.raw.title == "Reset Count")
-        #expect(try ElementSearch.single(found, selector: selector, purpose: .acting) { _ in "" }.raw.title == "Reset Count")
+        #expect(try ElementSearch.single(found, selector: selector) { _ in "" }.raw.value == "Count")
+        #expect(try ElementSearch.single(found, selector: selector, purpose: .acting) { _ in "" }.raw.value == "Count")
         #expect(try ElementSearch.single(found, selector: selector, purpose: .reading) { _ in "" }.raw.value == "Count")
+    }
+
+    @Test func amongExactMatchesActingPrefersWhatCanBeActedOn() throws {
+        let (selector, found) = hits("Save", in: [
+            node("AXStaticText", value: "Save", y: 10),
+            node("AXButton", title: "Save", actions: ["AXPress"], y: 40),
+        ])
+        #expect(found.count == 2)
+        #expect(try ElementSearch.single(found, selector: selector, purpose: .acting) { _ in "" }.raw.role == "AXButton")
     }
 
     @Test func aSingleMatchIsTakenEitherWay() throws {
@@ -72,6 +81,28 @@ struct LabelMatchTests {
         for purpose in [ElementSearch.Purpose.acting, .reading] {
             #expect(try ElementSearch.single(found, selector: selector, purpose: purpose) { _ in "" }.raw.title == "Row 1")
         }
+    }
+
+    @Test func anUnlabelledValueOutOfViewBeatsValuesInViewThatContainIt() throws {
+        let (selector, found) = hits("Row 1", in: [node("AXStaticText", value: "Row 1", y: -200)] + (14...17).map {
+            node("AXStaticText", value: "Row \($0)", y: Double($0 - 14) * 30 + 10)
+        })
+        #expect(found.count == 5)
+        #expect(found.filter { $0.visible == nil }.map(\.raw.value) == ["Row 1"])
+        for purpose in [ElementSearch.Purpose.acting, .reading] {
+            #expect(try ElementSearch.single(found, selector: selector, purpose: purpose) { _ in "" }.raw.value == "Row 1")
+        }
+    }
+
+    @Test func aLabelledElementsValueIsntAnExactMatch() throws {
+        let (selector, found) = hits("0", in: [
+            node("AXCheckBox", title: "Secondary Functions", value: "0", actions: ["AXPress"], y: 10),
+            node("AXButton", title: "0", actions: ["AXPress"], y: 40),
+            node("AXStaticText", value: "0", y: 70),
+        ])
+        #expect(found.count == 3)
+        #expect(try ElementSearch.single(found, selector: selector, purpose: .acting) { _ in "" }.raw.role == "AXButton")
+        #expect(try ElementSearch.single(found, selector: selector, purpose: .reading) { _ in "" }.raw.role == "AXButton")
     }
 
     @Test func ofTwoExactLabelsTheOneInViewWins() throws {
