@@ -20,6 +20,8 @@ package final class ActivityCenter {
     package private(set) var allStopped = false
     /// Who has the mouse and keyboard and who waits for them.
     package private(set) var turns = InputTurns()
+    /// How many live sessions each agent process has open, by instance key.
+    package private(set) var liveSessions: [String: Int] = [:]
 
     /// Called for every recorded entry (the on-screen highlight listens).
     @ObservationIgnored package var onEntry: ((ActivityEntry) -> Void)?
@@ -69,6 +71,24 @@ package final class ActivityCenter {
             ended.forEach { stoppedAgents.removeValue(forKey: $0) }
             saveStops()
         }
+        let gone = liveSessions.keys.filter { !Self.isRunning($0) }
+        gone.forEach { liveSessions.removeValue(forKey: $0) }
+    }
+
+    /// Counts a connection of the agent process with `instanceKey` that became a live session.
+    package func liveSessionStarted(_ instanceKey: String) {
+        liveSessions[instanceKey, default: 0] += 1
+    }
+
+    /// Counts off a live session of the agent process with `instanceKey` whose connection closed.
+    package func liveSessionEnded(_ instanceKey: String) {
+        guard let count = liveSessions[instanceKey] else { return }
+        if count > 1 { liveSessions[instanceKey] = count - 1 } else { liveSessions.removeValue(forKey: instanceKey) }
+    }
+
+    /// Whether the agent process with `instanceKey` has a live session open.
+    package func isLive(_ instanceKey: String) -> Bool {
+        liveSessions[instanceKey] != nil
     }
 
     /// Whether a session, by its instance key, is stopped.

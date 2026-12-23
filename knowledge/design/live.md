@@ -1022,6 +1022,93 @@ At 49e2a0f, with the set refused:[^step3-mac]
   line that fails is counted.
 - A listing still puts the ref before the label.
 
+# Step 4: the live notice and the badge
+
+The owner's decision: the first live session from a host shows a prompt
+that explains live mode and waits for approval, as pairing does; later
+sessions show a live badge in the menu bar panel, and on Linux a desktop
+notification.[^interview]
+
+## Who is asked about, and when
+
+- A host is what pairing calls an agent: the caller's key, made of its
+  name, signing team and identifier. A model's loop run from Claude Code
+  is Claude Code; one run from a terminal is that terminal, "typed by
+  you". So the question is asked once for each agent that is paired,
+  and is kept with its pairing: revoking the pairing forgets it.
+- `otto live` announces itself with a new request, `live.start`, right
+  after its hello. That is where the prompt appears, before the model
+  has done anything, and not at the first action, minutes into a task.
+- A request that asks for `live` without that announcement (the hidden
+  `--live`, a client of its own on the socket) meets the same gate, so
+  the prompt can't be gone around.
+- The prompt offers what pairing offers: Deny, This session only,
+  Allow. It waits two minutes, like pairing, and no answer is a no.
+- Refused, the request fails with pairing's error and a message that
+  names live mode and says that starting a live session again asks
+  again; the agent can still work the usual way. This is the one new
+  refusal in otto live, and it is the owner's own.
+- An agent that isn't paired yet and starts with a live session is
+  asked about pairing first, and about live mode only once that is
+  allowed.
+- A helper started for tests, which pairs everyone, allows live too. On
+  Linux without a notification server nobody can be asked, so it is
+  refused at once, as an unpaired agent is.
+
+## What the prompt says
+
+The wording is Otto's own. On the Mac it is the card the menu bar panel
+shows for pairing, in the same shape, the Mac session having read the
+sketch against the panel: who is asking at the top, a short lead and
+three rows, then what doesn't change. A paired agent's signature and
+the chain it was started from are left off.
+
+> AGENT WANTS LIVE MODE
+> **Claude Code** in otto-harness
+> In live mode it
+> · sends one short command at a time
+> · gets each answer before the app has finished changing
+> · acts sooner and more often than through the usual tools
+> Nothing extra is refused in live mode: it can still send any key and
+> choose any menu item a paired agent may, including ones that delete.
+> Pairing, your policy file, Stop and the journal apply as before.
+> [Deny] [This session only] [Allow]
+> Allow asks once for this agent; revoking its pairing takes it back.
+
+The sentence about nothing extra being refused is there on purpose. The
+owner chose to add no guard rails for live mode on the condition that
+the notice says so plainly; "the limits are the same" alone would read
+as reassurance.
+
+On Linux it is a notification with the same three answers: "Let Claude
+Code use live mode?", and a body that says the same in three sentences.
+
+## What shows afterwards
+
+- A connection that has started live is a live session until it closes.
+  The helper counts them for each running agent.
+- On the Mac the agent's row in the panel carries a small "live mode"
+  chip beside its name while it has one: a neutral chip, and not on the
+  line below, where "now" and the orange dot already mean that the
+  agent acted in the last ten seconds. The list of paired agents in
+  Settings says "live mode" before the signing team, which is then
+  what gets cut when the line is too long.
+- The helper's `live-demo` spike shows the card for a made-up agent, as
+  `pairing-demo` does for pairing, and `session-demo live` shows a row
+  with the chip, so both can be looked at without a real approval.
+- On Linux a live session started by an agent already allowed sends a
+  notification, "Claude Code started a live session"; the tower's panel
+  shows the same label on the row. The session the prompt was just
+  answered for sends none.
+- `hello` and `doctor` say whether the caller is allowed live mode, so
+  `otto live` can tell the user it is waiting for an answer, as the CLI
+  does for pairing.
+
+## Left out of this step
+
+- A way to take back live mode and keep the pairing.
+- A line for live mode in the policy file.
+
 [^interview]: The owner's decisions on otto live
 [^mac-runs]: Model runs on the Mac
 [^pc-runs]: Model runs on the PC

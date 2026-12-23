@@ -7,6 +7,8 @@ public struct RequestContext: Sendable {
     public let connection: ConnectionState
     /// The id of the request being handled; set by `Router.handle`.
     public var request: Int?
+    /// Whether the user was asked to allow live mode for this request, just now.
+    public var askedForLive = false
 
     public init(caller: CallerIdentity, connection: ConnectionState = ConnectionState(), request: Int? = nil) {
         self.caller = caller
@@ -24,8 +26,33 @@ public final class ConnectionState: @unchecked Sendable {
     private var holding = false
     private var held: [Data] = []
     private var running: LiveReply?
+    private var live = false
+    private var closed = false
+    private var closing: [@Sendable () -> Void] = []
 
     public init() {}
+
+    /// Whether the connection has become a live session; it stays one until it closes.
+    public var isLive: Bool { lock.withLock { live } }
+
+    /// Makes the connection a live session; true only the first time.
+    public func becomeLive() -> Bool {
+        lock.withLock {
+            guard !live else { return false }
+            live = true
+            return true
+        }
+    }
+
+    /// Runs `body` once when the connection closes, or now when it already has.
+    public func whenClosed(_ body: @escaping @Sendable () -> Void) {
+        let now = lock.withLock {
+            guard !closed else { return true }
+            closing.append(body)
+            return false
+        }
+        if now { body() }
+    }
 
     /// Where notification lines for the connection go; the socket server installs it.
     public func installNotificationSink(_ sink: @escaping @Sendable (Data) -> Void) {
@@ -90,18 +117,23 @@ public final class ConnectionState: @unchecked Sendable {
         clear(live)
     }
 
-    /// Ends the connection: cuts the running live action and drops whatever it sends later.
+    /// Ends the connection: cuts the running live action, drops whatever it sends later and runs
+    /// what `whenClosed` was given, once.
     public func close() {
-        let live = lock.withLock {
+        let (live, bodies) = lock.withLock {
             let live = running
             running = nil
-            return live
+            let bodies = closed ? [] : closing
+            closed = true
+            closing = []
+            return (live, bodies)
         }
         lines.withLock {
             sink = nil
             held = []
         }
         live?.cut()
+        bodies.forEach { $0() }
     }
 
     /// Restrictions the connection added to the user's policy.
@@ -121,6 +153,15 @@ public final class ConnectionState: @unchecked Sendable {
 public protocol PairingGate: Sendable {
     func isPaired(_ caller: CallerIdentity) async -> Bool
     func requestApproval(for caller: CallerIdentity) async -> Bool
+    /// Whether a paired caller may use live mode without being asked.
+    func isLiveApproved(_ caller: CallerIdentity) async -> Bool
+    /// Asks the user to allow live mode for a paired caller; true when they did.
+    func requestLiveApproval(for caller: CallerIdentity) async -> Bool
+}
+
+extension PairingGate {
+    public func isLiveApproved(_ caller: CallerIdentity) async -> Bool { true }
+    public func requestLiveApproval(for caller: CallerIdentity) async -> Bool { true }
 }
 
 /// Sees every request: may refuse gated ones (a stopped agent) and records what happened.
@@ -129,6 +170,13 @@ public protocol RequestObserver: Sendable {
     func refusal(for request: RPCRequest, context: RequestContext) async -> RPCError?
     /// Called once the response is ready; `started` is when the helper took the request.
     func didHandle(_ request: RPCRequest, context: RequestContext, response: RPCResponse, started: Date, milliseconds: Int) async
+    /// Called when a connection becomes a live session (`started`, with whether the user was
+    /// asked to allow live mode just now) and when that connection closes.
+    func liveSession(started: Bool, asked: Bool, context: RequestContext) async
+}
+
+extension RequestObserver {
+    public func liveSession(started: Bool, asked: Bool, context: RequestContext) async {}
 }
 
 /// Maps method names to handlers. Register everything before the server starts.
@@ -184,6 +232,22 @@ public final class Router: @unchecked Sendable {
         #endif
     }
 
+    /// Whether a request starts or uses live mode: `live.start`, or params with `live: true`.
+    static func asksForLive(_ request: RPCRequest) -> Bool {
+        request.method == LiveStartMethod.name || request.params?["live"]?.boolValue == true
+    }
+
+    /// Makes the connection a live session the first time, telling the observer now and again
+    /// when the connection closes.
+    private func startLiveSession(_ context: RequestContext) async {
+        guard context.connection.becomeLive() else { return }
+        await observer?.liveSession(started: true, asked: context.askedForLive, context: context)
+        guard let observer else { return }
+        context.connection.whenClosed {
+            Task { await observer.liveSession(started: false, asked: false, context: context) }
+        }
+    }
+
     private func respond(to request: RPCRequest, context: RequestContext) async -> RPCResponse {
         guard let entry = handlers[request.method] else {
             return RPCResponse(id: request.id, error: RPCError(
@@ -200,6 +264,19 @@ public final class Router: @unchecked Sendable {
         }
         if entry.requiresPairing, let refusal = await observer?.refusal(for: request, context: context) {
             return RPCResponse(id: request.id, error: refusal)
+        }
+        var context = context
+        if entry.requiresPairing, Self.asksForLive(request) {
+            if !(await gate.isLiveApproved(context.caller)) {
+                context.askedForLive = true
+                guard await gate.requestLiveApproval(for: context.caller) else {
+                    return RPCResponse(id: request.id, error: RPCError(
+                        code: RPCErrorCode.pairingDenied,
+                        message: "\(context.caller.displayName) isn't allowed to use live mode: the user declined, or didn't answer the prompt within 2 minutes. Starting a live session again asks again."
+                    ))
+                }
+            }
+            await startLiveSession(context)
         }
         do {
             return RPCResponse(id: request.id, result: try await entry.handler(request.params, context))

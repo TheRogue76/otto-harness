@@ -178,7 +178,8 @@ final class Tower {
             TowerState.Session(
                 key: session.agentKey, name: activity.fullName(of: session), app: session.lastApp, steps: session.steps,
                 lastStep: session.last.shortSummary, quietFor: now.timeIntervalSince(session.lastActivity),
-                runningFor: now.timeIntervalSince(session.startedAt), stopped: activity.isStopped(session.agentKey) || activity.allStopped
+                runningFor: now.timeIntervalSince(session.startedAt), stopped: activity.isStopped(session.agentKey) || activity.allStopped,
+                live: activity.isLive(session.agentKey)
             )
         }
         let stopped = activity.stoppedAgents.filter { key, _ in !activity.sessions.contains { $0.agentKey == key } }
@@ -189,10 +190,10 @@ final class Tower {
         let requests = helper.pairing.pending.map { request in
             TowerState.Request(
                 id: request.id.uuidString, name: request.caller.displayName, folder: request.caller.folder,
-                chain: request.caller.chain.map(\.name), command: request.caller.command
+                chain: request.caller.chain.map(\.name), command: request.caller.command, kind: request.kind.rawValue
             )
         }
-        let paired = helper.pairing.paired.map { TowerState.Paired(key: $0.key, name: $0.displayName, allowedAt: $0.approvedAt) }
+        let paired = helper.pairing.paired.map { TowerState.Paired(key: $0.key, name: $0.displayName, allowedAt: $0.approvedAt, live: $0.liveApprovedAt != nil) }
         return TowerState(
             appName: helper.variant.appName, allStopped: activity.allStopped, sessions: sessions, stopped: stopped, recent: Array(recent),
             requests: requests, paired: paired, missing: helper.trayPermissions.filter { $0.state == .missing }, stopShortcut: shortcut,

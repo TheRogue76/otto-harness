@@ -6,6 +6,15 @@ public final class PairingStore: @unchecked Sendable {
         public var key: String
         public var displayName: String
         public var approvedAt: Date
+        /// When the user allowed the agent live mode; nil until they do.
+        public var liveApprovedAt: Date?
+
+        public init(key: String, displayName: String, approvedAt: Date, liveApprovedAt: Date? = nil) {
+            self.key = key
+            self.displayName = displayName
+            self.approvedAt = approvedAt
+            self.liveApprovedAt = liveApprovedAt
+        }
     }
 
     private let defaults: UserDefaults
@@ -32,6 +41,24 @@ public final class PairingStore: @unchecked Sendable {
         }
     }
 
+    /// Whether the agent with `key` is paired and allowed live mode.
+    public func isLiveApproved(_ key: String) -> Bool {
+        lock.withLock { load().contains { $0.key == key && $0.liveApprovedAt != nil } }
+    }
+
+    /// Allows live mode for the paired agent with `key`; false, changing nothing, when it isn't paired.
+    @discardableResult
+    public func approveLive(key: String) -> Bool {
+        lock.withLock {
+            var pairings = load()
+            guard let index = pairings.firstIndex(where: { $0.key == key }) else { return false }
+            pairings[index].liveApprovedAt = Date()
+            save(pairings)
+            return true
+        }
+    }
+
+    /// Forgets the agent with `key`, and its live mode with it.
     public func revoke(key: String) {
         lock.withLock { save(load().filter { $0.key != key }) }
     }

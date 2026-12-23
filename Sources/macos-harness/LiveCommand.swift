@@ -33,8 +33,9 @@ struct LiveCommand: ParsableCommand {
         guard let app else { return }
         var succeeded = true
         try reportingErrors {
-            let connection = try HarnessConnection.openAnnouncingPairing()
+            let (connection, hello) = try HarnessConnection.openAnnouncingPairingWithHello()
             let windowID = try window.map { try WindowTitles.resolve($0, app: app, connection: connection) }
+            try LiveSession.announce(on: connection, name: hello.caller.displayName, liveAllowed: hello.caller.liveAllowed, note: Output.note)
             let input = LiveInputQueue()
             Thread {
                 while let line = readLine(strippingNewline: true) { input.append(line) }

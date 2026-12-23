@@ -104,6 +104,26 @@ public final class LiveSession {
         self.write = write
     }
 
+    /// How long `announce` waits for the helper, a little over the two minutes the prompt waits.
+    public static let announceTimeout: TimeInterval = 130
+
+    /// Tells the helper a live session starts on `connection`, so the user is asked to allow live
+    /// mode now if they haven't; `liveAllowed` is what `hello` said, and when it is false `note`
+    /// is given a line saying where the user answers. A helper that doesn't know `live.start` is
+    /// let be; a refusal is thrown.
+    public static func announce(
+        on connection: HarnessConnection, name: String, liveAllowed: Bool?, note: (String) -> Void
+    ) throws {
+        if liveAllowed == false {
+            note("Waiting for you to allow live mode for “\(name)” in the \(HarnessProduct.displayName) prompt (up to 2 minutes)…")
+        }
+        do {
+            _ = try connection.call(LiveStartMethod.self, .init(), timeout: announceTimeout)
+        } catch let error as RPCError where error.code == RPCErrorCode.methodNotFound {
+            return
+        }
+    }
+
     /// Runs until the input ends and the last action's wait has ended, or the connection is
     /// lost; returns whether the last command run succeeded.
     public func run() -> Bool {
