@@ -156,9 +156,9 @@ public enum AndroidService {
     static func node(_ ref: String, in tree: RawNode, screen: Screen) throws -> RawNode {
         guard let key = ElementRegistry.shared.key(for: ref, pid: screen.pid)?.base as? AndroidKey else {
             if ElementRegistry.shared.isStale(ref) {
-                throw RPCError(code: RPCErrorCode.failed, message: "\(ref) is from before the helper restarted; take a new snapshot of \(screen.device.name).")
+                throw RPCError(code: RPCErrorCode.failed, message: RefAdvice.stale(ref, of: screen.device.name))
             }
-            throw RPCError(code: RPCErrorCode.failed, message: "Unknown ref \(ref) for \(screen.device.name). Refs come from snapshot or find on the same device; take a new snapshot.")
+            throw RPCError(code: RPCErrorCode.failed, message: RefAdvice.unknown(ref, for: screen.device.name, device: true))
         }
         let match = first(in: tree) { ($0.key?.base as? AndroidKey) == key } ?? onlyNode(withID: key, in: tree)
         guard let match else {

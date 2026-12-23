@@ -17,10 +17,11 @@ enum ElementResolver {
 
     /// A ref, a selector, or (when allowed) the app's focused element; with `orWindow`, the window
     /// itself when accessibility knows of no focused element. `read`, a read of the window from
-    /// `sharedRead`, is searched in place of a new one.
+    /// `sharedRead`, is searched in place of a new one. `purpose` says whether the element will be
+    /// acted on or read.
     static func resolve(
         _ selector: ElementSelector?, window: WindowService.Window, app: AppRef, allowFocused: Bool, orWindow: Bool = false,
-        read: RawNode? = nil
+        read: RawNode? = nil, purpose: ElementSearch.Purpose = .acting
     ) async throws -> ResolvedElement {
         let clip = window.space.frame
         if let ref = selector?.ref {
@@ -39,7 +40,7 @@ enum ElementResolver {
             if hits.isEmpty, !window.isSimulator {
                 hits = openMenuHits(selector, app: app)
             }
-            return try pick(hits, selector: selector, app: app)
+            return try pick(hits, selector: selector, app: app, purpose: purpose)
         }
         guard allowFocused else {
             throw RPCError(code: RPCErrorCode.invalidParams, message: "Say which element: a ref, or --text, --role or --id.")
@@ -62,10 +63,12 @@ enum ElementResolver {
         return single(focused, clip: clip)
     }
 
-    /// The one element the hits mean; throws when there's none or it's ambiguous.
-    static func pick(_ hits: [ElementSearch.Hit], selector: ElementSelector, app: AppRef) throws -> ResolvedElement {
+    /// The one element the hits mean, for `purpose`; throws when there's none or it's ambiguous.
+    static func pick(
+        _ hits: [ElementSearch.Hit], selector: ElementSelector, app: AppRef, purpose: ElementSearch.Purpose = .acting
+    ) throws -> ResolvedElement {
         let registrar = Snapshotter.registrar(for: app)
-        let hit = try ElementSearch.single(hits, selector: selector) { hit in
+        let hit = try ElementSearch.single(hits, selector: selector, purpose: purpose) { hit in
             let label = hit.raw.label ?? hit.raw.value ?? ""
             let place = hit.visible == nil ? " (not visible)" : ""
             return "\(registrar(hit.raw)) \(hit.raw.role.dropFirst(2).lowercased()) \"\(label.prefix(40))\"\(place)"

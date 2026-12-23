@@ -114,17 +114,17 @@ public enum Snapshotter {
     static func element(for ref: String, app: AppRef) throws -> AXUIElement {
         let lookup = ElementRegistry.shared.lookup(ref, pid: app.pid)
         if case .stale = lookup {
-            throw RPCError(code: RPCErrorCode.failed, message: "\(ref) is from before the helper restarted; take a new snapshot of \(app.name).")
+            throw RPCError(code: RPCErrorCode.failed, message: RefAdvice.stale(ref, of: app.name))
         }
         guard case .found(let key) = lookup, let element = (key.base as? ElementKey)?.element else {
             if let owner = ElementRegistry.shared.owner(of: ref), owner != app.pid {
                 throw RPCError(code: RPCErrorCode.failed, message: elsewhere(ref, owner: owner, app: app))
             }
-            throw RPCError(code: RPCErrorCode.failed, message: "Unknown ref \(ref) for \(app.name). Refs come from snapshot or find on the same app and end when the app quits; take a new snapshot.")
+            throw RPCError(code: RPCErrorCode.failed, message: RefAdvice.unknown(ref, for: app.name))
         }
         var role: CFTypeRef?
         if AXUIElementCopyAttributeValue(element, "AXRole" as CFString, &role) == .invalidUIElement {
-            throw RPCError(code: RPCErrorCode.failed, message: "\(ref) no longer exists in \(app.name); take a new snapshot.")
+            throw RPCError(code: RPCErrorCode.failed, message: RefAdvice.gone(ref, in: app.name))
         }
         return element
     }

@@ -143,20 +143,37 @@ public enum ElementSearch {
         return hits
     }
 
-    /// Picks the one element a selector means, preferring visible, actionable matches.
-    /// Throws with the candidates when it's ambiguous.
-    package static func single(_ hits: [Hit], selector: ElementSelector, describe: (Hit) -> String) throws -> Hit {
+    /// What the caller of `single` does with the element it picks.
+    package enum Purpose: Sendable {
+        /// Acts on it, so an element that can be acted on comes first.
+        case acting
+        /// Reads it, so only how well it matches counts.
+        case reading
+    }
+
+    /// Picks the one element a selector means, preferring visible matches, then for `acting`
+    /// actionable ones, then those whose label is the text, then those whose label, value or
+    /// identifier is. Throws with the candidates when it's ambiguous.
+    package static func single(
+        _ hits: [Hit], selector: ElementSelector, purpose: Purpose = .acting, describe: (Hit) -> String
+    ) throws -> Hit {
         guard !hits.isEmpty else {
             throw RPCError(code: RPCErrorCode.notFound, message: "Nothing matches \(describeSelector(selector)). \(SelectorAdvice.nothingMatches)")
         }
         var pool = hits
-        let visible = pool.filter { $0.visible != nil }
-        if !visible.isEmpty { pool = visible }
-        let actionable = pool.filter { TreeShaper.interactiveRoles.contains($0.raw.role) || !TreeShaper.meaningfulActions($0.raw.actions).isEmpty }
-        if !actionable.isEmpty { pool = actionable }
+        func narrow(_ keep: (Hit) -> Bool) {
+            let kept = pool.filter(keep)
+            if !kept.isEmpty { pool = kept }
+        }
+        narrow { $0.visible != nil }
+        if purpose == .acting {
+            narrow { TreeShaper.interactiveRoles.contains($0.raw.role) || !TreeShaper.meaningfulActions($0.raw.actions).isEmpty }
+        }
         if pool.count > 1, let text = selector.text?.lowercased() {
-            let exact = pool.filter { [$0.raw.label, $0.raw.value, $0.raw.identifier].compactMap { $0?.lowercased() }.contains(text) }
-            if !exact.isEmpty { pool = exact }
+            narrow { $0.raw.label?.lowercased() == text }
+        }
+        if pool.count > 1, let text = selector.text?.lowercased() {
+            narrow { [$0.raw.label, $0.raw.value, $0.raw.identifier].compactMap { $0?.lowercased() }.contains(text) }
         }
         guard pool.count == 1 else {
             let listed = pool.prefix(6).map(describe).joined(separator: "; ")

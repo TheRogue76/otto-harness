@@ -18,7 +18,7 @@ extension ReadService {
             let resolved = if window.isSimulator, selector.ref == nil {
                 try await SimulatorScrolling.reveal(selector, window: window, app: app, deadline: Date().addingTimeInterval(SimulatorScrolling.budget))
             } else {
-                try await ElementResolver.resolve(selector, window: window, app: app, allowFocused: false)
+                try await ElementResolver.resolve(selector, window: window, app: app, allowFocused: false, purpose: .reading)
             }
             element = resolved.element
             visible = resolved.visible

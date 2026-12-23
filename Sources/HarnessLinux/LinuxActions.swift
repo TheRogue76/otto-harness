@@ -50,15 +50,17 @@ extension LinuxDesktop {
                 throw RPCError(code: RPCErrorCode.failed, message: "\(name)'s app doesn't let it take focus on request.")
             }
         case .select:
-            if let parent = place.items.first(where: { $0.path == item.parent }), parent.interfaces.contains(Element.selection), item.index >= 0 {
+            if let found = selectionTarget(for: item, in: place.items) {
+                let selected = found.item.path == item.path ? name : describe(found.item, in: before, place: place, shaper: shaper)
                 let done = try await element.connection.call(
-                    element.bus, parent.path, Element.selection, "SelectChild", [.int32(Int32(item.index))], timeout: ATSPI.timeout
+                    element.bus, found.container.path, Element.selection, "SelectChild", [.int32(Int32(found.index))], timeout: ATSPI.timeout
                 ).first?.bool
-                guard done == true else { throw RPCError(code: RPCErrorCode.failed, message: "\(name) couldn't be selected.") }
+                guard done == true else { throw RPCError(code: RPCErrorCode.failed, message: "\(selected) couldn't be selected.") }
+                performed = "selected \(selected)"
             } else {
                 try await element.doAction("AXPress")
+                performed = "selected \(name)"
             }
-            performed = "selected \(name)"
         case .setValue:
             let value = try ActionService.required(params.value, "set-value needs a value")
             performed = try await element.setValue(value, current: target)
@@ -114,6 +116,32 @@ extension LinuxDesktop {
             return try await pacedPress(element)
         }
         try await pacedPress(Element(bus: element.bus, item: item, connection: element.connection, name: element.name))
+    }
+
+    /// Where `select` selects `item`: the item itself when its parent has the `Selection`
+    /// interface, else the nearest of up to 6 ancestors whose parent has it, short of the window;
+    /// with that parent and the element's position in it. Nil when there's none.
+    static func selectionTarget(for item: ATSPIItem, in items: [ATSPIItem]) -> (item: ATSPIItem, container: ATSPIItem, index: Int)? {
+        let byPath = Dictionary(items.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
+        var current = item
+        for _ in 0...6 {
+            guard !AppWindows.isWindow(current), let parent = byPath[current.parent] else { return nil }
+            if parent.interfaces.contains(Element.selection),
+               let index = current.index >= 0 ? current.index : parent.children?.firstIndex(of: current.path) {
+                return (current, parent, index)
+            }
+            current = parent
+        }
+        return nil
+    }
+
+    /// How an action names `item`, from its node in `tree` when it's there.
+    static func describe(_ item: ATSPIItem, in tree: RawNode, place: Place, shaper: TreeShaper) -> String {
+        let key = AnyHashable(ATSPIKey(bus: place.app.bus, path: item.path))
+        guard let raw = node(withKey: key, in: tree) ?? ATSPITree.makeNode(item, bus: place.app.bus, extras: ATSPITree.Extras()) else {
+            return "the element around it"
+        }
+        return ActionService.describe(shaper.makeNode(raw, visible: raw.frame?.intersection(place.frame)))
     }
 
     /// Spaces out presses of one element, which GTK ignores while it still holds the last one.
@@ -186,53 +214,110 @@ extension LinuxDesktop {
     /// wait is cut, or at once when the early read came later), and sends what that read adds.
     /// `patient` is for presses through accessibility, which GTK carries out 250 ms later: their
     /// early read waits for the app's first change for as long as the usual wait would.
+    /// Each read also notes the app's windows that opened or closed, and where the keyboard focus
+    /// went when it left the acted-on window.
     @discardableResult
     static func settle(
         _ result: inout ActionResult, before: RawNode, place: Place, changes: ChangeWatch?, live: LiveReply? = nil,
         patient: Bool = false
     ) async -> RawNode? {
         let started = Date()
-        let read: () async -> RawNode? = {
+        let read: () async -> Look? = {
             guard let items = try? await ATSPI.items(of: place.app.bus, on: place.connection) else { return nil }
             var after = place
             after.items = items
-            return try? await tree(of: after, limit: 4000)
+            return Look(items: items, tree: try? await tree(of: after, limit: 4000), windows: AppWindows(items: items, bus: place.app.bus))
         }
         let original = flatten(before, place: place)
+        let windowsBefore = AppWindows(items: place.items, bus: place.app.bus)
         let beforeHasPage = ElementSearch.page(in: before) != nil
-        let changed: (RawNode?) -> Bool = { tree in
-            guard let tree, !beforeHasPage, ElementSearch.page(in: tree) == nil else { return false }
+        let changed: (Look?) -> Bool = { look in
+            guard let look else { return false }
+            if look.windows.windows.map(\.id) != windowsBefore.windows.map(\.id) { return true }
+            guard let tree = look.tree, !beforeHasPage, ElementSearch.page(in: tree) == nil else { return false }
             return Settle.showsEffect(before: original, after: flatten(tree, place: place))
         }
-        let settled: RawNode?
+        let aftermath: (Look) async -> (notices: [Notice], focus: FocusMove?) = { look in
+            let notices = AppWindows.notices(before: windowsBefore, after: look.windows, acted: place.info.id)
+            let moved = AppWindows.movedFocus(before: windowsBefore, after: look.windows, acted: place.window.path)
+            guard let moved else { return (notices, nil) }
+            return (notices, await focusMove(to: moved, items: look.items, place: place))
+        }
+        let settled: Look?
         if let live {
             let wait = Task { await live.sleep(for: fixedSettle + liveMargin) }
             var early: [(ref: String, node: UINode)]?
-            if let tree = await earlyRead(changes, pacer: patient ? settlePacer : earlyPacer, read: read) {
-                let nodes = flatten(tree, place: place)
+            if let look = await earlyRead(changes, pacer: patient ? settlePacer : earlyPacer, read: read) {
                 var reply = result
                 reply.settledMilliseconds = Int(Date().timeIntervalSince(started) * 1000)
-                let shown = Settle.diff(before: original, after: nodes)
-                reply.changes = Array(shown.prefix(40))
-                reply.moreChanges = max(0, shown.count - 40)
+                let nodes = look.tree.map { flatten($0, place: place) } ?? []
+                if look.tree != nil {
+                    let shown = Settle.diff(before: original, after: nodes)
+                    reply.changes = Array(shown.prefix(40))
+                    reply.moreChanges = max(0, shown.count - 40)
+                }
+                let (notices, focus) = await aftermath(look)
+                reply.notices += notices
+                reply.focus = focus
                 live.reply(reply)
-                early = nodes
+                if look.tree != nil { early = nodes }
             }
             await wait.value
             settled = await read()
-            if let early, let settled { live.send(Settle.diff(before: early, after: flatten(settled, place: place))) }
+            if let settled {
+                let later = early.flatMap { early in settled.tree.map { Settle.diff(before: early, after: flatten($0, place: place)) } } ?? []
+                live.send(later, focus: await aftermath(settled).focus)
+            }
         } else if let changes {
             settled = await settlePacer.settle(changes, read: read, changed: changed).reading
         } else {
             try? await Task.sleep(for: fixedSettle)
             settled = await read()
         }
-        guard let tree = settled else { return nil }
+        guard let settled else { return nil }
         result.settledMilliseconds = Int(Date().timeIntervalSince(started) * 1000)
+        let (notices, focus) = await aftermath(settled)
+        result.notices += notices
+        result.focus = focus
+        guard let tree = settled.tree else { return nil }
         let changes = Settle.diff(before: original, after: flatten(tree, place: place))
         result.changes = Array(changes.prefix(40))
         result.moreChanges = max(0, changes.count - 40)
         return tree
+    }
+
+    /// One read of the app after an action: its items, the acted-on window's tree (nil when the
+    /// window is gone), and its windows and focus.
+    struct Look {
+        var items: [ATSPIItem]
+        var tree: RawNode?
+        var windows: AppWindows
+    }
+
+    /// The focus at `path`, among `items`, as a result reports it: the element with a ref, and the
+    /// text selected in it.
+    static func focusMove(to path: String, items: [ATSPIItem], place: Place) async -> FocusMove? {
+        guard let item = items.first(where: { $0.path == path }),
+              let (raw, _) = await ATSPITree.read(items, bus: place.app.bus, from: path, on: place.connection, limit: 1) else { return nil }
+        let shaper = TreeShaper(window: place.frame, maxNodes: 1, maxDepth: 0, ref: registrar(place))
+        var node = shaper.makeNode(raw, visible: nil)
+        node.children = []
+        node.omitted = 0
+        return FocusMove(element: node, selectedText: await selectedText(of: item, place: place))
+    }
+
+    /// The text selected in an element with the `Text` interface; nil when nothing is selected or
+    /// it can't be read.
+    static func selectedText(of item: ATSPIItem, place: Place) async -> String? {
+        guard item.interfaces.contains(Element.text) else { return nil }
+        let call: (String, [DBusValue]) async -> [DBusValue]? = { member, arguments in
+            try? await place.connection.call(place.app.bus, item.path, Element.text, member, arguments, timeout: ATSPI.timeout)
+        }
+        guard let count = await call("GetNSelections", [])?.first?.int, count > 0,
+              let bounds = await call("GetSelection", [.int32(0)]), bounds.count == 2,
+              let start = bounds[0].int, let end = bounds[1].int, end > start,
+              let text = await call("GetText", [.int32(Int32(start)), .int32(Int32(end))])?.first?.string, !text.isEmpty else { return nil }
+        return text
     }
 
     /// What a live action reads for its early reply once `pacer` says so: once the app's changes
