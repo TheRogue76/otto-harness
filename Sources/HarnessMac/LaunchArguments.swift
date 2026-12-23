@@ -58,16 +58,20 @@ enum LaunchArguments {
         )
     }
 
-    /// What the bundle at `url` holds that decides whether it gets the App Nap argument.
+    /// What the bundle at `url` holds that decides whether it gets the App Nap argument, its main
+    /// executable read with the debug library beside it when it's an Xcode Debug build.
     static func facts(of url: URL) -> NapArgument.BundleFacts {
         let bundle = Bundle(url: url)
+        let executable = bundle?.executableURL
+        let debugLibrary = executable.map { $0.deletingLastPathComponent().appendingPathComponent($0.lastPathComponent + ".debug.dylib") }
         let contents = url.appendingPathComponent("Contents")
         return NapArgument.BundleFacts(
             identifier: bundle?.bundleIdentifier,
-            executableStart: bundle?.executableURL.flatMap(start(of:)),
+            executableStart: executable.flatMap(start(of:)),
             contents: names(in: contents),
             plugIns: names(in: contents.appendingPathComponent("PlugIns")),
-            frameworks: names(in: contents.appendingPathComponent("Frameworks"))
+            frameworks: names(in: contents.appendingPathComponent("Frameworks")),
+            debugLibraryStart: debugLibrary.flatMap { FileManager.default.fileExists(atPath: $0.path) ? start(of: $0) : nil }
         )
     }
 

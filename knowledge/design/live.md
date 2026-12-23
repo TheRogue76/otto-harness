@@ -62,6 +62,10 @@ sources:
     resource: "The owner's Mac session, 23 December 2026, before step 9's code: the 122 apps on the owner's Mac sorted by what their main executable loads (`otool -L`); a reading of AppControl.launch, AppBuilder and SimulatorScreens for where apps are started; the Catalyst fixture started by hand with `-NSAppSleepDisabled YES`; `open -g -a TextEdit` on a TextEdit with no window"
     title: Where apps are started on the Mac and which take the argument
     author: claude-code (the owner's Mac session)
+  - id: step9-mac
+    resource: "`live/app-nap` at 64cf61e and after on the owner's MacBook Pro, on mains, 23 December 2026: the dev helper built from it; the unit tests and the fixture, app, Mac, Catalyst and iOS flows; launches of Calculator, the fixtures, TextEdit, a throwaway Chrome and made-up bundles with the arguments read off each process with `ps -o args=`; `build --run` of the Mac and Catalyst fixtures"
+    title: Step 9 measured on the Mac
+    author: claude-code (the owner's Mac session)
   - id: step9-mac-rule
     resource: "The owner's Mac session, 23 December 2026, on battery and before building f545f18: the rule of `NapArgument` written out as a script and run over the 122 installed apps, each beside `otool -L` of its main executable"
     title: The App Nap rule against every app on the Mac
@@ -2115,6 +2119,14 @@ before any of it was built:[^step9-mac-rule]
 Everything else is started as before: a script as the main executable
 names no framework, and an iPhone or iPad app has no `Contents/MacOS`.
 
+One kind of app hides what it loads: Xcode's Debug builds keep the
+app's code in `<Name>.debug.dylib` beside a 40 KB main executable that
+loads only that library and the system's. Read by its executable alone
+such an app names none of the four frameworks, so every app that
+`build --run` starts got no argument on the first build of this step.
+Otto reads the start of that library too, when there is one, and the
+app counts as naming Cocoa if either file does.[^step9-mac]
+
 ## The net under it
 
 The test still lets through an app that loads AppKit and parses its
@@ -2209,6 +2221,7 @@ to open the app again, which is what makes such an app show a window.
 [^pointer-use]: What agents used the pointer for on the Mac
 [^step5-linux]: Step 5 measured on Linux
 [^step5-mac]: Step 5 measured on the Mac
+[^step9-mac]: Step 9 measured on the Mac
 [^step9-mac-rule]: The App Nap rule against every app on the Mac
 [^step9-mac-views]: Where apps are started on the Mac and which take the argument
 [^step7-mac]: Step 7 measured on the Mac

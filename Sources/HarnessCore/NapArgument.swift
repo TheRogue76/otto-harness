@@ -49,6 +49,9 @@ public enum NapArgument {
         public var identifier: String?
         /// The first bytes of its main executable; nil when there is none or it can't be read.
         public var executableStart: Data?
+        /// The start of the `<executable>.debug.dylib` that an Xcode Debug build keeps its code in;
+        /// nil when there is none.
+        public var debugLibraryStart: Data?
         /// The names directly inside `Contents`.
         public var contents: [String]
         /// The names directly inside `Contents/PlugIns`.
@@ -56,9 +59,13 @@ public enum NapArgument {
         /// The names directly inside `Contents/Frameworks`.
         public var frameworks: [String]
 
-        public init(identifier: String?, executableStart: Data?, contents: [String] = [], plugIns: [String] = [], frameworks: [String] = []) {
+        public init(
+            identifier: String?, executableStart: Data?, contents: [String] = [], plugIns: [String] = [], frameworks: [String] = [],
+            debugLibraryStart: Data? = nil
+        ) {
             self.identifier = identifier
             self.executableStart = executableStart
+            self.debugLibraryStart = debugLibraryStart
             self.contents = contents
             self.plugIns = plugIns
             self.frameworks = frameworks
@@ -68,7 +75,8 @@ public enum NapArgument {
     /// Whether a launch of `bundle` gets the argument: never for an app built on Chromium,
     /// Electron or CEF (`hasEngine`), when the caller lets it idle, names the argument itself, or
     /// the app is remembered as one that quit with it, or when the bundle holds another runtime;
-    /// otherwise for Apple's apps and apps whose executable names Cocoa.
+    /// otherwise for Apple's apps and apps whose executable, or Xcode Debug build's debug library,
+    /// names Cocoa.
     public static func applies(
         to bundle: BundleFacts, hasEngine: Bool, allowIdleWhenCovered: Bool, arguments: [String], remembered: Set<String>
     ) -> Bool {
@@ -76,6 +84,6 @@ public enum NapArgument {
         if let identifier = bundle.identifier, remembered.contains(identifier) { return false }
         if holdsOtherRuntime(contents: bundle.contents, plugIns: bundle.plugIns, frameworks: bundle.frameworks) { return false }
         if bundle.identifier?.hasPrefix("com.apple.") == true { return true }
-        return bundle.executableStart.map(namesCocoa) ?? false
+        return [bundle.executableStart, bundle.debugLibraryStart].contains { $0.map(namesCocoa) ?? false }
     }
 }

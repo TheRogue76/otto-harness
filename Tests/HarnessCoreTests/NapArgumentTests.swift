@@ -77,6 +77,24 @@ struct NapArgumentTests {
         #expect(!applies(nil, bytes: nil))
     }
 
+    @Test func anXcodeDebugBuildIsReadThroughItsDebugLibrary() {
+        let stub = executable(naming: nil)
+        var catalyst = Data(repeating: 0xCF, count: 3000)
+        catalyst.append(Data("/System/iOSSupport/System/Library/Frameworks/UIKit.framework/UIKit".utf8))
+        func debug(_ library: Data?, frameworks: [String] = []) -> Bool {
+            NapArgument.applies(
+                to: NapArgument.BundleFacts(identifier: "com.example.Fixture", executableStart: stub, frameworks: frameworks, debugLibraryStart: library),
+                hasEngine: false, allowIdleWhenCovered: false, arguments: [], remembered: []
+            )
+        }
+        #expect(debug(catalyst))
+        #expect(debug(appKit))
+        #expect(!debug(plain))
+        #expect(!debug(nil))
+        #expect(!debug(Data()))
+        #expect(!debug(catalyst, frameworks: ["Python.framework"]))
+    }
+
     @Test func eachRuleKeepsTheArgumentOff() {
         #expect(!applies(hasEngine: true))
         #expect(!applies("com.apple.Safari", hasEngine: true))
