@@ -257,4 +257,17 @@ struct QuickParamsTests {
         let params = PointerMethod.Params(target: Target(app: "Finder"), action: .click, point: Point(x: 1, y: 2), quick: true)
         #expect(try HarnessJSON.decoder.decode(PointerMethod.Params.self, from: try HarnessJSON.encoder.encode(params)).quick == true)
     }
+
+    @Test func pointerParamsReadLiveAndOlderClientsStillDecode() throws {
+        let old = #"{"target":{"app":"Finder"},"action":"click","point":{"x":1,"y":2},"modifiers":[],"dx":0,"dy":0,"hold":0.3,"duration":0.6,"diff":true,"quick":true}"#
+        let decoded = try HarnessJSON.decoder.decode(PointerMethod.Params.self, from: Data(old.utf8))
+        #expect(decoded.live == nil)
+        #expect(decoded.quick == true)
+        #expect(PointerMethod.Params(target: Target(app: "Finder"), action: .click).live == nil)
+        let params = PointerMethod.Params(target: Target(app: "Finder"), action: .scroll, element: ElementSelector(ref: "e3"), dy: -300, live: true)
+        let read = try HarnessJSON.decoder.decode(PointerMethod.Params.self, from: try HarnessJSON.encoder.encode(params))
+        #expect(read.live == true)
+        #expect(read.dy == -300)
+        #expect(read.element == ElementSelector(ref: "e3"))
+    }
 }

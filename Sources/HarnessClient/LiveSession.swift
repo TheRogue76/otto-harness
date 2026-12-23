@@ -156,6 +156,19 @@ public final class LiveSession {
             succeed(LiveLines.listing(result))
         case .act(let action, let element, let text):
             act(ActMethod.self, .init(target: target, element: element?.selector, action: action, value: text, live: true))
+        case .click(let action, let place, let real):
+            act(PointerMethod.self, .init(
+                target: target, action: action, element: place.selector, point: place.point, diff: true, real: real ? true : nil, live: true
+            ))
+        case .scroll(let place, let dx, let dy):
+            act(PointerMethod.self, .init(
+                target: target, action: .scroll, element: place.selector, point: place.point, dx: dx, dy: dy, diff: true, live: true
+            ))
+        case .drag(let from, let to):
+            act(PointerMethod.self, .init(
+                target: target, action: .drag, element: from.selector, point: from.point, to: to.selector, toPoint: to.point,
+                diff: true, live: true
+            ))
         case .menu(let path):
             act(MenuSelectMethod.self, .init(app: target.app, path: path, live: true))
         case .read(let element):

@@ -135,8 +135,8 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
 
     @Test func anUnknownWordListsTheCommands() {
         let message = problem("I will now press the button")
-        #expect(message == "\"I\" isn't a command; the commands are look, press, select, set, type, key, menu, read and wait")
-        #expect(problem("click e3")?.hasPrefix("\"click\" isn't a command") == true)
+        #expect(message == "\"I\" isn't a command; the commands are look, press, select, set, type, key, click, scroll, drag, menu, read and wait")
+        #expect(problem("hover e3")?.hasPrefix("\"hover\" isn't a command") == true)
     }
 
     @Test func targetsBecomeSelectors() {
@@ -430,5 +430,187 @@ private let editor = FocusMove(element: UINode(ref: "e122", role: "AXTextField",
             UINode(ref: "e70", role: "AXGroup", selected: true, children: [text("e71", "x")]),
         ])
         #expect(LiveLines.listing(snapshot(root)) == #"e1 outline "list view" | e66 textfield "ideas.txt" | e65 row selected | e68 textfield "notes.txt" | e71 text "x""#)
+    }
+}
+
+private func at(_ ref: String) -> LiveLines.PointerTarget {
+    .element(.ref(ref))
+}
+
+private func labelled(_ label: String) -> LiveLines.PointerTarget {
+    .element(.label(label))
+}
+
+private func point(_ x: Double, _ y: Double) -> LiveLines.PointerTarget {
+    .point(Point(x: x, y: y))
+}
+
+private let targetsTaken = "a ref, a label in double quotes, or a point like 120,45"
+
+@Suite struct LivePointerParsingTests {
+    @Test func eachWordAfterClick() {
+        #expect(command("click e5") == .click(.click, at("e5"), real: false))
+        #expect(command("click twice e5") == .click(.doubleClick, at("e5"), real: false))
+        #expect(command("click right e5") == .click(.rightClick, at("e5"), real: false))
+        #expect(command("click real e5") == .click(.click, at("e5"), real: true))
+        #expect(command("CLICK Twice  e5 ") == .click(.doubleClick, at("e5"), real: false))
+    }
+
+    @Test func twoWordsInEitherOrder() {
+        #expect(command("click twice real e5") == .click(.doubleClick, at("e5"), real: true))
+        #expect(command("click real twice e5") == .click(.doubleClick, at("e5"), real: true))
+        #expect(command("click right real e5") == .click(.rightClick, at("e5"), real: true))
+        #expect(command("click real right e5") == .click(.rightClick, at("e5"), real: true))
+        #expect(problem("click twice right e5") == "click takes twice or right, not both: a right-click is one click")
+        #expect(problem("click right twice e5") == "click takes twice or right, not both: a right-click is one click")
+        #expect(problem("click real real e5") == "click takes real once")
+    }
+
+    @Test func clickTargets() {
+        #expect(command("click 120,45") == .click(.click, point(120, 45), real: false))
+        #expect(command("click 120.5, 45") == .click(.click, point(120.5, 45), real: false))
+        #expect(command("click real 10 , 20.25") == .click(.click, point(10, 20.25), real: true))
+        #expect(command(#"click "Real time""#) == .click(.click, labelled("Real time"), real: false))
+        #expect(command(#"click right "Save as to disk""#) == .click(.rightClick, labelled("Save as to disk"), real: false))
+        #expect(command("click <e5>") == .click(.click, at("e5"), real: false))
+        #expect(command(#"click twice <"Row 1">"#) == .click(.doubleClick, labelled("Row 1"), real: false))
+    }
+
+    @Test func clickProblems() {
+        #expect(problem("click Save") == "click takes \(targetsTaken)")
+        #expect(problem("click Real time") == "click takes \(targetsTaken)")
+        #expect(problem("click 120") == "click takes \(targetsTaken)")
+        #expect(problem("click 120,") == "click takes \(targetsTaken)")
+        #expect(problem("click <Back>") == "click takes \(targetsTaken)")
+        #expect(problem(#"click "Save"#) == "click takes \(targetsTaken)")
+        #expect(problem("click") == "click needs a target: \(targetsTaken)")
+        #expect(problem("click  ") == "click needs a target: \(targetsTaken)")
+        #expect(problem("click real") == "click needs a target: \(targetsTaken)")
+        #expect(problem("click e5 now") == "click takes one target; nothing goes after it")
+        #expect(problem(#"click "Save" e5"#) == "click takes one target; nothing goes after it")
+    }
+
+    @Test func scrollDirectionsAndAmounts() {
+        #expect(command("scroll e12 down") == .scroll(at("e12"), dx: 0, dy: -300))
+        #expect(command("scroll e12 up") == .scroll(at("e12"), dx: 0, dy: 300))
+        #expect(command("scroll e12 left 100") == .scroll(at("e12"), dx: 100, dy: 0))
+        #expect(command("scroll e12 RIGHT 50.5") == .scroll(at("e12"), dx: -50.5, dy: 0))
+        #expect(command(#"scroll "List" Down 20"#) == .scroll(labelled("List"), dx: 0, dy: -20))
+        #expect(command("scroll 200, 150 up") == .scroll(point(200, 150), dx: 0, dy: 300))
+        #expect(command("scroll <e3> down") == .scroll(at("e3"), dx: 0, dy: -300))
+        #expect(LiveLines.scrollAmount == 300)
+    }
+
+    @Test func theScrollMatchesTheCommandLine() {
+        let down = 300.0, up = 0.0, left = 100.0, right = 0.0
+        #expect(command("scroll e1 down") == .scroll(at("e1"), dx: 0, dy: up - down))
+        #expect(command("scroll e1 left 100") == .scroll(at("e1"), dx: left - right, dy: 0))
+    }
+
+    @Test func scrollProblems() {
+        #expect(problem("scroll down") == "scroll needs a target before the direction, like scroll e12 down")
+        #expect(problem("scroll Up 30") == "scroll needs a target before the direction, like scroll e12 down")
+        #expect(problem("scroll") == "scroll needs a target, then a direction, like scroll e12 down")
+        #expect(problem("scroll List down") == "scroll takes \(targetsTaken)")
+        #expect(problem("scroll e12") == "scroll needs a direction after the target: up, down, left or right")
+        #expect(problem("scroll e12 sideways") == "scroll's direction is up, down, left or right")
+        #expect(problem("scroll e12 down 0") == "scroll's amount is a positive number of points, like scroll e12 down 300")
+        #expect(problem("scroll e12 down -40") == "scroll's amount is a positive number of points, like scroll e12 down 300")
+        #expect(problem("scroll e12 down lots") == "scroll's amount is a positive number of points, like scroll e12 down 300")
+        #expect(problem("scroll e12 down 30 more") == "scroll takes a target, a direction and an amount; nothing goes after the amount")
+    }
+
+    @Test func dragForms() {
+        #expect(command("drag e1 to e2") == .drag(at("e1"), to: at("e2")))
+        #expect(command(#"drag 30,40 to "Trash""#) == .drag(point(30, 40), to: labelled("Trash")))
+        #expect(command(#"drag "Move to Trash" to e9"#) == .drag(labelled("Move to Trash"), to: at("e9")))
+        #expect(command(#"drag "a to b" TO "c to d""#) == .drag(labelled("a to b"), to: labelled("c to d")))
+        #expect(command("drag <e1> to 30, 40") == .drag(at("e1"), to: point(30, 40)))
+    }
+
+    @Test func dragProblems() {
+        #expect(problem("drag e1 e2") == "drag needs to between its two targets, like drag e1 to e2")
+        #expect(problem(#"drag "a"to e2"#) == "drag needs to between its two targets, like drag e1 to e2")
+        #expect(problem("drag e1 to") == "drag needs a target after to, like drag e1 to e2")
+        #expect(problem("drag e1 to  ") == "drag needs a target after to, like drag e1 to e2")
+        #expect(problem("drag e1") == "drag needs to between its two targets, like drag e1 to e2")
+        #expect(problem("drag") == "drag needs two targets, like drag e1 to e2")
+        #expect(problem("drag Icon to e2") == "drag takes \(targetsTaken)")
+        #expect(problem("drag e1 to Trash") == "drag takes \(targetsTaken)")
+        #expect(problem("drag e1 to e2 now") == "drag takes two targets; nothing goes after the second")
+    }
+
+    @Test func pointerTargetsBecomeSelectorsOrPoints() {
+        #expect(at("e1").selector == ElementSelector(ref: "e1") && at("e1").point == nil)
+        #expect(labelled("Save").selector == ElementSelector(text: "Save"))
+        #expect(point(3, 4).point == Point(x: 3, y: 4) && point(3, 4).selector == nil)
+    }
+}
+
+@Suite struct LivePointerWritingTests {
+    @Test func describeHasThePointerLines() {
+        let text = LiveLines.describe
+        #if os(macOS)
+        let shortcut = "cmd+s"
+        #else
+        let shortcut = "ctrl+s"
+        #endif
+        #expect(text.contains("\nkey <keys>        send a key or shortcut: return, tab, escape, \(shortcut)\nclick <el>        click it with the mouse when press can't reach it; click twice <el>; click right <el> opens a menu whose items come back to press\nscroll <el> <dir> scroll over it: up, down, left or right\ndrag <el> to <el> drag one thing onto another\nmenu <path>"))
+        #expect(!text.contains("real"))
+        #expect(!text.contains("120,45"))
+    }
+
+    @Test func theBackgroundNoticesTakeTheLiveWording() {
+        let wording = [
+            "backgroundUnconfirmed": "nothing visible changed after the background click; it may still have worked. If it didn't, click real uses the real mouse",
+            "backgroundNoEffect": "the real mouse was used",
+            "backgroundOff": "the real mouse was used: background clicks are turned off",
+        ]
+        for (kind, live) in wording {
+            #expect(LiveLines.reply(action(notices: [Notice(kind: kind, message: "The helper's message naming --real.")])) == live)
+            let later = LaterChanges(request: 1, notices: [Notice(kind: kind, message: "Long.")], milliseconds: 300)
+            #expect(LiveLines.later(later, reported: true) == live)
+        }
+        let waited = Notice(kind: "waitedForInput", message: "Waited 2 s for you to stop typing.")
+        #expect(LiveLines.reply(action(notices: [waited])) == "Waited 2 s for you to stop typing.")
+        let modifiers = Notice(kind: "modifiers", message: "Released cmd first.")
+        #expect(LiveLines.reply(action(notices: [modifiers])) == "Released cmd first.")
+    }
+
+    @Test func aSkippedBackgroundSaysWhy() {
+        let fields = Notice(kind: "backgroundSkipped", message: "Text fields and text views don't take clicks in the background, so the real mouse was used.")
+        #expect(LiveLines.reply(action(notices: [fields])) == "the real mouse was used, as text fields don't take background clicks; set <el> <text> puts text in one without a click")
+        let sheets = Notice(kind: "backgroundSkipped", message: "Sheets don't take clicks in the background, so the real mouse was used.")
+        #expect(LiveLines.reply(action(notices: [sheets])) == "the real mouse was used, as sheets don't take background clicks")
+        #expect(LiveLines.later(LaterChanges(request: 1, notices: [sheets], milliseconds: 300), reported: true) == "the real mouse was used, as sheets don't take background clicks")
+    }
+
+    @Test func theFrontAndTheCursorAreLeftOut() {
+        for kind in ["frontRestored", "cursor"] {
+            let notice = Notice(kind: kind, message: "Gave the front back.")
+            #expect(LiveLines.reply(action(notices: [notice])) == "ok")
+            #expect(!LiveLines.reports(action(notices: [notice])))
+            #expect(LiveLines.later(LaterChanges(request: 1, notices: [notice], milliseconds: 300), reported: true) == nil)
+        }
+    }
+
+    @Test func realInputStoppedByTheUserSaysToWait() {
+        for message in [
+            "The user moved the mouse, so the action stopped partway.",
+            "The user typed, so the action stopped partway.",
+            "Fixture stopped being frontmost, so the action stopped partway.",
+        ] {
+            #expect(LiveLines.failure(RPCError(code: RPCErrorCode.failed, message: message)) == message + " Wait a moment before writing it again.")
+        }
+        let other = "The point 10,20 is covered by another app's window."
+        #expect(LiveLines.failure(message: other) == other)
+        let middle = "The action stopped partway. Try again."
+        #expect(LiveLines.failure(message: middle) == middle)
+    }
+
+    @Test func aDragsDestinationIsntWritten() {
+        var dropped = action()
+        dropped.destination = ActionResult.Destination(window: window, changes: [changed("e2", from: "a", to: "b")])
+        #expect(LiveLines.reply(dropped) == "ok")
     }
 }

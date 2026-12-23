@@ -489,12 +489,16 @@ public enum PointerMethod: RPCMethod {
         /// Wait only until the app's own change events pause instead of the full settle, so a
         /// change that lands a moment later isn't reported. Nil means off.
         public var quick: Bool?
+        /// Answer as soon as the first read after the action shows what changed so far, and send
+        /// what the rest of the wait adds as `changes` notifications on the same connection. Nil
+        /// means off.
+        public var live: Bool?
 
         public init(
             target: Target, action: PointerAction, element: ElementSelector? = nil, point: Point? = nil,
             to: ElementSelector? = nil, toPoint: Point? = nil, toTarget: Target? = nil, modifiers: [String] = [],
             dx: Double = 0, dy: Double = 0, hold: Double = 0.3, duration: Double = 0.6, diff: Bool = true, real: Bool? = nil,
-            quick: Bool? = nil
+            quick: Bool? = nil, live: Bool? = nil
         ) {
             self.target = target
             self.action = action
@@ -511,6 +515,7 @@ public enum PointerMethod: RPCMethod {
             self.diff = diff
             self.real = real
             self.quick = quick
+            self.live = live
         }
     }
 
