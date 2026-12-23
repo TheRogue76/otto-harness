@@ -46,6 +46,40 @@ struct LinuxScreenImagingTests {
         ))
         #expect(cropped.width == 50 && cropped.height == 60)
         #expect(cropped.crop == Rect(x: 100, y: 200, width: 50, height: 60))
+        #expect(cropped.scale == 1)
+        let small = try imaging.render(png, request: ScreenRender(
+            maxSize: 400, screenSize: CGSize(width: 400, height: 800), crop: CGRect(x: 100, y: 200, width: 50, height: 60), labels: [node]
+        ))
+        #expect(small.width == 50 && small.height == 60)
+        #expect(small.scale == 1)
+        #expect(small.crop == Rect(x: 100, y: 200, width: 50, height: 60))
+        let long = try imaging.render(png, request: ScreenRender(
+            maxSize: 100, screenSize: CGSize(width: 400, height: 800), crop: CGRect(x: 0, y: 100, width: 400, height: 200), grid: 50
+        ))
+        #expect(long.width == 100 && long.height == 50)
+        #expect(long.scale == 0.25)
+        #expect(long.crop == Rect(x: 0, y: 100, width: 400, height: 200))
+        let sharp = PNG.encode(Bitmap(width: 800, height: 1600, color: .white))
+        let doubled = try imaging.render(sharp, request: ScreenRender(
+            maxSize: 400, screenSize: CGSize(width: 400, height: 800), crop: CGRect(x: 100, y: 200, width: 50, height: 60)
+        ))
+        #expect(doubled.width == 100 && doubled.height == 120)
+        #expect(doubled.scale == 2)
+        let screen = CGSize(width: 400, height: 800)
+        let fractional = try imaging.render(png, request: ScreenRender(maxSize: 768, screenSize: screen, crop: CGRect(x: 10.5, y: 20.25, width: 15.5, height: 9.5)))
+        #expect(fractional.width == 16 && fractional.height == 10)
+        #expect(fractional.crop == Rect(x: 10, y: 20, width: 16, height: 10))
+        #expect(fractional.scale == 1)
+        let sharpFraction = try imaging.render(sharp, request: ScreenRender(maxSize: 768, screenSize: screen, crop: CGRect(x: 10, y: 20, width: 10.25, height: 5)))
+        #expect(sharpFraction.width == 21 && sharpFraction.height == 10)
+        #expect(sharpFraction.crop == Rect(x: 10, y: 20, width: 10.5, height: 5))
+        #expect(sharpFraction.scale == 2)
+        let pastTheEdge = try imaging.render(png, request: ScreenRender(maxSize: 768, screenSize: screen, crop: CGRect(x: 380, y: -10, width: 50, height: 40)))
+        #expect(pastTheEdge.width == 20 && pastTheEdge.height == 30)
+        #expect(pastTheEdge.crop == Rect(x: 380, y: 0, width: 20, height: 30))
+        #expect(pastTheEdge.scale == 1)
+        let outside = try imaging.render(png, request: ScreenRender(maxSize: 768, screenSize: screen, crop: CGRect(x: 500, y: 10, width: 20, height: 20)))
+        #expect(outside.crop == nil && outside.width == 384)
         #expect(throws: ScreenImagingError.self) { try imaging.render(Data("nope".utf8), request: ScreenRender(maxSize: 0, screenSize: .zero)) }
     }
 

@@ -102,11 +102,44 @@ public enum LiveLines {
 
     private static let pointerTargets = "a ref, a label in double quotes, or a point like 120,45"
 
-    /// The window's point for `point` as it is in a picture with `scale` pixels per window point
-    /// whose top-left corner is the window's point `corner`.
-    public static func windowPoint(_ point: Point, scale: Double, corner: Point) -> Point {
-        let divisor = scale > 0 ? scale : 1
-        return Point(x: point.x / divisor + corner.x, y: point.y / divisor + corner.y)
+    /// How a picture's pixels lie on the window: pixels per window point across and down, and the
+    /// window's point at the picture's top-left corner.
+    public struct PictureMeasure: Equatable, Sendable {
+        public var horizontal: Double
+        public var vertical: Double
+        public var corner: Point
+
+        public init(horizontal: Double, vertical: Double, corner: Point) {
+            self.horizontal = horizontal
+            self.vertical = vertical
+            self.corner = corner
+        }
+
+        /// The measure of a picture the helper gave, from its size in pixels over the size in
+        /// window points of what it shows, the element's area or the whole window; the helper's
+        /// rounded `scale` stands in where a size in points isn't above 0, and where the ratio is
+        /// more than a tenth from it, as when the window's frame isn't the space the picture shows.
+        public init(_ result: ScreenshotMethod.Result) {
+            horizontal = Self.ratio(result.width, over: result.crop?.width ?? result.window.frame.width, scale: result.scale)
+            vertical = Self.ratio(result.height, over: result.crop?.height ?? result.window.frame.height, scale: result.scale)
+            corner = Point(x: result.crop?.x ?? 0, y: result.crop?.y ?? 0)
+        }
+
+        /// Pixels per point from `pixels` over `points`, or `scale` when `points` isn't above 0 or
+        /// the ratio is more than a tenth from a `scale` above 0.
+        static func ratio(_ pixels: Int, over points: Double, scale: Double) -> Double {
+            guard points > 0 else { return scale }
+            let own = Double(pixels) / points
+            guard scale > 0 else { return own }
+            return abs(own / scale - 1) <= 0.1 ? own : scale
+        }
+
+        /// The window's point at the middle of the picture's pixel `point`.
+        public func windowPoint(_ point: Point) -> Point {
+            let across = horizontal > 0 ? horizontal : 1
+            let down = vertical > 0 ? vertical : 1
+            return Point(x: (point.x + 0.5) / across + corner.x, y: (point.y + 0.5) / down + corner.y)
+        }
     }
 
     /// How far `scroll` goes when no amount is given, in points.

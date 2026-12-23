@@ -12,22 +12,30 @@ public struct LinuxScreenImaging: ScreenImaging {
         tesseract = directories.map { "\($0)/tesseract" }.first { FileManager.default.isExecutableFile(atPath: $0) }
     }
 
+    /// The screenshot cropped to `request.crop` at the captured resolution, then made to fit
+    /// `request.maxSize` on its longest edge, with labels and a grid drawn; `scale` is the result's
+    /// pixels per point of what it shows.
     public func render(_ png: Data, request: ScreenRender) throws -> RenderedScreen {
         var image = try Self.decode(png)
+        let captured = Double(image.width) / max(Double(request.screenSize.width), 1)
+        var crop: Rect?
+        if let frame = request.crop {
+            let left = (Double(frame.minX) * captured).rounded(.down), top = (Double(frame.minY) * captured).rounded(.down)
+            let right = (Double(frame.maxX) * captured).rounded(.up), bottom = (Double(frame.maxY) * captured).rounded(.up)
+            if let cropped = image.cropped(x: Int(left), y: Int(top), width: Int(right - left), height: Int(bottom - top)) {
+                image = cropped
+                crop = Rect(
+                    x: max(0, left) / captured, y: max(0, top) / captured,
+                    width: Double(cropped.width) / captured, height: Double(cropped.height) / captured
+                )
+            }
+        }
         let longest = max(image.width, image.height)
         if request.maxSize > 0, longest > request.maxSize {
             image = image.resized(by: Double(request.maxSize) / Double(longest))
         }
-        let scale = Double(image.width) / max(Double(request.screenSize.width), 1)
-        var crop: Rect?
-        if let frame = request.crop {
-            let left = (Double(frame.minX) * scale).rounded(.down), top = (Double(frame.minY) * scale).rounded(.down)
-            let right = (Double(frame.maxX) * scale).rounded(.up), bottom = (Double(frame.maxY) * scale).rounded(.up)
-            if let cropped = image.cropped(x: Int(left), y: Int(top), width: Int(right - left), height: Int(bottom - top)) {
-                image = cropped
-                crop = Rect(x: Double(frame.minX), y: Double(frame.minY), width: Double(frame.width), height: Double(frame.height))
-            }
-        }
+        let shownWidth = crop?.width ?? Double(request.screenSize.width)
+        let scale = shownWidth > 0 ? Double(image.width) / shownWidth : captured
         let origin = (x: crop?.x ?? 0, y: crop?.y ?? 0)
         if let spacing = request.grid {
             Markup.draw(grid: spacing, on: &image, scale: scale, origin: origin)

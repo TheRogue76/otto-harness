@@ -125,9 +125,13 @@ public final class SocketServer: Sendable {
             let decoded = Result { try HarnessJSON.decoder.decode(RPCRequest.self, from: line) }
             if state.hasLiveAction {
                 let request = try? decoded.get()
-                let cut = request.map { !router.letsLiveWaitFinish($0.method) } ?? true
-                let forRealInput = cut && request.map(Router.asksForRealInput) == true
-                block { await state.endLiveAction(cut: cut, forRealInput: forRealInput) }
+                if let request, router.waitsOutLiveWait(request.method) {
+                    block { await state.waitOutLiveAction() }
+                } else {
+                    let cut = request.map { !router.letsLiveWaitFinish($0.method) } ?? true
+                    let forRealInput = cut && request.map(Router.asksForRealInput) == true
+                    block { await state.endLiveAction(cut: cut, forRealInput: forRealInput) }
+                }
             }
             state.holdNotifications()
             let response: RPCResponse

@@ -62,6 +62,10 @@ sources:
     resource: "`live/pictures` on the PC, 23 December 2026, the debug build in a headless Sway desktop on the GTK 4 fixture: a scripted `otto live` session taking pictures of the window and of the canvas and clicking points worked out from the canvas's known place; three runs of a task that needs a picture with Qwen4-35B-A3B through basalt 0.7.3, the pictures attached by the host as data URLs"
     title: Step 6 measured on Linux
     author: claude-code/claude-fable-5-2
+  - id: step6-mac-sketch
+    resource: "The owner's Mac session on 594b13a, 23 December 2026, before step 6's code: pictures of a window taken through the socket at set times after one live press and compared with one taken 3 s later, on a web page that repaints late, the fixture's switch, a button and a sheet; a click at a point read off a picture of a Chrome window larger than 768 points; pictures of single elements cut by the window's edge, in a sheet, out of view and in a large window"
+    title: What a picture shows and when, measured on the Mac
+    author: claude-code (the owner's Mac session)
   - id: step1-linux
     resource: "`live/reply-early` on the PC, 22 December 2026, the debug build in a headless Sway desktop: each action 7 times by default and with `quick` through `otto mcp`, and with `--live --json` through the CLI's own clock; a throwaway GTK 4 app whose buttons change one label at once and another after 0 to 300 ms, pressed 20 times at 0, 50 and 100 ms and 4 times at every delay, by default and with `--live`"
     title: Step 1 measured on Linux
@@ -1491,12 +1495,43 @@ unless the host asks otherwise.[^mac-runs]
   `= picture data:image/png;base64,… 420x628`, for a host that would
   only read the file to encode it.
 - The longest edge is at most 768 pixels, one pixel to a window point
-  when the window fits: the fixture's window comes whole at 420 by 628,
-  a 1440 by 900 window at 768 by 480. `otto live --picture-size <n>`
-  changes the limit.
-- A `screenshot` now lets a live wait before it finish its reads, as
-  `look` does, so a picture after an action shows the window as the
-  action left it.
+  when the window fits: the Mac fixture's window comes whole at 440 by
+  648, a 1440 by 900 window at 768 by 480. `otto live --picture-size
+  <n>` changes the limit.
+- A picture of one element comes at the element's own size. The limit
+  used to shrink the window and the element was cut from that, so a
+  button 47 points wide in a 1200-point window came 31 pixels wide. For
+  an element the limit now applies to the element; this changes
+  `screenshot --element` for the CLI and MCP too, on the Mac, on Linux
+  and for Android devices from either. Nothing relied on the old size:
+  no flow takes an element's picture, and OCR and the pixel watch take
+  their images another way.[^step6-mac-sketch]
+- `crop` in the result is the area the picture shows, which is the
+  element's visible part rounded out to whole pixels, and no longer the
+  element's frame: with a frame that has a fraction the two differ, and
+  what a caller divides by has to be the picture's truth.
+- An element the listing calls not visible (scrolled out of a scroll
+  area, though still inside the window's frame) is refused, where it
+  used to come back as a strip of whatever covered it.
+- When an element is larger than the limit and its picture is shrunk,
+  the `scaled` notice says so in words of its own, naming the crop's
+  corner to add, since passing the scale to `pointer` isn't enough for
+  a crop.
+- A `screenshot` waits for the whole of a live wait before it, the
+  pixel watch included (`waitsOutLiveWait` on the method, beside
+  `letsLiveWaitFinish`: a request cuts a live wait, lets it finish its
+  reads, or waits it out). A `look` lets the wait finish its reads and
+  skips the rest, which is right for a listing and wrong for a picture:
+  on the Mac a page that repainted 450 ms after a press, with no change
+  in its tree, still showed its old self in pictures taken up to
+  350 ms, while the press's own wait ran to 815 ms because the pixel
+  watch saw the repaint.[^step6-mac-sketch] With a model between the
+  lines the wait has ended by the time `see` comes, so it costs
+  nothing; it costs when the two come together, which is when the
+  picture would be stale.
+- One limit stays: when the action also changed the tree, its wait ends
+  without a pixel watch, and a repaint later than that isn't waited
+  for.
 
 ## Clicking what was seen
 
@@ -1509,8 +1544,16 @@ arithmetic to itself:
 
 - A point in a line, `click 120,45`, is a point as it is in the last
   picture the session gave: Otto turns it into the window's point from
-  that picture's scale and corner. `scroll` and `drag` take points the
-  same way.
+  that picture's size against what it shows, and its corner. `scroll`
+  and `drag` take points the same way.
+- It measures the picture itself, its width over the width in points of
+  what it shows, and not the `scale` the helper reports, which is
+  rounded to three places and put the far edge of a 768-pixel picture a
+  point out. And it aims at the middle of the pixel named, not its
+  corner.[^step6-mac-sketch]
+- Where the picture's own measure is more than a tenth from the
+  helper's `scale`, the window's frame isn't what the picture shows (a
+  device's screen in a host's window, say) and `scale` is used.
 - Before any picture, a point is in the window's own points, as in
   step 5.
 - The Mac's note that a picture was scaled is left out of the reply,
@@ -1538,9 +1581,9 @@ there:[^step6-linux]
 | Line | Reply |
 |---|---|
 | `see` | `= picture /tmp/otto/harness-fixture-….png 768x465`, a 22 KB file, 0.60 pixels to a point, after about 0.5 s |
-| `click 575,48`, the canvas's middle as the picture shows it | `"No clicks yet" → "Clicked at 305,35"`: the middle of the canvas |
-| `see <the canvas's ref>` | a picture 368 by 43 of the canvas alone |
-| `click 184,21`, the middle of that picture | `"Clicked at 305,34"`: the middle again |
+| `click 575,48`, the canvas's middle as the picture shows it | `"No clicks yet" → "Clicked at 306,36"`: the middle of the canvas, 305,35, to within the pixel's own size of 1.7 points |
+| `see <the canvas's ref>` | a picture 610 by 70 of the canvas alone, at its own size (368 by 43 before the limit applied to the element) |
+| `click 305,35`, the middle of that picture | `"Clicked at 305,35"` |
 | `see zz1` | `! Unknown ref zz1: look again for the refs there are now.` |
 | `see` with `--inline-pictures --picture-size 200` | the same line with a data URL of 3,800 characters, 200 by 121 |
 
@@ -1573,5 +1616,6 @@ The Mac's numbers for step 6 go here.
 [^step5-linux]: Step 5 measured on Linux
 [^step5-mac]: Step 5 measured on the Mac
 [^step6-linux]: Step 6 measured on Linux
+[^step6-mac-sketch]: What a picture shows and when, measured on the Mac
 [^step1-linux]: Step 1 measured on Linux
 [^step1-mac]: Step 1 measured on the Mac

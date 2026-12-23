@@ -84,8 +84,8 @@ public final class LiveSession {
     private let pictureSize: Int
     private let inlinePictures: Bool
     private let pictureDirectory: URL
-    /// The scale and top-left corner, in window points, of the last picture given.
-    private var picture: (scale: Double, corner: Point)?
+    /// How the last picture given lies on the window.
+    private var picture: LiveLines.PictureMeasure?
     /// The request id of the live action whose wait may still be running.
     private var running: Int?
     /// Whether a change or a notice has been written for the running action.
@@ -207,7 +207,7 @@ public final class LiveSession {
     }
 
     /// Takes a picture of the window or of one element, writes it to a file unless pictures go
-    /// inline, and remembers its scale and corner for the points of later lines.
+    /// inline, and remembers how it lies on the window for the points of later lines.
     private func see(_ element: String?) {
         let params = ScreenshotMethod.Params(target: target, element: element, maxSize: pictureSize, labels: false, grid: nil, points: true)
         guard let result = send(ScreenshotMethod.self, params) else { return }
@@ -226,16 +226,16 @@ public final class LiveSession {
                 return
             }
         }
-        picture = (result.scale, Point(x: result.crop?.x ?? 0, y: result.crop?.y ?? 0))
+        picture = LiveLines.PictureMeasure(result)
         succeed(LiveLines.picture(result, path: path))
     }
 
     /// The point a pointer target sends, in the window's points: as written before any picture,
-    /// else turned from the last picture's pixels; nil for an element.
+    /// else taken as the middle of a pixel of the last picture; nil for an element.
     private func windowPoint(_ place: LiveLines.PointerTarget) -> Point? {
         guard let point = place.point else { return nil }
         guard let picture else { return point }
-        return LiveLines.windowPoint(point, scale: picture.scale, corner: picture.corner)
+        return picture.windowPoint(point)
     }
 
     /// Sends an action that may answer before its wait ends; it is then the running one.

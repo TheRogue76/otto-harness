@@ -632,13 +632,53 @@ private let targetsTaken = "a ref, a label in double quotes, or a point like 120
         #expect(LiveLines.commandWords.prefix(2) == ["look", "see"])
     }
 
-    @Test func aPointInAPictureBecomesAWindowPoint() {
-        let origin = Point(x: 0, y: 0)
-        #expect(LiveLines.windowPoint(Point(x: 120, y: 45), scale: 1, corner: origin) == Point(x: 120, y: 45))
-        #expect(LiveLines.windowPoint(Point(x: 120, y: 45), scale: 0.5, corner: origin) == Point(x: 240, y: 90))
-        #expect(LiveLines.windowPoint(Point(x: 120, y: 45), scale: 1, corner: Point(x: 10, y: 20)) == Point(x: 130, y: 65))
-        #expect(LiveLines.windowPoint(Point(x: 100, y: 50), scale: 0.5, corner: Point(x: 10, y: 20)) == Point(x: 210, y: 120))
-        #expect(LiveLines.windowPoint(Point(x: 30, y: 60), scale: 2, corner: Point(x: 5, y: 5)) == Point(x: 20, y: 35))
+    private func measure(_ horizontal: Double, _ vertical: Double, corner: Point = Point(x: 0, y: 0)) -> LiveLines.PictureMeasure {
+        LiveLines.PictureMeasure(horizontal: horizontal, vertical: vertical, corner: corner)
+    }
+
+    @Test func atOnePixelAPointAPointMovesHalfAPointToItsPixelsMiddle() {
+        #expect(measure(1, 1).windowPoint(Point(x: 120, y: 45)) == Point(x: 120.5, y: 45.5))
+        #expect(measure(1, 1).windowPoint(Point(x: 0, y: 0)) == Point(x: 0.5, y: 0.5))
+    }
+
+    @Test func aPointInAPictureBecomesTheMiddleOfItsPixelInTheWindow() {
+        #expect(measure(0.5, 0.5).windowPoint(Point(x: 120, y: 45)) == Point(x: 241, y: 91))
+        #expect(measure(1, 1, corner: Point(x: 10, y: 20)).windowPoint(Point(x: 120, y: 45)) == Point(x: 130.5, y: 65.5))
+        #expect(measure(0.5, 0.5, corner: Point(x: 10, y: 20)).windowPoint(Point(x: 100, y: 50)) == Point(x: 211, y: 121))
+        #expect(measure(2, 2, corner: Point(x: 5, y: 5)).windowPoint(Point(x: 30, y: 60)) == Point(x: 20.25, y: 35.25))
+        #expect(measure(1, 0.5).windowPoint(Point(x: 9.5, y: 9.5)) == Point(x: 10, y: 20))
+    }
+
+    private func shot(_ width: Int, _ height: Int, scale: Double, frame: Rect = Rect(x: 0, y: 0, width: 400, height: 300), crop: Rect? = nil) -> ScreenshotMethod.Result {
+        var shown = window
+        shown.frame = frame
+        return ScreenshotMethod.Result(window: shown, pngBase64: "", width: width, height: height, scale: scale, crop: crop, labeledRefs: [], notices: [])
+    }
+
+    @Test func aPicturesMeasureComesFromItsSizeNotTheRoundedScale() {
+        let whole = LiveLines.PictureMeasure(shot(768, 480, scale: 0.533, frame: Rect(x: 50, y: 60, width: 1440, height: 900)))
+        #expect(whole == measure(768.0 / 1440, 480.0 / 900))
+        let element = LiveLines.PictureMeasure(shot(50, 40, scale: 0.5, crop: Rect(x: 10, y: 20, width: 100, height: 80)))
+        #expect(element == measure(0.5, 0.5, corner: Point(x: 10, y: 20)))
+        let flat = LiveLines.PictureMeasure(shot(1, 465, scale: 0.741, crop: Rect(x: 3, y: 4, width: 0, height: 628)))
+        #expect(flat == measure(0.741, 465.0 / 628, corner: Point(x: 3, y: 4)))
+    }
+
+    @Test func aThinPicturesOwnRatioIsKeptWithinATenthOfTheScale() {
+        let thin = LiveLines.PictureMeasure(shot(768, 8, scale: 0.768, crop: Rect(x: 0, y: 5, width: 1000, height: 10)))
+        #expect(thin == measure(0.768, 0.8, corner: Point(x: 0, y: 5)))
+    }
+
+    @Test func aFrameThatIsntThePicturesSpaceFallsBackToTheScale() {
+        let device = LiveLines.PictureMeasure(shot(400, 300, scale: 1, frame: Rect(x: 0, y: 0, width: 800, height: 600)))
+        #expect(device == measure(1, 1))
+        let unscaled = LiveLines.PictureMeasure(shot(400, 300, scale: 0, frame: Rect(x: 0, y: 0, width: 800, height: 600)))
+        #expect(unscaled == measure(0.5, 0.5))
+    }
+
+    @Test func aRefusedCropKeepsTheHelpersMessage() {
+        let message = "e12 isn't visible in the window, so there's nothing to crop to."
+        #expect(LiveLines.failure(RPCError(code: RPCErrorCode.failed, message: message)) == message)
     }
 
     @Test func describeHasThePictureLinesOnlyWhenAsked() {
