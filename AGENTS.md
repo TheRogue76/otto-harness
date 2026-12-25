@@ -48,7 +48,7 @@ otto-dev flow run flows/spaces            # windows on a desktop that isn't show
 otto-dev flow run flows/ios --var "device=macos-harness tests"   # iOS fixture on a test simulator
 otto-dev flow run flows/android --var device=macos_harness_tests # Android fixture on a test emulator (local only)
 scripts/release.sh [--publish]            # notarized release; see the release process
-python3 scripts/gen_reference.py          # regenerate docs/reference after changing commands or tools
+python3 scripts/gen_reference.py          # regenerate docs/reference, API map included, after changing commands or tools
 ```
 
 - The command is `otto` (`otto-dev` for the dev build) since 2.0;
@@ -126,6 +126,12 @@ python3 scripts/gen_reference.py          # regenerate docs/reference after chan
   it. Command, option, tool and parameter names follow the
   [interface contract](knowledge/design/interface-contract.md): renames keep
   the old name as a hidden alias.
+- `docs/reference/api.md` is the map of the whole API, drawn by the same
+  script. A new, renamed or removed tool, action, command, live line or slim
+  tool has to be classified in the tables at the top of
+  `scripts/gen_reference.py` (its group, what it touches, a one-line note),
+  or the script, and so the reference check in CI, fails saying what to add
+  or remove. See the [API map](knowledge/design/api-map.md).
 
 ## Observable state
 
