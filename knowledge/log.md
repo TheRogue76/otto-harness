@@ -1,5 +1,10 @@
 # Knowledge log
 
+## 2026-12-25
+
+* **New**: [The API map](/design/api-map.md): `docs/reference/api.md`, drawn by `scripts/gen_reference.py` from the tools, actions, commands and live lines the build reports and from the script's tables of groups and tiers, which fail the reference check when the API changes without them; the calls behind the tiers, and the Mermaid settings that keep the two diagrams the same in Mermaid 11 and 12.
+* **Update**: [Architecture](/plan/architecture.md): "Shape" points to the generated API map.
+
 ## 2026-12-23
 
 * **Update**: 2.4.0 released with #210 to #219: otto live and the slim MCP profile, both experimental and hidden from `--help`, App Nap off for the Mac apps Otto launches, Otto's launch arguments before the caller's, an element's picture at its own size, and focus, `select` and labels in what actions report.

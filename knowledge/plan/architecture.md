@@ -34,6 +34,10 @@ agent (Claude Code / Codex / pi / …)
                           activity (platform-neutral, builds on Linux)
 ```
 
+The [API at a glance](../../docs/reference/api.md), generated from the code,
+is the map of every way in and every verb by what it is for and what it
+touches ([how it's made](/design/api-map.md)).
+
 | Component | Role |
 |---|---|
 | `HarnessCore` (library) | The helper's platform-neutral logic: the socket server, tree shaping and search, refs, read, collect and settle, policy, journal, pairing, activity, window claims, input turns and all of Android. Builds on macOS and Linux. Members the Mac side uses are `package`, not `public`; platform work comes in through interfaces (`ProcessIntrospection`, `ScreenImaging`) |

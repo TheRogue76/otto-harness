@@ -2,7 +2,7 @@
 
 # MCP reference
 
-The tools `otto mcp` serves, with each parameter. Errors end with `(error N)`; the codes are in the [interface contract](../../knowledge/design/interface-contract.md).
+The tools `otto mcp` serves, with each parameter. Errors end with `(error N)`; the codes are in the [interface contract](../../knowledge/design/interface-contract.md). Every tool and action, sorted by what it is for and what it touches, is in the [API at a glance](api.md).
 
 - [`doctor`](#doctor): Check setup
 - [`apps`](#apps): List apps
