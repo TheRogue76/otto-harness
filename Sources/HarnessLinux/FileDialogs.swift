@@ -24,6 +24,14 @@ struct FileDialog: Sendable {
         return found
     }
 
+    /// What the first elements of the dialog show, to compare with another reading; only those, since
+    /// KDE's dialog answers for one element at a time and holds every folder there is. Empty once
+    /// it has closed.
+    func reading() async -> [String] {
+        let items = (try? await ATSPI.walk(app.bus, on: connection, from: path, limit: 200, breadth: 20)) ?? []
+        return items.map { "\($0.path)|\($0.role)|\($0.name)|\($0.states.bits)|\($0.childCount)" }
+    }
+
     /// The dialog as it is now; nil once it has closed. Its elements are asked for one by one, since
     /// GTK 4's cache lags behind a list as it scrolls, and only the first of a long list, since
     /// KDE's holds every folder there is.

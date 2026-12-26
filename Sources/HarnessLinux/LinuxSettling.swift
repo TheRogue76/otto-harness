@@ -194,9 +194,8 @@ extension LinuxDesktop {
         while latest.map(baseline.isEmpty) != true {
             if let wait { await wait.sleep(for: SettlePace.interval) } else { try? await Task.sleep(for: SettlePace.interval) }
             began = .now
-            async let looked = look(at: place, known: baseline.shown)
             let isPortalBusy = await portal.isOpening(for: context.owner, on: place.connection)
-            if let look = await looked {
+            if let look = await look(at: place, known: baseline.shown) {
                 pace.isStill = !isPortalBusy && look.signature == latest?.signature
                 pace.hasShown = pace.hasShown || baseline.hasEffect(in: look, focus: focus)
                 if baseline.hasConsequence(in: look, focus: focus) { wait?.markShown() }
@@ -214,6 +213,7 @@ extension LinuxDesktop {
             if ContinuousClock.now - started >= SettlePace.limit { break }
             if await context.shouldAbort() { break }
         }
+        await portal.end()
         wait?.markSettled()
         guard let latest else { return nil }
         result.settledMilliseconds = milliseconds(since: started)
@@ -372,20 +372,40 @@ extension LinuxDesktop {
 }
 
 /// Watches for a dialog the desktop's portal opens for an app in a process of its own, so that
-/// reads of it wait until it holds still too.
+/// reads of it wait until it holds still too. It never holds up whoever asks: a portal that is busy
+/// can take many seconds to answer.
 actor PortalWatch {
     private let app: Int32
     private let before: Task<Set<PortalRequests.Request>, Never>
     private var followed: Set<UInt32> = []
+    private var check: Task<Void, Never>?
+    private var isPending = false
+    private var hasEnded = false
 
     init(_ app: Int32) {
         self.app = app
         before = Task { await PortalRequests.open().filter { $0.requester == app } }
     }
 
-    /// Whether the app asked the portal for something since the watch began and no dialog shows for
-    /// it yet. For each dialog that does, a wait of `owner`'s begins, that ends when it holds still.
-    func isOpening(for owner: String, on connection: DBusConnection) async -> Bool {
+    /// Whether, by the last answer there is, the app asked the portal for something since the watch
+    /// began and no dialog shows for it yet. For each dialog that does, a wait of `owner`'s begins,
+    /// that ends when it holds still.
+    func isOpening(for owner: String, on connection: DBusConnection) -> Bool {
+        if check == nil, !hasEnded {
+            check = Task {
+                isPending = await look(for: owner, on: connection)
+                check = nil
+            }
+        }
+        return isPending
+    }
+
+    /// Ends the watch: no dialog is followed that hasn't been seen by now.
+    func end() {
+        hasEnded = true
+    }
+
+    private func look(for owner: String, on connection: DBusConnection) async -> Bool {
         let requests = await PortalRequests.open().filter { $0.requester == app }.subtracting(before.value)
         guard !requests.isEmpty, let apps = try? await ATSPI.apps(on: connection) else { return false }
         let backends = Set(requests.map(\.backend))
@@ -394,10 +414,14 @@ actor PortalWatch {
             for dialog in await FileDialog.dialogs(of: backend, on: connection) {
                 isShown = true
                 let window = LinuxDesktop.windowID(bus: backend.bus, path: dialog.path)
-                guard followed.insert(window).inserted else { continue }
-                let target = Target(app: String(backend.pid ?? -1), window: window)
+                guard !hasEnded, followed.insert(window).inserted else { continue }
                 SettlingWait.start(owner: owner, app: LinuxDesktop.ref(of: backend), window: window) { wait in
-                    _ = await LinuxDesktop.untilStill(target, limit: SettlePace.limit, wait: wait)
+                    _ = await Stillness.reached(every: SettlePace.interval, least: SettlePace.least, limit: SettlePace.limit) { duration in
+                        await wait.sleep(for: duration)
+                        return !wait.isCut
+                    } read: {
+                        await dialog.reading()
+                    }
                 }
             }
         }
