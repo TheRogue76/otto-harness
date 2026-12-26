@@ -107,13 +107,20 @@ public enum AgentClassifier {
                 return CallerIdentity(displayName: name, key: key(terminal, process), chain: chain, agentPID: process.pid)
             }
         }
-        if let app = ancestors.first(where: { $0.path.contains(".app/Contents/MacOS/") }) {
+        if let app = ancestors.first(where: { $0.path.contains(".app/Contents/MacOS/") && !isOwnProcess($0) }) {
             let name = appName(fromExecutable: app.path)
             return CallerIdentity(displayName: name, key: key(name, app), chain: chain, agentPID: app.pid)
         }
-        let fallback = ancestors.first ?? chain.first
+        let fallback = starter(of: chain) ?? chain.first
         let name = fallback.map { "Unknown process (\($0.name))" } ?? "Unknown process"
         return CallerIdentity(displayName: name, key: key(name, fallback), chain: chain, agentPID: fallback?.pid)
+    }
+
+    /// The process that ran this product's command, the outermost one when a flow's own shell runs
+    /// it again; nil when nothing is above it.
+    private static func starter(of chain: [ProcessSnapshot]) -> ProcessSnapshot? {
+        guard let outermost = chain.lastIndex(where: isOwnProcess) else { return chain.first }
+        return chain.dropFirst(outermost + 1).first
     }
 
     /// The last component of a working directory, or nil for none, the root or the home folder,

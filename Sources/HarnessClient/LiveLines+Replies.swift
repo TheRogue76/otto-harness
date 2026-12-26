@@ -123,16 +123,20 @@ extension LiveLines {
         if started == "stood" || (started == nil && columns == nil) {
             head += " (read from where the list stood, not from its top: scroll it up and read again for anything above)"
         }
-        let texts = items.map { item in
-            item.ref + " " + item.text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-                .joined(separator: " | ")
-        }.map { $0.count > readLimit ? String($0.prefix(readLimit)) + "…(+\($0.count - readLimit) more characters)" : $0 }
+        let texts: [String] = items.map { item in
+            let words = item.text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+            let text: String = item.ref + " " + words.filter { !$0.isEmpty }.joined(separator: " | ")
+            guard text.count > readLimit else { return text }
+            return String(text.prefix(readLimit)) + "…(+\(text.count - readLimit) more characters)"
+        }
         var length = 0
         let fromEnd = stopped == "until"
-        let kept = (fromEnd ? texts.reversed() : texts).enumerated().prefix { index, text in
+        var kept: [String] = []
+        for text in fromEnd ? Array(texts.reversed()) : texts {
             length += text.count + 2
-            return index == 0 || length <= readLimit
-        }.map(\.element)
+            guard kept.isEmpty || length <= readLimit else { break }
+            kept.append(text)
+        }
         let left = texts.count - kept.count
         var parts = [columns.flatMap { $0.isEmpty ? nil : $0.joined(separator: " | ") }].compactMap(\.self)
         if fromEnd, left > 0 { parts.append("(\(left) before these)") }
