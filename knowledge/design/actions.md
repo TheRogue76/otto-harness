@@ -18,6 +18,9 @@ sources:
   - id: one-timing
     resource: "Step 4 of 3.0 on the development Mac (macOS 27.2), on mains, 26 December 2026: the dev helper built from 2707387 and then from the step's branch; each call 20 times, 1.2 s apart, on the test app and on a page in a throwaway Chrome, as commands and through one open `otto mcp`; `flows/fixture` three times each; real clicks as separate commands with the app in front read every 20 ms"
     title: The one timing, before and after
+  - id: linux-timing
+    resource: "The Linux half of step 4 of 3.0, 26 December 2026: debug builds of 07a5707 and of the finished change, each with its own helper, in a private headless Sway desktop on Ubuntu; the GTK 4 fixture and a local page in a throwaway Chrome; `otto` as commands and one open `otto mcp`"
+    title: Linux, before and after
     author: claude-code/claude-opus-5-6
 ---
 
@@ -408,12 +411,41 @@ killed can't.
 | --- | --- | --- | --- |
 | An action answers before its window has settled | yes | yes | no, it answers once |
 | Reads on the same connection wait | yes | yes | nothing to wait for |
-| Reads on other connections and from other commands wait | yes | not yet | nothing to wait for |
-| 0.9 s for an action that has shown nothing | yes | not yet: 0.31 s | |
-| A second look for what isn't there | yes | for up to 3 s whatever came before, but not for something disabled or a menu item | no |
-| `window` and `launch` leave their window settling | yes | not yet | |
-| `wait` with nothing named | yes | not yet: refused | yes |
-| `appQuit` | yes | not yet | |
+| Reads on other connections and from other commands wait | yes | yes, also for a portal's dialog | nothing to wait for |
+| 0.9 s for an action that has shown nothing | yes, its pixels too | yes, without its pixels | |
+| A second look for what isn't there | yes | yes, and longer for something disabled | no |
+| `window` and `launch` leave their window settling | yes | yes | |
+| `wait` with nothing named | yes | yes; the pixels where no permission is needed | yes |
+| `appQuit` | yes | yes | |
+| The front and the clipboard are given back after the reply | yes | the clipboard before it, the front never | |
+
+What is particular to Linux:
+
+- The reads go on until 200 ms after the first one rather than 250 ms after
+  the action, since GTK clicks a pressed button 250 ms late.
+- The wait begins just before the action is sent, and again once it has been.
+  A `set-value` or a menu choice takes several calls, and a read on another
+  connection would otherwise see it half done.
+- What a window that opened shows counts too, so a read of a new window waits
+  until it has filled in.
+- **An element's own value is not a consequence.** A field that holds what was
+  set, or a control that turned disabled, says nothing about what follows, such
+  as a button that is enabled once the text has been checked. After an action
+  that showed only that, the next one looks for what it can't find until 2 s
+  after it. What is found but disabled is looked for that long even when the
+  action before did show something, a "Checking…" for example, unless its
+  window had settled. An element that isn't there at all fails at once after a
+  settled window, where it took 3 s before 3.0.
+- A dialog that a portal shows in a process of its own is followed with a wait
+  of its own, and `choose-file` finds one that is on its way.
+- Ordinary settling never takes a picture: on GNOME and KDE that can ask the
+  user, and it hides Otto's own windows for a moment. `wait` with nothing named
+  does where it needs no permission: on Sway, and elsewhere once screenshots
+  are allowed.
+- A pasted text stays on the clipboard for 300 ms, and up to 1 s when no app
+  has read it by then. The user's own is back before the reply.
+- Whose window a request names is looked up only while a window is settling,
+  and an app that doesn't give its name in 250 ms is passed over.
 
 ## Measured
 
@@ -435,6 +467,20 @@ to 100: most of their time is reads, scrolling and real input. One real
 click as a command ended at 0.96 s and gave the front back at 1.22 s; four
 of them in a row brought the test app forward once and gave the front back
 once.
+
+On Linux, in a private Sway desktop, 10 times each, 1.2 s apart, the early
+reply everywhere before too, but nothing that waited for the window:[^linux-timing]
+
+| Call | GTK test app, before | after | Chrome, before | after |
+| --- | ---: | ---: | ---: | ---: |
+| `otto press` | 336 (337) | 337 (339) | 116 (117) | 117 (119) |
+| `otto set-value` (a field; a slider in Chrome) | 86 (87) | 87 (88) | 128 (133) | 131 (134) |
+| `otto press`, then `otto snapshot` | 362 (363) | 608 (610) | 168 (171) | 444 (448) |
+| `press`, open MCP | 321 (324) | 322 (323) | 102 (103) | 103 (105) |
+| `press` and `look` in one `do` | 346 (347) | 593 (597) | 403 (405) | 432 (435) |
+
+The replies are as fast as before. What a read costs more is the wait it was
+missing.
 
 # Checking the action's own result
 

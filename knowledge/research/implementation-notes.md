@@ -803,6 +803,14 @@ the API facts behind it, checked on macOS 27 with the installed layouts
   showing or minimized, and reports "Opened window" and "Closed window"
   from that. Before the first rule a second opening of the same dialog
   reported nothing.
+- **KDE's file dialog answers for one element at a time, and stops answering
+  while it closes.** A folder dialog has an element for every folder there is.
+  Reading it whole to see whether it held still took so much of its time that
+  `choose-file` on a folder went from 2 s to between 14 and 26 s, so only its
+  first 200 elements are compared. After one was answered, the portal's process
+  answered nothing for 10 to 23 s, and a check for its open requests held up the
+  next press for as long. So that check runs beside the action, which goes by
+  the last answer it got (`PortalWatch`).
 - **Under Sway, GTK 4 marks no element focused and no window active**,
   so the Linux helper can't say where the keyboard focus went there.
   Under KWin both states are set.
@@ -812,8 +820,8 @@ the API facts behind it, checked on macOS 27 with the installed layouts
   was then reported by the next action as if that action had made it. A
   model pressing a counter twice read "ok", then "0 → 1", and pressed a
   third time. So a press through accessibility, and a menu choice, wait
-  for the first change event for as long as the usual wait would (the
-  pacer `quick` uses) before the early read. Other actions keep the
+  for the first change event for up to 300 ms before the early read. Other
+  actions keep the
   50 ms: a set value, a switch and a key show their effect at once or
   not in the tree at all.
 - **With `quick`, the settle after an action follows the app's AT-SPI
@@ -872,8 +880,8 @@ the API facts behind it, checked on macOS 27 with the installed layouts
   is optional, so a line with a `method` and no `id` decodes without
   error. The client looks for those two things before it takes a line
   for a response.
-- **A live action's last read on Linux comes 10 ms after the usual
-  wait's would.** With the same 300 ms sleep started at the same point,
+- **A live action's last read on Linux came 10 ms after the usual
+  wait's would** (until 3.0, whose reads go on until two are the same). With the same 300 ms sleep started at the same point,
   a label that landed right at 300 ms after a press was reported 14 of 20
   times by the usual wait and 8 of 20 by live: the helper is idle through
   the usual wait and wakes a little late, while live's check for a cut
