@@ -16,7 +16,8 @@ MCP agents use the same three tools with `app: sim:<device>`.
 ## How it works
 
 The simulator's screen is reached through Device Hub, Xcode's simulator window, which
-passes the iOS accessibility tree to macOS. Pictures and the points in them are in the device's own points, top-left at 0,0, whatever Device Hub's zoom.
+passes the iOS accessibility tree to macOS. A picture shows the device's screen,
+whatever Device Hub's zoom, and a point such as `click 120,300` is a pixel of the last one.
 
 | You ask for | On a simulator |
 |---|---|

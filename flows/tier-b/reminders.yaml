@@ -3,22 +3,22 @@ app: Reminders
 private: true
 setup:
   - launch activate
-  - press button "Add List"
+  - press button exactly "Add List"
   - type macos-harness tests
-  - press button "OK"
+  - press button exactly "OK"
   - expect cell "macos-harness tests, " selected
 steps:
-  - press button "Add Reminder"
+  - press button exactly "Add Reminder"
   - type real "Harness test reminder"
   - key real escape
   - expect cell "macos-harness tests, 1 reminder"
   - click right cell "Incomplete, Harness test reminder"
-  - press menuitem "Delete"
+  - press menuitem exactly "Delete"
   - expect cell "macos-harness tests, 0 reminders"
 teardown:
   - do: click right cell "macos-harness tests, "
     only_if: cell "macos-harness tests, "
-  - do: press menuitem "Delete"
-    only_if: menuitem "Delete"
+  - do: press menuitem exactly "Delete"
+    only_if: menuitem exactly "Delete"
   - do: quit
     if_launched: true

@@ -5,18 +5,18 @@ vars:
   query: "Miles Davis"
 setup:
   - launch arg=--force-renderer-accessibility
-  - wait button "Search" within 20
+  - wait button exactly "Search" within 20
 steps:
-  - press button "Search"
+  - press button exactly "Search"
   - expect combobox focused
   - type ${query}
-  - wait button "Play ${query}" within 15
-  - press button "Play ${query}"
-  - expect button "Pause" "Pause" within 10
-  - press button "Pause"
-  - expect button "Pause" gone
+  - wait button exactly "Play ${query}" within 15
+  - press button exactly "Play ${query}"
+  - expect button exactly "Pause" within 10
+  - press button exactly "Pause"
+  - expect button exactly "Pause" gone
 teardown:
-  - do: press button "Pause"
-    only_if: button "Pause"
+  - do: press button exactly "Pause"
+    only_if: button exactly "Pause"
   - do: quit
     if_launched: true

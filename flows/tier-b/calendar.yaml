@@ -18,14 +18,14 @@ steps:
   - key real return
   - expect text "Harness test event"
   - click right text "Harness test event"
-  - press menuitem "Delete"
+  - press menuitem exactly "Delete"
   - expect text "Harness test event" gone
 teardown:
   - key escape
   - do: click right #"calendarlist-title-field:macos-harness tests"
     only_if: #"calendarlist-title-field:macos-harness tests"
-  - do: press menuitem "Delete"
-    only_if: menuitem "Delete"
+  - do: press menuitem exactly "Delete"
+    only_if: menuitem exactly "Delete"
   - do: press #delete-calendar-button
     only_if: #delete-calendar-button
   - do: quit

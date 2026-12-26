@@ -42,7 +42,8 @@
   harness switches it on, but some apps need relaunching with
   `--force-renderer-accessibility` (`launch` adds it to Chromium browsers and CEF apps
   itself). Canvases and images have no tree: text recognition and
-  points read off a picture are the only way in.
+  points read off a picture are the only way in. On the Mac, text recognition leaves out a lone
+  digit, such as a counter standing by itself.
 - A Chromium or Electron window that other windows cover completely is throttled by
   Chromium, so clicks and scrolls sent in the background show late or not at all. Apps
   the harness launches are started with that turned off; apps you started yourself

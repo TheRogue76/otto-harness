@@ -35,8 +35,15 @@ What differs from the server, all in `LineSession.Options`:
   window's last picture is kept in `pictures.json` beside the temporary
   pictures (`PictureRecord`), for as long as those stay, so `otto see` and then
   `otto do 'click 120,45'` mean the same pixel. It holds window and process IDs
-  and app names, and no title. It is one file for the user, so "the last
-  picture of the window" is the last anyone took from the command line.
+  and app names, and no title. A picture is its taker's: the helper says which
+  session a caller belongs to (`caller.session` in `hello`), and a point means
+  a pixel of the last picture that session took. The folder is locked while the
+  file is changed, since commands run at once.
+- **A point is refused once its window has another size**, on the server as well:
+  what was at that pixel is somewhere else.
+- **An option that is given and empty is refused**, and so is a parameter of a
+  tool and an `app:` or `window:` in a flow. `-w "$id"` with nothing in `$id`
+  would otherwise act in whatever window is focused.
 - **A line without quotes** (`otto do press Save`) arrives as two lines. When
   that fails because a line can't be read, a note on standard error says that
   each argument is one line.
@@ -53,7 +60,7 @@ doesn't exist.
 `result` is the helper's own result of the line's last request, with the
 fields it has had since 1.0, but for these: a list read by scrolling gives all
 its `items` with `columns`, `role`, `started` and `stopped`; `expect` the
-`matches` it looked at; `build` the outcome and the launch; and `look` with no
+`matches` it looked at; `look` in a window its other windows as `otherWindows`; `build` the outcome and the launch; and `look` with no
 app `apps` and `windows`. The picture's own bytes are left out. A call that is
 refused whole gives one result with no `line`.
 
@@ -85,7 +92,7 @@ whose texts are for the user and not the caller are listed there.
 | the other verbs | the line of that name |
 
 Gone on purpose, with nothing in their place: a snapshot's `--since`,
-`--query`, `--max-nodes`, `--max-depth` and `--links`; `--exact`, `--limit`;
+`--query`, `--max-nodes`, `--max-depth` and `--links`; `--limit`;
 `find` with no text to list what was recognized; a picture's `--labels`,
 `--grid`, `--max-size`, `--no-points`; `collect`'s `--key`; `apps --all`;
 `--into` and an element for `type`, `paste` and `key` (`focus` it first);

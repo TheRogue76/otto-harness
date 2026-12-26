@@ -29,7 +29,7 @@ steps:
   - expect tab "Search" selected
   - click tab "Explorer"
   - expect tab "Explorer" selected
-  - click row "docs"
+  - click row exactly "docs"
   - wait row "readme.md"
   - click row "scroll.txt"
   - wait window "scroll.txt"

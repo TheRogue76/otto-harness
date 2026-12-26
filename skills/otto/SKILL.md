@@ -23,7 +23,8 @@ otto see -a Notes                    # a picture, saved to the file it prints
   answers with one line: `=` ran, and what changed; `!` failed, and why, and the lines after it
   weren't run; `~` is a change that landed later.
 - An element is its label in double quotes, `"Save"`; its role and label, `button "Save"`, when a
-  label is shared; its identifier, `#save`; or its ref, copied from a listing.
+  label is shared; its identifier, `#save`; or its ref, copied from a listing. `exactly "Delete"`
+  can't mean "Delete All": use it before anything hard to undo.
 - `--json` gives a result for each line. The exit code is 1 when a line failed and 64 when one
   couldn't be read.
 
@@ -44,7 +45,8 @@ clipboard                record start, stop       build [<scheme>] [run]   devic
 read wait for the window to settle first, so no pauses are needed.
 
 - `set` replaces a field's text, or sets a switch, slider or pop-up; `type` types where the focus is.
-- A point, `click 120,45`, is a pixel of the last picture of the window.
+- A point, `click 120,45`, is a pixel of the last picture you took of that window; after it changes
+  size, take a new one.
 - `click`, `scroll` and keys work in the background. `real` after the word uses the user's own
   mouse or keyboard, for an app that ignores the other: repeat with it only when nothing happened.
 - `menu extras > <name>` is an icon on the right of the menu bar.

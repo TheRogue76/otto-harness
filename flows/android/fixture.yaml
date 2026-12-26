@@ -29,12 +29,12 @@ steps:
   - wait #details_button
   - press #alert_button
   - wait "Hello from the fixture"
-  - press button "OK"
+  - press button exactly "OK"
   - wait gone "Hello from the fixture"
-  - press "ITEM 35"
+  - press exactly "ITEM 35"
   - scroll-to #last_item
   - expect #last_item "Last item: Item 35"
-  - scroll-to "ITEM 1"
+  - scroll-to exactly "ITEM 1"
   - read every button "Item "
   - expect items 40
   - expect first item "ITEM 1"

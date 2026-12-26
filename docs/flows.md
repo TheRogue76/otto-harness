@@ -21,9 +21,9 @@ teardown:
     if_launched: true
 ```
 
-`otto do 'help'` lists the lines, and the [reference](reference/lines.md) explains each. What
-works in a call of `otto do` works in a flow unchanged, so lines you have tried can be pasted
-into one.
+`otto do 'help'` lists the lines, and the [reference](reference/lines.md) explains each. Lines
+you have tried with `otto do` can be pasted into a flow, but for those that name a ref, which ends
+with the app, or a point, which is counted differently there ([below](#steps)).
 
 ## Steps
 
@@ -36,18 +36,20 @@ A step that needs more than its line is a mapping, with the line under `do:`:
 
 | Beside `do:` | Means |
 |---|---|
-| `app: Notes` | The line is for this app and not the flow's |
+| `app: Notes` | The line is for this app and not the flow's; with `shell`, where `only_if` looks |
 | `window: Inbox` | The window, by its ID or part of its title, and not the focused one |
-| `only_if: #sheet` | Run it only when this element is there; it is written as a line names one |
+| `only_if: #sheet` | Run it only when this element is there; it is written as a line names one, and refused when it can't be read |
 | `if_launched: true` | With `quit`: only when this flow launched the app, so a copy you had open stays |
 | `as: name` | What the step gives is called this: the copy that `launch` or `build … run` starts, which later steps name with `app: name`, or the file `see` saves |
 | `refused: true` | It passes only when the policy refuses the line |
 | `platform: macos` | Run it only on macOS, or `linux`, or a list of them |
 
-`- shell: <command>` runs a command in the flow's folder; it takes `only_if` and `platform` too.
+`- shell: <command>` runs a command in the flow's folder; it takes `only_if`, with `app` and
+`window` for it, and `platform` too.
 
 A line goes on to the end of its line, exactly as it is written, so a comment needs a line of
-its own. Three ways to write one that is awkward in YAML: in single quotes, with each `'` in it
+its own, here and anywhere among the steps: where YAML would take a `#` for the start of one and
+cut something off, the file is refused with the line's number. Three ways to write one that is awkward in YAML: in single quotes, with each `'` in it
 doubled; in `{ do: '…', app: … }`, where it has to be in quotes; and folded, for a long one:
 
 ```yaml
@@ -57,6 +59,9 @@ doubled; in `{ do: '…', app: … }`, where it has to be in quotes; and folded,
     app: Google Chrome
     as: test-chrome
 ```
+
+The value of a variable stays what it is: inside double quotes, as in `type real "${text}"`, its
+own quotes and backslashes are escaped, and outside them it goes in as it is.
 
 In a flow:
 
@@ -75,6 +80,7 @@ for as many as `within <seconds>` at the end gives:
 |---|---|
 | `expect #status` | the element is there |
 | `expect #total "42"` | its whole text is that |
+| `expect heading exactly "Page 1"` | an element with that label, and no longer one, is there |
 | `expect #status holds "Saved"` | its text holds that |
 | `expect "Wi-Fi" on` | it is so: `on`, `off`, `enabled`, `disabled`, `focused`, `selected`, `visible`, `not focused`, `not selected`, `not visible` or `gone` |
 | `expect row count 3` | so many match; a role alone, like `row` or `link`, is any element of that kind |
@@ -126,7 +132,7 @@ should be true. Text that is typed or set isn't in the reports.
 
 Teardown steps that delete or close things should say what they're allowed to touch,
 with an `only_if` naming what the flow created, so a flow never closes or deletes
-something of yours. Name elements by identifier or label and not by ref: a ref ends with the
+something of yours, and say `exactly`: `press menuitem exactly "Delete"` can't reach "Delete All". Name elements by identifier or label and not by ref: a ref ends with the
 app.
 
 ## From an agent's session
@@ -137,7 +143,9 @@ otto flow export last --name "Sign in" --out sign-in.yaml
 
 turns the latest journal session into a flow (printed, or saved with `--out`): what the
 agent did, line by line. Text it typed becomes `${text_1}`, `${text_2}`… variables to fill
-in, since the journal never records typed text. `otto journal` lists the sessions.
+in, since the journal never records typed text, and the arguments of a `launch` become
+`${arguments_1}`, so that a replay can't open your own browser profile where the agent had one of
+its own. The flow doesn't run until they are filled in. `otto journal` lists the sessions.
 
 ## In CI
 

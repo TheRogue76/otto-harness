@@ -14,7 +14,7 @@ steps:
   - expect text "Nobody greeted yet"
   - click textfield "Name"
   - type real "Ada"
-  - press button "Greet"
+  - press button exactly "Greet"
   - expect text "Hello, Ada"
 teardown:
   - do: quit

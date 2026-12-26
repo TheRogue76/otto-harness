@@ -110,7 +110,9 @@ OPTIONS:
 ```text
 OVERVIEW: Save a picture of an app's window, or of one element, and print where it is.
 
-A point in a later line of `do`, such as click 120,45, is a pixel of the last picture of its window.
+A point in a later line of `do`, such as click 120,45, is a pixel of the last picture you took of
+that window, in this session: another agent's doesn't count, and a point is refused once the window
+has another size.
 
 USAGE: otto see --app <app> [--window <window>] [--on <on>] [--out <out>] [--json]
 

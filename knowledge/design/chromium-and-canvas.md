@@ -217,5 +217,10 @@ window points, labeled with their coordinates, so an agent can name a
 point on a canvas and use `click --x --y`. It works with crops
 (`--element`) and with `--labels`.
 
+On macOS, Vision's text recognition leaves out a lone digit: in the test app's
+window it reads "Count" and never the number at the other end of its row, at one
+pixel a point or two, so `expect ocr "Count 0"` can't pass there. Tesseract
+reads the row whole, which is why `flows/fixture/ocr.yaml` is for Linux.
+
 [^roadmap]: Roadmap, M6 decisions
 [^acceptance]: M6 acceptance run

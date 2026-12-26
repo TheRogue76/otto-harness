@@ -37,7 +37,7 @@ steps:
   - shell: ../../scripts/device-hub-windows.sh check
   - press #alert-button
   - wait "Hello from the fixture"
-  - press button "OK"
+  - press button exactly "OK"
   - wait gone "Hello from the fixture"
   - press #item-35
   - scroll-to #last-item

@@ -57,8 +57,8 @@ line under `do:` and beside it what a line can't say:
 | `refused` | The step passes only if the policy blocks it, which proves a read-only policy is in force before reading (tier D) |
 | `platform` | `macos`, `linux` or a list, for steps one platform needs and the other can't do, like `key tab` to commit a SwiftUI field that GTK updates as you type |
 
-`shell: "…"` runs a command in the flow's folder and takes only `only_if` and
-`platform`. Nothing else has a key: a pause is `wait 2`, a picture `see`, a
+`shell: "…"` runs a command in the flow's folder and takes `only_if`, with `app`
+and `window` for where that looks, and `platform`. Nothing else has a key: a pause is `wait 2`, a picture `see`, a
 device's button `device button home`.
 
 **A step that is neither** gets one error, which says that steps are lines
@@ -67,13 +67,23 @@ first step; the parser knows none of the old keys.
 
 **A line is taken before YAML sees it.** In YAML ` #` starts a comment, so
 `- press #save` would read as `press`, and `: ` makes a mapping, so
-`- expect "Total: 4"` would be an error. `FlowParser.quotingLines` puts the
-lines among the steps in quotes first: a list item of `setup`, `steps` or
-`teardown` that starts with a word and no colon, and what follows `do:` and
-`only_if:`, each to the end of its line, unless it is in quotes, folded
-(`>-`) or inside `{ … }` already. So a comment after a line belongs to the
-line, and is refused by most and typed by `type`. A program that reads flow
-files with a YAML parser alone sees the text cut there; none does.
+`- expect "Total: 4"` would be an error. `FlowLines` puts the lines among the
+steps in quotes first: a list item of `setup`, `steps` or `teardown` that starts
+with a word and no colon, and what follows `do:` and `only_if:`, each to the end
+of its line, unless it is in single quotes, folded (`>-`) or inside `{ … }`
+already. It follows quotation marks, brackets and blocks of text only as far as
+that takes, and where YAML would still take a ` #` among the steps for a comment
+it refuses the file with the line's number, so nothing is cut off unseen. A
+program that reads flow files with a YAML parser alone sees such lines cut; none
+does.
+
+**Values stay what they are.** Inside double quotes a variable's quotes and
+backslashes are escaped, since the line would end at the first of them; outside
+quotes, where a text is taken as written, the value goes in as it is.
+
+**A guard is never quietly false.** `only_if` takes an element as a line names one,
+and what isn't one is refused when the file is read, as a step that never runs
+looks like one that passed. Teardowns name what they delete with `exactly`.
 
 **One session runs the lines** (`LineSession`), on the flow's connection, so
 that its policy holds. It differs from a server's in this
@@ -127,7 +137,11 @@ run). Text that was typed, set, chosen or answered wasn't journaled, so it
 becomes a variable (`${text_1}`, `${option_2}`, `${path_3}`) set to `null` with
 the length as a comment; the flow won't run until they're filled.[^roadmap] The
 arguments of a `launch` aren't recorded either, only how many there were, and
-are left out. Add `expect` lines for what should be true afterwards.
+become one too: a replay without them would open the user's own browser profile
+where the agent had a throwaway one. A copy started with `launch new` gets a
+name (`as: copy-1`), and what the agent did in it by its process ID is done in
+the copy of that name. Labels are written with `exactly`, as the journal has the
+whole of them. Add `expect` lines for what should be true afterwards.
 
 # Where flows live
 

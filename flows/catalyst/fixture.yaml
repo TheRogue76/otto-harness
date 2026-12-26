@@ -25,7 +25,7 @@ steps:
   - expect #alert-button visible
   - click #alert-button
   - wait "Hello from the fixture"
-  - press button "OK"
+  - press button exactly "OK"
   - wait gone "Hello from the fixture"
   - wait #details-link
   - click #details-link

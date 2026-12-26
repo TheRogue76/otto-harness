@@ -13,19 +13,19 @@ body:
     id: steps
     attributes:
       label: How to reproduce
-      description: Commands, a flow, or the agent's steps. `macos-harness journal <session>` lists what an agent asked for.
+      description: Commands, a flow, or the agent's steps. `otto journal <session>` lists what an agent asked for.
       placeholder: |
-        macos-harness snapshot -a TextEdit
-        macos-harness press k12 -a TextEdit
+        otto look -a TextEdit
+        otto do -a TextEdit 'press k12'
   - type: textarea
     id: doctor
     attributes:
-      label: Bug report from `macos-harness doctor --report`
+      label: Bug report from `otto doctor --report`
       description: >-
-        Run `macos-harness doctor --report`, look the file over, and attach it here (drag it in).
+        Run `otto doctor --report`, look the file over, and attach it here (drag it in).
         It has the versions, permissions, pairing, policy, recent errors and what the agent asked
         for lately, but no typed text, screenshots or window titles. If you can't attach it, paste
-        the output of `macos-harness doctor` instead.
+        the output of `otto doctor` instead.
     validations:
       required: true
   - type: input

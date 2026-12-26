@@ -142,7 +142,7 @@ back:
 
 An element is named the way `look` prints it: by its label in double quotes (`"Save"`), with
 its role when two share a label (`button "Save"`), by its identifier (`#save`), or by its ref
-(`k12`).
+(`k12`). `exactly "Save"` is that label and no longer one, such as "Save All".
 
 An action answers as soon as its own outcome is known. Whatever reads the window next (`look`,
 `find`, `read`, `see`, `expect`) first waits for it to settle, also in a command of its own, so

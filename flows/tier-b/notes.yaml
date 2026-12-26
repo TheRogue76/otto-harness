@@ -5,7 +5,7 @@ setup:
   - launch activate
   - menu File > New Folder
   - set textfield "New Folder" macos-harness tests
-  - press button "OK"
+  - press button exactly "OK"
   - expect window "macos-harness tests"
 steps:
   - menu File > New Note
@@ -15,12 +15,12 @@ steps:
   - type real " (edited)"
   - expect text "Harness test note (edited)"
   - click right text "Harness test note (edited)"
-  - press menuitem "Delete"
+  - press menuitem exactly "Delete"
   - expect window "macos-harness tests – No notes"
 teardown:
   - do: click right cell "macos-harness tests, "
     only_if: cell "macos-harness tests, "
-  - do: press menuitem "Delete Folder"
-    only_if: menuitem "Delete Folder"
+  - do: press menuitem exactly "Delete Folder"
+    only_if: menuitem exactly "Delete Folder"
   - do: quit
     if_launched: true

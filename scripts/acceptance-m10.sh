@@ -30,7 +30,10 @@ import json, sys
 windows = json.load(sys.stdin)[0]["result"]["windows"]
 print(next((w["id"] for w in windows if sys.argv[1] in w["title"]), ""))' "${2:-}"
 }
-textedit_was_running=$($H look 2>/dev/null | grep -c '^TextEdit')
+# need <what> <value>: ends the run when a lookup gave nothing, since a line without its window or
+# element would act in whatever window is in front.
+need() { [[ -n "$2" ]] || { echo "Stopped: $1 wasn't found, so nothing more is done. Close m10-mine.txt and m10-theirs.txt yourself if they are open." >&2; exit 1; }; }
+pgrep -x TextEdit >/dev/null && textedit_was_running=1 || textedit_was_running=0
 
 echo "== Sessions told apart"
 check "doctor names this session by its folder" bash -c "$H doctor | grep -q 'Caller: .* · '"
@@ -42,6 +45,7 @@ open -g "$HOME/Applications/$FIXTURE.app"
 sleep 2
 run "$FIXTURE" 'wait #increment-button'
 fixture=$(window "$FIXTURE")
+need "the fixture's window" "$fixture"
 claimed=$(now)
 $H spike claim-demo "$fixture" >/dev/null
 check "windows marks the window another session holds" bash -c "$H do -a '$FIXTURE' windows | grep -q 'in use by Demo Agent · demo-project'"
@@ -65,7 +69,10 @@ open -g -a TextEdit "$THEIRS"
 sleep 2
 mine=$(window TextEdit m10-mine.txt)
 theirs=$(window TextEdit m10-theirs.txt)
-field=$($H do -a TextEdit -w "$mine" 'expect textarea' | awk '{ print $2 }')
+need "the window of m10-mine.txt" "$mine"
+need "the window of m10-theirs.txt" "$theirs"
+field=$($H do -a TextEdit -w "$mine" 'expect textarea' | grep -oE '^= [a-z]+[0-9]+' | cut -c3-)
+need "the text of m10-mine.txt" "$field"
 $H spike claim-demo "$theirs" >/dev/null
 $H do -a TextEdit -w "$mine" 'key cmd+a' > "$OUT/key.txt" 2>&1
 check "a key aimed at this session's window, which would land in theirs, is refused" grep -q 'would go to TextEdit' "$OUT/key.txt"
@@ -81,24 +88,23 @@ waited=$(python3 -c "print($(now) - $started)")
 check "a click waits its turn behind another session" grep -q 'Waited .* for Demo Agent · demo-project' "$OUT/turn.txt"
 check "…for most of that session's 10 s" between 6 25 "$waited"
 check "…and then clicks" grep -q '^= ' "$OUT/turn.txt"
-check "the front goes back to the app that had it" bash -c "! $H look | grep -q '^$FIXTURE.*in front'"
+check "the front goes back to the app that had it" bash -c "apps=\$($H look) && ! grep -q '^$FIXTURE.*in front' <<< \"\$apps\""
 
 echo "== A context menu stays open and keeps the turn"
 $H do -a TextEdit -w "$mine" "click right $field" > "$OUT/menu.txt" 2>&1
 copy=$(grep -oE '[a-z]+[0-9]+ menuItem "Copy"' "$OUT/menu.txt" | head -1 | cut -d' ' -f1)
 check "right-click lists the context menu as refs" test -n "$copy"
 sleep 5
-check "an item can still be chosen 5 s later" $H do -a TextEdit -w "$mine" "press $copy"
+[[ -n "$copy" ]] && check "an item can still be chosen 5 s later" $H do -a TextEdit -w "$mine" "press $copy"
 started=$(now)
 $H do -a "$FIXTURE" 'click #increment-button' >/dev/null 2>&1
 check "once the menu closed, the next click didn't wait for it" between 0 8 "$(python3 -c "print($(now) - $started)")"
 
 echo "== Cleaning up"
-$H do -a TextEdit -w "$theirs" 'window close' >/dev/null 2>&1
-$H do -a TextEdit -w "$mine" 'window close' >/dev/null 2>&1
-sleep 1
-for button in $($H do -a TextEdit 'find button "Delete"' 2>/dev/null | grep -o '[a-z]*[0-9]* button "[^"]*"[^|]*#DontSaveButton' | cut -d' ' -f1); do
-  run TextEdit "press $button"
+for id in "$theirs" "$mine"; do
+  $H do -a TextEdit -w "$id" 'window close' >/dev/null 2>&1
+  sleep 1
+  $H do -a TextEdit -w "$id" 'press #DontSaveButton' >/dev/null 2>&1
 done
 [[ "$textedit_was_running" == 0 ]] && run TextEdit quit
 rm -f "$MINE" "$THEIRS"

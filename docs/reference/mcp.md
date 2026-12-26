@@ -74,7 +74,7 @@ record start [<file>] film the app's windows
 record stop       end the film, and say where it is
 record frames <file> save stills of a film
 help [<command>]  a command's options, with an example
-<el> is the element's label in double quotes, like "Save"; its role and label, like button "Save", when a label is shared; its identifier, like #save; or its ref, copied from a listing exactly as it is written there.
+<el> is the element's label in double quotes, like "Save"; its role and label, like button "Save", when a label is shared; exactly "Save", or button exactly "Save", for that label and no longer one; its identifier, like #save; or its ref, copied from a listing exactly as it is written there.
 A reply that starts with = says what changed, and where the keyboard focus went if it moved. One that starts with ! says why the line failed: the lines before it ran, and the lines after it were not run. A line that starts with ~ is a change that landed after the reply.
 ```
 

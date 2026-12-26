@@ -14,7 +14,7 @@ setup:
   - wait heading "Outcomes" within 20
 steps:
   - set incrementor "Price" 0.80
-  - expect text "Price is 0.80" "Price is 0.80"
+  - expect text exactly "Price is 0.80"
   - set textfield "Phone" 12345
   - expect textfield "Phone" "123-45"
   - shell: |

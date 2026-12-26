@@ -2,6 +2,7 @@
 
 ## 2026-12-26
 
+* **Update**: after a review of step 5: [Actions](/design/actions.md) (an exact label anywhere beats a longer one in view), [the lines](/design/lines.md) (`exactly "Save"`), [the command line](/design/command-line.md) (empty options refused, points belong to the session that took the picture and to its window's size), [flows](/design/flows.md) (what YAML would cut is refused, values in quotes, guards that can't be read, copies and arguments in an export) and [Chromium and canvases](/design/chromium-and-canvas.md) (a lone digit isn't read on macOS).
 * **New**: [The command line: three verbs](/design/command-line.md): step 5 of 3.0: `otto look`, `do` and `see` on the server's code, exit codes and JSON, pictures as files whose points later commands take, what each command of 2.x became and what was dropped on purpose, and the helper's messages in the words of the lines.
 * **Update**: [Collecting the items of a long list](/design/collect.md): texts that differ only in their line breaks are one item.
 * **Update**: [Flows](/design/flows.md): steps are lines, what a step can have beside its line, and how a line is taken before YAML sees it. [The lines](/design/lines.md): what the checks of flows added (`expect` with nothing after the element, `holds`, a role alone, `ocr "text"`, `read every`, the items of the last list) and `record frames`. [Three tools](/design/three-tools.md), [the API map](/design/api-map.md) and [the 3.0 API](/design/api-3.md) follow; the lines have a reference of their own, `docs/reference/lines.md`.

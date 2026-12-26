@@ -13,22 +13,22 @@ setup:
     as: test-chrome
   - wait heading "Typing" within 20
 steps:
-  - focus textfield "Line"
+  - focus textfield exactly "Line"
   - type ${text}
-  - expect "Line: ${text}" "Line: ${text}"
-  - focus textarea "Note"
+  - expect exactly "Line: ${text}"
+  - focus textarea exactly "Note"
   - type ${text}
-  - expect "Note: ${text}" "Note: ${text}"
-  - focus textarea "Rich"
+  - expect exactly "Note: ${text}"
+  - focus textarea exactly "Rich"
   - type ${text}
-  - expect "Rich: ${text}" "Rich: ${text}"
-  - focus textfield "Line"
+  - expect exactly "Rich: ${text}"
+  - focus textfield exactly "Line"
   - key real cmd+a
   - type real "${text} real"
-  - expect "Line: ${text} real" "Line: ${text} real"
-  - focus textfield "Filtered"
+  - expect exactly "Line: ${text} real"
+  - focus textfield exactly "Filtered"
   - type Mästare
-  - expect "Filtered: Mstare" "Filtered: Mstare"
+  - expect exactly "Filtered: Mstare"
 teardown:
   - do: quit
     if_launched: true
