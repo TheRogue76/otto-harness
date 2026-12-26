@@ -102,9 +102,9 @@ enum ATSPIRoles {
     static let idle: Set<String> = ["dodefault", "clickancestor", "click ancestor", "setfocus"]
 
     /// Whether an action name in a `GetActions` reply says anything: Chrome leaves them all empty,
-    /// and Firefox gives the key bindings, `;;`, in their place.
+    /// and Firefox gives the key bindings, `;;` or `A;`, in their place.
     static func isNamed(_ name: String) -> Bool {
-        name.contains { !$0.isWhitespace && $0 != ";" }
+        !name.contains(";") && name.contains { !$0.isWhitespace }
     }
 
     /// The position of the action that does `wanted`. For a press it is one that means a press, or

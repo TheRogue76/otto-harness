@@ -12,20 +12,37 @@ import HarnessWayland
 /// agents working in the background only.
 extension LinuxDesktop {
     public static func pointer(_ params: PointerMethod.Params, context: ActionContext) async throws -> ActionResult {
-        if context.backgroundOnly {
-            throw PolicyEnforcer.backgroundOnly("step needs the real mouse, which it doesn't use")
-        }
+        let mayChoose = mayChooseFromMenu(params)
+        let refusal = PolicyEnforcer.backgroundOnly("step needs the real mouse, which it doesn't use")
+        if context.backgroundOnly, !mayChoose { throw refusal }
         if params.action == .drag, params.toTarget != nil {
             throw RPCError(code: RPCErrorCode.failed, message: "Dragging into another window isn't supported on Linux yet.")
         }
-        let (compositor, place, before, aim, drop) = try await lookingAgain(in: params.target, context: context) {
-            let (compositor, place) = try await placedWindow(params.target, needs: params.action.rawValue)
+        let located = try await lookingAgain(in: params.target, context: context) {
+            var known: (place: Place, tree: RawNode, node: RawNode)?
+            if mayChoose, let selector = params.element {
+                let place = try await place(params.target)
+                let tree = try await tree(of: place, limit: 4000)
+                let node = try await resolve(selector, in: place, tree: tree)
+                if await isChoice(node, in: place) { return PointerTarget.choice(registrar(place)(node)) }
+                if context.backgroundOnly { throw refusal }
+                known = (place, tree, node)
+            }
+            let (compositor, place) = try await placedWindow(params.target, needs: params.action.rawValue, known: known?.place)
             try await claim(place, context: context)
-            let before = try await tree(of: place, limit: 4000)
-            let aim = try await self.aim(params.element, or: params.point, in: place, tree: before)
+            let before = if let known { known.tree } else { try await tree(of: place, limit: 4000) }
+            let aim = if let known { try aim(at: known.node) } else { try await self.aim(params.element, or: params.point, in: place, tree: before) }
             let drop = params.action == .drag ? try await self.aim(params.to, or: params.toPoint, in: place, tree: before) : nil
-            return (compositor, place, before, aim, drop)
+            return PointerTarget.mouse((compositor, place, before, aim, drop))
         }
+        let mouse: MouseTarget
+        switch located {
+        case .choice(let ref):
+            return try await act(ActMethod.Params(target: params.target, element: ElementSelector(ref: ref), action: .press), context: context)
+        case .mouse(let found):
+            mouse = found
+        }
+        let (compositor, place, before, aim, drop) = mouse
         var (start, node) = try await point(aim, in: place)
         let shaper = TreeShaper(window: place.frame, maxNodes: 1, maxDepth: 0, ref: registrar(place))
         let name = node.map { ActionService.describe(shaper.makeNode($0, visible: $0.frame)) } ?? "the point \(Int(bounded: start.x)),\(Int(bounded: start.y))"
@@ -107,6 +124,41 @@ extension LinuxDesktop {
         ) != nil
         judge(&result, step: .pointer(params.action), compared: isCompared)
         return result
+    }
+
+    /// What a pointer action is done to.
+    private enum PointerTarget {
+        /// An item of an open menu, by its ref, which is pressed.
+        case choice(String)
+        /// What the real mouse goes to, and where a drag of it ends.
+        case mouse(MouseTarget)
+    }
+
+    private typealias MouseTarget = (compositor: any Compositor, place: Place, before: RawNode, aim: Aim, drop: Aim?)
+
+    /// Whether a pointer action is a plain click on an element, which on an item of an open menu is
+    /// done as a press.
+    static func mayChooseFromMenu(_ params: PointerMethod.Params) -> Bool {
+        guard params.action == .click, params.real != true, params.modifiers.isEmpty, let selector = params.element else { return false }
+        return !selector.isEmpty && selector.ocr != true
+    }
+
+    /// Whether `node` is an item of an open menu that a press chooses. In Qt a press leaves the menu
+    /// open, or only highlights the item.
+    static func isChoice(_ node: RawNode, in place: Place) async -> Bool {
+        guard isMenuChoice(node, in: place.items) else { return false }
+        return await toolkit(of: place) != "qt"
+    }
+
+    /// Whether `node` is an item with a press of its own, or a disabled one, in a menu that no web
+    /// page draws; an item of a menu bar is in none.
+    static func isMenuChoice(_ node: RawNode, in items: [ATSPIItem]) -> Bool {
+        guard node.role == "AXMenuItem", node.actions.contains("AXPress") || node.enabled == false,
+              let key = node.key?.base as? ATSPIKey else { return false }
+        let byPath = Dictionary(items.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
+        guard let item = byPath[key.path], let holders = AppWindows.holdersOutsidePages(of: item, byPath: byPath) else { return false }
+        let holder = holders.lazy.compactMap { ATSPIRoles.ax($0.role, states: $0.states)?.role }.first { ["AXMenu", "AXMenuBar"].contains($0) }
+        return holder == "AXMenu"
     }
 
     /// The roles of elements a click gives the focus to, to type into.
@@ -261,10 +313,11 @@ extension LinuxDesktop {
         try await compositor.activate(placed)
     }
 
-    /// The compositor and a window it places, or why real input can't reach it.
-    static func placedWindow(_ target: Target, needs command: String) async throws -> (any Compositor, Place) {
+    /// The compositor and a window it places, or why real input can't reach it; `known` is the
+    /// window when it has been looked at already.
+    static func placedWindow(_ target: Target, needs command: String, known: Place? = nil) async throws -> (any Compositor, Place) {
         let compositor = try await Compositors.required(for: command)
-        let place = try await place(target)
+        let place = if let known { known } else { try await place(target) }
         guard place.placed != nil else {
             throw RPCError(code: RPCErrorCode.failed, message: "\(compositor.name) doesn't show \(place.ref.name)'s window, so input can't reach it.")
         }
@@ -280,17 +333,19 @@ extension LinuxDesktop {
     /// The element or the window-relative point a pointer action names.
     static func aim(_ selector: ElementSelector?, or point: Point?, in place: Place, tree: RawNode) async throws -> Aim {
         if let selector, selector.ocr == true { return .point(try await recognizedPoint(selector, in: place)) }
-        if let selector, !selector.isEmpty {
-            let node = try await resolve(selector, in: place, tree: tree)
-            guard let frame = node.frame, frame.width > 0, frame.height > 0 else {
-                throw RPCError(code: RPCErrorCode.failed, message: "That element has no size on screen, so there's nowhere to point at.")
-            }
-            return .element(node)
-        }
+        if let selector, !selector.isEmpty { return try self.aim(at: try await resolve(selector, in: place, tree: tree)) }
         guard let point else {
             throw RPCError(code: RPCErrorCode.invalidParams, message: "Say where: an element (a ref, a label in double quotes or an identifier) or a point x,y.")
         }
         return .point(CGPoint(x: point.x, y: point.y))
+    }
+
+    /// The aim at an element; an error for one without a size.
+    private static func aim(at node: RawNode) throws -> Aim {
+        guard let frame = node.frame, frame.width > 0, frame.height > 0 else {
+            throw RPCError(code: RPCErrorCode.failed, message: "That element has no size on screen, so there's nowhere to point at.")
+        }
+        return .element(node)
     }
 
     /// Where to put the pointer in the window: the middle of the part of an element that shows,

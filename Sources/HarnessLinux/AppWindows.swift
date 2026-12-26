@@ -71,6 +71,18 @@ struct AppWindows: Equatable {
         return nil
     }
 
+    /// The elements around `item` up to its window, the nearest first; nil when a web page is among
+    /// them or none of them is a window.
+    static func holdersOutsidePages(of item: ATSPIItem, byPath: [String: ATSPIItem]) -> [ATSPIItem]? {
+        var holders: [ATSPIItem] = []
+        while holders.count < 500, let holder = byPath[holders.last?.parent ?? item.parent] {
+            holders.append(holder)
+            if isWindow(holder) { return holders }
+            if ATSPIRoles.ax(holder.role, states: holder.states)?.role == "AXWebArea" { return nil }
+        }
+        return nil
+    }
+
     /// Notices for the windows that opened or closed between `before` and `after`, as the Mac
     /// gives them: a window of the app that opened or closed, or the acted-on window `acted`
     /// closing.
