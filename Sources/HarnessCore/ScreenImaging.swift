@@ -5,8 +5,8 @@ import Foundation
 import HarnessProtocol
 import Synchronization
 
-/// Image work a platform does for device screenshots: scaling, cropping and marking them up, and
-/// reading the text in them.
+/// Image work a platform does for device screenshots: scaling and cropping them, and reading
+/// the text in them.
 public protocol ScreenImaging: Sendable {
     /// The screenshot `png` rendered as `request` asks.
     func render(_ png: Data, request: ScreenRender) throws -> RenderedScreen
@@ -29,17 +29,11 @@ public struct ScreenRender: Sendable {
     public var screenSize: CGSize
     /// The part of the screen to keep, in points; nil keeps it all.
     public var crop: CGRect?
-    /// Grid line spacing in points; nil draws no grid.
-    public var grid: Double?
-    /// Elements to number on the image; nil draws no labels.
-    public var labels: [UINode]?
 
-    public init(maxSize: Int, screenSize: CGSize, crop: CGRect? = nil, grid: Double? = nil, labels: [UINode]? = nil) {
+    public init(maxSize: Int, screenSize: CGSize, crop: CGRect? = nil) {
         self.maxSize = maxSize
         self.screenSize = screenSize
         self.crop = crop
-        self.grid = grid
-        self.labels = labels
     }
 }
 

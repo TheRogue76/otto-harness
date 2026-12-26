@@ -92,11 +92,6 @@ public final class ElementRegistry: @unchecked Sendable {
         return first != tag && first.isLetter && Int(ref.dropFirst()) != nil
     }
 
-    /// Forget apps that are no longer running.
-    public func prune(keeping running: Set<pid_t>) {
-        lock.withLock { apps = apps.filter { running.contains($0.key) } }
-    }
-
     private func evictOldest(_ refs: inout AppRefs) {
         let oldest = refs.byRef.sorted { $0.value.lastUsed < $1.value.lastUsed }.prefix(capacity / 5)
         for (ref, entry) in oldest {

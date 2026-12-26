@@ -30,8 +30,6 @@ public enum ElementAction: String, Codable, Sendable, CaseIterable {
     case setValue = "set-value"
     case focus
     case select
-    case increment
-    case decrement
     case scrollTo = "scroll-to"
     /// Inserts text at the focused element's cursor (or the selected element's).
     case type
@@ -187,21 +185,18 @@ public enum ActMethod: RPCMethod {
         /// For `select`: the option to choose in a pop-up button, menu button or combo box. Nil
         /// selects the element itself.
         public var option: String?
-        /// How many times for `increment` and `decrement`.
-        public var count: Int
         /// For type and key: send real keystrokes to the frontmost app instead of background events.
         public var real: Bool
 
         public init(
             target: Target, element: ElementSelector?, action: ElementAction, value: String? = nil,
-            option: String? = nil, count: Int = 1, real: Bool = false
+            option: String? = nil, real: Bool = false
         ) {
             self.target = target
             self.element = element
             self.action = action
             self.value = value
             self.option = option
-            self.count = count
             self.real = real
         }
 
@@ -212,7 +207,6 @@ public enum ActMethod: RPCMethod {
             action = try container.decode(ElementAction.self, forKey: .action)
             value = try container.decodeIfPresent(String.self, forKey: .value)
             option = try container.decodeIfPresent(String.self, forKey: .option)
-            count = try container.decodeIfPresent(Int.self, forKey: .count) ?? 1
             real = try container.decodeIfPresent(Bool.self, forKey: .real) ?? false
         }
     }

@@ -258,7 +258,7 @@ Progress:
   app's bus name and the window's object path), else the active one. Trees
   come from the cache, or a pipelined walk for apps without one, keep only
   what's showing, and map onto AX roles. `since` and `query` moved to the
-  core (`SnapshotNarrowing`), so Android targets on Linux have them too.
+  core, so Android targets on Linux had them too, until both went after 3.0.0.
   Calculator's whole window reads in about 12 ms.
 - Element actions through AT-SPI, with no mouse or keyboard: `press`
   (`DoAction`), `select` (the parent's `SelectChild`, else a press),
@@ -398,7 +398,7 @@ Progress:
   windows in front. See [platform quirks](/research/implementation-notes.md).
 - `screenshot --labels` falls back to a 100-point grid, as on the Mac
   (#133), when nothing in the window has a label or a large part of it
-  has none (2026-11-05).
+  has none (2026-11-05); labels and grid went after 3.0.0.
 - Typed text checked, as on the Mac (2026-11-05): after `type` (through
   AT-SPI or the real keyboard) and `paste`, with the change report on, the
   field's value is read from the settled tree, and a notice names the

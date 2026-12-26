@@ -237,10 +237,6 @@ final class WindowMarker {
     }
 }
 
-private extension Rect {
-    var cg: CGRect { CGRect(x: x, y: y, width: width, height: height) }
-}
-
 /// The ring just outside the window's edge, its glow, and the tab on its top edge; the parts of
 /// the window other windows cover are cut out.
 private struct MarkerView: View {

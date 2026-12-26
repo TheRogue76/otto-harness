@@ -505,13 +505,13 @@ private let window = WindowInfo(
 
 @Suite struct LineListReplyTests {
     private func items(_ count: Int, length: Int = 1) -> [CollectMethod.Item] {
-        (1...count).map { CollectMethod.Item(ref: "r\($0)", text: "Row \($0)" + String(repeating: "x", count: length), links: []) }
+        (1...count).map { CollectMethod.Item(ref: "r\($0)", text: "Row \($0)" + String(repeating: "x", count: length)) }
     }
 
     private let stood = " (read from where the list stood, not from its top: scroll it up and read again for anything above)"
 
     @Test func aListSaysHowManyAndWhyItStopped() {
-        let two = [CollectMethod.Item(ref: "r1", text: "a\n b", links: []), CollectMethod.Item(ref: "r2", text: "c", links: [])]
+        let two = [CollectMethod.Item(ref: "r1", text: "a\n b"), CollectMethod.Item(ref: "r2", text: "c")]
         #expect(Lines.items(two, stopped: "end", columns: nil, role: "AXGroup", until: nil) == "2 items, to the end of the list\(stood): r1 a | b; r2 c")
         #expect(Lines.items(two, stopped: "until", columns: ["K", "V"], role: "row", until: "c") == "2 rows, the last one holding the text: K | V; r1 a | b; r2 c")
         #expect(Lines.items([two[1]], stopped: "end", columns: nil, role: "row", until: "z").hasPrefix(#"1 row, to the end of the list, and none holds "z""# + stood))
@@ -521,7 +521,7 @@ private let window = WindowInfo(
     }
 
     @Test func aVeryLongItemIsCutNotDropped() {
-        let long = [CollectMethod.Item(ref: "r1", text: String(repeating: "x", count: 30_000), links: []), CollectMethod.Item(ref: "r2", text: "c", links: [])]
+        let long = [CollectMethod.Item(ref: "r1", text: String(repeating: "x", count: 30_000)), CollectMethod.Item(ref: "r2", text: "c")]
         let first = Lines.items(long, stopped: "end", columns: [], role: "row", until: nil)
         #expect(first.hasPrefix("2 rows, to the end of the list: r1 xxx") && first.contains("more characters)") && first.contains("(+1 more;"))
         #expect(Lines.items(Array(long.prefix(1)), stopped: "until", columns: [], role: "row", until: "x").contains(": r1 xxx"))
@@ -551,7 +551,7 @@ private let window = WindowInfo(
 
     @Test func whenAPlainReadIsntAllOfAList() {
         func result(_ role: String, table: ReadMethod.Table? = nil, notices: [Notice] = []) -> ReadMethod.Result {
-            ReadMethod.Result(app: app, window: window, element: UINode(ref: "e1", role: role), text: "x", links: [], table: table, notices: notices)
+            ReadMethod.Result(app: app, window: window, element: UINode(ref: "e1", role: role), text: "x", table: table, notices: notices)
         }
         let partial = Notice(kind: "partialList", message: "This reads a scrolling list, which shows only the rows on screen; `collect` scrolls it.")
         #expect(Lines.showsPartOfList(result("AXScrollArea", notices: [partial])))
@@ -586,7 +586,7 @@ private let window = WindowInfo(
 
     @Test func menusWindowsTabsAndClipboard() {
         func item(_ title: String, enabled: Bool = true, shortcut: String? = nil, separator: Bool = false, submenu: Bool = false) -> MenuMethod.Item {
-            MenuMethod.Item(title: title, enabled: enabled, shortcut: shortcut, mark: nil, isSeparator: separator, hasSubmenu: submenu, children: [])
+            MenuMethod.Item(title: title, enabled: enabled, shortcut: shortcut, mark: nil, isSeparator: separator, hasSubmenu: submenu)
         }
         let menu = MenuMethod.Result(app: app, items: [item("New", shortcut: "⌘N"), item("", separator: true), item("Open Recent", submenu: true), item("Save", enabled: false, shortcut: "⌘S")])
         #expect(Lines.menus(menu) == "New ⌘N | Open Recent › | Save ⌘S disabled")

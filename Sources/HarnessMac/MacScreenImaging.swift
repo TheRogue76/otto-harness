@@ -32,13 +32,6 @@ public struct MacScreenImaging: ScreenImaging {
         }
         let shownWidth = crop.map { CGFloat($0.width) } ?? request.screenSize.width
         let scale = shownWidth > 0 ? CGFloat(image.width) / shownWidth : captured
-        let origin = crop.map { CGPoint(x: $0.x, y: $0.y) } ?? .zero
-        if let spacing = request.grid {
-            image = ScreenshotService.draw(grid: CGFloat(spacing), on: image, scale: scale, origin: origin)
-        }
-        if let labels = request.labels {
-            image = ScreenshotService.draw(labels: labels, on: image, scale: scale, origin: origin)
-        }
         return RenderedScreen(png: try ScreenshotService.png(image), width: image.width, height: image.height, scale: Double(scale), crop: crop)
     }
 

@@ -16,11 +16,11 @@ package struct Collector {
     package struct Found {
         package var raw: RawNode
         package var text: String
-        package var links: [(node: RawNode, label: String?, url: String)]
+        /// Whether it is or holds a link, which counts even without a text.
+        package var hasLink: Bool
     }
 
     package var selector: ElementSelector
-    package var key: String?
     package var max: Int
     package var until: String?
     package var deadline: Date
@@ -60,22 +60,14 @@ package struct Collector {
         return found
     }
 
-    /// An item's text and links; a link item's own target comes first, and a table row's text is
-    /// its cells on one line.
+    /// An item's text, for a table row its cells on one line, and whether it has a link.
     package static func describe(_ raw: RawNode) -> Found {
-        var links = ReadText.links(in: raw)
-        if raw.role == "AXLink", let url = raw.url {
-            let text = ReadText.text(of: raw)
-            links.insert((raw, raw.label ?? (text.isEmpty ? nil : text), url), at: 0)
-        }
         let text = TableText.isRow(raw) ? TableText.text(of: raw) : ReadText.text(of: raw)
-        return Found(raw: raw, text: text, links: links)
+        return Found(raw: raw, text: text, hasLink: ReadText.hasLink(raw))
     }
 
-    /// What tells an item apart: the URL of its first link containing `key`, else a table row's
-    /// position in its table, the `table`th of those read, else its text, whatever its line breaks, and its element.
+    /// What tells an item apart: a table row's position in its table, the `table`th of those read, else its text, whatever its line breaks, and its element.
     package func identity(of found: Found, table: Int = 0) -> ItemTracker.Identity {
-        if let key, let link = found.links.first(where: { $0.url.contains(key) }) { return .unique("url " + link.url) }
         if countsRows, let index = found.raw.index, found.raw.role == "AXRow" { return .unique("row \(table) \(index)") }
         return .text(found.text.split(whereSeparator: \.isWhitespace).joined(separator: " "), keepsElements ? found.raw.key.map(ItemTracker.Key.init) : nil)
     }
@@ -84,7 +76,7 @@ package struct Collector {
     private func entries(in root: RawNode) -> [(found: Found, identity: ItemTracker.Identity)] {
         Self.places(in: root, matching: selector).compactMap { item, table in
             let found = Self.describe(item)
-            guard !found.text.isEmpty || !found.links.isEmpty else { return nil }
+            guard !found.text.isEmpty || found.hasLink else { return nil }
             return (found, identity(of: found, table: table))
         }
     }
@@ -224,7 +216,7 @@ package actor CollectMemory {
     /// The memory key for a session's collection from one list with one item selector.
     package static func key(owner: String, place: String, params: CollectMethod.Params) -> String {
         let item = params.item
-        return [owner, place, params.within ?? "", item.role ?? "", item.text ?? "", item.identifier ?? "", item.exact ? "exact" : "", params.key ?? ""]
+        return [owner, place, params.within ?? "", item.role ?? "", item.text ?? "", item.identifier ?? "", item.exact ? "exact" : ""]
             .joined(separator: "|")
     }
 

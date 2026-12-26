@@ -4,7 +4,7 @@ import CoreGraphics
 import Foundation
 import HarnessProtocol
 
-/// The text inside an element in reading order, and the links inside it.
+/// The text inside an element in reading order.
 package enum ReadText {
     /// Roles whose text runs on in the same line as their neighbours'.
     package static let inlineRoles: Set<String> = ["AXStaticText", "AXLink", "AXImage"]
@@ -86,20 +86,9 @@ package enum ReadText {
         return line + " " + text
     }
 
-    /// The links inside `node`, in reading order, each label and target once.
-    package static func links(in node: RawNode) -> [(node: RawNode, label: String?, url: String)] {
-        var found: [(node: RawNode, label: String?, url: String)] = []
-        var seen = Set<String>()
-        func visit(_ element: RawNode) {
-            if element.role == "AXLink", let url = element.url {
-                let inner = text(of: element)
-                let label = element.label ?? (inner.isEmpty ? nil : inner)
-                if seen.insert((label ?? "") + "\u{0}" + url).inserted { found.append((element, label, url)) }
-            }
-            element.children.forEach(visit)
-        }
-        node.children.forEach(visit)
-        return found
+    /// Whether `node` is a link that goes somewhere, or has one inside.
+    package static func hasLink(_ node: RawNode) -> Bool {
+        (node.role == "AXLink" && node.url != nil) || node.children.contains(where: hasLink)
     }
 
     /// Elements inside `node` that weren't read because a limit was reached.

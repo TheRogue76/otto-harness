@@ -13,7 +13,7 @@ public struct LinuxScreenImaging: ScreenImaging {
     }
 
     /// The screenshot cropped to `request.crop` at the captured resolution, then made to fit
-    /// `request.maxSize` on its longest edge, with labels and a grid drawn; `scale` is the result's
+    /// `request.maxSize` on its longest edge; `scale` is the result's
     /// pixels per point of what it shows.
     public func render(_ png: Data, request: ScreenRender) throws -> RenderedScreen {
         var image = try Self.decode(png)
@@ -36,16 +36,6 @@ public struct LinuxScreenImaging: ScreenImaging {
         }
         let shownWidth = crop?.width ?? Double(request.screenSize.width)
         let scale = shownWidth > 0 ? Double(image.width) / shownWidth : captured
-        let origin = (x: crop?.x ?? 0, y: crop?.y ?? 0)
-        if let spacing = request.grid {
-            Markup.draw(grid: spacing, on: &image, scale: scale, origin: origin)
-        }
-        if let labels = request.labels {
-            let boxes = labels.compactMap { node in
-                node.frame.map { Markup.Label(x: $0.x, y: $0.y, width: $0.width, height: $0.height, ref: node.ref) }
-            }
-            Markup.draw(labels: boxes, on: &image, scale: scale, origin: origin)
-        }
         return RenderedScreen(png: PNG.encode(image), width: image.width, height: image.height, scale: scale, crop: crop)
     }
 

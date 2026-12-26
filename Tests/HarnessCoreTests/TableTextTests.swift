@@ -60,7 +60,7 @@ import Testing
     }
 
     @Test func rowsAreToldApartByTheirPosition() {
-        let collector = Collector(selector: ElementSelector(role: "row"), key: nil, max: 10, until: nil, deadline: .distantFuture, seen: .init())
+        let collector = Collector(selector: ElementSelector(role: "row"), max: 10, until: nil, deadline: .distantFuture, seen: .init())
         let first = Collector.describe(row(4, [("Keyword 5", 0), ("", 100)]))
         let again = Collector.describe(row(4, [("Keyword 5", 0), ("85", 100)]))
         #expect(again.text == "Keyword 5 | 85")

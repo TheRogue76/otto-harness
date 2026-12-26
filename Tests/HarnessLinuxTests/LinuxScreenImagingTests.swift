@@ -33,28 +33,26 @@ struct LinuxScreenImagingTests {
         #expect(LinuxScreenImaging.match("nothing", exact: false, in: lines[0], pointsPerPixel: 1) == nil)
     }
 
-    @Test func rendersResizedCroppedAndLabeled() throws {
+    @Test func rendersResizedAndCropped() throws {
         let png = PNG.encode(Bitmap(width: 400, height: 800, color: .white))
         let imaging = LinuxScreenImaging(path: "/nonexistent")
         let whole = try imaging.render(png, request: ScreenRender(maxSize: 400, screenSize: CGSize(width: 400, height: 800)))
         #expect(whole.width == 200 && whole.height == 400)
         #expect(whole.scale == 0.5)
-        let node = UINode(ref: "a7", role: "AXButton", frame: Rect(x: 10, y: 10, width: 100, height: 40))
         let cropped = try imaging.render(png, request: ScreenRender(
-            maxSize: 0, screenSize: CGSize(width: 400, height: 800), crop: CGRect(x: 100, y: 200, width: 50, height: 60),
-            grid: 50, labels: [node]
+            maxSize: 0, screenSize: CGSize(width: 400, height: 800), crop: CGRect(x: 100, y: 200, width: 50, height: 60)
         ))
         #expect(cropped.width == 50 && cropped.height == 60)
         #expect(cropped.crop == Rect(x: 100, y: 200, width: 50, height: 60))
         #expect(cropped.scale == 1)
         let small = try imaging.render(png, request: ScreenRender(
-            maxSize: 400, screenSize: CGSize(width: 400, height: 800), crop: CGRect(x: 100, y: 200, width: 50, height: 60), labels: [node]
+            maxSize: 400, screenSize: CGSize(width: 400, height: 800), crop: CGRect(x: 100, y: 200, width: 50, height: 60)
         ))
         #expect(small.width == 50 && small.height == 60)
         #expect(small.scale == 1)
         #expect(small.crop == Rect(x: 100, y: 200, width: 50, height: 60))
         let long = try imaging.render(png, request: ScreenRender(
-            maxSize: 100, screenSize: CGSize(width: 400, height: 800), crop: CGRect(x: 0, y: 100, width: 400, height: 200), grid: 50
+            maxSize: 100, screenSize: CGSize(width: 400, height: 800), crop: CGRect(x: 0, y: 100, width: 400, height: 200)
         ))
         #expect(long.width == 100 && long.height == 50)
         #expect(long.scale == 0.25)

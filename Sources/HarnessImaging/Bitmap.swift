@@ -86,35 +86,6 @@ public struct Bitmap: Sendable, Equatable {
         }
         return Bitmap(width: right - left, height: bottom - top, pixels: out)
     }
-
-    /// Paints a rectangle of pixels, blending by the color's alpha and clipping to the image.
-    public mutating func fill(x: Int, y: Int, width fillWidth: Int, height fillHeight: Int, color: Color) {
-        let left = max(0, x), top = max(0, y)
-        let right = min(width, x + fillWidth), bottom = min(height, y + fillHeight)
-        guard right > left, bottom > top else { return }
-        let alpha = Int(color.alpha)
-        let source = [Int(color.red), Int(color.green), Int(color.blue)]
-        for row in top..<bottom {
-            var index = (row * width + left) * 4
-            for _ in left..<right {
-                for channel in 0..<3 {
-                    let below = Int(pixels[index + channel])
-                    pixels[index + channel] = UInt8((source[channel] * alpha + below * (255 - alpha) + 127) / 255)
-                }
-                pixels[index + 3] = UInt8(min(255, alpha + Int(pixels[index + 3]) * (255 - alpha) / 255))
-                index += 4
-            }
-        }
-    }
-
-    /// Draws a rectangle's outline `lineWidth` pixels thick, inside its bounds.
-    public mutating func stroke(x: Int, y: Int, width boxWidth: Int, height boxHeight: Int, lineWidth: Int, color: Color) {
-        let line = max(1, min(lineWidth, boxWidth, boxHeight))
-        fill(x: x, y: y, width: boxWidth, height: line, color: color)
-        fill(x: x, y: y + boxHeight - line, width: boxWidth, height: line, color: color)
-        fill(x: x, y: y + line, width: line, height: boxHeight - 2 * line, color: color)
-        fill(x: x + boxWidth - line, y: y + line, width: line, height: boxHeight - 2 * line, color: color)
-    }
 }
 
 extension Array {

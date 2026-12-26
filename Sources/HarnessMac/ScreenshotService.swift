@@ -7,7 +7,7 @@ import ScreenCaptureKit
 import UniformTypeIdentifiers
 import HarnessCore
 
-/// Captures exactly one window (never other apps' pixels), optionally cropped and labeled.
+/// Captures exactly one window (never other apps' pixels), optionally cropped.
 public enum ScreenshotService {
     public static func capture(_ params: ScreenshotMethod.Params) async throws -> ScreenshotMethod.Result {
         if params.target.androidDevice != nil { return try await AndroidService.screenshot(params) }
@@ -66,43 +66,9 @@ public enum ScreenshotService {
             notices.append(Notice(kind: "scaled", message: message))
         }
 
-        var targets: [UINode] = []
-        var grid = params.grid
-        if params.labels {
-            let snapshot = try await Snapshotter.snapshot(.init(target: Target(app: params.target.app, window: window.info.id), maxNodes: 400))
-            targets = TreeShaper.labelTargets(snapshot.root)
-            if grid == nil {
-                if targets.isEmpty {
-                    grid = 100
-                    notices.append(Notice(
-                        kind: "gridFallback",
-                        message: "Nothing in the window has a label to draw, so a 100-point grid shows its coordinates instead; click by them."
-                    ))
-                } else if let bare = TreeShaper.unlabeledArea(snapshot.root, targets: targets, width: space.size.width, height: space.size.height) {
-                    grid = 100
-                    let what = bare.role.hasPrefix("AX") ? String(bare.role.dropFirst(2)).lowercased() : bare.role
-                    notices.append(Notice(
-                        kind: "gridFallback",
-                        message: "Nothing is labeled in a large \(what) (\(bare.ref)), so a 100-point grid shows its coordinates; click there by them."
-                    ))
-                }
-            }
-        }
-
-        if let spacing = grid, spacing >= 10 {
-            image = draw(grid: CGFloat(spacing), on: image, scale: scale, origin: crop.map { CGPoint(x: $0.x, y: $0.y) } ?? .zero)
-        }
-
-        var labeled: [String] = []
-        if params.labels {
-            image = draw(labels: targets, on: image, scale: scale, origin: crop.map { CGPoint(x: $0.x, y: $0.y) } ?? .zero)
-            labeled = targets.map(\.ref)
-        }
-
         return ScreenshotMethod.Result(
             window: window.info, pngBase64: try png(image).base64EncodedString(), width: image.width,
-            height: image.height, scale: (Double(scale) * 1000).rounded() / 1000, crop: crop,
-            labeledRefs: labeled, notices: notices
+            height: image.height, scale: (Double(scale) * 1000).rounded() / 1000, crop: crop, notices: notices
         )
     }
 
@@ -232,97 +198,6 @@ public enum ScreenshotService {
         context.interpolationQuality = .high
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
         return context.makeImage()
-    }
-
-    static func draw(labels nodes: [UINode], on image: CGImage, scale: CGFloat, origin: CGPoint) -> CGImage {
-        let width = image.width
-        let height = image.height
-        guard let context = CGContext(
-            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ) else { return image }
-        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-        context.translateBy(x: 0, y: CGFloat(height))
-        context.scaleBy(x: 1, y: -1)
-
-        let accent = CGColor(red: 1, green: 0.16, blue: 0.55, alpha: 1)
-        let font = CTFontCreateWithName("Menlo-Bold" as CFString, max(10, 8 * scale), nil)
-        for node in nodes {
-            guard let frame = node.frame else { continue }
-            let box = CGRect(
-                x: (frame.x - origin.x) * scale, y: (frame.y - origin.y) * scale,
-                width: frame.width * scale, height: frame.height * scale
-            )
-            context.setStrokeColor(accent)
-            context.setLineWidth(max(1, scale * 0.75))
-            context.stroke(box)
-
-            let text = NSAttributedString(string: node.ref, attributes: [
-                .font: font, .foregroundColor: CGColor(red: 1, green: 1, blue: 1, alpha: 1),
-            ])
-            let line = CTLineCreateWithAttributedString(text)
-            let bounds = CTLineGetImageBounds(line, context)
-            let padding = max(3, 2 * scale)
-            let tag = CGRect(x: box.minX, y: box.minY, width: bounds.width + 2 * padding, height: bounds.height + 2 * padding)
-            context.setFillColor(accent)
-            context.fill(tag)
-            context.saveGState()
-            context.translateBy(x: tag.minX + padding, y: tag.maxY - padding)
-            context.scaleBy(x: 1, y: -1)
-            context.textPosition = .zero
-            CTLineDraw(line, context)
-            context.restoreGState()
-        }
-        return context.makeImage() ?? image
-    }
-
-    /// Lines every `spacing` window points, labeled with their window coordinates.
-    static func draw(grid spacing: CGFloat, on image: CGImage, scale: CGFloat, origin: CGPoint) -> CGImage {
-        let width = image.width
-        let height = image.height
-        guard let context = CGContext(
-            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ) else { return image }
-        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-        context.translateBy(x: 0, y: CGFloat(height))
-        context.scaleBy(x: 1, y: -1)
-
-        let line = CGColor(red: 0, green: 0.75, blue: 1, alpha: 0.45)
-        let font = CTFontCreateWithName("Menlo-Bold" as CFString, max(9, 7 * scale), nil)
-        let visible = CGSize(width: CGFloat(width) / scale, height: CGFloat(height) / scale)
-        func label(_ text: String, at point: CGPoint) {
-            let attributed = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: CGColor(red: 1, green: 1, blue: 1, alpha: 1)])
-            let rendered = CTLineCreateWithAttributedString(attributed)
-            let bounds = CTLineGetImageBounds(rendered, context)
-            let padding = max(2, 1.5 * scale)
-            let tag = CGRect(x: point.x, y: point.y, width: bounds.width + 2 * padding, height: bounds.height + 2 * padding)
-            context.setFillColor(CGColor(red: 0, green: 0.45, blue: 0.75, alpha: 0.85))
-            context.fill(tag)
-            context.saveGState()
-            context.translateBy(x: tag.minX + padding, y: tag.maxY - padding)
-            context.scaleBy(x: 1, y: -1)
-            context.textPosition = .zero
-            CTLineDraw(rendered, context)
-            context.restoreGState()
-        }
-        context.setStrokeColor(line)
-        context.setLineWidth(max(1, scale * 0.5))
-        var x = (origin.x / spacing).rounded(.up) * spacing
-        while x - origin.x < visible.width {
-            let pixel = (x - origin.x) * scale
-            context.strokeLineSegments(between: [CGPoint(x: pixel, y: 0), CGPoint(x: pixel, y: CGFloat(height))])
-            label("\(Int(bounded: x))", at: CGPoint(x: pixel + 2, y: 2))
-            x += spacing
-        }
-        var y = (origin.y / spacing).rounded(.up) * spacing
-        while y - origin.y < visible.height {
-            let pixel = (y - origin.y) * scale
-            context.strokeLineSegments(between: [CGPoint(x: 0, y: pixel), CGPoint(x: CGFloat(width), y: pixel)])
-            if y > 0 { label("\(Int(bounded: y))", at: CGPoint(x: 2, y: pixel + 2)) }
-            y += spacing
-        }
-        return context.makeImage() ?? image
     }
 
     static func png(_ image: CGImage) throws -> Data {

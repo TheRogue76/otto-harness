@@ -160,8 +160,6 @@ package enum ActionEffect {
             return ("noChange", "It may already have had focus.")
         case .element(.select):
             return ("noChange", "It may already have been selected.")
-        case .element(.increment), .element(.decrement):
-            return ("noChange", "It may be at its limit.")
         case .pointer(.drag):
             return ("noChange", "Nothing changed where the drag started or ended. The drop may need to be held longer first (drag <el> to <el> hold 1) or another spot; look at the destination.")
         case .element(.press), .pointer(.click), .pointer(.doubleClick), .pointer(.rightClick), .pointer(.longPress):

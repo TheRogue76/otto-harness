@@ -123,7 +123,7 @@ public enum AndroidService {
         let shaper = shaper(screen)
         let partial = ListHint.notice(for: raw, around: scroller(around: raw, in: tree)) { $0.actions.contains("scroll") ? .hidesMore(true) : nil }
         return ReadService.result(
-            raw, node: shaper.makeNode(raw, visible: raw.frame), app: screen.window.app, window: screen.window, ref: shaper.ref,
+            raw, node: shaper.makeNode(raw, visible: raw.frame), app: screen.window.app, window: screen.window,
             notices: [partial].compactMap(\.self)
         )
     }
@@ -433,8 +433,6 @@ public enum AndroidService {
             }
             try await AndroidInput.key(combo, screen: screen)
             performed = "pressed \(combo) on \(screen.device.name)"
-        case .increment, .decrement:
-            throw RPCError(code: RPCErrorCode.failed, message: "\(name) can't be stepped through adb; drag it with `drag`.")
         case .scrollTo:
             if inReach(target.frame, screen: screen) {
                 performed = "\(name) was already in view"
@@ -599,26 +597,12 @@ public enum AndroidService {
         let imaging = try ScreenImagingProvider.imaging()
         let png = try await screenshotPNG(screen)
         var request = ScreenRender(maxSize: params.maxSize, screenSize: screen.size)
-        var tree: RawNode?
         if let ref = params.element {
             let current = try await dump(screen)
-            tree = current
             guard let frame = try node(ref, in: current, screen: screen).frame?.intersection(screen.frame), !frame.isNull else {
                 throw RPCError(code: RPCErrorCode.failed, message: "\(ref) isn't on screen, so there's nothing to crop to.")
             }
             request.crop = frame
-        }
-        if let spacing = params.grid, spacing >= 10 {
-            request.grid = Double(spacing)
-        }
-        var labeled: [String] = []
-        if params.labels {
-            let current: RawNode
-            if let tree { current = tree } else { current = try await dump(screen) }
-            let shaped = shaper(screen, maxNodes: 400, maxDepth: 40).shape(current)
-            let targets = TreeShaper.labelTargets(shaped.root)
-            request.labels = targets
-            labeled = targets.map(\.ref)
         }
         let rendered: RenderedScreen
         do {
@@ -628,7 +612,7 @@ public enum AndroidService {
         }
         return ScreenshotMethod.Result(
             window: screen.window, pngBase64: rendered.png.base64EncodedString(), width: rendered.width,
-            height: rendered.height, scale: (rendered.scale * 1000).rounded() / 1000, crop: rendered.crop, labeledRefs: labeled, notices: []
+            height: rendered.height, scale: (rendered.scale * 1000).rounded() / 1000, crop: rendered.crop, notices: []
         )
     }
 

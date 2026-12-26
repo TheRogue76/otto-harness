@@ -47,10 +47,10 @@ struct ActivityDescriberTests {
 
         let shot = try #require(describe(
             "screenshot",
-            params: .object(["target": .object(["app": .string("Weather")]), "labels": .bool(true), "element": .string("e17")]),
+            params: .object(["target": .object(["app": .string("Weather")]), "element": .string("e17")]),
             result: .object(["window": calculatorWindow])
         ))
-        #expect(shot.summary == "screenshot of Calculator · e17 (labeled)")
+        #expect(shot.summary == "screenshot of Calculator · e17")
     }
 
     @Test func marksFailures() throws {

@@ -96,11 +96,6 @@ public enum AppBuilder {
         public var logPath: String
     }
 
-    /// Runs the build to the end, passing each line of output to `progress`.
-    public static func build(_ request: Request, progress: (@Sendable (String) -> Void)? = nil) throws -> Outcome {
-        try build(plan(request), progress: progress)
-    }
-
     /// Finds the project, the scheme and the platform to build for, without building.
     public static func plan(_ request: Request) throws -> Plan {
         var arguments = try container(for: request)

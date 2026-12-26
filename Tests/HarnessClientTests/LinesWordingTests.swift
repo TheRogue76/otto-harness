@@ -94,7 +94,7 @@ private func literals(in source: String) -> [String] {
 /// The files of the helper whose texts never reach a line: what asks the user something or shows
 /// them what agents do, spikes, commands Otto runs itself, and what answers parameters no line sends.
 private let unread: Set<String> = [
-    "HarnessPaths.swift", "TowerMethods.swift", "Activity.swift", "SnapshotMemory.swift", "SnapshotNarrowing.swift", "Spikes.swift", "SpikeOffSpace.swift",
+    "HarnessPaths.swift", "TowerMethods.swift", "Activity.swift", "Spikes.swift", "SpikeOffSpace.swift",
     "Permissions.swift", "LinuxPermissions.swift", "LinuxShortcuts.swift", "StartAtLogin.swift", "NotificationPrompt.swift", "LinuxHelper.swift",
     "TrayController.swift", "PairingCoordinator.swift", "Simctl.swift", "AgentClassifier.swift",
 ]

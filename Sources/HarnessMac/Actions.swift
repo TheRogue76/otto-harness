@@ -203,10 +203,6 @@ enum ElementResolver {
 }
 
 extension ActionService {
-    public static func act(_ params: ActMethod.Params) async throws -> ActionResult {
-        try await act(params, context: .unattended)
-    }
-
     public static func act(_ params: ActMethod.Params, context: ActionContext) async throws -> ActionResult {
         if params.target.androidDevice != nil { return try await AndroidService.act(params, context: context) }
         if params.action == .key, params.element == nil, params.target.simulatorDevice == nil {
@@ -408,15 +404,6 @@ extension ActionService {
             if selected.isSelected { setOutcome = .took }
         case .chooseFile:
             return try await chooseFile(params, context: context)
-        case .increment, .decrement:
-            let action = params.action == .increment ? "AXIncrement" : "AXDecrement"
-            guard target.raw.actions.contains(action) else {
-                throw RPCError(code: RPCErrorCode.failed, message: "\(name) can't \(params.action.rawValue).")
-            }
-            for _ in 0..<max(1, params.count) {
-                try check(AX.perform(target.element, action), doing: "\(params.action.rawValue) \(name)", notices: &notices)
-            }
-            performed = "\(params.action == .increment ? "incremented" : "decremented") \(name)\(params.count > 1 ? " ×\(params.count)" : "")"
         case .scrollTo where window.isSimulator:
             if SimulatorInput.inReach(target.visible, window: window) {
                 performed = "\(name) was already in view"
@@ -702,7 +689,7 @@ extension ActionService {
         }
         AX.setTimeout(target.element, seconds: window.isSimulator ? 8 : 2)
         let node = elementNode(target, window: window, app: app)
-        let needsEnabled: Set<ElementAction> = [.press, .setValue, .select, .increment, .decrement, .type]
+        let needsEnabled: Set<ElementAction> = [.press, .setValue, .select, .type]
         if needsEnabled.contains(params.action), target.raw.enabled == false {
             throw RPCError(code: RPCErrorCode.disabled, message: "\(describe(node)) is disabled, so nothing happened.")
         }

@@ -34,7 +34,6 @@ public enum MenuService {
         AX.setTimeout(appElement, seconds: 1.5)
         if params.extras == true {
             guard !params.path.isEmpty else { return try await MenuExtras.menu(params, app: app, appElement: appElement, context: context) }
-            if params.real == true { return try await MenuExtras.menu(params, app: app, appElement: appElement, context: context) }
             let turn = try await context.takeTurn()
             do {
                 var result = try await MenuExtras.menu(params, app: app, appElement: appElement, context: context)
@@ -55,7 +54,7 @@ public enum MenuService {
         let menu = place(params.path, in: app)
         try await untilLookedOver(MenuAge.shared.behind(in: menu), from: AX.children(menuBar), in: app, context: context)
         let reading = MenuAge.shared.began(menu)
-        let items = try items(at: params.path, from: AX.children(menuBar), in: app.name).map { item($0, depth: max(params.depth, 1)) }
+        let items = try items(at: params.path, from: AX.children(menuBar), in: app.name).map(item)
         MenuAge.shared.ended(reading)
         let isInFront = await AppControl.frontmostPID() == app.pid
         return MenuMethod.Result(app: app, items: items, notices: [behindNotice(items, appName: app.name, isInFront: isInFront)].compactMap(\.self))
@@ -64,8 +63,7 @@ public enum MenuService {
     /// That items are listed as disabled in an app that isn't in front, which can be the only reason;
     /// nil when none is, or the app is in front.
     static func behindNotice(_ items: [MenuMethod.Item], appName: String, isInFront: Bool) -> Notice? {
-        func hasDisabled(_ items: [MenuMethod.Item]) -> Bool { items.contains { (!$0.enabled && !$0.isSeparator) || hasDisabled($0.children) } }
-        guard !isInFront, hasDisabled(items) else { return nil }
+        guard !isInFront, items.contains(where: { !$0.enabled && !$0.isSeparator }) else { return nil }
         return Notice(kind: "disabledBehind", message: "\(appName) isn't in front, so some may be disabled only until menu brings it there.")
     }
 
@@ -178,18 +176,16 @@ public enum MenuService {
         throw RPCError(code: RPCErrorCode.invalidParams, message: "Give the menu path, e.g. File \"Export as PDF…\".")
     }
 
-    static func item(_ element: AXUIElement, depth: Int) -> MenuMethod.Item {
+    static func item(_ element: AXUIElement) -> MenuMethod.Item {
         let title = AX.string(element, "AXTitle") ?? ""
         let submenu = AX.children(element).first { AX.role($0) == "AXMenu" }
-        let children = depth > 1 ? (submenu.map { AX.children($0).map { item($0, depth: depth - 1) } } ?? []) : []
         return MenuMethod.Item(
             title: title,
             enabled: (AX.attribute(element, "AXEnabled") as? Bool) ?? true,
             shortcut: shortcut(element),
             mark: AX.string(element, "AXMenuItemMarkChar"),
             isSeparator: title.isEmpty && submenu == nil,
-            hasSubmenu: submenu != nil,
-            children: children
+            hasSubmenu: submenu != nil
         )
     }
 

@@ -18,12 +18,4 @@ public enum WindowTitles {
         let titles = containing.map { "\($0.id) “\($0.title)”" }.joined(separator: ", ")
         throw RPCError(code: RPCErrorCode.ambiguous, message: "Several windows of \(app) have “\(title)” in their titles: \(titles). Give more of the title, or a window ID.")
     }
-
-    /// The window ID a `-w` or `window` value means: a number as it is, otherwise the window with
-    /// that title, looked up with `windows`.
-    public static func resolve(_ value: String, app: String, connection: HarnessConnection) throws -> UInt32 {
-        if let id = UInt32(value) { return id }
-        let listed = try connection.call(WindowsMethod.self, .init(app: app))
-        return try id(of: value, in: listed.windows, app: app)
-    }
 }

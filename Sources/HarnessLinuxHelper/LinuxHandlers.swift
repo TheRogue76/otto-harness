@@ -97,14 +97,9 @@ enum LinuxHandlers {
             }
             return try await LinuxDesktop.windows(params)
         }
-        router.register(SnapshotMethod.self) { params, context in
-            try SnapshotNarrowing.check(params)
-            let full = if params.target.androidDevice != nil {
-                try await AndroidService.snapshot(params)
-            } else {
-                try await LinuxDesktop.snapshot(params)
-            }
-            return await SnapshotNarrowing.narrowed(full, params: params, owner: actionContext(context).owner)
+        router.register(SnapshotMethod.self) { params, _ in
+            if params.target.androidDevice != nil { return try await AndroidService.snapshot(params) }
+            return try await LinuxDesktop.snapshot(params)
         }
         router.register(FindMethod.self) { params, _ in
             if params.target.androidDevice != nil { return try await AndroidService.find(params) }

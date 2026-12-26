@@ -128,7 +128,6 @@ public enum ActivityDescriber {
         case ScreenshotMethod.name:
             var text = "screenshot of \(app ?? "an app")"
             if let element = params?["element"]?.stringValue { text += " · \(element)" }
-            if params?["labels"]?.boolValue == true { text += " (labeled)" }
             summary = text
             kind = "screenshot"
         case MenuMethod.name:

@@ -271,11 +271,6 @@ public final class DBusConnection: Sendable {
         state.withLock { $0.objects[path] = handler }
     }
 
-    /// Stops answering calls to an object path.
-    public func unexport(_ path: String) {
-        _ = state.withLock { $0.objects.removeValue(forKey: path) }
-    }
-
     /// Asks the bus to stop routing the signals `rule` matches.
     public func removeMatch(_ rule: String) async throws {
         _ = try await call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "RemoveMatch", [.string(rule)])

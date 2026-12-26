@@ -37,8 +37,7 @@ extension ReadService {
         let tableElement = TableHeaders.table(at: element)
         let rows: AXReader.RowsOutOfView = params.visible == true || tableElement != nil ? .skip : .last
         let raw = AXReader(maxNodes: 8000, maxDepth: 80, timeBudget: 5, valueLimit: limit, rowsOutOfView: rows).read(element)
-        var shaper = TreeShaper(space: window.space, maxNodes: 1, maxDepth: 0, ref: Snapshotter.registrar(for: app))
-        shaper.links = true
+        let shaper = TreeShaper(space: window.space, maxNodes: 1, maxDepth: 0, ref: Snapshotter.registrar(for: app))
         var notices = await Notices.collect(for: window.info) + [treeNotice].compactMap { $0 }
         var table: ReadMethod.Table?
         if let tableElement {
@@ -54,7 +53,7 @@ extension ReadService {
         } else {
             notices += [partialList(raw, element: element, window: window), params.visible == true ? TableText.rowsOutOfViewNotice(in: raw) : nil].compactMap { $0 }
         }
-        var outcome = result(raw, node: shaper.makeNode(raw, visible: visible), app: app, window: window.info, ref: shaper.ref, notices: notices)
+        var outcome = result(raw, node: shaper.makeNode(raw, visible: visible), app: app, window: window.info, notices: notices)
         if let table {
             outcome.table = table
             outcome.text = table.rows.map { $0.joined(separator: " | ") }.joined(separator: "\n")

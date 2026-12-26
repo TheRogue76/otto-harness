@@ -83,8 +83,7 @@ public enum LinuxDesktop {
         ) else {
             throw RPCError(code: RPCErrorCode.failed, message: "\(place.ref.name)'s window has no elements to show.")
         }
-        var shaper = TreeShaper(window: place.frame, maxNodes: max(params.maxNodes, 1), maxDepth: params.maxDepth, ref: registrar(place))
-        shaper.links = params.links == true
+        let shaper = TreeShaper(window: place.frame, maxNodes: max(params.maxNodes, 1), maxDepth: params.maxDepth, ref: registrar(place))
         let shaped = shaper.shape(raw)
         var notices = place.notices + place.positionNotices
         if shaped.omitted > 0 {
@@ -110,8 +109,7 @@ public enum LinuxDesktop {
             return FindMethod.Result(window: place.info, matches: Array(matches), notices: place.notices)
         }
         let raw = try await tree(of: place, limit: 8000, outOfView: true)
-        var shaper = TreeShaper(window: place.frame, maxNodes: 1, maxDepth: 0, ref: registrar(place))
-        shaper.links = params.links == true
+        let shaper = TreeShaper(window: place.frame, maxNodes: 1, maxDepth: 0, ref: registrar(place))
         let selector = ElementSelector(text: params.text, role: params.role, identifier: params.identifier, exact: params.exact)
         let hits = ElementSearch.search(raw, for: selector, clip: place.frame, limit: params.limit)
         return FindMethod.Result(
@@ -146,7 +144,7 @@ public enum LinuxDesktop {
         let shaper = TreeShaper(window: place.frame, maxNodes: 1, maxDepth: 0, ref: registrar(place))
         let lists = [await partialList(raw, in: place), params.visible == true ? TableText.rowsOutOfViewNotice(in: raw) : nil]
         return ReadService.result(
-            raw, node: shaper.makeNode(raw, visible: raw.frame), app: place.ref, window: place.info, ref: shaper.ref,
+            raw, node: shaper.makeNode(raw, visible: raw.frame), app: place.ref, window: place.info,
             notices: place.notices + place.positionNotices + lists.compactMap(\.self)
         )
     }

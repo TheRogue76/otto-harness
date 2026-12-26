@@ -677,10 +677,6 @@ public enum Spikes {
         return lines.joined(separator: "\n")
     }
 
-    static func normalize(_ text: String?) -> String {
-        (text ?? "").replacingOccurrences(of: "…", with: "...").trimmingCharacters(in: .whitespaces).lowercased()
-    }
-
     static func requireAccessibility() throws {
         guard AXIsProcessTrusted() else {
             throw RPCError(code: RPCErrorCode.permissionMissing, message: "the helper doesn't have Accessibility permission")
@@ -689,9 +685,5 @@ public enum Spikes {
 
     static func describe(_ rect: CGRect) -> String {
         "(\(Int(rect.minX)),\(Int(rect.minY)) \(Int(rect.width))x\(Int(rect.height)))"
-    }
-
-    static func describe(_ point: CGPoint) -> String {
-        "(\(Int(point.x)),\(Int(point.y)))"
     }
 }
