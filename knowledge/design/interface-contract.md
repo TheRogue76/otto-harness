@@ -1,81 +1,196 @@
 ---
 type: Design
 title: Interface contract and compatibility
-description: What agents and scripts can rely on from 1.0 (command, option, tool and parameter names, JSON fields, the via, effect, change and notice vocabularies, error and exit codes), how the CLI and MCP names line up, and how names change without breaking anyone.
-tags: [design, interface, compatibility, mcp, cli, errors, 1.0]
+description: "What agents, scripts and flows can rely on from 3.0 until 4.0: the three tools, the lines and how they name an element, a point and an address, the marks and outcomes of a reply, the eleven commands with their exit codes and JSON, the keys of a flow, and the effect, via, change, notice and error vocabularies; and how a name changes."
+tags: [design, interface, compatibility, mcp, cli, lines, flows, errors, 3.0]
 status: draft
-generated: { by: claude-code/claude-opus-5-5, at: 2026-10-14T21:00:00Z }
-sources:
-  - id: audit
-    resource: https://github.com/TheRogue76/macos-harness/issues/12
-    title: "Interface audit before 1.0 (#12)"
-    author: claude-code/claude-opus-5-5
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-26T08:30:00Z }
 ---
 
 # What's stable
 
-From 1.0, these change only in a major release:
+From 3.0, what this note lists changes only in a major release. The detail
+of each part is in the reference generated from the code:
+[the lines](../../docs/reference/lines.md), [the MCP server](../../docs/reference/mcp.md),
+[the command line](../../docs/reference/cli.md), all on one page in
+[the API at a glance](../../docs/reference/api.md).
 
-- CLI command and option names, and the meaning of their values.
-- MCP tool and parameter names.
-- Flow YAML keys ([flows](/design/flows.md)).
-- Field names in `--json` output and in the helper's JSON-RPC results.
-- The vocabularies below: `via`, `effect`, change kinds, notice kinds,
-  error codes and exit codes.
-- The shape of a snapshot line: `ref role "label" = value id=… url=… @x,y`
-  ([snapshot format](/design/snapshot-format.md)); `url=` came in 1.0.
+**Not covered**: the wording of replies, messages, notices and
+descriptions, the order of JSON fields, how long things take, how much a
+listing or a reply holds, and refs, which last as long as the app and the
+helper. A program reads marks, codes and kinds, not sentences. Hidden
+commands (`spike`, `parse`) and the helper's own socket protocol, which only
+an `otto` of the same build speaks, aren't covered either.
 
-Not covered: the wording of messages, notices, suggestions and text
-output, the order of JSON fields, how long things take, and the refs
-themselves (they last as long as the app and the helper). Agents should
-read codes and kinds, not parse sentences.
+**Additions come in any minor release**: a new line, option, command, tool
+parameter, flow key, JSON field, notice kind, `via` value or error code. So
+a client ignores what it doesn't know.
 
-Additions don't need a major release: new commands, tools, optional
-options and parameters, JSON fields, notice kinds, `via` values and error
-codes can come in any minor release, so clients ignore what they don't
-know.
+# The three tools
 
-# Renames and removals
+| Tool | Parameters |
+|---|---|
+| `look` | `app`, `window`, `find`, `inside`. With no `app`, the running apps |
+| `do` | `lines` (required; a text with one command a line, or a list with one command each), `app`, `window` |
+| `see` | `app` (required), `window`, `on` |
 
-A rename keeps the old name working as a hidden alias until the next major
-release. Using it prints a note: on stderr for the CLI, after the result
-text for MCP. Removals and the end of aliases are listed in the release
-notes of the major release that makes them.
+- `look` and `see` are marked read only, `do` isn't, and all three are
+  marked to be always loaded. With `--no-pictures` there is no `see`.
+- `app` is a name, a bundle ID, a process ID or an app's path;
+  `sim:<device>` a simulator and `android:<device>` an emulator or phone,
+  where `booted` is the only one running. `window` is an ID or part of a
+  title, by default the focused window.
+- A call without `app` runs only the lines that work in none: `clipboard`,
+  `build`, `build status`, `record stop`, `record frames`, `device list`,
+  `wait <seconds>` and `help`.
+- A parameter a tool doesn't have, or an empty one, is refused.
 
-Agents that know the MCP tools reach for them on the command line, so
-`otto act <action> …` (and `act <ref> <action> …`) runs the action's own
-command, `otto act` alone and `help act` explain this, and an unknown
-command names the nearest one instead of a parser error
-([#184](https://github.com/TheRogue76/otto-harness/issues/184)). These
-aren't renames, so they print no note.
+# The lines
 
-Renamed in 0.10 by the audit[^audit]:
+A line is a command word and what it needs. The words, with their forms and
+options as the [reference](../../docs/reference/lines.md) gives them:
 
-| Old | New | Why |
-| --- | --- | --- |
-| `record start --max` | `--max-seconds` | Matches MCP's `max_seconds` |
-| MCP `record` `path` | `out` | Matches the CLI's `--out` (and `screenshot --out`) |
-| `build --sim` | `--device` | Matches MCP's `device`, flows' `device` and the `sim` commands |
+| For | Words |
+|---|---|
+| Looking | `look`, `find`, `read`, `see`, `menus`, `windows`, `tabs`, `clipboard` |
+| Waiting and checking | `wait`, `expect` |
+| Acting on an element | `press`, `select`, `set`, `focus`, `type`, `key`, `paste`, `choose-file`, `scroll-to` |
+| The pointer | `click`, `hover`, `long-press`, `scroll`, `swipe`, `drag` |
+| Menus, windows and tabs | `menu`, `window`, `tab`, `close-tab`, `reload` |
+| Apps | `launch`, `quit` |
+| Devices, builds and films | `device`, `build`, `record` |
+| Help | `help` |
 
-# CLI and MCP names that differ on purpose
+- **Lines that read** wait for the window to settle first; the others answer
+  as soon as their own outcome is known
+  ([when an action answers](/design/actions.md)).
+- **A failed line stops the lines after it**, which aren't run.
+- **A text runs to the end of its line** as it is written. When the whole of
+  it is in double quotes they are taken off, and `\n`, `\t`, `\"` and `\\`
+  are read. A quote left open is refused.
+- **Options** are words, or `name=value` with a value in double quotes when
+  it holds spaces: `launch new arg="--name=My app"`. One the line doesn't
+  have is refused.
+- **`real`** after `click`, `scroll`, `type`, `key` or `menu` asks for the
+  user's own mouse or keyboard.
 
-| CLI | MCP |
-| --- | --- |
-| `click --right`, `click --count 2` | `pointer` `action` = right-click, double-click |
-| `scroll --down/--up/--left/--right` (pixels) | `pointer` `dy`/`dx` (negative dy scrolls down) |
-| `swipe --left/--right/--up/--down` (points) | `pointer` `dx`/`dy` |
-| `hover --dwell`, flows' `dwell` | `pointer` `hold` |
-| `menu-select --no-activate` | `activate=false` |
-| `sim status-bar --clear` | `simulator` `operation=clear` |
-| `build --run` | `build` `run=true`, then `build_status` |
+## An element
 
-Everything else uses the same name, with `-` in the CLI where MCP has `_`.
+Every line that takes an element takes each of these, as a listing prints
+them:
 
-Added in 3.0, all optional: `option` on `select` (`act` `option`, CLI
-`--option`), the action `choose-file` (its path is `value`; CLI
-`choose-file <path>`; an option isn't sent to a helper of another version, which
-could ignore it), `row` in a match of `find`, and `started` in the result
-of `collect`: `top`, `continued` or `stood`.
+| Form | Names |
+|---|---|
+| `k12` | The element a listing gave this ref |
+| `"Save"` | The one whose label or value holds the text; one that is exactly the text comes first |
+| `button "Save"` | The same, among elements of that role |
+| `#save-button`, `button #save-button`, `#"my id"` | The one with that identifier |
+| `exactly "Save"`, `button exactly "Save"` | The one whose whole label, value or identifier is the text, and no longer one |
+
+When several fit equally well it is an error (1009), never a guess. Two forms are for some
+lines only: a role alone (`expect row count 3`, `read every article`), and
+`ocr "Total"`, a text drawn in the window's pixels, in `expect` and in the
+pointer's lines.
+
+## A point
+
+`120,45`, in the lines of the pointer, is a pixel of the last picture this
+session took of the window. It is refused when there is no picture, and once
+the window has another size. In a flow it is a point of the window, from its
+top-left corner.
+
+## An address
+
+`launch` takes web addresses with their scheme (`https://example.com`) and
+paths; a path that isn't whole starts from the caller's folder, or the flow's.
+
+# Replies
+
+Each line gets one line back, in order. It starts with a mark:
+
+| Mark | Meaning |
+|---|---|
+| `=` | It ran. What follows is what changed, or what was asked for |
+| `!` | It failed, and why, or it wasn't run because a line before it failed |
+| `~` | A change that landed after a reply had been given |
+
+**An action has one of three outcomes**, given as `effect` in the JSON and in
+words in the reply:
+
+| `effect` | Meaning |
+|---|---|
+| `confirmed` | The window changed, or the action's own result was read back: the value a `set` left, the window a `window` line was for. What is as asked already counts |
+| `unverifiable` | It was delivered and nothing has shown yet, or it may have worked without anything to see, or a `set` left a value that isn't what was asked and may still be right |
+| `noChange` | It was delivered and nothing changed once the window had settled, or the app put its own value back. Never in a reply given before that |
+
+An action whose own result turns out not to be there, such as a value that
+didn't take or a window that didn't come forward, fails (1003); that is no
+`noChange`.
+
+# The command line
+
+Eleven commands:
+
+| Command | Options |
+|---|---|
+| `look` | `-a`/`--app`, `-w`/`--window`, `--find`, `--inside`, `--json` |
+| `do [<line> …]` | `-a`/`--app`, `-w`/`--window`, `--json`; without lines, those of standard input |
+| `see` | `-a`/`--app`, `-w`/`--window`, `--on`, `-o`/`--out`, `--json` |
+| `flow run <paths>` | `--var name=value`, `--junit`, `--artifacts`, `--record off\|failures\|always`, `--json` |
+| `flow check <paths>` | `--var` |
+| `flow export <session>` | `--name`, `--out`, `--journal` |
+| `journal [<session>]` | `--limit`, `--json` |
+| `doctor` | `--report`, `--out`, `--include-titles`, `--json` |
+| `setup [<agent>]` | `--yes` |
+| `permissions [status\|grant\|reset] [<item>]` | `--yes`, `--json` |
+| `stop`, `resume` | `--json` |
+| `mcp` | `--background-only`, `--no-pictures` |
+
+Three environment variables: `OTTO_BACKGROUND_ONLY=1` does for the commands
+what `--background-only` does for the server; `OTTO_LAUNCH=child` and
+`OTTO_AUTO_APPROVE=1` are for CI ([flows](/design/flows.md)). The policy file
+is `~/.config/otto/policy.yaml`, with `blocked`, `read_only` and
+`background_only` ([policy](/design/journal-and-policy.md)).
+
+## Exit codes
+
+| Code | When |
+|---|---|
+| 0 | Every line ran; the command did what it was asked |
+| 1 | The first line that failed was carried out and failed; a flow failed; any other error |
+| 64 | The first line that failed couldn't be read, or an option or command couldn't |
+
+## JSON
+
+`look`, `do` and `see` print a list with one result for each line:
+
+| Field | Holds |
+|---|---|
+| `line` | The line; absent when the call was refused whole |
+| `status` | `ran`, `failed` or `notRun` |
+| `reply` | What the line answered, without its mark |
+| `result` | The helper's result: for an action `app`, `window`, `element`, `performed`, `via`, `changes`, `moreChanges`, `notices`, `effect`, `suggestion`, `following`, `focus`; for a line that reads, what it read |
+| `path` | The file a picture was saved in |
+| `error` | `code` and `message` |
+| `later` | The changes that landed after the reply |
+
+`flow run --json` prints a result for each flow (`name`, `path`, `passed`,
+`skipped`, `milliseconds`, `failure`, `artifacts`) with its `steps`
+(`phase`, `index`, `summary`, `status` as `passed`, `failed` or `skipped`,
+`message`, `milliseconds`, and `effect` for an action). The other commands
+print the object they are about, and any of them that fails prints
+`{"error": {"code", "message"}}`.
+
+# Flows
+
+| Where | Keys |
+|---|---|
+| The file | `name`, `app`, `vars`, `policy` (`blocked`, `read_only`, `background_only`), `private`, `platforms`, `min_macos`, `skip_if_running`, `setup`, `steps`, `teardown` |
+| A step | A line; or `do` with a line, or `shell` with a command, and beside it `app`, `window`, `as`, `only_if`, `if_launched`, `refused`, `platform` |
+
+`${name}` is a variable anywhere; `${home}` and `${flow_dir}` are there
+already. A key there isn't, and a line that can't be read, are errors. What
+each key means is in [the guide](../../docs/flows.md).
 
 # Vocabularies
 
@@ -84,120 +199,130 @@ of `collect`: `top`, `continued` or `stood`.
 How an action reached the app.
 
 | Value | Meaning |
-| --- | --- |
-| `AX` | An accessibility action or attribute |
+|---|---|
+| `AX` | An accessibility action or attribute, on the Mac |
 | `AX (the on-screen keyboard)` | A simulator key pressed on iOS's on-screen keyboard |
 | `background keys` | Key events posted to the app without bringing it to the front |
 | `background click`, `background scroll` | Mouse events posted to the window without moving the cursor ([S9](/research/s9-background-clicks.md)) |
 | `real input` | The real mouse and keyboard, with the guard rails |
+| `at-spi` | An accessibility action, on Linux |
+| `virtual-pointer`, `virtual-keyboard` | The desktop's own input, on Linux |
+| `dbusmenu`, `status-notifier` | A tray icon's menu, or the icon itself, on Linux |
 | `adb` | An Android `input` command |
-
-## effect
-
-Whether the action's result was seen ([actions](/design/actions.md)):
-
-| Value | Meaning |
-| --- | --- |
-| `confirmed` | The window changed, or the action's own result was read back: the value a `set-value` left, the window a `window` action was for |
-| `noChange` | It was delivered and nothing changed once the window had settled, or the app put its own value back (`valueReverted`). Never in a reply given before that |
-| `unverifiable` | It was delivered and nothing has shown yet, or it may have worked without anything to see, or a set left a value that isn't what was asked and may still be right |
-
-An action whose own result turns out not to be there (a value that didn't
-take, a window that didn't come forward) is an error with code 1003, not
-`noChange`. In the JSON of `steps` and `flow run`, an action step that was
-delivered has `status` `passed` and the action's `effect`; other steps have
-no `effect`.
 
 ## Change kinds
 
-`added`, `removed`, `changed`, in action results and `snapshot --since last`.
+`added`, `removed` and `changed`, in `changes`.
 
 ## Notice kinds
 
-| Kind | Where | Meaning |
-| --- | --- | --- |
-| `systemDialog` | snapshot | A system dialog is in front |
-| `notFrontmost` | snapshot | The app isn't frontmost |
-| `sheet` | snapshot | A sheet is open on the window |
-| `minimized` | snapshot | The window is minimized |
-| `otherSpace` | snapshot | The window is on a Space (desktop) that isn't showing: reading and background input work, real input doesn't (1.0) |
-| `secureInput` | snapshot | Secure Input is on; typed keys will be blocked |
-| `truncated` | snapshot | Limits left elements out |
-| `offscreen` | snapshot | Elements are scrolled out of view |
-| `fullSnapshot` | snapshot | `--since last` had nothing to compare with |
-| `query` | snapshot | `--query` narrowed the tree |
-| `treeEnabled`, `treeHidden` | look | A Chromium app's tree was switched on, or stays hidden. Since 3.0 a browser's page counts as hidden only after 2 s without elements, and not behind a dialog |
-| `tabChanged` | look, action | The browser tab showing isn't the one that showed after the session's last action in that window (3.0) |
-| `coveredPage` | look, action | Other windows hide all of a browser's window, so its page may have stopped drawing; not in a Chromium browser that `launch` started, and once while it stays covered (3.0) |
-| `toolbarOnly` | find, wait | Text is only in a browser's own toolbar, tabs or address bar, not the page; a wait doesn't count it (1.3) |
-| `gridFallback` | screenshot | `--labels` drew a coordinate grid where a large part has nothing labeled (1.2) |
-| `simulatorLoading` | snapshot | Device Hub doesn't list the simulator's elements yet |
-| `blank` | screenshot | The image is blank |
-| `scaled` | screenshot | The window is larger than the cap, so the image isn't one pixel per point; it gives the scale for `pointer` (1.3) |
-| `windowOpened`, `windowClosed` | action | A window opened or closed |
-| `stillOpen` | action | A window asked to close is still open |
-| `clipboardChanged` | action | The clipboard changed while pasting, so it wasn't put back |
-| `pasteTyped` | action | The desktop can't lend the clipboard for a paste (GNOME, KDE), so the text was typed instead |
-| `screenLocked` | launch | The screen is locked, so the app's windows won't show until it's unlocked |
-| `launchArgumentsIgnored` | launch | The app was already running, so launch arguments, environment and presets weren't applied |
-| `activated` | action | The app was brought to the front |
-| `raisedByFocus` | action | The window was focused because the app can't raise it |
-| `fieldHoldsText` | action | Nothing else changed after `type` or `paste`, but the field's value holds the text, so it's confirmed |
-| `fieldUnreadable` | action | Nothing visible changed and the field's value can't be read, so the result is unverifiable |
-| `outsideTree` | action | The field that took the text isn't inside the window `find` reads |
-| `opened` | launch | Where a running browser opened the files or URLs: the window and the showing tab's ref |
-| `partialList` | read | Only part of a list's items was read, the list itself or one inside what was read; `collect` reads all of it. Since 3.0 only when items are known to be missing, and on simulators and Android too |
-| `notFromTop` | collect | The list couldn't be scrolled up to its top, so reading started where it stood (3.0) |
-| `keyboardHidden` | action | On Android, the keyboard covered the element, so it was hidden with Back before the tap (2.2) |
-| `rowsOutOfView` | snapshot, read | Tables showed only their rows on screen (snapshots, `read --visible`); `read` on the table or `collect --role row` gets the rest (2.2) |
-| `incompleteRows` | read | Some of a table's rows came back without all their cells, left empty in place (2.2) |
-| `tableItems` | collect | The items are cells or text inside a table; `--role row` returns whole rows (2.2) |
-| `keyWindow` | action | The named window was made the app's focused window before keys went to it, or (with no window named) keys went to another window of the app |
-| `ownCopy` | launch | On Linux: the app didn't hand a file over to the copy that runs, and this is another one (3.0) |
-| `openedElsewhere` | launch | On Linux: the browser put the tab in a window another session works in, by itself (3.0) |
-| `stillOpening` | launch | On Linux: the command that was to have a running app open a file neither ended nor showed a window (3.0) |
-| `launchOptionsIgnored` | launch | Options that do nothing on Linux: `appearance`, `language`, `locale`, and `activate` for a running app (3.0) |
-| `userInWindow` | action | The user was working in another window of the app in front, so the keys waited for a pause; it says whether that window got them back or they had gone elsewhere since (3.0) |
-| `addressNotLoaded` | action | The text stands in a browser's address bar, but no page was loaded; the action is `unverifiable` (3.0) |
-| `panel` | action | Keys went to an open file panel's process |
-| `editing` | action | A text field holds the value `set-value` gave it and nothing outside it changed, so the app may save it only when editing ends. Before 3.0 it came with every set |
-| `unconfirmed` | action | The app didn't confirm the action |
-| `pixelsOnly` | action | Only the pixels changed |
-| `appQuit` | action | The app quit after the action closed its last window (3.0) |
-| `typedTextMissing` | action | The field read back after `type` or `paste` lacks some of the characters (1.2) |
-| `dialogInFront` | action | `window activate` brought the window forward, and a sheet or dialog of the same app has the focus in front of it (3.0) |
-| `valueReverted` | action | The element took the value `set-value` gave it, then went back to what it held or was emptied (3.0) |
-| `focusUnknown` | action | Accessibility didn't know the focus, so keys went to the window wherever the caret is (1.2) |
-| `changedOutOfView` | action | Elements scrolled out of view changed, and nothing in view did |
-| `backgroundNoEffect` | action | A background click or scroll couldn't be sent, or a background right-click opened no menu, so the real mouse was used (before 0.10: it changed nothing) |
-| `backgroundSkipped` | action | The target ignores background clicks (text inputs, sheets), so the real mouse was used |
-| `backgroundUnconfirmed` | action | A background click showed no effect and wasn't repeated; repeat it with `--real` if it didn't take |
-| `backgroundOff` | action | The user turned off clicks and scrolls in the background (menu bar settings), so the real mouse was used |
-| `cursor` | action | The cursor stays over a hover target |
-| `backgroundOnly` | action | Agents work in the background only, so `menu-select` didn't bring the app forward (1.0) |
-| `waitedForInput` | action | Waited for another session's real input |
-| `pageLoaded` | `go`, `open` | After a reply that the page was still loading: it has loaded, or the tab kept what it had (3.0) |
-| `modifiers` | action | A stuck modifier was released first |
-| `frontRestored` | action | The front app was given back |
-| `menuOpen`, `menuStayedOpen`, `noMenu`, `windowNotMenu`, `userTyped` | menu bar extras | What a menu bar extra did |
-| `hiddenExtras` | menu bar extras | The extras macOS hid behind « were shown to reach one (1.2) |
-| `secure` | Android | A password field; typed text isn't shown |
-| `longPress` | Android | A right-click became a long press |
-| `deviceHub`, `deviceHubRestarted` | simulator | Device Hub couldn't show a booted simulator, or was restarted |
+Notices are in a result's `notices`, each with a `kind` and a `message`.
+
+Of a window that was read:
+
+| Kind | Meaning |
+|---|---|
+| `systemDialog` | A system dialog is in front |
+| `notFrontmost` | The app isn't frontmost |
+| `sheet` | A sheet is open on the window |
+| `minimized` | The window is minimized |
+| `otherSpace` | The window is on a Space (desktop) that isn't showing: reading and background input work, real input doesn't |
+| `secureInput` | Secure Input is on; typed keys will be blocked |
+| `truncated` | Limits left elements out |
+| `offscreen` | Elements are scrolled out of view |
+| `rowsOutOfView` | A table shows only its rows on screen; `read` gives the rest |
+| `partialList` | Only part of a list's items was read; `read` on the list gives all of them |
+| `notFromTop` | The list couldn't be scrolled up to its top, so reading started where it stood |
+| `incompleteRows` | Some of a table's rows came back without all their cells, left empty in place |
+| `tableItems` | The items read are cells or text inside a table, not its rows |
+| `listStuck` | The list didn't scroll on through accessibility, so only what it held was read (Linux) |
+| `treeEnabled`, `treeHidden` | A Chromium app's tree was switched on, or stays hidden: a browser's page counts as hidden after 2 s without elements |
+| `toolbarOnly` | The text is only in a browser's own toolbar, tabs or address bar, not in the page |
+| `tabChanged` | The browser tab showing isn't the one that showed after the session's last action in that window; with an action too |
+| `coveredPage` | Other windows hide all of a browser's window, so its page may have stopped drawing; with an action too |
+| `windowRelative` | Positions are the window's own, since the desktop doesn't say where windows are (Linux) |
+| `simulatorLoading` | Device Hub doesn't list the simulator's elements yet |
+| `secure` | A password field; its text isn't shown (Android) |
+
+Of a picture:
+
+| Kind | Meaning |
+|---|---|
+| `blank` | The picture is blank |
+| `scaled` | The picture is smaller than the window, by the scale it gives |
+| `covered` | The picture shows another app's window in front (Sway) |
+
+Of an action:
+
+| Kind | Meaning |
+|---|---|
+| `windowOpened`, `windowClosed` | A window opened or closed |
+| `stillOpen` | A window asked to close is still open |
+| `appQuit` | The app quit after the action closed its last window |
+| `dialogInFront` | The window came forward, and a sheet or dialog of the same app has the focus in front of it |
+| `activated` | The app was brought to the front |
+| `raisedByFocus` | The window was focused because the app can't raise it |
+| `frontRestored` | The front was given back |
+| `cursor` | The cursor stays over a hover target |
+| `editing` | A text field holds the value `set` gave it and nothing outside it changed, so the app may take it only when editing ends |
+| `valueReverted` | The element took the value, then went back to what it held or was emptied |
+| `addressNotLoaded` | The text stands in a browser's address bar, but no page was loaded |
+| `fieldHoldsText` | Nothing else changed after `type` or `paste`, but the field holds the text |
+| `fieldUnreadable` | Nothing visible changed and the field's value can't be read |
+| `typedTextMissing` | The field lacks some of the characters typed or pasted |
+| `outsideTree` | The field that took the text isn't inside the window `find` reads |
+| `focusUnknown` | Accessibility didn't know the focus, so keys went to the window wherever the caret is |
+| `keyWindow` | The window was made the app's focused one before keys went to it, or keys went to another window of the app |
+| `userInWindow` | The user was working in another window of the app, so the keys waited for a pause |
+| `userTyped` | The user typed while the keys were elsewhere, or while a menu was open |
+| `panel` | Keys went to an open file panel's process |
+| `clipboardChanged` | The clipboard changed while pasting, so it wasn't put back |
+| `pasteTyped` | The desktop can't lend the clipboard, so the text was typed instead (GNOME, KDE) |
+| `changedOutOfView` | Elements scrolled out of view changed, and nothing in view did |
+| `pixelsOnly` | Only the pixels changed |
+| `unconfirmed` | The app didn't confirm the action |
+| `backgroundUnconfirmed` | A background click or scroll showed no effect and wasn't repeated |
+| `backgroundNoEffect` | A background click or scroll couldn't be sent, or a right-click opened no menu, so the real mouse was used |
+| `backgroundSkipped` | The target ignores background clicks, so the real mouse was used |
+| `backgroundOff` | The user turned background clicks and scrolls off, so the real mouse was used |
+| `backgroundOnly` | Agents work in the background only, so a menu command didn't bring the app forward |
+| `waitedForInput` | It waited for another session's real input |
+| `modifiers` | A stuck modifier was released first |
+| `menuOpen`, `menuStayedOpen`, `noMenu`, `windowNotMenu` | What a menu bar extra did |
+| `hiddenExtras` | The extras macOS hid behind « were shown to reach one |
+| `floated`, `scratchpad` | The window floats now, or went to the scratchpad (Sway) |
+| `keyboardHidden` | The keyboard covered the element, so it was hidden first (Android) |
+| `longPress` | A right-click became a long press (Android) |
+| `deviceHub`, `deviceHubRestarted` | Device Hub couldn't show a booted simulator, or was restarted |
+| `failed` | An action that had answered failed after all |
+
+Of a launch:
+
+| Kind | Meaning |
+|---|---|
+| `opened` | Where a running browser opened the files or addresses: the window and the showing tab's ref |
+| `launchArgumentsIgnored` | The app was already running, so the options weren't applied |
+| `napArgumentDropped` | The app quit when it was started with App Nap off, so it was started again without that |
+| `noWindow` | The app started and showed no window in time (Linux) |
+| `ownCopy` | The app didn't hand the file over to the copy that runs, and this is another one (Linux) |
+| `openedElsewhere` | The browser put the tab in a window another session works in, by itself (Linux) |
+| `stillOpening` | The command that was to have a running app open a file neither ended nor showed a window (Linux) |
+| `launchOptionsIgnored` | Options that do nothing on Linux: `appearance`, `language`, `locale`, and `activate` for a running app |
+| `screenLocked` | The screen is locked, so the app's windows won't show until it's unlocked |
 
 ## Error codes
 
-The CLI prints the code with `--json`; MCP tool errors end with
-`(error N)`.
+`--json` gives the code with the message. The text of a reply, over MCP
+too, is the message alone.
 
 | Code | Name | Meaning |
-| --- | --- | --- |
-| -32700, -32600, -32601, -32602, -32603 | JSON-RPC | Parse error, invalid request, unknown method, invalid parameters, internal error |
+|---|---|---|
+| -32700, -32600, -32601, -32602, -32603 | JSON-RPC | Parse error, invalid request, unknown method, invalid parameters (a line that can't be read), internal error |
 | 1001 | pairingDenied | The user declined or hasn't answered the pairing prompt |
-| 1002 | permissionMissing | The helper lacks a macOS permission |
+| 1002 | permissionMissing | The helper lacks a permission of the system |
 | 1003 | failed | Valid, but couldn't be carried out (the catch-all) |
 | 1004 | stoppedByUser | The user stopped this agent |
-| 1005 | blockedByPolicy | The policy file blocks the app or makes it read-only |
+| 1005 | blockedByPolicy | The policy blocks the app, makes it read-only, or keeps agents in the background |
 | 1006 | windowClaimed | Another session is working in the window |
 | 1007 | inputBusy | Other sessions held the real mouse and keyboard too long |
 | 1008 | notFound | Nothing matched the element, menu item or text named |
@@ -205,16 +330,13 @@ The CLI prints the code with `--json`; MCP tool errors end with
 | 1010 | disabled | The element, menu item or extra is disabled |
 | 1011 | timedOut | The client stopped waiting for the helper; the request may still finish |
 
-1008–1011 came in 0.10; before, those cases were 1003. A timed-out MCP
-call is no longer sent again on a new connection, since repeating an
-action the helper may still finish could do it twice.
+# How a name changes
 
-## Exit codes
+Within 3.x a new name is added beside the old one, which goes on working as a
+hidden alias: it is no longer in the help, the descriptions or the
+reference, and using it says what to write instead, on standard error for a
+command, a note in the reply for a line. The old one ends with the next major
+release, whose notes name it. Nothing of it stays in the code then.
 
-| Code | When |
-| --- | --- |
-| 0 | Success |
-| 1 | An error was reported (`--json` prints `{"error": {"code", "message"}}`), or a check failed: a flow, a `wait` that timed out, a failed build |
-| 64 | Usage error: unknown or invalid options |
-
-[^audit]: Interface audit before 1.0 (#12)
+What 3.0 ended is in [Moving to Otto 3](../../docs/moving-to-3.md), and why
+nothing of it was carried along in [the decisions](/plan/otto-3.md).
