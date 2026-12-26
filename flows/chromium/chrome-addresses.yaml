@@ -32,4 +32,9 @@ steps:
       test "$(${otto} do -a "$pid" tabs | grep -o ' tab "' | wc -l)" -eq 2 || exit 5
       lsappinfo info -only name "$(lsappinfo front)" | grep -q 'Harness Fixture'
 teardown:
-  - quit: { app: test-chrome, if_launched: true }
+  - do: quit
+    if_launched: true
+  - do: quit
+    app: Harness Fixture
+    if_launched: true
+  - shell: "case '${profile}' in /tmp/macos-harness-*) rm -rf '${profile}';; esac"
