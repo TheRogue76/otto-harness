@@ -15,7 +15,7 @@ import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
 
-/** An Android app with one of each kind of control, for testing macOS Harness against emulators and phones. */
+/** An Android app with one of each kind of control, for testing Otto against emulators and phones. */
 public class MainActivity extends Activity {
     private int taps = 0;
     private int longPresses = 0;

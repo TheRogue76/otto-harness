@@ -20,7 +20,7 @@ cat > "$data/applications/io.github.therogue76.HarnessFixture.desktop" <<ENTRY
 [Desktop Entry]
 Type=Application
 Name=Harness Fixture
-Comment=Test app for macOS Harness
+Comment=Test app for Otto
 Exec=$data/macos-harness/fixtures/harness-fixture
 NoDisplay=true
 ENTRY

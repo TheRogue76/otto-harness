@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// An iOS app with one of each kind of control, for testing macOS Harness against the simulator.
+/// An iOS app with one of each kind of control, for testing Otto against the simulator.
 @main
 struct HarnessFixtureApp: App {
     var body: some Scene {
