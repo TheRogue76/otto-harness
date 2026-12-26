@@ -20,6 +20,8 @@ public final class TalkModel {
         case waiting
         /// Listening, with the words heard so far.
         case listening(String)
+        /// Asking which of several apps a request means.
+        case choosing([KnownApp])
         /// Running a request, as its lines.
         case working([String])
         /// A request being worked out by what is named, with the lines it has written so far.
@@ -44,6 +46,9 @@ public final class TalkModel {
     /// What works out the requests Otto doesn't know, by its name; nil for nothing.
     @ObservationIgnored public var thinking: (name: String, run: Thinking, cancel: () -> Void)?
 
+    /// The apps on this computer, for a request that names one; with none, names go on as they were said.
+    @ObservationIgnored public var apps: @MainActor () async -> [KnownApp] = { [] }
+
     /// What the user is typing.
     public var text = ""
     public private(set) var phase = Phase.waiting
@@ -53,6 +58,8 @@ public final class TalkModel {
     @ObservationIgnored private var app: String?
     @ObservationIgnored private let run: Runner
     @ObservationIgnored private var last: SpokenRequest?
+    /// A request waiting to hear which of the apps it means.
+    @ObservationIgnored private var open: (request: SpokenRequest, asked: String, apps: [KnownApp])?
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var cancellation = Cancellation()
 
@@ -72,6 +79,7 @@ public final class TalkModel {
     public func open(app: String?, named name: String?) {
         (self.app, appName) = (app, name)
         guard !isWorking else { return }
+        open = nil
         text = ""
         phase = .waiting
     }
@@ -80,14 +88,70 @@ public final class TalkModel {
     public func submit() {
         let asked = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !asked.isEmpty, !isWorking else { return }
+        if let open {
+            if let app = KnownApp.picked(by: asked, from: open.apps) { return choose(app) }
+            if ["cancel", "never mind", "nevermind", "neither", "none", "none of them", "no"].contains(SpokenRequest.asTyped(asked).lowercased()) {
+                self.open = nil
+                text = ""
+                phase = .waiting
+                return
+            }
+            guard SpokenRequest.understood(asked) != nil else {
+                text = ""
+                phase = .choosing(open.apps)
+                return
+            }
+            self.open = nil
+        }
         guard let request = SpokenRequest.understood(asked, after: last) else {
             return think(asked)
         }
+        guard let named = request.app, request.lines.first?.contains("~") != true, request.app != "Finder" else { return start(request, asked: asked) }
+        phase = .working(request.shown(app: named))
+        text = ""
+        let cancellation = Cancellation()
+        self.cancellation = cancellation
+        let apps = apps
+        task = Task { [weak self] in
+            let known = await apps()
+            guard let self, !cancellation.isCancelled else { return }
+            self.find(named, for: request, in: known, asked: asked)
+        }
+    }
+
+    /// Goes on with a request once the apps are known: with the one it names, or by asking which.
+    private func find(_ named: String, for request: SpokenRequest, in known: [KnownApp], asked: String) {
+        let found = KnownApp.matching(named, in: request.quitsApp ? known.filter(\.isRunning) : known)
+        switch found.count {
+        case 0 where known.isEmpty: start(request, asked: asked)
+        case 0:
+            text = asked
+            phase = .failed(request.quitsApp ? "\(named) isn't running." : "There is no app called \(named) on this computer.")
+        case 1: start(request, in: found[0], asked: asked)
+        default:
+            let closest = Array(found.prefix(5))
+            open = (request, asked, closest)
+            phase = .choosing(closest)
+        }
+    }
+
+    /// Goes on with the request that was waiting, with the app the user picked.
+    public func choose(_ app: KnownApp) {
+        guard let open else { return }
+        self.open = nil
+        start(open.request, in: app, asked: open.asked)
+    }
+
+    /// Runs a request, in the app it is about when it names one.
+    private func start(_ request: SpokenRequest, in known: KnownApp? = nil, asked: String) {
+        var request = request
+        if let known { request.app = known.id }
         guard let target = request.app ?? app else {
             phase = .failed("No app is in front to do it in.")
             return
         }
-        phase = .working(request.lines)
+        let shown = request.shown(app: known?.name)
+        phase = .working(shown)
         text = ""
         let run = run
         let cancellation = Cancellation()
@@ -99,7 +163,7 @@ public final class TalkModel {
             if outcome.foundNothing, self.thinking != nil { return self.think(asked) }
             if outcome.succeeded { self.last = request }
             let took = (ContinuousClock.now - started) / .seconds(1)
-            self.phase = outcome.succeeded ? .done(request.lines, seconds: took) : .failed(outcome.reply)
+            self.phase = outcome.succeeded ? .done(shown, seconds: took) : .failed(outcome.reply)
         }
     }
 
@@ -143,7 +207,7 @@ public final class TalkModel {
         guard case .listening = phase else { return }
         text = SpokenRequest.asTyped(heard)
         guard !text.isEmpty else {
-            phase = .failed("Nothing was heard.")
+            phase = open.map { .choosing($0.apps) } ?? .failed("Nothing was heard.")
             return
         }
         submit()
@@ -152,7 +216,7 @@ public final class TalkModel {
     /// Ends listening without a request, and says why when there is a reason.
     public func stopListening(because reason: String? = nil) {
         guard case .listening = phase else { return }
-        phase = reason.map(Phase.failed) ?? .waiting
+        phase = reason.map(Phase.failed) ?? open.map { .choosing($0.apps) } ?? .waiting
     }
 
     /// Stops the request that is running, after the line it is at.

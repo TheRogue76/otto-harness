@@ -21,18 +21,29 @@ public final class TalkSession: @unchecked Sendable {
 
     private let lock = NSLock()
     private let tools: MCPTools
+    private let apps: @Sendable () -> [KnownApp]
     /// A connection of its own for asking which app is in front.
     private let connect: () throws -> HarnessConnection
     private var asking: HarnessConnection?
     private let thinking = NSLock()
     private var thinker: (any Thinker)?
 
-    /// A session with the helper that listens at `socketPath`.
-    public init(socketPath: String, variant: HarnessVariant) {
+    /// A session with the helper that listens at `socketPath`, which finds apps by name among `apps`.
+    public init(socketPath: String, variant: HarnessVariant, apps: @escaping @Sendable () -> [KnownApp] = { [] }) {
+        self.apps = apps
         tools = MCPTools(
             pictures: false, kind: "talk", open: { try HarnessConnection.connect(socketPath: socketPath, variant: variant) }, note: { _ in }
         )
         connect = { try HarnessConnection.connect(socketPath: socketPath, variant: variant) }
+    }
+
+    /// The one app a thinker means by `name`: the only match, or of several the one called just that;
+    /// says which there are when that isn't clear.
+    static func find(_ name: String, in apps: [KnownApp]) throws -> String {
+        let found = KnownApp.matching(name, in: apps)
+        if found.count > 1, let exact = found.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) { return exact.id }
+        guard found.count > 1 else { return found.first?.id ?? name }
+        throw LineProblem("several apps match \(name): \(found.prefix(5).map(\.name).joined(separator: ", ")). Write the whole name of the one that is meant, or say which there are.")
     }
 
     /// Runs lines in an app and gives what they answered.
@@ -107,7 +118,7 @@ public final class TalkSession: @unchecked Sendable {
         guard let thinker = thinking.withLock({ self.thinker }) else { return Outcome(succeeded: false, reply: "Nothing is set up to work that out.") }
         let user = inBackground ? front() : nil
         let loop = ThinkingLoop(
-            run: { inBackground ? self.answersBehind($0, in: $1, user: user, isCancelled: isCancelled) : self.answers($0, in: $1, isCancelled: isCancelled) },
+            find: { try Self.find($0, in: self.apps()) }, run: { inBackground ? self.answersBehind($0, in: $1, user: user, isCancelled: isCancelled) : self.answers($0, in: $1, isCancelled: isCancelled) },
             bringForward: inBackground ? nil : { self.bringForward($0) }, isCancelled: isCancelled, step: step
         )
         do {

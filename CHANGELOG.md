@@ -17,6 +17,8 @@
 - **The rest is worked out by what you pick**: your own Claude Code, a company's model with your key,
   or a model on your Mac. It gets the request and the text of the window, and its steps run as they
   are written. Nothing is picked until you do.
+- **Apps go by what you call them in the bar**: “open Chrome” opens Google Chrome, and when several
+  match it asks which one.
 - **What you ask for in the bar comes to the front**, and with “in the background” it stays behind,
   coming forward only for a step that has no other way.
 - **`scroll down` with no element** scrolls over the middle of the window.

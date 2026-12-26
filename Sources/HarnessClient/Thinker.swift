@@ -24,6 +24,8 @@ public struct ThinkerProblem: Error, Equatable, LocalizedError {
 
 /// What a request comes to when a model works it out, told as it goes.
 struct ThinkingLoop {
+    /// The app a name means, as the helper knows it.
+    var find: (_ name: String) throws -> String = { $0 }
     /// Runs lines in an app and gives what each answered.
     let run: (_ lines: [String], _ app: String) -> [AnswerPiece]
     /// Brings an app to the front; nil when the request is to be done in the background.
@@ -120,7 +122,13 @@ struct ThinkingLoop {
         case "app":
             let named = Lines.unquoted(rest)
             guard !named.isEmpty else { return }
-            app = named
+            do {
+                app = try find(named)
+            } catch {
+                turn.failed = true
+                turn.replies.append("\(line) -> ! \((error as? LineProblem)?.message ?? error.localizedDescription)")
+                return
+            }
             perform("launch", as: line, &turn, app)
             if !turn.failed { bringForward?(app) }
         case let word where Lines.commandWords.contains(word): perform(line, as: line, &turn, app)

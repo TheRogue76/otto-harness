@@ -16,6 +16,16 @@ public struct SpokenRequest: Equatable, Sendable {
         self.app = app
     }
 
+    /// Whether it only quits an app.
+    var quitsApp: Bool { lines == ["quit"] }
+
+    /// What the bar shows for it, with the name of the app it is about.
+    func shown(app name: String?) -> [String] {
+        guard let name, app != nil else { return lines }
+        if quitsApp { return ["quit \(name)"] }
+        return lines == ["launch"] || lines == ["launch", "window activate"] ? ["open \(name)"] : lines
+    }
+
     /// Whether it opens an app, a file or a folder.
     var opensApp: Bool { lines.first?.hasPrefix("launch") == true }
 

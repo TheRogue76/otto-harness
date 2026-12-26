@@ -151,6 +151,28 @@ Measured on the fixture, a request took 0.14 to 0.31 s in the helper. A scroll
 to the top took 9 s, since it was sent as 500 wheel events, one a screen frame;
 40 are enough however far it goes.
 
+# Which app is meant
+
+`KnownApp` in `HarnessClient` finds an app by what people call it, with no
+model: its name, words of it (Chrome), its first words by their letters (VS
+Code), or one letter wrong in a name of five or more.
+
+- **One match opens; several are asked about**, even when one of them is
+  called exactly what was said, since a beta or development copy beside an app
+  is just when it isn't clear. The answer can be said, typed or clicked: a
+  number or a place, the name, the words only one has, or “the normal one”.
+  Another known request in its place is done instead; “never mind” drops it.
+- **Quitting looks only among the apps that run.**
+- **This is the bar's and not the helper's.** Agents still have to give an
+  app's whole name: a rule in the policy blocks an app by its name or bundle
+  ID, and a looser name in the helper could get past it. The bar gives the
+  helper the bundle ID it found.
+- A model that writes `app <name>` gets the only match, or the one called
+  exactly that; otherwise it is told which there are.
+- The Mac's apps are read from the application folders and the folders in
+  them, at the start and each time the bar opens. A request waits for the
+  first read.
+
 # What comes to the front
 
 - **What the user asks to open or go to comes to the front**, since they
