@@ -131,6 +131,6 @@ struct FileDialogTests {
 
     @Test func readsAProcesssVariables() {
         #expect(LinuxProcesses().environment(of: getpid())["PATH"] == ProcessInfo.processInfo.environment["PATH"])
-        #expect(LinuxProcesses.contents(of: "/no/such/file").isEmpty)
+        #expect(LinuxProcesses.contents(of: "/no/such/file") == nil)
     }
 }
