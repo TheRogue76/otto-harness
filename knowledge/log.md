@@ -2,6 +2,7 @@
 
 ## 2026-12-26
 
+* **Update**: the Linux half of step 2 of 3.0: [Actions](/design/actions.md) (which controls, menus and file dialogs each toolkit lets Otto work in the background), [Collect](/design/collect.md) (how lists scroll in GTK, Qt and the browsers, and what isn't covered), [The lines](/design/lines.md) (when Linux says a list was read in part). [Platform quirks](/research/implementation-notes.md): Foundation and `/proc`, and `wsdd` in private desktops.
 * **Update**: after a review of step 2b: [Actions](/design/actions.md) (`choose-file` opens only the file that is selected, only the control's own menu is touched, Stop on every long path), [Collect](/design/collect.md) (the top is that of the items, a list that sorts itself), [Journal](/design/journal-and-policy.md) (no error message for a request that gave a text) and [Answering a file panel in the background](/research/file-panels-in-the-background.md) (what the panel says is selected, and dimmed files).
 * **New**: [Answering a file panel in the background](/research/file-panels-in-the-background.md): what brings up Go to Folder without the real keyboard, how the panel's service is told from another copy's, and which ways didn't work.
 * **Update**: [Actions](/design/actions.md): step 2b of 3.0 on the Mac: `set-value` on any control, `select` with an option, `choose-file`, `scroll-to` with the wheel, what is as asked already counts as done, and the `editing` notice only when nothing else took the value.

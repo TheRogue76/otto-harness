@@ -119,7 +119,7 @@ enum ATSPIRoles {
     /// An AT-SPI action name in the AX vocabulary.
     static func action(_ name: String) -> String {
         switch name.lowercased() {
-        case "click", "press", "activate", "toggle", "jump", "switch", "open", "close", "select", "check", "uncheck", "cycle": "AXPress"
+        case "click", "press", "activate", "toggle", "jump", "switch", "open", "close", "select", "check", "uncheck", "cycle", "dodefault": "AXPress"
         case "showmenu", "show menu", "menu", "showcontextmenu", "show context menu", "context menu": "AXShowMenu"
         case "increment", "increase": "AXIncrement"
         case "decrement", "decrease": "AXDecrement"
@@ -136,6 +136,8 @@ enum ATSPITree {
         var actions: [String] = []
         var value: Double?
         var text: String?
+        /// The text of an element that has no other way to say it.
+        var held: String?
         var identifier: String?
         /// The text of the element that labels this one, from its "labelled by" relation.
         var label: String?
@@ -148,7 +150,7 @@ enum ATSPITree {
     ) async -> (root: RawNode, count: Int)? {
         var chosen = select(items, from: start, limit: limit, outOfView: outOfView)
         guard !chosen.isEmpty else { return nil }
-        let extras = await fetchExtras(chosen, bus: bus, on: connection)
+        let extras = await fetchExtras(chosen, texts: holdingText(chosen, in: items), bus: bus, on: connection)
         let unplaced = outOfView ? Set(chosen.filter { $0.path != start && !hasPlace($0, frame: extras[$0.path]?.frame) }.map(\.path)) : []
         chosen.removeAll { unplaced.contains($0.path) }
         guard let root = assemble(items, chosen: chosen, bus: bus, from: start, extras: extras, outOfView: outOfView, unplaced: unplaced) else { return nil }
@@ -358,6 +360,30 @@ enum ATSPITree {
         return Double(single) == number ? String(single) : String(number)
     }
 
+    /// The paths of the elements whose text only their Text interface has: ones of no particular
+    /// role, without a name or children, as Firefox gives the text right inside an article or a
+    /// div. An element inside a password field is never one.
+    static func holdingText(_ chosen: [ATSPIItem], in items: [ATSPIItem]) -> Set<String> {
+        let candidates = chosen.filter {
+            $0.name.isEmpty && $0.childCount == 0 && ($0.children ?? []).isEmpty && $0.interfaces.contains("org.a11y.atspi.Text")
+                && !ATSPIRoles.editable.contains($0.role) && !ATSPIRoles.textual.contains($0.role) && !$0.states.contains(.editable)
+        }
+        guard !candidates.isEmpty else { return [] }
+        let byPath = Dictionary(items.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
+        return Set(candidates.map(\.path).filter { !isInPassword($0, in: byPath) })
+    }
+
+    /// Whether the element at `path` is a password field or inside one.
+    private static func isInPassword(_ path: String, in items: [String: ATSPIItem]) -> Bool {
+        var current = items[path]
+        for _ in 0..<500 {
+            guard let item = current else { return false }
+            if item.role == ATSPIRoles.password { return true }
+            current = items[item.parent]
+        }
+        return true
+    }
+
     /// The raw node for one element.
     static func makeNode(_ item: ATSPIItem, bus: String, extras: Extras) -> RawNode? {
         guard let (role, subrole) = ATSPIRoles.ax(item.role, states: item.states) else { return nil }
@@ -379,6 +405,7 @@ enum ATSPITree {
         } else {
             value = nil
         }
+        if title == nil, let held = extras.held { title = ownText(held) }
         let description = item.description.isEmpty || item.description == item.name ? nil : item.description
         return RawNode(
             key: AnyHashable(ATSPIKey(bus: bus, path: item.path)), role: role, subrole: subrole, title: title,
@@ -390,10 +417,11 @@ enum ATSPITree {
     }
 
     /// Frames, actions, values, text and identifiers for every item, asked for all at once.
-    static func fetchExtras(_ items: [ATSPIItem], bus: String, on connection: DBusConnection) async -> [String: Extras] {
+    /// The elements at `texts` are asked for the text they hold too.
+    static func fetchExtras(_ items: [ATSPIItem], texts: Set<String> = [], bus: String, on connection: DBusConnection) async -> [String: Extras] {
         await withTaskGroup(of: (String, Extras).self) { group in
             for item in items {
-                group.addTask { (item.path, await extras(for: item, bus: bus, on: connection)) }
+                group.addTask { (item.path, await extras(for: item, holdsText: texts.contains(item.path), bus: bus, on: connection)) }
             }
             var result: [String: Extras] = [:]
             for await (path, extras) in group { result[path] = extras }
@@ -421,7 +449,7 @@ enum ATSPITree {
         }
     }
 
-    private static func extras(for item: ATSPIItem, bus: String, on connection: DBusConnection) async -> Extras {
+    private static func extras(for item: ATSPIItem, holdsText: Bool, bus: String, on connection: DBusConnection) async -> Extras {
         let path = item.path
         let timeout = ATSPI.timeout
         async let extents = item.interfaces.contains("org.a11y.atspi.Component")
@@ -430,6 +458,8 @@ enum ATSPITree {
             ? await actionNames(of: path, bus: bus, on: connection) : nil
         async let value = item.interfaces.contains("org.a11y.atspi.Value")
             ? try? connection.property(bus, path, "org.a11y.atspi.Value", "CurrentValue", timeout: timeout) : nil
+        async let held = holdsText
+            ? try? connection.call(bus, path, "org.a11y.atspi.Text", "GetText", [.int32(0), .int32(-1)], timeout: timeout) : nil
         async let text = item.interfaces.contains("org.a11y.atspi.Text")
             && (ATSPIRoles.editable.contains(item.role) || [ATSPIRoles.comboBox, ATSPIRoles.spinButton].contains(item.role)
                 || (ATSPIRoles.textual.contains(item.role) && item.name.isEmpty))
@@ -444,6 +474,7 @@ enum ATSPITree {
         extras.actions = ATSPIRoles.actions(await actions ?? [])
         extras.value = await value?.double
         extras.text = await text?.first?.string
+        extras.held = await held?.first?.string
         extras.identifier = await identifier?.string
         if let labelPath = labelledBy(in: await relations?.first) {
             let name = (try? await connection.property(bus, labelPath, ATSPI.accessible, "Name", timeout: timeout))?.string ?? ""

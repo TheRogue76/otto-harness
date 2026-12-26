@@ -166,4 +166,18 @@ struct LinuxControlsTests {
         #expect(opens("AXButton", item(.hasPopup)) && opens("AXButton", item(.expandable)))
         #expect(!opens("AXButton", item()) && !opens("AXStaticText", item(.hasPopup), actions: []))
     }
+
+    @Test func aPressNeverGoesToSomethingInsideWithANameOfItsOwn() {
+        func node(_ role: String, _ title: String?, subrole: String? = nil, actions: [String] = [], _ children: [RawNode] = []) -> RawNode {
+            RawNode(role: role, subrole: subrole, title: title, actions: actions, children: children)
+        }
+        let close = node("AXButton", "Close", actions: ["AXPress"])
+        #expect(LinuxDesktop.standIn(for: node("AXRadioButton", "Lists page", [close])) == nil)
+        let toggle = node("AXCheckBox", "Small", subrole: "AXToggle", actions: ["AXPress"])
+        #expect(LinuxDesktop.standIn(for: node("AXPopUpButton", "Size", [node("AXGroup", nil, [toggle])]))?.title == "Small")
+        let plain = node("AXButton", nil, actions: ["AXPress"])
+        #expect(LinuxDesktop.standIn(for: node("AXRow", "Report", [plain]))?.role == "AXButton")
+        #expect(LinuxDesktop.standIn(for: node("AXRow", "Report", [plain, close])) == nil)
+        #expect(ATSPIRoles.actionIndex("AXPress", in: ["doDefault", "showContextMenu"]) == 0)
+    }
 }

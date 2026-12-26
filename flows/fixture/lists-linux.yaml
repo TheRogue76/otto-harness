@@ -20,5 +20,14 @@ steps:
       texts = [item["text"] for item in result["items"]]
       sys.exit(0 if result["started"] == "top" and texts == ["Milk", "Bread", "Milk", "Eggs", "Milk", "Milk"] * 10 else "read %d from %s" % (len(texts), result["started"]))' || exit 4
       printf 'read #groceries\n' | ${otto} live -a "Harness Fixture" | grep -q "= 60 rows, to the end of the list" || exit 5
+  - shell: |
+      list=$(${otto} find -a "Harness Fixture" --id below-list --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["matches"][0]["node"]["ref"])')
+      for start in top end; do
+        ${otto} collect --role row --within "$list" --max 100 -a "Harness Fixture" --json | python3 -c '
+      import json, sys
+      result = json.load(sys.stdin)
+      texts = [item["text"] for item in result["items"]]
+      sys.exit(0 if result["started"] == "top" and texts == ["Order %d" % n for n in range(1, 31)] else "read %s from %s" % (texts, result["started"]))' || exit 1
+      done
 teardown:
   - quit: Harness Fixture

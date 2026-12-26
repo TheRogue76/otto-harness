@@ -171,6 +171,37 @@ read and, in SwiftUI, come back missing cells
 
 `flows/fixture/tables.yaml` collects each kind of table.
 
+# On Linux
+
+| Toolkit | Scrolled by | What the tree holds |
+|---|---|---|
+| GTK 4 list, grid and column views | the scroll bar's value | only rows near the view |
+| GTK 4 `ListBox`, GTK 3 `TreeView` | the scroll bar's value | every row |
+| GTK 3 `ListBox` | the scroll bar's value | every row, without a place for those out of view |
+| Qt lists and tables | nothing | every row |
+| Chrome, Firefox | AT-SPI's `ScrollTo` | what the page has made |
+
+- **GTK 4's cache goes stale as a list scrolls**: it keeps the rows that
+  left and misses the new ones, and keeps a closed menu's items too. An
+  element whose children's indexes repeat, run past its count or are too few
+  is walked again and replaces what the cache had.
+- **A GTK 4 window that isn't showing** swaps rows without placing them, so
+  the bar is put back and the reply is `listStuck`.
+- **Going to the top** sets a GTK bar to its lowest. In a page the element
+  right before the first item is brought up, and the first item itself when
+  that moves nothing.
+- **Elements keep their own paths** in GTK 4, Chrome and Firefox, except in
+  GTK 4's grid, which gives a row's path to one far away, never one in the
+  same place. So elements count for telling items apart; row numbers don't.
+- **`read`** takes in what a page has scrolled away; `visible` keeps to what
+  is on screen, and `page` reads the page alone.
+
+Not covered: a virtualised web list that hasn't made its items yet, because
+it is far below the view, gives "Nothing in the list matches"; a page that
+reuses a fixed set of row elements for items with the same texts is counted
+short; and GTK 3 stops marking what is in view once a window is scrolled
+past its own height, so lists there fail or end early.
+
 # Limits and rules
 
 - **It scrolls the app**, so the policy treats it as acting (a read-only app

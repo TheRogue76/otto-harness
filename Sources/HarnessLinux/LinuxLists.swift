@@ -58,6 +58,18 @@ enum LinuxLists {
         var isAtBottom: Bool { position >= high - 0.5 }
         /// The position most of a page further down, so that the last rows in view stay in view.
         var next: Double { min(high, position + max(page * 0.8, 1)) }
+
+        /// The position that brings an element at `frame` into `view`, the part of the window the
+        /// bar runs along, moving as little as it takes; one higher than `view` is brought to its
+        /// top.
+        func showing(_ frame: CGRect, in view: CGRect) -> Double {
+            let move = if frame.height > view.height || frame.minY < view.minY {
+                frame.minY - view.minY
+            } else {
+                max(0, frame.maxY - view.maxY)
+            }
+            return min(high, max(low, position + move))
+        }
     }
 
     /// The elements whose content height is asked for in a read of `node`: its scroll panes.
@@ -152,6 +164,42 @@ enum LinuxLists {
         }
         let both = Set(around(last))
         return around(first).first(where: both.contains).flatMap { byPath[$0] }
+    }
+
+    /// The elements without children that come before the one at `path` in `holder`, the nearest
+    /// first.
+    static func leaves(before path: String, in holder: String, of items: [ATSPIItem]) -> [String] {
+        let children = ATSPI.children(of: items)
+        var leaves: [String] = []
+        func visit(_ current: String, depth: Int) -> Bool {
+            if current == path { return true }
+            let below = children[current] ?? []
+            if below.isEmpty { leaves.append(current) }
+            return depth < 500 && below.contains { visit($0, depth: depth + 1) }
+        }
+        return visit(holder, depth: 0) ? leaves.reversed() : []
+    }
+
+    /// The element of `raw` to bring to the top to scroll a page on from `view`: the lowest that
+    /// starts in its first four fifths, or else the first that starts below them; nil at the end.
+    static func next(in raw: RawNode, view: CGRect) -> String? {
+        var inView: (path: String, top: CGFloat)?
+        var below: (path: String, top: CGFloat)?
+        func visit(_ node: RawNode) {
+            if let path = (node.key?.base as? ATSPIKey)?.path, let top = node.frame?.minY, node.frame?.isEmpty == false, top > view.minY + 40 {
+                if top <= view.minY + view.height * 0.8 {
+                    if top > inView?.top ?? 0 { inView = (path, top) }
+                } else if top < below?.top ?? .infinity {
+                    below = (path, top)
+                }
+            }
+            node.children.forEach(visit)
+        }
+        func visitPages(_ node: RawNode) {
+            if node.role == "AXWebArea" { visit(node) } else { node.children.forEach(visitPages) }
+        }
+        visitPages(raw)
+        return (inView ?? below)?.path
     }
 
     /// The list an item is in: what holds the row around it, or the row it is, else what holds it;

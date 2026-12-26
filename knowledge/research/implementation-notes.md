@@ -948,11 +948,19 @@ the API facts behind it, checked on macOS 27 with the installed layouts
   under the process's name, in the kernel's trap messages too. The helper's
   connection and accept threads name themselves as their first step
   (`otto.connection`, `otto.accept`).
-- **One helper trap is unexplained.** In December 2026 the helper died once,
-  in about sixty private desktops, on a Swift precondition in a thread under
-  the process's name, most likely a connection's. The log that had the message
-  went with the desktop; `scripts/headless-desktop.sh` now keeps the helper's
-  log when its command fails.
+- **Foundation reads `/proc` files wrong past 4,096 bytes.** On Linux
+  (Swift 6.4.1) `FileManager.contents(atPath:)`, on a file whose size says 0
+  as those of `/proc` do, returned 4,096 bytes too many once the content was
+  longer than that: leftover memory after the text, which at times ended the
+  process. The helper read callers' command lines that way, so a command from
+  a shell started with a long inline script could end it, which is most
+  likely what two rare traps on a connection's thread were in December 2026.
+  It reads them with `read(2)` now; the same reads gave nothing wrong 20
+  million times.
+- **`wsdd` outlives a private desktop.** gvfs starts it to look for Windows
+  computers as soon as a file dialog opens, and AppArmor lets only root end
+  it, so `scripts/headless-desktop.sh` leaves its mount out through
+  `GVFS_MOUNTABLE_DIR`. It keeps the helper's log when its command fails.
 
 # The 2.0 folder rename
 

@@ -494,6 +494,49 @@ press the item and read the control's value back, all in the background:
   option or changed to hold it, and is judged by the window otherwise.
 - **Stop** is looked at before each press.
 
+# Controls and file dialogs on Linux
+
+`set-value`, `select` with an option and `choose-file` work as above, through
+AT-SPI alone, with no key or pointer. What a toolkit allows differs:
+
+| | Set | Choose an option |
+|---|---|---|
+| GTK 4 | switches, sliders, spin buttons | drop-downs, menu buttons |
+| GTK 3 | spin buttons, combo boxes | combo boxes |
+| Qt 6 | check boxes, radio buttons, sliders, spin boxes | refused |
+| Chrome | all, ARIA sliders stepped | `<select>`, ARIA combo boxes, menu buttons |
+| Firefox | all but ARIA sliders | the same, `<select>` only in a window with the focus |
+
+- **Refused, with the reason:** GTK 4 check and radio buttons, which offer
+  no action; Qt's pop-ups, where pressing an item only highlights it;
+  Firefox's `<select>` in a window without the focus, which doesn't open.
+- **Chrome leaves action names empty** in AT-SPI's `GetActions`. They are
+  asked for with `GetName`, only when all are empty: about 25 ms on a
+  560 ms snapshot. A browser tab's is `doDefault`.
+- **A press goes to something inside an element** only when the element has
+  no action for it and that is GTK's toggle, or has no name of its own. A
+  tab in Chrome holds its Close button, so a press on the tab closed it.
+- **`scroll-to` in GTK**, which refuses AT-SPI's `ScrollTo`, moves the scroll
+  bars around the element, the inner first, as little as shows it.
+
+`choose-file` answers the app's own dialog, or the one a desktop portal shows
+for it in another process, which is found by the bus connection that made the
+portal's request:
+
+| Dialog | Files it can be given |
+|---|---|
+| GTK 3's, and the GTK portal's | any |
+| KDE's portal, Qt's | any |
+| GNOME's portal, GTK 4's | in the folder shown or one above it |
+
+The last two take a path only from the keyboard, and the error says how.
+Open is pressed only when the path field holds exactly the path asked for, or
+the one selected item is that file in a folder known by its whole path. A
+file that a type filter hides or dims is refused, but KDE's filter can't be
+seen, nor GTK 3's while it shows another folder, and those take the file.
+With a window named, an app with several is refused, since AT-SPI doesn't say
+which one a dialog belongs to. Firefox's own file dialog is untried.
+
 # Focus and the user
 
 - `menu-select` and `window activate` bring the app to the front (menu items

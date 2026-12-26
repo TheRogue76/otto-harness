@@ -86,7 +86,7 @@ extension LinuxDesktop {
                 setOutcome = .took
                 performed = "\(name) was already in view"
             } else {
-                try await element.scrollIntoView()
+                try await element.scrollIntoView(in: place)
                 if await comesIntoView(element, in: place) { setOutcome = .took }
                 performed = "scrolled \(name) into view"
             }
@@ -154,20 +154,26 @@ extension LinuxDesktop {
         try await pacedPress(pressed(element, node: node, in: place))
     }
 
-    /// What a press of an element goes to: itself, or when it has no actions of its own, the one
-    /// pressable element inside it: GTK 4's menu buttons and drop-downs are pressed through the
-    /// toggle they hold.
+    /// What a press of an element goes to: itself, or when it has no actions of its own, what
+    /// `standIn` finds inside it.
     static func pressed(_ element: Element, node: RawNode, in place: Place) -> Element {
         if element.item.interfaces.contains(Element.action), node.actions.contains("AXPress") { return element }
+        guard let key = standIn(for: node)?.key?.base as? ATSPIKey, let item = place.items.first(where: { $0.path == key.path }) else { return element }
+        return Element(bus: element.bus, item: item, connection: element.connection, name: element.name)
+    }
+
+    /// The one pressable element inside `node` that a press of it means: GTK 4's menu buttons and
+    /// drop-downs are pressed through the toggle they hold. Nil when what is inside goes by a name
+    /// of its own, as the Close button in a browser's tab does, since that does something else.
+    static func standIn(for node: RawNode) -> RawNode? {
         var pressable: [RawNode] = []
         func visit(_ child: RawNode, depth: Int) {
             guard depth < 3 else { return }
             if child.actions.contains("AXPress") { pressable.append(child) } else { child.children.forEach { visit($0, depth: depth + 1) } }
         }
         node.children.forEach { visit($0, depth: 0) }
-        guard pressable.count == 1, let key = pressable[0].key?.base as? ATSPIKey,
-              let item = place.items.first(where: { $0.path == key.path }) else { return element }
-        return Element(bus: element.bus, item: item, connection: element.connection, name: element.name)
+        guard pressable.count == 1, let only = pressable.first else { return nil }
+        return only.subrole == "AXToggle" || only.label == nil || only.label == node.label ? only : nil
     }
 
     /// Where `select` selects `item`: the item itself when its parent has the `Selection`
@@ -566,11 +572,12 @@ extension LinuxDesktop {
             throw RPCError(code: RPCErrorCode.failed, message: "\(name)'s app doesn't let it take focus on request.")
         }
 
-        func scrollIntoView() async throws {
+        func scrollIntoView(in place: Place) async throws {
             guard item.interfaces.contains(Self.component) else {
                 throw RPCError(code: RPCErrorCode.failed, message: "\(name) can't be scrolled to; scroll its list instead.")
             }
             let done = try? await call(Self.component, "ScrollTo", [.uint32(6)]).first?.bool
+            if done != true, await LinuxDesktop.scrollPanes(toShow: item.path, in: place) { return }
             guard done == true else {
                 throw RPCError(code: RPCErrorCode.failed, message: "\(item.name.isEmpty ? name : name)'s app doesn't scroll elements into view on request.")
             }

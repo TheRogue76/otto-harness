@@ -66,8 +66,9 @@ The helper says `partialList` only when it knows that items are missing: a
 Mac scroll area gives the height of all it scrolls over (`AXContentSize`),
 which is compared with what was read; a simulator's list has it while it can
 page up or down, and Android marks what can scroll. So a short list comes
-without a note, and a long one is scrolled by a plain read. The Linux helper
-doesn't say yet.
+without a note, and a long one is scrolled by a plain read. On Linux a GTK
+scroll bar's limits give the height, and in a web page a list box taller
+than the items made in it; nothing else there tells, so nothing is said.
 
 Reading by scrolling starts at the top of any list and tells items with the
 same text apart ([collect](/design/collect.md)). A list out of view is

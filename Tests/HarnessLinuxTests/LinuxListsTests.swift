@@ -75,10 +75,41 @@ struct LinuxListScrollerTests {
         #expect(LinuxLists.Bar(low: 0, high: 10, position: 3, page: 0).next == 4)
     }
 
+    @Test func aBarMovesAsLittleAsShowsAnElement() {
+        let bar = LinuxLists.Bar(low: 0, high: 1000, position: 300, page: 200)
+        let view = CGRect(x: 0, y: 50, width: 6, height: 200)
+        func position(_ y: CGFloat, height: CGFloat = 20) -> Double {
+            bar.showing(CGRect(x: 0, y: y, width: 100, height: height), in: view)
+        }
+        #expect(position(60) == 300 && position(230) == 300)
+        #expect(position(240) == 310 && position(10) == 260)
+        #expect(position(-900) == 0 && position(4000) == 1000)
+        #expect(position(400, height: 900) == 650 && position(-100, height: 900) == 150)
+    }
+
     @Test func whatHoldsTwoItemsIsTheNearestAroundThemBoth() {
         #expect(LinuxLists.holder(of: "/t0", "/t1", in: window)?.path == "/list")
         #expect(LinuxLists.holder(of: "/t0", "/t0", in: window)?.path == "/r0")
         #expect(LinuxLists.holder(of: "/t0", "/gone", in: window) == nil)
+    }
+
+    @Test func whatStandsBeforeAnItemComesNearestFirst() {
+        #expect(LinuxLists.leaves(before: "/t1", in: "/list", of: window) == ["/t0"])
+        #expect(LinuxLists.leaves(before: "/r0", in: "/box", of: window) == ["/button"])
+        #expect(LinuxLists.leaves(before: "/r0", in: "/list", of: window).isEmpty)
+        #expect(LinuxLists.leaves(before: "/bar", in: "/box", of: window) == ["/t1", "/t0", "/button"])
+        #expect(LinuxLists.leaves(before: "/gone", in: "/box", of: window).isEmpty)
+    }
+
+    @Test func aPageGoesOnToWhatIsMostOfItsHeightFurtherDown() {
+        let view = CGRect(x: 0, y: 100, width: 500, height: 500)
+        func page(_ tops: [CGFloat]) -> RawNode {
+            let parts = tops.map { node("AXGroup", $0, path: "/\(Int($0))") }
+            return node("AXWindow", height: 700, [node("AXButton", 450, path: "/button"), node("AXWebArea", 100, height: 500, path: "/page", parts)])
+        }
+        #expect(LinuxLists.next(in: page([110, 300, 480, 520, 900]), view: view) == "/480")
+        #expect(LinuxLists.next(in: page([110, 900, 1200]), view: view) == "/900")
+        #expect(LinuxLists.next(in: page([-300, 110]), view: view) == nil)
     }
 
     @Test func theListOfAnItemHoldsItsRow() {
@@ -318,5 +349,34 @@ struct StoppedCollectTests {
             }, aborted: { list.scrolls >= list.stopsAfter }, pause: { _ in })
         }
         #expect(error?.code == RPCErrorCode.stoppedByUser && list.scrolls == 4)
+    }
+}
+
+struct HeldTextTests {
+    private let text: Set<String> = ["org.a11y.atspi.Text"]
+
+    @Test func onlyNamelessElementsWithoutChildrenAreAskedForTheTextTheyHold() {
+        var named = item("/named", in: "/page", role: 85, interfaces: text)
+        named.name = "Total"
+        let items = [
+            item("/page", in: "/w", role: 95, childCount: 9, interfaces: text), item("/article", in: "/page", role: 109, interfaces: text), named,
+            item("/div", in: "/page", role: 85, childCount: 1, interfaces: text), item("/box", in: "/page", role: 85),
+            item("/p", in: "/page", role: 73, interfaces: text), item("/entry", in: "/page", role: 79, interfaces: text),
+            item("/typed", in: "/page", role: 85, interfaces: text, .editable),
+            item("/secret", in: "/page", role: 40, childCount: 1, interfaces: text), item("/inner", in: "/secret", role: 85, interfaces: text),
+        ]
+        #expect(ATSPITree.holdingText(items, in: items) == ["/article"])
+    }
+
+    @Test func whatStandsForOtherElementsIsNoText() {
+        #expect(ATSPITree.ownText(" Order 1\u{FFFC} ") == "Order 1")
+        #expect(ATSPITree.ownText("\u{FFFC}\n") == nil)
+    }
+
+    @Test func heldTextNamesAnElementWithoutAName() {
+        let article = item("/article", in: "/page", role: 109, interfaces: text)
+        #expect(ATSPITree.makeNode(article, bus: ":1.5", extras: .init(held: "Order 1"))?.title == "Order 1")
+        #expect(ReadText.text(of: ATSPITree.makeNode(article, bus: ":1.5", extras: .init(held: "Order 1")) ?? RawNode(role: "AXGroup")) == "Order 1")
+        #expect(ATSPITree.makeNode(article, bus: ":1.5", extras: .init(held: "\u{FFFC}"))?.title == nil)
     }
 }
