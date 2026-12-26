@@ -39,7 +39,7 @@ extension LinuxDesktop {
         }
         guard let first = params.path.first else {
             return MenuMethod.Result(app: place.ref, items: tops.map { top in
-                var item = menuItem(top.node, depth: 0)
+                var item = menuItem(top.node)
                 item.title = top.title ?? item.title
                 if top.isButton { item.hasSubmenu = true }
                 return item
@@ -64,7 +64,7 @@ extension LinuxDesktop {
                 }
                 current = next
             }
-            return menuItems(of: current).map { menuItem($0, depth: max(params.depth, 1) - 1) }
+            return menuItems(of: current).map(menuItem)
         }
         if opened { try? await pressNode(top.node, in: place) }
         return MenuMethod.Result(app: place.ref, items: try listed.get())
@@ -296,12 +296,10 @@ extension LinuxDesktop {
         return items
     }
 
-    static func menuItem(_ node: RawNode, depth: Int) -> MenuMethod.Item {
-        let submenu = submenu(of: node)
-        let children = depth > 0 ? (submenu.map(menuItems(of:)) ?? []).map { menuItem($0, depth: depth - 1) } : []
-        return MenuMethod.Item(
+    static func menuItem(_ node: RawNode) -> MenuMethod.Item {
+        MenuMethod.Item(
             title: node.label ?? "", enabled: node.enabled ?? true, shortcut: nil, mark: node.value == "1" ? "✓" : nil,
-            isSeparator: false, hasSubmenu: submenu.map { !menuItems(of: $0).isEmpty } ?? false, children: children
+            isSeparator: false, hasSubmenu: submenu(of: node).map { !menuItems(of: $0).isEmpty } ?? false
         )
     }
 

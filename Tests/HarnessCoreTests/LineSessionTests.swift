@@ -118,12 +118,12 @@ let tinyPNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QD
 private func screenshot(_ element: String?) throws -> ScreenshotMethod.Result {
     if element == "x9" { throw RPCError(code: RPCErrorCode.failed, message: "x9 isn't visible in the window, so there's nothing to crop to.") }
     guard element == "e9" else {
-        return ScreenshotMethod.Result(window: window, pngBase64: tinyPNG, width: 400, height: 300, scale: 1, crop: nil, labeledRefs: [], notices: [])
+        return ScreenshotMethod.Result(window: window, pngBase64: tinyPNG, width: 400, height: 300, scale: 1, crop: nil, notices: [])
     }
     let scaled = Notice(kind: "scaled", message: "The window is larger than max_size.")
     return ScreenshotMethod.Result(
         window: window, pngBase64: tinyPNG, width: 50, height: 40, scale: 0.5, crop: Rect(x: 10, y: 20, width: 100, height: 80),
-        labeledRefs: [], notices: [scaled]
+        notices: [scaled]
     )
 }
 
@@ -164,16 +164,16 @@ private func notRunning(_ app: String?, _ requests: Requests) throws {
 /// scrolled; nil for anything else.
 private func longList(_ params: ReadMethod.Params) throws -> ReadMethod.Result? {
     func result(_ ref: String, _ role: String, table: ReadMethod.Table? = nil, notices: [Notice] = []) -> ReadMethod.Result {
-        ReadMethod.Result(app: app, window: window, element: UINode(ref: ref, role: role), text: "part", links: [], table: table, notices: notices)
+        ReadMethod.Result(app: app, window: window, element: UINode(ref: ref, role: role), text: "part", table: table, notices: notices)
     }
     if params.element?.ref == "k9" {
-        return ReadMethod.Result(app: app, window: window, element: UINode(ref: "k9", role: "AXButton", label: "Closed"), text: nil, links: [], notices: [])
+        return ReadMethod.Result(app: app, window: window, element: UINode(ref: "k9", role: "AXButton", label: "Closed"), text: nil, notices: [])
     }
     if params.element?.ref == "k8" || params.element?.ref == "k7" {
         var place = window
         if params.element?.ref == "k8" { place = titled(8, "Other") }
         let node = UINode(ref: params.element?.ref ?? "", role: "AXStaticText", value: "Loose text")
-        return ReadMethod.Result(app: app, window: place, element: node, text: nil, links: [], notices: [])
+        return ReadMethod.Result(app: app, window: place, element: node, text: nil, notices: [])
     }
     if params.element?.ref == "k6" { throw RPCError(code: RPCErrorCode.failed, message: RefAdvice.offScreen("k6", of: "Pixel")) }
     switch params.element?.identifier {
@@ -238,15 +238,15 @@ private func registerMore(_ router: Router, _ requests: Requests) {
         if params.within == "l4" { throw RPCError(code: RPCErrorCode.blockedByPolicy, message: "Fixture is read-only.") }
         if params.within == "l5" {
             return CollectMethod.Result(
-                app: app, window: window, items: [.init(ref: "r1", text: "Apple", links: [])], stopped: "end", started: "top", notices: []
+                app: app, window: window, items: [.init(ref: "r1", text: "Apple")], stopped: "end", started: "top", notices: []
             )
         }
         if params.within == "l2" {
             guard params.item.role == "AXStaticText" else { throw RPCError(code: RPCErrorCode.notFound, message: "Nothing in the list matches.") }
-            return CollectMethod.Result(app: app, window: window, items: [.init(ref: "r1", text: "Apple", links: [])], stopped: "end", notices: [])
+            return CollectMethod.Result(app: app, window: window, items: [.init(ref: "r1", text: "Apple")], stopped: "end", notices: [])
         }
         let given = (requests.params(CollectMethod.self).count - 1) * 2
-        let items = (given + 1...given + 2).prefix { $0 <= 5 }.prefix(params.max).map { CollectMethod.Item(ref: "r\($0)", text: "Item \($0)", links: []) }
+        let items = (given + 1...given + 2).prefix { $0 <= 5 }.prefix(params.max).map { CollectMethod.Item(ref: "r\($0)", text: "Item \($0)") }
         return CollectMethod.Result(app: app, window: window, items: Array(items), stopped: given + 2 >= 5 ? "end" : "max", columns: nil, notices: [])
     }
     router.register(TabsMethod.self) { params, _ in
@@ -272,7 +272,7 @@ private func registerMore(_ router: Router, _ requests: Requests) {
     }
     router.register(MenuMethod.self) { params, _ in
         requests.record(MenuMethod.name, params)
-        let item = MenuMethod.Item(title: "New", enabled: true, shortcut: "⌘N", mark: nil, isSeparator: false, hasSubmenu: false, children: [])
+        let item = MenuMethod.Item(title: "New", enabled: true, shortcut: "⌘N", mark: nil, isSeparator: false, hasSubmenu: false)
         return MenuMethod.Result(app: app, items: [item])
     }
     router.register(WindowActionMethod.self) { params, _ in
@@ -431,11 +431,11 @@ private func startServer(
         case "Nope":
             throw RPCError(code: RPCErrorCode.notFound, message: "Nothing matches “Nope”. \(SelectorAdvice.nothingMatches)")
         case "Canvas":
-            return ReadMethod.Result(app: app, window: window, element: UINode(ref: "e9", role: "AXGroup", label: "Canvas"), text: nil, links: [], notices: [])
+            return ReadMethod.Result(app: app, window: window, element: UINode(ref: "e9", role: "AXGroup", label: "Canvas"), text: nil, notices: [])
         default:
             break
         }
-        return ReadMethod.Result(app: app, window: window, element: UINode(ref: "e5", role: "AXTextArea"), text: "Body\ntext", links: [], notices: [])
+        return ReadMethod.Result(app: app, window: window, element: UINode(ref: "e5", role: "AXTextArea"), text: "Body\ntext", notices: [])
     }
     router.register(WaitMethod.self) { params, _ in
         requests.record(WaitMethod.name, params)
@@ -782,7 +782,7 @@ private func failedTimes(_ count: Int) -> String {
         #expect(run.pictures == 1 && run.succeeded)
         let params = try #require(requests.params(ScreenshotMethod.self).first)
         #expect(params.target == Target(app: "Fixture") && params.element == nil)
-        #expect(params.maxSize == 768 && params.points == true && params.labels == false && params.grid == nil)
+        #expect(params.maxSize == 768 && params.points == true)
     }
 
     @Test func seeARefCropsToIt() async throws {

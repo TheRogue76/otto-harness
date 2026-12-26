@@ -127,15 +127,15 @@ package enum Settle {
     }
 }
 
-/// Reads one element in full, or the whole window: its whole label and value, the text inside it
-/// in reading order, and the links inside it.
+/// Reads one element in full, or the whole window: its whole label and value, and the text inside
+/// it in reading order.
 public enum ReadService {
     /// Most characters of value or text a read returns.
     package static let limit = 100_000
 
     /// The result of reading `raw`, for Mac windows, simulators and Android screens alike.
     package static func result(
-        _ raw: RawNode, node: UINode, app: AppRef, window: WindowInfo, ref: (RawNode) -> String, notices: [Notice]
+        _ raw: RawNode, node: UINode, app: AppRef, window: WindowInfo, notices: [Notice]
     ) -> ReadMethod.Result {
         var notices = notices
         var text = ReadText.text(of: raw)
@@ -147,9 +147,8 @@ public enum ReadService {
             notices.append(Notice(kind: "truncated", message: "Some elements inside weren't read in time; read the parts separately."))
         }
         let own = [node.label, node.value].compactMap { $0 }
-        let links = ReadText.links(in: raw).map { ReadMethod.Link(ref: ref($0.node), label: $0.label, url: $0.url) }
         return ReadMethod.Result(
-            app: app, window: window, element: node, text: text.isEmpty || own.contains(text) ? nil : text, links: links, notices: notices
+            app: app, window: window, element: node, text: text.isEmpty || own.contains(text) ? nil : text, notices: notices
         )
     }
 }
@@ -174,7 +173,7 @@ public enum CollectService {
     package static func collector(_ params: CollectMethod.Params, memory: String) async throws -> Collector {
         let seen = params.continue == true ? await CollectMemory.shared.seen(memory) : ItemTracker()
         return Collector(
-            selector: params.item, key: params.key, max: min(max(params.max, 1), ceiling), until: params.until,
+            selector: params.item, max: min(max(params.max, 1), ceiling), until: params.until,
             deadline: Date().addingTimeInterval(max(params.maxSeconds, 1)), seen: seen
         )
     }
@@ -206,17 +205,14 @@ public enum CollectService {
         )
     }
 
-    /// The result for what the collector found, with refs for the items and their links; `start`
+    /// The result for what the collector found, with refs for the items; `start`
     /// is where it started, nil when that isn't known.
     package static func result(
         _ outcome: (items: [Collector.Found], stop: Collector.Stop), app: AppRef, window: WindowInfo, ref: (RawNode) -> String,
         start: Start? = nil, notices: [Notice]
     ) -> CollectMethod.Result {
         let items = outcome.items.map { found in
-            CollectMethod.Item(
-                ref: ref(found.raw), text: found.text,
-                links: found.links.map { ReadMethod.Link(ref: ref($0.node), label: $0.label, url: $0.url) }
-            )
+            CollectMethod.Item(ref: ref(found.raw), text: found.text)
         }
         return CollectMethod.Result(
             app: app, window: window, items: items, stopped: outcome.stop.rawValue, started: start?.rawValue,

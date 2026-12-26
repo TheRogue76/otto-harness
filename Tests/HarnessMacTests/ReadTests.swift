@@ -55,18 +55,6 @@ struct ReadTextTests {
         #expect(ReadText.text(of: RawNode(role: "AXWindow", children: [close, typed, empty])) == "Ada")
     }
 
-    @Test func linksAreListedOnceWithTheirTextAsLabel() {
-        var root = post
-        root.children.append(link("User 0", "https://example.com/user0"))
-        let links = ReadText.links(in: root).map { [$0.label ?? "-", $0.url] }
-        #expect(links == [
-            ["User 0", "https://example.com/user0"],
-            ["21 hours ago", "https://example.com/status/100000"],
-            ["#alpha", "https://example.com/tag"],
-        ])
-        #expect(ReadText.links(in: link("Only", "https://example.com")).isEmpty)
-    }
-
     @Test func unreadElementsAreCounted() {
         let root = RawNode(role: "AXGroup", children: [RawNode(role: "AXGroup", unread: 2)], unread: 1)
         #expect(ReadText.unread(in: root) == 3)
@@ -80,9 +68,9 @@ struct ReadTextTests {
         )
         let raw = text("A long note")
         let node = UINode(ref: "e1", role: "AXStaticText", value: "A long note")
-        let result = ReadService.result(raw, node: node, app: app, window: window, ref: { _ in "e2" }, notices: [])
+        let result = ReadService.result(raw, node: node, app: app, window: window, notices: [])
         #expect(result.text == nil)
-        let long = ReadService.result(text(String(repeating: "a", count: 100_001)), node: node, app: app, window: window, ref: { _ in "e2" }, notices: [])
+        let long = ReadService.result(text(String(repeating: "a", count: 100_001)), node: node, app: app, window: window, notices: [])
         #expect(long.text?.count == 100_001)
         #expect(long.notices.map(\.kind) == ["truncated"])
     }
@@ -91,14 +79,12 @@ struct ReadTextTests {
 struct LinkTargetTests {
     private let shaperFrame = CGRect(x: 0, y: 0, width: 800, height: 600)
 
-    @Test func linksSayWhereTheyGoOnlyWhenAskedButPagesAlways() {
+    @Test func onlyPagesSayWhereTheyAre() {
         let link = RawNode(role: "AXLink", title: "Docs", url: "https://example.com/docs")
         let page = RawNode(role: "AXWebArea", title: "Example", url: "https://example.com/")
-        var shaper = TreeShaper(window: shaperFrame, maxNodes: 1, maxDepth: 0) { _ in "e1" }
+        let shaper = TreeShaper(window: shaperFrame, maxNodes: 1, maxDepth: 0) { _ in "e1" }
         #expect(shaper.makeNode(link, visible: nil).url == nil)
         #expect(shaper.makeNode(page, visible: nil).url == "https://example.com/")
-        shaper.links = true
-        #expect(shaper.makeNode(link, visible: nil).url == "https://example.com/docs")
     }
 
     @Test func articlesShowAndCanBeNamed() {

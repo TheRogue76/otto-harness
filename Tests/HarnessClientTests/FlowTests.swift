@@ -392,10 +392,10 @@ struct FlowRunnerTests {
         let helper = FakeHelper { method, params, _ in
             if method == ReadMethod.name {
                 let table = ReadMethod.Table(columns: ["Key"], rows: [["a", "1"], ["b", "2"]], first: 0, total: 2)
-                return try JSONValue(encoding: ReadMethod.Result(app: app, window: window, element: UINode(ref: "t1", role: "AXTable"), text: nil, links: [], table: table, notices: []))
+                return try JSONValue(encoding: ReadMethod.Result(app: app, window: window, element: UINode(ref: "t1", role: "AXTable"), text: nil, table: table, notices: []))
             }
             let isOn = params["continue"]?.boolValue == true
-            let items = (isOn ? 3...4 : 1...2).map { CollectMethod.Item(ref: "r\($0)", text: "Item \($0) " + String(repeating: "x", count: 15_000), links: []) }
+            let items = (isOn ? 3...4 : 1...2).map { CollectMethod.Item(ref: "r\($0)", text: "Item \($0) " + String(repeating: "x", count: 15_000)) }
             return try JSONValue(encoding: CollectMethod.Result(app: app, window: window, items: items, stopped: isOn ? "end" : "max", started: "top", notices: []))
         }
         let result = run(try FlowParser.parse("""
@@ -418,7 +418,7 @@ struct FlowRunnerTests {
     }
 
     @Test func aPictureIsSavedAmongTheArtifacts() throws {
-        let picture = ScreenshotMethod.Result(window: window, pngBase64: Data("png".utf8).base64EncodedString(), width: 2, height: 2, scale: 1, crop: nil, labeledRefs: [], notices: [])
+        let picture = ScreenshotMethod.Result(window: window, pngBase64: Data("png".utf8).base64EncodedString(), width: 2, height: 2, scale: 1, crop: nil, notices: [])
         let helper = FakeHelper { _, _, _ in try JSONValue(encoding: picture) }
         let result = run(try FlowParser.parse("name: Pictures \(UUID().uuidString)\napp: X\nsteps:\n  - do: see\n    as: other desktop\n  - see\n"), helper)
         let folder = try #require(result.artifacts)

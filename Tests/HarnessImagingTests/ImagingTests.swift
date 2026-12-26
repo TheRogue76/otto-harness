@@ -45,8 +45,8 @@ struct PNGTests {
 
 struct BitmapTests {
     @Test func shrinksByAveraging() {
-        var image = Bitmap(width: 4, height: 2, color: Bitmap.Color(red: 0, green: 0, blue: 0))
-        image.fill(x: 0, y: 0, width: 1, height: 2, color: .white)
+        let row: [UInt8] = [255, 255, 255, 255] + [0, 0, 0, 255] + [0, 0, 0, 255] + [0, 0, 0, 255]
+        let image = Bitmap(width: 4, height: 2, pixels: row + row)
         let half = image.resized(by: 0.5)
         #expect(half.width == 2 && half.height == 1)
         #expect(half.color(x: 0, y: 0) == Bitmap.Color(red: 128, green: 128, blue: 128))
@@ -59,43 +59,5 @@ struct BitmapTests {
         let cropped = try #require(image.cropped(x: 8, y: -2, width: 5, height: 5))
         #expect(cropped.width == 2 && cropped.height == 3)
         #expect(image.cropped(x: 20, y: 0, width: 5, height: 5) == nil)
-    }
-
-    @Test func blendsByAlpha() {
-        var image = Bitmap(width: 1, height: 1, color: Bitmap.Color(red: 0, green: 0, blue: 0))
-        image.fill(x: 0, y: 0, width: 1, height: 1, color: Bitmap.Color(red: 255, green: 255, blue: 255, alpha: 128))
-        #expect(image.color(x: 0, y: 0) == Bitmap.Color(red: 128, green: 128, blue: 128))
-    }
-}
-
-struct MarkupTests {
-    @Test func everyRefCharacterHasAGlyph() {
-        for character in "0123456789abcdefghijklmnopqrstuvwxyz-." {
-            #expect(BitmapFont.glyphs[character]?.count == BitmapFont.glyphHeight, "\(character)")
-            #expect(BitmapFont.glyphs[character]?.allSatisfy { $0.count == BitmapFont.glyphWidth } == true, "\(character)")
-        }
-    }
-
-    @Test func aLabelFarOutsideTheImageIsNoTrouble() {
-        var image = Bitmap(width: 20, height: 20)
-        let before = image
-        Markup.draw(labels: [Markup.Label(x: 1e300, y: -1e300, width: 1e300, height: .infinity, ref: "a1")], on: &image, scale: 2, origin: (0, 0))
-        Markup.draw(labels: [Markup.Label(x: .nan, y: 1e19, width: 5, height: 5, ref: "a1")], on: &image, scale: 1, origin: (0, 0))
-        #expect(image == before)
-    }
-
-    @Test func labelsOutlineTheElementAndTagItsRef() {
-        var image = Bitmap(width: 200, height: 200, color: .white)
-        Markup.draw(labels: [Markup.Label(x: 50, y: 60, width: 80, height: 40, ref: "a12")], on: &image, scale: 1, origin: (0, 0))
-        #expect(image.color(x: 129, y: 99) == Markup.accent)
-        #expect(image.color(x: 51, y: 61) == Markup.accent)
-        #expect(image.color(x: 100, y: 80) == .white)
-    }
-
-    @Test func gridLinesFallEverySpacing() {
-        var image = Bitmap(width: 300, height: 300, color: Bitmap.Color(red: 0, green: 0, blue: 0))
-        Markup.draw(grid: 100, on: &image, scale: 1, origin: (0, 0))
-        #expect(image.color(x: 100, y: 250).blue > 0)
-        #expect(image.color(x: 150, y: 250) == Bitmap.Color(red: 0, green: 0, blue: 0))
     }
 }

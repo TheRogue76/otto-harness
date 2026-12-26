@@ -72,39 +72,33 @@ enum MenuExtras {
         let extra = elements[location.index]
         let name = infos[location.index].name
         let place = "the “\(name)” menu of \(app.name)"
-        let depth = max(params.depth, 1)
         if let shown = menuChild(of: extra) {
             let items = try MenuService.items(at: location.rest, from: AX.children(shown), in: place)
-            return MenuMethod.Result(app: app, items: items.map { MenuService.item($0, depth: depth) })
+            return MenuMethod.Result(app: app, items: items.map(MenuService.item))
         }
         try await UserActivity.guardMenuOpening(name)
-        let real = params.real == true
-        let front = real ? await AppControl.frontmostPID() : nil
-        switch try await open(extra, name: name, app: app, wantMenu: true, real: real, context: context) {
+        switch try await open(extra, name: name, app: app, wantMenu: true, real: false, context: context) {
         case .menu(let menu):
             let read: [MenuMethod.Item]
             do {
                 await waitUntilFilled(menu)
-                read = try MenuService.items(at: location.rest, from: AX.children(menu), in: place).map { MenuService.item($0, depth: depth) }
+                read = try MenuService.items(at: location.rest, from: AX.children(menu), in: place).map(MenuService.item)
             } catch {
                 await close(menu, pid: app.pid)
-                giveFrontBack(to: front, from: app)
                 throw error
             }
             let closed = await close(menu, pid: app.pid)
-            if closed { giveFrontBack(to: front, from: app) }
             return MenuMethod.Result(app: app, items: read, notices: closed ? [] : [stillOpen(name)])
         case .window(let window):
-            let closed = await close(window, extra: extra, app: app, clickAgain: real ? context : nil)
-            if closed { giveFrontBack(to: front, from: app) }
+            let closed = await close(window, extra: extra, app: app)
             return MenuMethod.Result(app: app, items: [], notices: [Notice(
                 kind: "windowNotMenu",
-                message: "“\(name)” shows a window rather than a menu, so there are no menu items to list. \(windowAdvice(window, name: name, closed: closed, real: real))"
+                message: "“\(name)” shows a window rather than a menu, so there are no menu items to list. \(windowAdvice(window, name: name, closed: closed))"
             )])
         case .nothing:
             throw RPCError(
                 code: RPCErrorCode.failed,
-                message: "Pressing “\(name)” showed no menu or window\(hiddenNote(extra)), so it may have acted on the press by itself; check before pressing it again.\(realHint(params.real == true))"
+                message: "Pressing “\(name)” showed no menu or window\(hiddenNote(extra)), so it may have acted on the press by itself; check before pressing it again.\(realHint(false))"
             )
         }
     }
@@ -386,7 +380,7 @@ enum MenuExtras {
     static func item(_ extra: MenuExtraInfo) -> MenuMethod.Item {
         MenuMethod.Item(
             title: extra.name, enabled: extra.enabled, shortcut: nil, mark: nil, isSeparator: false, hasSubmenu: false,
-            children: [], identifier: extra.identifier == extra.name ? nil : extra.identifier
+            identifier: extra.identifier == extra.name ? nil : extra.identifier
         )
     }
 
@@ -565,13 +559,6 @@ enum MenuExtras {
             return "It's still open as window \(window.info.id) “\(window.info.title)”: look with that window named and press its controls."
         }
         return "It was closed again; open it with menu \(real ? "real " : "")extras > \(name) to get its elements as refs to press."
-    }
-
-    /// Brings back the app that was in front before a real click on an extra, once what the click
-    /// opened is closed again.
-    static func giveFrontBack(to front: pid_t?, from app: AppRef) {
-        guard let front, front != app.pid else { return }
-        _ = AX.set(AX.application(front), "AXFrontmost", kCFBooleanTrue)
     }
 
     static func waitUntilClosed(_ menu: AXUIElement, pid: pid_t) async -> Bool {

@@ -54,10 +54,9 @@ struct LinuxMenusTests {
     @Test func describesMenuItems() throws {
         let file = try #require(LinuxDesktop.topMenus(in: window, items: []).first?.node)
         let items = LinuxDesktop.menuItems(of: try #require(LinuxDesktop.submenu(of: file)))
-        let described = items.map { LinuxDesktop.menuItem($0, depth: 1) }
+        let described = items.map { LinuxDesktop.menuItem($0) }
         #expect(described.map(\.title) == ["New", "Open Recent", "Wrap", "Paste"])
         #expect(described[1].hasSubmenu)
-        #expect(described[1].children.map(\.title) == ["Report.txt"])
         #expect(described[2].mark == "✓")
         #expect(described[3].enabled == false)
     }

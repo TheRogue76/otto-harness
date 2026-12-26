@@ -42,8 +42,8 @@ private final class FakeTimeline {
 struct CollectorTests {
     private let articles = ElementSelector(role: "article")
 
-    private func collector(max: Int = 500, key: String? = nil, until: String? = nil, seen: ItemTracker = .init()) -> Collector {
-        Collector(selector: articles, key: key, max: max, until: until, deadline: .distantFuture, seen: seen)
+    private func collector(max: Int = 500, until: String? = nil, seen: ItemTracker = .init()) -> Collector {
+        Collector(selector: articles, max: max, until: until, deadline: .distantFuture, seen: seen)
     }
 
     private func run(_ collector: inout Collector, _ list: FakeTimeline) async throws -> (items: [Collector.Found], stop: Collector.Stop) {
@@ -61,7 +61,6 @@ struct CollectorTests {
         #expect(numbers(outcome.items) == Array(0..<40))
         #expect(outcome.stop == .end)
         #expect(outcome.items[3].text == "User 0 3 h\nPost 3 says hello\n3 likes")
-        #expect(outcome.items[3].links.map(\.url) == ["https://example.com/user0", "https://example.com/status/1003"])
     }
 
     @Test func stopsAtTheLimitAndCarriesOnWithoutRepeats() async throws {
@@ -79,16 +78,6 @@ struct CollectorTests {
         let outcome = try await run(&collector, FakeTimeline(total: 40))
         #expect(numbers(outcome.items).last == 22)
         #expect(outcome.stop == .until)
-    }
-
-    @Test func aKeyLinkKeepsChangingItemsFromRepeating() async throws {
-        let list = FakeTimeline(total: 20)
-        list.likesGrow = true
-        var byText = collector()
-        #expect(try await run(&byText, list).items.count > 20)
-        list.position = 0
-        var byLink = collector(key: "/status/")
-        #expect(numbers(try await run(&byLink, list).items) == Array(0..<20))
     }
 
     @Test func aScrollThatFailsOnceIsTriedAgain() async throws {
@@ -112,7 +101,7 @@ struct CollectorTests {
         let blocked = try await stuck.run(read: { list.read() }, scroll: { _ in false }, pause: { _ in })
         #expect(blocked.stop == .stuck)
         #expect(blocked.items.count == 10)
-        var late = Collector(selector: articles, key: nil, max: 500, until: nil, deadline: .distantPast, seen: .init())
+        var late = Collector(selector: articles, max: 500, until: nil, deadline: .distantPast, seen: .init())
         let timedOut = try await run(&late, FakeTimeline(total: 40))
         #expect(timedOut.stop == .time)
         #expect(timedOut.items.count == 10)
@@ -124,7 +113,7 @@ struct CollectorTests {
             _ = try await stopped.run(read: { FakeTimeline(total: 5).read() }, scroll: { _ in true }, aborted: { true }, pause: { _ in })
         }
         #expect(stopped.seen.isEmpty)
-        var nothing = Collector(selector: ElementSelector(role: "row"), key: nil, max: 5, until: nil, deadline: .distantFuture, seen: .init())
+        var nothing = Collector(selector: ElementSelector(role: "row"), max: 5, until: nil, deadline: .distantFuture, seen: .init())
         nothing.patience = 0
         do {
             _ = try await run(&nothing, FakeTimeline(total: 5))
@@ -156,9 +145,11 @@ struct CollectorTests {
         #expect(Collector.describe(items[0]).text == "Post\nQuoted")
     }
 
-    @Test func aLinkItemsOwnTargetComesFirst() {
-        let link = RawNode(role: "AXLink", title: "Docs", url: "https://example.com/docs")
-        #expect(Collector.describe(link).links.map(\.url) == ["https://example.com/docs"])
+    @Test func anItemCountsAsALinkWhereverItsLinkIs() {
+        let link = RawNode(role: "AXLink", url: "https://example.com/docs")
+        #expect(Collector.describe(link).hasLink)
+        #expect(Collector.describe(RawNode(role: "AXGroup", children: [link])).hasLink)
+        #expect(!Collector.describe(RawNode(role: "AXGroup", children: [RawNode(role: "AXLink")])).hasLink)
     }
 }
 
@@ -175,7 +166,7 @@ struct CollectMemoryTests {
     }
 
     @Test func keysTellSessionsListsAndItemsApart() {
-        let params = CollectMethod.Params(target: Target(app: "Chrome"), item: ElementSelector(role: "article"), key: "/status/")
+        let params = CollectMethod.Params(target: Target(app: "Chrome"), item: ElementSelector(role: "article"))
         let one = CollectMemory.key(owner: "s1", place: "1|2", params: params)
         #expect(one != CollectMemory.key(owner: "s2", place: "1|2", params: params))
         #expect(one != CollectMemory.key(owner: "s1", place: "1|3", params: params))

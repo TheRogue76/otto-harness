@@ -309,31 +309,31 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
 
     @Test func readGivesTextThenTableThenElement() {
         let element = UINode(ref: "e3", role: "AXTextArea", label: "Notes", hit: Point(x: 1, y: 1))
-        let withText = ReadMethod.Result(app: app, window: window, element: element, text: "one\ntwo", links: [], notices: [])
+        let withText = ReadMethod.Result(app: app, window: window, element: element, text: "one\ntwo", notices: [])
         #expect(Lines.read(withText) == "one\ntwo")
         let table = ReadMethod.Table(columns: ["Name", "Size"], rows: [["a", "1"], ["b", "2"]], first: 0, total: 2)
-        let withTable = ReadMethod.Result(app: app, window: window, element: element, text: nil, links: [], table: table, notices: [])
+        let withTable = ReadMethod.Result(app: app, window: window, element: element, text: nil, table: table, notices: [])
         #expect(Lines.read(withTable) == "Name | Size; a | 1; b | 2")
-        let labelled = ReadMethod.Result(app: app, window: window, element: element, text: nil, links: [], notices: [])
+        let labelled = ReadMethod.Result(app: app, window: window, element: element, text: nil, notices: [])
         #expect(Lines.read(labelled) == "Notes")
-        let both = ReadMethod.Result(app: app, window: window, element: element, text: "a | 1\nb | 2", links: [], table: table, notices: [])
+        let both = ReadMethod.Result(app: app, window: window, element: element, text: "a | 1\nb | 2", table: table, notices: [])
         #expect(Lines.read(both) == "Name | Size; a | 1; b | 2")
         let long = String(repeating: "word ", count: 100)
         let field = UINode(ref: "e4", role: "AXTextField", label: "Body", value: long)
-        #expect(Lines.read(ReadMethod.Result(app: app, window: window, element: field, text: nil, links: [], notices: [])) == long)
+        #expect(Lines.read(ReadMethod.Result(app: app, window: window, element: field, text: nil, notices: [])) == long)
         let bare = UINode(ref: "e6", role: "AXButton", identifier: "close", hit: Point(x: 1, y: 1))
-        #expect(Lines.read(ReadMethod.Result(app: app, window: window, element: bare, text: nil, links: [], notices: [])) == "e6 button #close")
+        #expect(Lines.read(ReadMethod.Result(app: app, window: window, element: bare, text: nil, notices: [])) == "e6 button #close")
     }
 
     @Test func aWholeValueIsCutToo() {
         let field = UINode(ref: "e4", role: "AXTextArea", value: String(repeating: "z", count: 20_010))
-        let result = ReadMethod.Result(app: app, window: window, element: field, text: nil, links: [], notices: [])
+        let result = ReadMethod.Result(app: app, window: window, element: field, text: nil, notices: [])
         #expect(Lines.read(result) == String(repeating: "z", count: 20_000) + "…(+10 more characters)")
     }
 
     @Test func readIsCut() {
         let long = String(repeating: "x", count: 20_050)
-        let result = ReadMethod.Result(app: app, window: window, element: text("e1", "t"), text: long, links: [], notices: [])
+        let result = ReadMethod.Result(app: app, window: window, element: text("e1", "t"), text: long, notices: [])
         #expect(Lines.read(result) == String(repeating: "x", count: 20_000) + "…(+50 more characters)")
     }
 
@@ -704,7 +704,7 @@ private let targetsTaken = Lines.pointerTargets
 
 @Suite struct LinePictureTests {
     private func picture(scale: Double = 1, crop: Rect? = nil, notices: [Notice] = []) -> ScreenshotMethod.Result {
-        ScreenshotMethod.Result(window: window, pngBase64: "iVBORw0KGgo=", width: 420, height: 628, scale: scale, crop: crop, labeledRefs: [], notices: notices)
+        ScreenshotMethod.Result(window: window, pngBase64: "iVBORw0KGgo=", width: 420, height: 628, scale: scale, crop: crop, notices: notices)
     }
 
     @Test func seeTakesNothingOrARef() {
@@ -745,7 +745,7 @@ private let targetsTaken = Lines.pointerTargets
     private func shot(_ width: Int, _ height: Int, scale: Double, frame: Rect = Rect(x: 0, y: 0, width: 400, height: 300), crop: Rect? = nil) -> ScreenshotMethod.Result {
         var shown = window
         shown.frame = frame
-        return ScreenshotMethod.Result(window: shown, pngBase64: "", width: width, height: height, scale: scale, crop: crop, labeledRefs: [], notices: [])
+        return ScreenshotMethod.Result(window: shown, pngBase64: "", width: width, height: height, scale: scale, crop: crop, notices: [])
     }
 
     @Test func aPicturesMeasureComesFromItsSizeNotTheRoundedScale() {

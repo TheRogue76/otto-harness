@@ -32,24 +32,12 @@ public enum SnapshotMethod: RPCMethod {
         public var root: String?
         public var maxNodes: Int
         public var maxDepth: Int
-        /// `last`: report only what changed since this session's previous snapshot of the window.
-        public var since: String?
-        /// Keep only elements whose label, value or identifier contains this, and their ancestors.
-        public var query: String?
-        /// Include where each link goes; a web page's own address is always included.
-        public var links: Bool?
 
-        public init(
-            target: Target, root: String? = nil, maxNodes: Int = 250, maxDepth: Int = 40, since: String? = nil, query: String? = nil,
-            links: Bool? = nil
-        ) {
+        public init(target: Target, root: String? = nil, maxNodes: Int = 250, maxDepth: Int = 40) {
             self.target = target
             self.root = root
             self.maxNodes = maxNodes
             self.maxDepth = maxDepth
-            self.since = since
-            self.query = query
-            self.links = links
         }
     }
 
@@ -61,21 +49,14 @@ public enum SnapshotMethod: RPCMethod {
         public var shownCount: Int
         public var readCount: Int
         public var milliseconds: Int
-        /// With `since`: what changed since the previous snapshot, and `root` holds only the window.
-        /// Nil for a full snapshot.
-        public var changes: [UIChange]?
 
-        public init(
-            window: WindowInfo, root: UINode, notices: [Notice], shownCount: Int, readCount: Int, milliseconds: Int,
-            changes: [UIChange]? = nil
-        ) {
+        public init(window: WindowInfo, root: UINode, notices: [Notice], shownCount: Int, readCount: Int, milliseconds: Int) {
             self.window = window
             self.root = root
             self.notices = notices
             self.shownCount = shownCount
             self.readCount = readCount
             self.milliseconds = milliseconds
-            self.changes = changes
         }
     }
 }
@@ -97,12 +78,10 @@ public enum FindMethod: RPCMethod {
 
         /// Look for `text` in the window's pixels with text recognition instead of the accessibility tree.
         public var ocr: Bool?
-        /// Include where each matching link goes.
-        public var links: Bool?
 
         public init(
             target: Target, text: String? = nil, role: String? = nil, identifier: String? = nil,
-            exact: Bool = false, limit: Int = 20, ocr: Bool? = nil, links: Bool? = nil
+            exact: Bool = false, limit: Int = 20, ocr: Bool? = nil
         ) {
             self.target = target
             self.text = text
@@ -111,7 +90,6 @@ public enum FindMethod: RPCMethod {
             self.exact = exact
             self.limit = limit
             self.ocr = ocr
-            self.links = links
         }
     }
 
@@ -153,21 +131,14 @@ public enum ScreenshotMethod: RPCMethod {
         public var element: String?
         /// Longest edge in pixels; 0 keeps full resolution.
         public var maxSize: Int
-        /// Draw ref labels on interactive elements.
-        public var labels: Bool
-
-        /// Draw a grid of window-relative coordinates every this many points (for canvases).
-        public var grid: Int?
         /// One pixel per window point when the window fits within `maxSize`, so the image's pixels
         /// are click coordinates; nil or false keeps the native resolution, capped at `maxSize`.
         public var points: Bool?
 
-        public init(target: Target, element: String? = nil, maxSize: Int = 1600, labels: Bool = false, grid: Int? = nil, points: Bool? = nil) {
+        public init(target: Target, element: String? = nil, maxSize: Int = 1600, points: Bool? = nil) {
             self.target = target
             self.element = element
             self.maxSize = maxSize
-            self.labels = labels
-            self.grid = grid
             self.points = points
         }
     }
@@ -181,12 +152,11 @@ public enum ScreenshotMethod: RPCMethod {
         public var scale: Double
         /// Window-relative area the image shows, when cropped to an element.
         public var crop: Rect?
-        public var labeledRefs: [String]
         public var notices: [Notice]
 
         public init(
             window: WindowInfo, pngBase64: String, width: Int, height: Int, scale: Double, crop: Rect?,
-            labeledRefs: [String], notices: [Notice]
+            notices: [Notice]
         ) {
             self.window = window
             self.pngBase64 = pngBase64
@@ -194,7 +164,6 @@ public enum ScreenshotMethod: RPCMethod {
             self.height = height
             self.scale = scale
             self.crop = crop
-            self.labeledRefs = labeledRefs
             self.notices = notices
         }
     }
@@ -208,21 +177,14 @@ public enum MenuMethod: RPCMethod {
         public var app: String
         /// Menu titles to descend through, e.g. ["File", "Open Recent"]. Empty lists the menu bar.
         public var path: [String]
-        /// Levels to show below the path.
-        public var depth: Int
         /// Read the app's menu bar extras (status items) instead of its menu bar; the path then
         /// starts at an extra's name.
         public var extras: Bool?
-        /// With extras, click the extra with the real mouse instead of pressing it through
-        /// accessibility, for extras that open only on a click (SwiftUI's window-style ones).
-        public var real: Bool?
 
-        public init(app: String, path: [String] = [], depth: Int = 1, extras: Bool? = nil, real: Bool? = nil) {
+        public init(app: String, path: [String] = [], extras: Bool? = nil) {
             self.app = app
             self.path = path
-            self.depth = depth
             self.extras = extras
-            self.real = real
         }
     }
 
@@ -235,13 +197,12 @@ public enum MenuMethod: RPCMethod {
         public var mark: String?
         public var isSeparator: Bool
         public var hasSubmenu: Bool
-        public var children: [Item]
         /// The accessibility identifier of a menu bar extra, e.g. com.apple.menuextra.wifi.
         public var identifier: String?
 
         public init(
             title: String, enabled: Bool, shortcut: String?, mark: String?, isSeparator: Bool,
-            hasSubmenu: Bool, children: [Item], identifier: String? = nil
+            hasSubmenu: Bool, identifier: String? = nil
         ) {
             self.title = title
             self.enabled = enabled
@@ -249,7 +210,6 @@ public enum MenuMethod: RPCMethod {
             self.mark = mark
             self.isSeparator = isSeparator
             self.hasSubmenu = hasSubmenu
-            self.children = children
             self.identifier = identifier
         }
     }
@@ -339,19 +299,6 @@ public enum ReadMethod: RPCMethod {
         }
     }
 
-    /// A link inside the element.
-    public struct Link: Codable, Sendable, Equatable {
-        public var ref: String
-        public var label: String?
-        public var url: String
-
-        public init(ref: String, label: String?, url: String) {
-            self.ref = ref
-            self.label = label
-            self.url = url
-        }
-    }
-
     public struct Result: Codable, Sendable, Equatable {
         public var app: AppRef
         public var window: WindowInfo
@@ -360,17 +307,15 @@ public enum ReadMethod: RPCMethod {
         /// All the text inside it, in reading order, one block per line; nil when it has none
         /// beyond its own label and value.
         public var text: String?
-        public var links: [Link]
         /// The columns and rows, when the element is a table or an outline.
         public var table: Table?
         public var notices: [Notice]
 
-        public init(app: AppRef, window: WindowInfo, element: UINode, text: String?, links: [Link], table: Table? = nil, notices: [Notice]) {
+        public init(app: AppRef, window: WindowInfo, element: UINode, text: String?, table: Table? = nil, notices: [Notice]) {
             self.app = app
             self.window = window
             self.element = element
             self.text = text
-            self.links = links
             self.table = table
             self.notices = notices
         }
@@ -389,8 +334,6 @@ public enum CollectMethod: RPCMethod {
         public var item: ElementSelector
         /// Ref of the list or scroll area to read and scroll; nil means the window.
         public var within: String?
-        /// Tells items apart by their first link whose URL contains this, instead of by their text.
-        public var key: String?
         /// Most items to return.
         public var max: Int
         /// Stop after the first item whose text contains this.
@@ -401,13 +344,12 @@ public enum CollectMethod: RPCMethod {
         public var `continue`: Bool?
 
         public init(
-            target: Target, item: ElementSelector, within: String? = nil, key: String? = nil, max: Int = 50,
+            target: Target, item: ElementSelector, within: String? = nil, max: Int = 50,
             until: String? = nil, maxSeconds: Double = 45, continue: Bool? = nil
         ) {
             self.target = target
             self.item = item
             self.within = within
-            self.key = key
             self.max = max
             self.until = until
             self.maxSeconds = maxSeconds
@@ -421,12 +363,10 @@ public enum CollectMethod: RPCMethod {
         public var ref: String
         /// All the text inside it, as `read` gives it.
         public var text: String
-        public var links: [ReadMethod.Link]
 
-        public init(ref: String, text: String, links: [ReadMethod.Link]) {
+        public init(ref: String, text: String) {
             self.ref = ref
             self.text = text
-            self.links = links
         }
     }
 

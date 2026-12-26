@@ -183,10 +183,10 @@ enum StatusItems {
         return result
     }
 
-    static func menuItem(_ entry: StatusMenuEntry, depth: Int) -> MenuMethod.Item {
+    static func menuItem(_ entry: StatusMenuEntry) -> MenuMethod.Item {
         MenuMethod.Item(
             title: entry.label, enabled: entry.enabled, shortcut: entry.shortcut, mark: entry.mark, isSeparator: entry.isSeparator,
-            hasSubmenu: entry.isSubmenu, children: depth > 0 ? entry.children.map { menuItem($0, depth: depth - 1) } : []
+            hasSubmenu: entry.isSubmenu
         )
     }
 
@@ -240,14 +240,14 @@ extension LinuxDesktop {
             return MenuMethod.Result(app: appRef(for: items[0]), items: items.map { item in
                 MenuMethod.Item(
                     title: item.name, enabled: true, shortcut: nil, mark: nil, isSeparator: false, hasSubmenu: item.menu != nil,
-                    children: [], identifier: item.id.isEmpty ? nil : item.id
+                    identifier: item.id.isEmpty ? nil : item.id
                 )
             })
         }
         let (item, rest) = try StatusItems.pick(params.path, from: items)
         let root = try await StatusItems.layout(of: item, on: connection)
         let entry = try StatusItems.entry(at: rest, in: root, icon: item.name)
-        return MenuMethod.Result(app: appRef(for: item), items: entry.children.map { StatusItems.menuItem($0, depth: max(params.depth, 1) - 1) })
+        return MenuMethod.Result(app: appRef(for: item), items: entry.children.map(StatusItems.menuItem))
     }
 
     /// `menu-select --extras`: chooses an entry of a status icon's menu, or activates the icon.

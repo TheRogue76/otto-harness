@@ -75,12 +75,6 @@ public struct FlowStep: Equatable, Sendable {
         /// A command for the shell, run in the flow's folder.
         case shell(String)
     }
-
-    /// Whether the step needs an app to act on.
-    public var needsApp: Bool {
-        guard case .line(_, let command) = action else { return false }
-        return command.needsApp
-    }
 }
 
 public struct FlowError: Error, CustomStringConvertible, Equatable {

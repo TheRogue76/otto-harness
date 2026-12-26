@@ -75,9 +75,6 @@ extension LinuxDesktop {
             if case .refused(let held)? = done.outcome { throw SetValue.failure(name: name, role: target.role, held: held) }
             (readBack, setOutcome) = (done.readBack, done.outcome)
             performed = SetValue.performed(name: name, value: value, isSecure: isSecure, outcome: setOutcome) + (done.wasSo ? ", as it was already" : "")
-        case .increment, .decrement:
-            let steps = max(params.count, 1) * (params.action == .increment ? 1 : -1)
-            performed = try await element.step(by: steps)
         case .scrollTo:
             if isInView(item.path, in: before, of: place) {
                 setOutcome = .took
@@ -317,7 +314,7 @@ extension LinuxDesktop {
         }
         let shaper = TreeShaper(window: place.frame, maxNodes: 1, maxDepth: 0, ref: registrar(place))
         let node = shaper.makeNode(target, visible: target.frame?.intersection(place.frame))
-        let needsEnabled: Set<ElementAction> = [.press, .setValue, .select, .type, .increment, .decrement]
+        let needsEnabled: Set<ElementAction> = [.press, .setValue, .select, .type]
         if needsEnabled.contains(params.action), target.enabled == false {
             throw RPCError(code: RPCErrorCode.disabled, message: "\(ActionService.describe(node)) is disabled, so nothing happened.")
         }
@@ -540,21 +537,6 @@ extension LinuxDesktop {
                     ? "\(name) takes no text through accessibility; focus it, select what is in it with key ctrl+a, then type real \"<text>\"."
                     : "\(name)'s value can't be set; press it or type into it instead.")
             }
-        }
-
-        func step(by steps: Int) async throws -> String {
-            guard item.interfaces.contains(Self.value) else {
-                let wanted = steps > 0 ? "AXIncrement" : "AXDecrement"
-                for _ in 0..<abs(steps) { try await doAction(wanted) }
-                return "\(steps > 0 ? "incremented" : "decremented") \(name)"
-            }
-            let current = try await property(Self.value, "CurrentValue").double ?? 0
-            let increment = try? await property(Self.value, "MinimumIncrement").double
-            let step = (increment ?? 0) > 0 ? increment! : 1
-            let target = try await clamped(current + Double(steps) * step)
-            try await setProperty(Self.value, "CurrentValue", .double(target))
-            let shown = ATSPITree.decimal(target)
-            return "\(steps > 0 ? "incremented" : "decremented") \(name) to \(shown)"
         }
 
         func clamped(_ number: Double) async throws -> Double {

@@ -90,7 +90,7 @@ struct MenuExtraRequestTests {
         ]).decode(as: MenuSelectMethod.Params.self)
         #expect(select.extras == nil)
         let item = try JSONValue.object([
-            "title": .string("Save"), "enabled": .bool(true), "isSeparator": .bool(false), "hasSubmenu": .bool(false), "children": .array([]),
+            "title": .string("Save"), "enabled": .bool(true), "isSeparator": .bool(false), "hasSubmenu": .bool(false),
         ]).decode(as: MenuMethod.Item.self)
         #expect(item.identifier == nil)
     }

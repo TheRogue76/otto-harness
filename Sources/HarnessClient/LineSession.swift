@@ -322,7 +322,7 @@ final class LineSession {
             guard !lost, let found = self.ref(of: element) else { return }
             ref = found
         }
-        let params = ScreenshotMethod.Params(target: target, element: ref, maxSize: options.pictureSize, labels: false, grid: nil, points: true)
+        let params = ScreenshotMethod.Params(target: target, element: ref, maxSize: options.pictureSize, points: true)
         guard let result = send(ScreenshotMethod.self, params) else { return }
         record.keep(.init(result), of: result.window, asked: target.app, isWhole: result.crop == nil)
         var path: String?

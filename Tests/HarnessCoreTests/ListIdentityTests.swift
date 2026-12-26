@@ -56,7 +56,7 @@ private final class TextList {
 
 struct ListIdentityTests {
     private func collector(max: Int = 500) -> Collector {
-        Collector(selector: ElementSelector(role: "group"), key: nil, max: max, until: nil, deadline: .distantFuture, seen: .init())
+        Collector(selector: ElementSelector(role: "group"), max: max, until: nil, deadline: .distantFuture, seen: .init())
     }
 
     private func texts(_ list: TextList, with collector: inout Collector) async throws -> [String] {
@@ -137,7 +137,7 @@ struct ListIdentityTests {
             })
         }
         let page = RawNode(role: "AXWebArea", children: [table("Fruit"), table("Bread")])
-        var collector = Collector(selector: ElementSelector(role: "row"), key: nil, max: 500, until: nil, deadline: .distantFuture, seen: .init())
+        var collector = Collector(selector: ElementSelector(role: "row"), max: 500, until: nil, deadline: .distantFuture, seen: .init())
         let outcome = try await collector.run(read: { page }, scroll: { _ in true }, pause: { _ in })
         #expect(outcome.items.map(\.text) == ["Fruit 0", "Fruit 1", "Bread 0", "Bread 1"])
     }
@@ -202,7 +202,7 @@ private final class FormWithList {
 struct ListTopTests {
     private func collectForm(_ form: FormWithList) async throws -> (start: CollectService.Start, items: [String]) {
         var collector = Collector(
-            selector: ElementSelector(role: "group"), key: nil, max: 500, until: nil, deadline: Date().addingTimeInterval(20), seen: .init()
+            selector: ElementSelector(role: "group"), max: 500, until: nil, deadline: Date().addingTimeInterval(20), seen: .init()
         )
         collector.patience = 0.05
         collector.keepsElements = false
@@ -253,7 +253,7 @@ struct ListTopTests {
     }
 
     private func collector() -> Collector {
-        Collector(selector: ElementSelector(role: "group"), key: nil, max: 5, until: nil, deadline: .distantFuture, seen: .init())
+        Collector(selector: ElementSelector(role: "group"), max: 5, until: nil, deadline: .distantFuture, seen: .init())
     }
 
     @Test func readingStartsAtTheTop() async throws {

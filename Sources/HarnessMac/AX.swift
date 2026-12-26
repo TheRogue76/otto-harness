@@ -170,9 +170,6 @@ enum RemoteElements {
     private static let create: CreateWithRemoteToken? = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "_AXUIElementCreateWithRemoteToken")
         .map { unsafeBitCast($0, to: CreateWithRemoteToken.self) }
 
-    /// Whether this macOS has the private call the lookup needs.
-    static var isAvailable: Bool { create != nil }
-
     /// The window element of window `id` of `pid` among the first `tries` element IDs; nil when
     /// the app hasn't handed it out yet, or the call is missing.
     static func window(pid: pid_t, id: CGWindowID, tries: UInt64 = 5000) -> AXUIElement? {

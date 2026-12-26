@@ -6,14 +6,8 @@ import HarnessProtocol
 
 /// `snapshot` and `find`: read a window's AX tree and turn it into refs an agent can use.
 public enum Snapshotter {
-    /// A snapshot for `owner`'s session: the whole tree, or with `since` only what changed since
-    /// that session's previous snapshot of the window, and with `query` only matching elements.
-    public static func snapshot(_ params: SnapshotMethod.Params, owner: String = ActionContext.unattended.owner) async throws -> SnapshotMethod.Result {
-        try SnapshotNarrowing.check(params)
-        return await SnapshotNarrowing.narrowed(try await read(params), params: params, owner: owner)
-    }
-
-    static func read(_ params: SnapshotMethod.Params) async throws -> SnapshotMethod.Result {
+    /// The elements of a window, or inside one of them.
+    public static func snapshot(_ params: SnapshotMethod.Params) async throws -> SnapshotMethod.Result {
         if params.target.androidDevice != nil { return try await AndroidService.snapshot(params) }
         let started = Date()
         let (app, window) = try await TargetResolver.resolve(TargetResolver.target(params.target, holding: params.root))
@@ -24,10 +18,9 @@ public enum Snapshotter {
             rootElement = try element(for: ref, app: app)
         }
         let raw = AXReader(maxNodes: max(params.maxNodes * 8, 2000), maxDepth: params.maxDepth + 20, rowsOutOfView: .skip).read(rootElement)
-        var shaper = TreeShaper(
+        let shaper = TreeShaper(
             space: window.space, maxNodes: max(params.maxNodes, 1), maxDepth: params.maxDepth, ref: registrar(for: app)
         )
-        shaper.links = params.links == true
         let shaped = shaper.shape(raw)
 
         var notices = await Notices.collect(for: window.info) + [treeNotice].compactMap { $0 }
@@ -57,8 +50,7 @@ public enum Snapshotter {
             return FindMethod.Result(window: window.info, matches: Array(matches), notices: await Notices.collect(for: window.info))
         }
         let raw = AXReader(maxNodes: 8000, maxDepth: 80, timeBudget: 5).read(window.content)
-        var shaper = TreeShaper(space: window.space, maxNodes: 1, maxDepth: 0, ref: registrar(for: app))
-        shaper.links = params.links == true
+        let shaper = TreeShaper(space: window.space, maxNodes: 1, maxDepth: 0, ref: registrar(for: app))
         let selector = ElementSelector(text: params.text, role: params.role, identifier: params.identifier, exact: params.exact)
         var hits = ElementSearch.search(raw, for: selector, clip: window.space.frame, limit: params.limit)
         var notices = await Notices.collect(for: window.info) + [treeNotice].compactMap { $0 }
