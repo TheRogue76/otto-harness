@@ -26,6 +26,8 @@ public struct ThinkerProblem: Error, Equatable, LocalizedError {
 struct ThinkingLoop {
     /// Runs lines in an app and gives what each answered.
     let run: (_ lines: [String], _ app: String) -> [AnswerPiece]
+    /// Brings an app to the front; nil when the request is to be done in the background.
+    var bringForward: ((_ app: String) -> Void)?
     let isCancelled: () -> Bool
     /// Told each line as it starts.
     let step: (String) -> Void
@@ -71,6 +73,9 @@ struct ThinkingLoop {
         var said: String?
         var listing = look(app)
         var message = "Request: \(request)\nWindow of \(name(app)): \(listing)"
+        if bringForward == nil {
+            message += "\nDone in the background, as the user goes on with something else: start other apps with app as usual, and keep to lines that leave the user's front window, mouse and clipboard alone where there is a choice. Where there is none, use the others."
+        }
         var checkedOpen = false
         var lastFailure: String?
         for turn in 0..<Self.mostTurns {
@@ -117,6 +122,7 @@ struct ThinkingLoop {
             guard !named.isEmpty else { return }
             app = named
             perform("launch", as: line, &turn, app)
+            if !turn.failed { bringForward?(app) }
         case let word where Lines.commandWords.contains(word): perform(line, as: line, &turn, app)
         default: turn.replies.append("\(line.prefix(60)) -> not a command, so it was skipped")
         }

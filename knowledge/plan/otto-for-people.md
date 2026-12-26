@@ -52,6 +52,10 @@ Each of these is the owner's.[^owner]
 - **The coding agent is the user's own program**, which Otto starts as the
   user would. That is how Claude Code is used.
 
+- **What a person asks for is done in front of them**, unless they say “in
+  the background”; then it stays behind where it can, and comes forward for
+  what has no other way, since finishing the request matters more.
+
 ## The app
 
 - **Otto gets a real app window**, beyond the menu bar item, with the

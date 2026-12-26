@@ -31,6 +31,23 @@ private let shortcut = Lines.shortcutKey
         #expect(SpokenRequest.understood(said)?.app == nil)
     }
 
+    @Test(arguments: [
+        ("In the background, open Safari", "open Safari"), ("open Safari in the background", "open Safari"), ("Hey, in background: open Safari", "open Safari"),
+        ("open Safari, do it in the background please.", "open Safari"), ("okay, do this in the background, open Safari", "open Safari"),
+    ])
+    func theBackgroundCanBeAskedFor(said: String, request: String) {
+        #expect(SpokenRequest.background(said).request == request)
+        #expect(SpokenRequest.understood(said)?.inBackground == true)
+        #expect(SpokenRequest.understood(said)?.lines == ["launch"])
+        #expect(SpokenRequest.understood(request)?.inBackground == false)
+    }
+
+    @Test func aTextToTypeKeepsItsWords() {
+        #expect(lines("type a dog barks in the background") == [#"type "a dog barks in the background""#])
+        #expect(SpokenRequest.background("what is the background colour here").inBackground == false)
+        #expect(SpokenRequest.background("In the background, type hello") == ("type hello", true))
+    }
+
     @Test func whatWasHeardLosesOnlyItsFullStop() {
         #expect(SpokenRequest.asTyped("Type hello. ") == "Type hello")
         #expect(SpokenRequest.asTyped("Press, command, shift, T.") == "Press command shift T")

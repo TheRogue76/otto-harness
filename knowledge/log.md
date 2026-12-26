@@ -2,6 +2,7 @@
 
 ## 2026-12-27
 
+* **Update**: [Talking to Otto](/design/talk.md): what comes to the front when a person asks, and what “in the background” does; [Otto for people](/plan/otto-for-people.md) has the decision.
 * **Update**: [Talking to Otto](/design/talk.md): the loop with a model behind the bar, with the user's own Claude Code or a model at an address: the form of its answers, what it is shown again and when, and where a key may go; [Otto for people](/plan/otto-for-people.md): step 3 is done.
 
 ## 2026-12-26

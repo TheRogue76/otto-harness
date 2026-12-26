@@ -29,6 +29,7 @@ private final class ScriptedThinker: Thinker {
 /// A window with a counter, a field and a sheet, as far as the loop sees one.
 private final class Window {
     var ran: [String] = []
+    var forward: [String] = []
     var sheet = false
     var count = 0
     var name = ""
@@ -53,9 +54,9 @@ private final class Window {
         }
     }
 
-    func work(_ request: String, _ thinker: any Thinker, steps: (String) -> Void = { _ in }) throws -> TalkSession.Outcome {
+    func work(_ request: String, _ thinker: any Thinker, inBackground: Bool = false, steps: (String) -> Void = { _ in }) throws -> TalkSession.Outcome {
         try withoutActuallyEscaping(steps) { steps in
-            try ThinkingLoop(run: run, isCancelled: { false }, step: steps).work(request, app: "42", with: thinker)
+            try ThinkingLoop(run: run, bringForward: inBackground ? nil : { self.forward.append($0) }, isCancelled: { false }, step: steps).work(request, app: "42", with: thinker)
         }
     }
 }
@@ -105,6 +106,11 @@ private final class Window {
         let window = Window()
         #expect(try window.work("add one in Notes", ScriptedThinker(["app Notes\npress w3\ndone"])).succeeded)
         #expect(window.ran == ["Notes: launch", "Notes: press w3"])
+        #expect(window.forward == ["Notes"])
+        let behind = ScriptedThinker(["app Notes\npress w3\ndone"])
+        #expect(try window.work("add one in Notes", behind, inBackground: true).succeeded)
+        #expect(window.forward == ["Notes"])
+        #expect(behind.asked[0].contains("Done in the background"))
     }
 
     @Test func itGivesUpAfterTooManyTurns() throws {

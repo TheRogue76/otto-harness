@@ -33,7 +33,8 @@ It asks nothing before it acts, as `otto do` doesn't.
 
 Turn on **Ask with ⌃Space** in the menu bar panel's settings. Then ⌃Space opens a small bar at the
 top of the screen, in any app: type the request, press Return, and it's done in the app in front,
-which stays in front. The bar closes by itself; Esc closes it before, and ⌃⌥⌘. stops a request.
+which stays in front. An app you ask for, as
+in “open Safari”, comes to the front. The bar closes by itself; Esc closes it before, and ⌃⌥⌘. stops a request.
 
 To speak instead, turn on **Hold it to speak** (macOS 26 or later). macOS asks for the microphone
 once. Then hold ⌃Space, say the request and let go; a short press still opens the bar to type in.
@@ -51,6 +52,9 @@ anywhere. The microphone is on only while you hold the shortcut.
   Either gets your request and the text of the window in front, and writes lines that Otto runs as
   they come. The bar turns orange and shows them, with a stop button. It asks nothing before it acts,
   so mind what you ask in apps where a step can't be undone.
+- **Say “in the background”** before or after a request and it's done behind the app you're in. A
+  step that only works in front, such as a menu command, comes forward for a moment and your app is
+  put back.
 - `again` repeats the last request, and `a little more` scrolls on.
 - What you ask is your own doing: it needs no pairing, stopping the agents doesn't stop it, and it
   doesn't wait for an agent that is working in the same window. The policy file applies to it, and
