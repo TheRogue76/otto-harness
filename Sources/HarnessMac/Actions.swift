@@ -350,6 +350,7 @@ extension ActionService {
             } else {
                 heldBefore = AX.value(target.element)
                 try setValue(value, on: target, name: name)
+                if isAddressBar { await AddressBar.dropCompletion(of: value, in: target.element) }
                 if !isSecure {
                     asked = value
                     setOutcome = await outcome(ofSetting: value, on: target.element, before: heldBefore)
@@ -487,7 +488,7 @@ extension ActionService {
                 if let notice = try await focusNamedWindow(window, of: app, named: params.target.window != nil, context: context) { notices.append(notice) }
                 try await checkKeyWindow(of: app, context: context, sending: "Typing without a field")
             }
-            let isTyped = isAddressBar && AddressBar.type(text, into: target.element)
+            let isTyped = isAddressBar ? await AddressBar.type(text, into: target.element) : false
             if isTyped || typeThroughAX(text, into: target) {
                 via = "AX"
             } else {

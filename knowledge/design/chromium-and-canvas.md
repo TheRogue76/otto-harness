@@ -181,7 +181,9 @@ In Chrome that holds for a value that is set, not for a text that is inserted
 at the cursor. So `type` in an address bar sets the bar's whole value, with the
 text in place of what is selected in it, and puts the cursor after it. A
 completion the browser had offered is selected, so it goes as it does when it is
-typed over. The notice names what the bar holds then, not the text that was
+typed over. One that it offers after a set or a `type` is taken away, since
+return would load it instead of what was asked; a space after the address keeps
+it away. The notice names what the bar holds then, not the text that was
 typed, and an emptied bar gets none.
 
 The bar is a text field with a toolbar above it and no page: a field in a

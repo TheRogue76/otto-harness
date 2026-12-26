@@ -43,6 +43,18 @@ With another app in front all the while:[^trials]
 - Every try with a set value in a window that wasn't minimized loaded in
   Chrome, about fifteen of them.
 
+# The completion Chrome adds
+
+An address that is set is completed like one that is typed: with
+`…/second.html` in the history, setting `…/sec` left `…/second.html` in the bar
+with the rest selected, and return loaded that instead of what was asked. Setting
+it again, or deleting the selected rest through accessibility and setting it
+again, brought the completion back. A space after the address keeps Chrome from
+completing it and is no part of what it loads: `…/sec` was then loaded each time.
+Safari held the address as it was set.[^trials]
+
+# Why
+
 Chrome's insertion changes the text of the bar without telling the part that
 decides where Return goes; setting the value does tell it.
 
@@ -50,6 +62,9 @@ decides where Return goes; setting the value does tell it.
 
 - `type` in an address bar sets the bar's value, so `key return` loads it as it
   does after `set` ([the address bar](/design/chromium-and-canvas.md)).
+- After a set or a `type` the helper looks for a completion for 160 ms, and sets
+  the address with a space after it and the cursor before the space when there
+  is one.
 - An address can be gone to in the background with what Otto has, without
   Apple Events, their entitlement or their prompt. They still have what
   accessibility lacks: every tab's address, and a tab opened behind the one

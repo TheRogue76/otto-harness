@@ -1,4 +1,4 @@
-import CoreFoundation
+import Foundation
 @testable import HarnessCore
 import Testing
 @testable import HarnessMac
@@ -19,6 +19,7 @@ struct AddressBarTests {
     @Test func theNoticeNamesTheAddressToOpen() {
         #expect(AddressBar.address(in: "https://example.com/a") == "https://example.com/a")
         #expect(AddressBar.address(in: " example.com/a?b=1 ") == "https://example.com/a?b=1")
+        #expect(AddressBar.address(in: "localhost:8080/a") == "http://localhost:8080/a" && AddressBar.address(in: "127.0.0.1") == "http://127.0.0.1")
         #expect(AddressBar.address(in: "weather in Cupertino") == "<url>" && AddressBar.address(in: "notes") == "<url>")
         #expect(AddressBar.notLoaded("example.com", minimized: true)?.message.contains("`window restore`") == true)
         let notice = AddressBar.notLoaded("example.com", minimized: false)
@@ -27,6 +28,12 @@ struct AddressBarTests {
 
     @Test func anEmptyBarHasNothingToLoad() {
         #expect(AddressBar.notLoaded("", minimized: false) == nil && AddressBar.notLoaded(" ", minimized: true) == nil)
+    }
+
+    @Test func whatTheBrowserAddsToAnAddressIsItsCompletion() {
+        #expect(AddressBar.completion(of: "a.com/sec", in: "a.com/second.html") == NSRange(location: 9, length: 8))
+        #expect(AddressBar.completion(of: "a.com", in: "a.com") == nil && AddressBar.completion(of: "", in: "a.com") == nil)
+        #expect(AddressBar.completion(of: "http://a.com", in: "a.com") == nil)
     }
 
     @Test func typedTextTakesThePlaceOfWhatIsSelected() {
