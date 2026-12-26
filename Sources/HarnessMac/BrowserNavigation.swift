@@ -86,7 +86,7 @@ public enum BrowserNavigation {
     private static func check(_ window: WindowService.Window, app: AppRef) throws {
         let name = "window \(window.info.id) “\(window.info.title)”"
         if window.info.minimized {
-            throw RPCError(code: RPCErrorCode.failed, message: "\(app.name) loads nothing in a minimized window, and \(name) is minimized. `window restore` brings it back.")
+            throw RPCError(code: RPCErrorCode.failed, message: "\(app.name) loads nothing in a minimized window, and \(name) is minimized. window restore brings it back.")
         }
         if BrowserDialogs.isDialog(window) {
             throw RPCError(code: RPCErrorCode.failed, message: "\(app.name) shows a dialog: \(Notices.words(of: window.element) ?? "it says nothing"). Answer it first.")
@@ -231,7 +231,7 @@ extension BrowserNavigation {
             if let controls = await BrowserControls(window.element, of: app) { return controls }
             throw RPCError(
                 code: RPCErrorCode.failed,
-                message: "\(app.name)'s window \(window.info.id) “\(window.info.title)” shows no address bar to accessibility, so nothing was opened. An open find bar hides it: press the button that closes that. `launch <url>` opens an address with it."
+                message: "\(app.name)'s window \(window.info.id) “\(window.info.title)” shows no address bar to accessibility, so nothing was opened. An open find bar hides it: press the button that closes that. launch <url> opens an address with it."
             )
         }
 
@@ -255,7 +255,7 @@ extension BrowserNavigation {
         /// that has the app's keys, and returns once another tab shows and its bar holds still.
         private func openTab() async throws {
             guard let item = BrowserControls.newTabItem(of: app) else {
-                throw RPCError(code: RPCErrorCode.failed, message: "\(app.name) has no menu item for a new tab, so nothing was opened. `launch <url>` opens an address with it.")
+                throw RPCError(code: RPCErrorCode.failed, message: "\(app.name) has no menu item for a new tab, so nothing was opened. launch <url> opens an address with it.")
             }
             let (shown, count) = (ShownTab(in: window.element), tabs())
             takeKeys(anyway: false)
@@ -347,7 +347,7 @@ extension BrowserNavigation {
                         return
                     }
                 }
-                throw RPCError(code: RPCErrorCode.failed, message: "\(app.name)'s address bar didn't load the address, which was tried three times. `launch <url>` opens it in a tab.")
+                throw RPCError(code: RPCErrorCode.failed, message: "\(app.name)'s address bar didn't load the address, which was tried three times. launch <url> opens it in a tab.")
             }
         }
 

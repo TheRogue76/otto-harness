@@ -26,7 +26,7 @@ public enum NavigateMethod: RPCMethod {
     public static func unsupported(_ app: String) -> RPCError {
         RPCError(
             code: RPCErrorCode.failed,
-            message: "\(app) can't be sent to an address in one of its tabs: go and open work on the Mac, in Safari and in Chrome and the browsers made from the same source. `launch <url>` opens an address with any app that takes one."
+            message: "\(app) can't be sent to an address in one of its tabs: go and open work on the Mac, in Safari and in Chrome and the browsers made from the same source. launch <url> opens an address with any app that takes one."
         )
     }
 }

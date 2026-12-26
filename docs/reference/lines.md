@@ -4,7 +4,7 @@
 
 What `do` takes, over MCP, on the command line and as the steps of a [flow](../flows.md), one a line, with what the line `help <command>` says of each. `<el>` is an element: a ref, a label in double quotes, a role and a label, or an identifier, as a listing prints it. What each line touches on your Mac is in the [API at a glance](api.md).
 
-[`look`](#look), [`find`](#find), [`see`](#see), [`read`](#read), [`wait`](#wait), [`expect`](#expect), [`press`](#press), [`select`](#select), [`set`](#set), [`focus`](#focus), [`type`](#type), [`key`](#key), [`paste`](#paste), [`choose-file`](#choose-file), [`scroll-to`](#scroll-to), [`click`](#click), [`hover`](#hover), [`long-press`](#long-press), [`scroll`](#scroll), [`swipe`](#swipe), [`drag`](#drag), [`menu`](#menu), [`menus`](#menus), [`windows`](#windows), [`window`](#window), [`tabs`](#tabs), [`tab`](#tab), [`close-tab`](#close-tab), [`reload`](#reload), [`launch`](#launch), [`quit`](#quit), [`clipboard`](#clipboard), [`device`](#device), [`build`](#build), [`record`](#record), [`help`](#help)
+[`look`](#look), [`find`](#find), [`see`](#see), [`read`](#read), [`wait`](#wait), [`expect`](#expect), [`press`](#press), [`select`](#select), [`set`](#set), [`focus`](#focus), [`type`](#type), [`key`](#key), [`paste`](#paste), [`choose-file`](#choose-file), [`scroll-to`](#scroll-to), [`click`](#click), [`hover`](#hover), [`long-press`](#long-press), [`scroll`](#scroll), [`swipe`](#swipe), [`drag`](#drag), [`menu`](#menu), [`menus`](#menus), [`windows`](#windows), [`window`](#window), [`tabs`](#tabs), [`tab`](#tab), [`close-tab`](#close-tab), [`reload`](#reload), [`go`](#go), [`open`](#open), [`launch`](#launch), [`quit`](#quit), [`clipboard`](#clipboard), [`device`](#device), [`build`](#build), [`record`](#record), [`help`](#help)
 
 ## look
 
@@ -314,6 +314,27 @@ It sends cmd+r to the window.
 
 ```text
 reload
+```
+
+## go
+
+- `go <url> [in <tab>]`: load a web address in the browser's tab that shows, or in another, which then shows
+
+It works in Safari and in Chrome and the browsers made from the same source, in the background, through the window's address bar; launch \<url> opens an address with any app that takes one. An address is http, https, file or about:blank, and a name like example.com gets https://. The tab is named by its title in double quotes or its ref; without one, a tab that has changed since your last line in the window isn't replaced. The reply gives the page's title, or says that it is still loading; a page that doesn't load fails the line.
+
+```text
+go example.com
+go https://example.com/list in "Orders"
+```
+
+## open
+
+- `open <url>`: open a tab at a web address in the browser's window
+
+It is go in a new tab, which then shows: help go says more. To open a file with an app, write launch \<file>.
+
+```text
+open https://example.com
 ```
 
 ## launch

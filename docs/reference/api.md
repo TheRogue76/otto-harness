@@ -154,6 +154,8 @@ The names are the lines `do` takes, and the commands beside `look`, `do` and `se
 |  | [`tab`](lines.md#tab) | Acts | Which tab the browser window shows. |
 |  | [`close-tab`](lines.md#close-tab) | Acts | Closes the tab. |
 |  | [`reload`](lines.md#reload) | Takes | The app's key window, as `key` does. |
+|  | [`go`](lines.md#go) | Acts | The page in the tab, through the window's address bar, in the background; the browser's own key window for a moment, given back. |
+|  | [`open`](lines.md#open) | Acts | A new tab in the window, which then shows, in the background as `go`. |
 | **Film and automate** | [`record`](lines.md#record) | Acts | Records that app's windows, and no other app's, to a movie file; `record frames` only saves stills of one. |
 | **Devices and builds** | [`device`](lines.md#device) | Acts | The simulator, emulator or phone only. `boot` opens Device Hub to show a simulator, and some buttons use Device Hub's Controls menu, which brings it forward; `list` only reads. |
 |  | [`build`](lines.md#build) | Acts | Runs xcodebuild; with `run` the app is installed and launched, on this Mac in place of any running copy. `build status` only reads. |

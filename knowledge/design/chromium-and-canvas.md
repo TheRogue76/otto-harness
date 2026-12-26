@@ -132,7 +132,7 @@ into an ID with `windows`, exact titles first, refusing when no window or severa
 since IDs don't survive a restart. With URLs to open, `launch` uses the running copy's own
 bundle, and refuses when several copies of the app run (the user's Chrome beside a throwaway
 one), since macOS picks which copy opens them. The refusal says how to open an address in the
-window meant: put it in the address bar and press return (below). `tabs` reads the tab strip until two reads
+window meant: name the window and write `go <url>` or `open <url>`. `tabs` reads the tab strip until two reads
 250 ms apart agree (up to a second), since Chrome kept listing a tab it had just closed.
 
 Once a browser's page has shown its elements, the helper looks for it again
@@ -187,8 +187,8 @@ ambiguity.
 
 An address `set` or typed through accessibility stands in the address bar and
 the page stays as it is until return, so neither counts as done: the action is
-`unverifiable`, with an `addressNotLoaded` notice that names `key return` and
-`launch <url>`. A background `key return` then loads it, in Chrome and in
+`unverifiable`, with an `addressNotLoaded` notice that names `key return`
+and the lines that do both, [`go` and `open`](/design/browser-addresses.md). A background `key return` then loads it, in Chrome and in
 Safari, without bringing the browser forward, but not in a minimized window; see
 [address bars in the background](/research/address-bars-in-the-background.md).
 
