@@ -54,6 +54,7 @@ struct TemporaryScreenshotsTests {
         #expect(TemporaryScreenshots.isOwn(folder))
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: folder)
         #expect(!TemporaryScreenshots.isOwn(link))
+        guard getuid() != 0 else { return }
         #expect(!TemporaryScreenshots.isOwn(URL(fileURLWithPath: "/usr")))
         #expect(throws: LineProblem.self) { try TemporaryScreenshots.prepare(URL(fileURLWithPath: "/usr")) }
     }

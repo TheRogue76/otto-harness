@@ -59,10 +59,11 @@ struct FlowLines {
         let start = line.count - step.count
         steps = Steps(indent: indent, keys: start, awaitsKeys: step.isEmpty || step.first == "#")
         guard let first = step.first, first != "#" else { return String(line) }
-        let line = line.prefix(indent) + "-" + String(repeating: " ", count: start - indent - 1) + step
+        let gap = String(repeating: " ", count: start - indent - 1)
+        let line = Substring(String(line.prefix(indent)) + "-" + gap + String(step))
         if let quoted = value(line, step, indent: start) { return quoted }
         guard first.isLetter, Self.key(step) == nil else { return try kept(line, step, owner: Self.key(step) == nil ? indent : start, number: number) }
-        return line.prefix(start) + Self.quoted(step)
+        return String(line.prefix(start)) + Self.quoted(step)
     }
 
     /// `line` with the line or the element that `content` gives as the value of `do` or `only_if` in
@@ -72,7 +73,7 @@ struct FlowLines {
         guard let (name, rest) = Self.key(content), ["do", "only_if"].contains(name) else { return nil }
         let value = rest.drop(while: Self.isBlank)
         guard let first = value.first, !"'|>&*!".contains(first), first != "\"" || name == "only_if" else { return nil }
-        return line.prefix(indent) + name + ": " + Self.quoted(value)
+        return String(line.prefix(indent)) + String(name) + ": " + Self.quoted(value)
     }
 
     /// `line` as it is, once it is known that YAML takes all of `content`, the part of it that is
