@@ -28,9 +28,10 @@ private struct ServerRun {
     var notes: [String]
 }
 
-/// Runs `calls` through a server whose connections go to the socket `path` gives.
+/// Runs `calls` through a server whose connections go to the socket `path` gives, calling
+/// `answered` with a call's index once it has its answer.
 private func serve(
-    _ calls: [Call], pictures: Bool = true, path: @escaping @Sendable () -> String
+    _ calls: [Call], pictures: Bool = true, answered: @escaping @Sendable (Int) -> Void = { _ in }, path: @escaping @Sendable () -> String
 ) async throws -> ServerRun {
     try await withCheckedThrowingContinuation { continuation in
         Thread {
@@ -40,10 +41,11 @@ private func serve(
                     pictures: pictures, open: { try HarnessConnection.connect(socketPath: path()) }, note: { notes.append($0) }
                 )
                 var answers: [JSONValue] = []
-                for call in calls {
+                for (index, call) in calls.enumerated() {
                     if call.pause > 0 { Thread.sleep(forTimeInterval: call.pause) }
                     let reply = try HarnessJSON.decoder.decode(JSONValue.self, from: server.handle(call.line) ?? Data())
                     answers.append(reply["result"] ?? .null)
+                    answered(index)
                 }
                 return ServerRun(answers: answers, notes: notes)
             })
@@ -244,10 +246,12 @@ private func count(_ requests: Requests, _ method: String) -> Int {
         let server = try standIn(Requests()) { descriptor in connections.withLock { $0.append(descriptor) } }
         defer { server.stop() }
         let path = server.path
-        DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) {
+        let calls = [call("do", ["app": "Fixture", "lines": "press h1"]), call("look", ["app": "Many"])]
+        let cut: @Sendable (Int) -> Void = { index in
+            guard index == 0 else { return }
             for descriptor in connections.withLock({ $0 }) { _ = shutdown(descriptor, Int32(SHUT_RDWR)) }
         }
-        let run = try await serve([call("do", ["app": "Fixture", "lines": "press h1"]), call("look", ["app": "Many"], pause: 1)]) { path }
+        let run = try await serve(calls, answered: cut) { path }
         #expect(failed(run.answers[1]) == false)
         #expect(text(run.answers[1]).hasPrefix("~ after your last call: Lost the connection to the helper") && !text(run.answers[1]).contains("\n! "))
     }
