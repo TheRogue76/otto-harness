@@ -446,8 +446,10 @@ public final class MCPTools {
     /// The line naming `others`, the windows a listing didn't show, so one can be asked for.
     static func otherWindows(_ others: [WindowInfo]) -> String? {
         guard !others.isEmpty else { return nil }
-        let titles = others.prefix(otherWindowLimit).map { window in
-            "\"" + (window.title.count > otherTitleLimit ? window.title.prefix(otherTitleLimit - 1) + "…" : window.title) + "\""
+        let titles = others.prefix(otherWindowLimit).map { window -> String in
+            var title: String = window.title
+            if title.count > otherTitleLimit { title = String(title.prefix(otherTitleLimit - 1)) + "…" }
+            return "\"\(title)\""
         }
         let more = others.count > otherWindowLimit ? " and \(others.count - otherWindowLimit) more" : ""
         let noun = others.count == 1 ? "other window" : "other windows"

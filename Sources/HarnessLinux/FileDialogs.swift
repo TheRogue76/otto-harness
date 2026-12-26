@@ -609,7 +609,7 @@ extension LinuxDesktop {
         let shown = isOwn && dialog.path == target.window.path ? await owner(of: dialog, app: target) : target
         try await context.claim(WindowClaims.key(window: (shown ?? target).info.id), place: "\(target.ref.name)'s window “\((shown ?? target).info.title)”")
         var before: RawNode?
-        if params.diff, let shown { before = try await self.tree(of: shown, limit: 4000) }
+        if let shown { before = try await self.tree(of: shown, limit: 4000) }
         let answer = FileDialogAnswer(dialog: dialog, name: target.ref.name, home: home(of: dialog.app.pid), aborted: context.shouldAbort)
         try await answer.choose(url)
         var result = ActionResult(
@@ -618,7 +618,7 @@ extension LinuxDesktop {
         )
         judge(&result, step: .element(.chooseFile), compared: false, outcome: .took)
         if let before, let shown {
-            await settle(&result, before: before, place: shown, changes: nil, live: context.live, patient: true)
+            await settle(&result, before: before, place: shown, changes: nil, early: context.early, patient: true)
             judge(&result, step: .element(.chooseFile), compared: true, outcome: .took)
         }
         return result

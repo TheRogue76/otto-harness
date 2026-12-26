@@ -207,7 +207,8 @@ public enum AppControl {
         _ = await Settle.untilStill(target, limit: .seconds(2), wait: early.wait)
         early.wait.markSettled()
         var settled = outcome()
-        if params.action == .close, (try? WindowService.windows(of: app))?.isEmpty ?? true, let quit = await Settle.quitNotice(app, wait: early.wait) {
+        let left: [WindowService.Window] = (try? WindowService.windows(of: app)) ?? []
+        if params.action == .close, left.isEmpty, let quit = await Settle.quitNotice(app, wait: early.wait) {
             settled.notices.append(quit)
         }
         return settled

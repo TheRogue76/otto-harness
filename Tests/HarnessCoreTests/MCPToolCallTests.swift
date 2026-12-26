@@ -210,7 +210,7 @@ private func count(_ requests: Requests, _ method: String) -> Int {
         ], requests)
         #expect(run.answers.map(failed) == [false, false, false])
         #expect(requests.params(ActMethod.self).map(\.target.window) == [11, 12, 12])
-        #expect(count(requests, LiveStartMethod.name) == 2)
+        #expect(count(requests, HelloMethod.name) == 2)
     }
 
     @Test func aSessionThatCantStartKeepsWhatWasAnswered() async throws {
@@ -241,7 +241,7 @@ private func count(_ requests: Requests, _ method: String) -> Int {
 
     @Test func aLossInThePreviousAppIsNoFailureOfTheNext() async throws {
         let connections = Mutex<[Int32]>([])
-        let server = try liveStandIn(Requests()) { descriptor in connections.withLock { $0.append(descriptor) } }
+        let server = try standIn(Requests()) { descriptor in connections.withLock { $0.append(descriptor) } }
         defer { server.stop() }
         let path = server.path
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) {
@@ -272,7 +272,7 @@ private func count(_ requests: Requests, _ method: String) -> Int {
 
     @Test func aCancelledCallRunsNoMoreLinesAndGetsNoAnswer() async throws {
         let requests = Requests()
-        let server = try liveStandIn(requests)
+        let server = try standIn(requests)
         defer { server.stop() }
         let path = server.path
         let answered = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Bool, any Error>) in
@@ -289,6 +289,28 @@ private func count(_ requests: Requests, _ method: String) -> Int {
         }
         #expect(!answered)
         #expect(count(requests, ActMethod.name) == 1)
+    }
+
+    @Test func aBareWaitSaysWhenTheWindowIsStillChanging() async throws {
+        let requests = Requests()
+        let run = try await serve([call("do", ["app": "Restless", "lines": "wait\nclipboard"])], requests)
+        #expect(run.answers.map(text) == ["= still changing after 5 s\n= copied"])
+        #expect(run.answers.map(failed) == [false])
+        #expect(requests.params(WaitMethod.self).map(\.timeout) == [1, 1, 1, 1, 1])
+    }
+
+    @Test func aReplyWithNothingToSeeYetDoesNotReadAsDone() {
+        let app = AppRef(name: "Fixture", bundleIdentifier: nil, pid: 1)
+        var click = ActionResult(app: app, window: nil, element: nil, performed: "clicked the canvas", via: "background click", settledMilliseconds: 130)
+        click.following = true
+        ActionEffect.judgeEarly(&click)
+        let printed = Render.action(click)
+        #expect(printed.contains("seen after 130 ms") && printed.hasSuffix(ActionEffect.sentAdvice))
+        #expect(Lines.reply(click) == "sent; nothing has shown yet")
+        let step = FlowResult.Step(
+            phase: "steps", index: 1, summary: "click the canvas", status: .passed, milliseconds: 130, effect: FlowRunner.effect(of: click)
+        )
+        #expect(FlowRunner.line(step).hasPrefix("→ ") && FlowRunner.line(step).hasSuffix("sent, no effect seen yet"))
     }
 
     @Test func lookFindsAText() async throws {

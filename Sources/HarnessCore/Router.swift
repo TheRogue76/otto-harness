@@ -168,8 +168,12 @@ public final class Router: @unchecked Sendable {
     /// The apps and windows `request` names: its target and where a drag of its ends.
     private func asked(by request: RPCRequest) async -> [SettlingWindows.Asked] {
         var asked: [SettlingWindows.Asked] = []
-        let targets = [request.params?["target"], request.params?["toTarget"]].compactMap(\.self)
-        for target in targets.isEmpty ? [request.params].compactMap(\.self) : targets {
+        guard let params = request.params else { return asked }
+        var targets: [JSONValue] = []
+        if let target = params["target"] { targets.append(target) }
+        if let drop = params["toTarget"] { targets.append(drop) }
+        if targets.isEmpty { targets = [params] }
+        for target in targets {
             guard let app = target["app"]?.stringValue else { continue }
             let window = target["window"]?.numberValue.map { UInt32(windowID: $0) }
             asked.append(SettlingWindows.Asked(query: app, pid: await resolve(app), window: window))
@@ -193,11 +197,15 @@ public final class Router: @unchecked Sendable {
         }
         if timing == .acts {
             let forRealInput = Self.asksForRealInput(request)
-            let there = all.filter { $0.owner == owner && $0 !== own && (isAsked($0) || (forRealInput && $0.usesRealInput)) }
-            let ending = [own].compactMap(\.self) + there
+            var ending: [SettlingWait] = []
+            if let own { ending.append(own) }
+            for wait in all where wait.owner == owner && wait !== own {
+                if isAsked(wait) || (forRealInput && wait.usesRealInput) { ending.append(wait) }
+            }
             ending.forEach { $0.cut(forRealInput: forRealInput) }
             for wait in ending { await wait.ended() }
-            return ending.filter { isAsked($0) || !$0.hasPlace }.compactMap(\.unsettledSince).min()
+            let there = ending.filter { isAsked($0) || !$0.hasPlace }
+            return there.compactMap(\.unsettledSince).min()
         }
         var waits = all.filter(isAsked)
         if let own, !own.hasPlace, !waits.contains(where: { $0 === own }) { waits.append(own) }

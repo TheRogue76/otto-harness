@@ -1460,9 +1460,18 @@ extension Settle {
             guard let (app, window) = try? await TargetResolver.resolve(target) else { return target.simulatorDevice == nil ? [] : nil }
             let capture = Capture.take(window: window, app: app)
             if window.isSimulator, capture.nodes.count <= 1 { return nil }
-            func place(_ frame: Rect?) -> String { frame.map { "\($0.x),\($0.y),\($0.width),\($0.height)" } ?? "" }
-            return capture.signature + (capture.contents ?? []) + [place(window.info.frame)] + capture.nodes.map { place($0.node.frame) }
+            var reading: [String] = capture.signature
+            reading += capture.contents ?? []
+            reading.append(place(of: window.info.frame))
+            for (_, node) in capture.nodes { reading.append(place(of: node.frame)) }
+            return reading
         }
+    }
+
+    /// A frame as text, for `untilStill` to compare; empty without one.
+    private static func place(of frame: Rect?) -> String {
+        guard let frame else { return "" }
+        return "\(frame.x),\(frame.y),\(frame.width),\(frame.height)"
     }
 
     /// Waits up to `limit` for the pixels of the window `target` names to hold still; at once when it

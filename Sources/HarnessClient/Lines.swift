@@ -864,9 +864,10 @@ extension Lines {
     /// The reply to an action: its `items`, and that nothing has shown yet for one whose window is
     /// still settling; with neither, the verdict on its effect, or `ok`.
     public static func reply(_ result: ActionResult) -> String {
-        let hasShownNothing = result.following == true && result.effect != "confirmed" && result.changes.isEmpty && result.focus == nil
-            && HeldValue.stated(in: result.performed) == nil
-        let parts = items(result) + (hasShownNothing ? ["sent; nothing has shown yet"] : [])
+        var parts: [String] = items(result)
+        let isStillSettling = result.following == true && result.effect != "confirmed"
+        let hasShown = !result.changes.isEmpty || result.focus != nil || HeldValue.stated(in: result.performed) != nil
+        if isStillSettling, !hasShown { parts.append("sent; nothing has shown yet") }
         if !parts.isEmpty { return parts.joined(separator: "; ") }
         return verdict(result.effect) ?? "ok"
     }

@@ -425,6 +425,9 @@ private func startServer(
             let node = UINode(ref: "o1", role: "OCRText", label: "Total", value: "Total 42", hit: Point(x: 111, y: 61))
             return WaitMethod.Result(satisfied: true, node: node, window: window, milliseconds: 300)
         }
+        if params.element.isEmpty {
+            return WaitMethod.Result(satisfied: params.target.app != "Restless", node: nil, window: window, milliseconds: 300)
+        }
         if params.element.text == "Slow" {
             try await Task.sleep(for: .seconds(3))
             return WaitMethod.Result(satisfied: true, node: UINode(ref: "e8", role: "AXStaticText", label: "Slow"), window: nil, milliseconds: 3_000)
@@ -610,15 +613,17 @@ private func failedTimes(_ count: Int) -> String {
         let requests = Requests()
         let run = try await session(["wait", "press e1", "wait", "look"], requests)
         #expect(run.lines == ["= settled", #"= k1 text "0" → "1""#, #"~ k1 text "0" → "2""#, "= settled", #"= e0 window "Fixture" | e3 button "Add""#])
-        #expect(requests.methods == [SnapshotMethod.name, SnapshotMethod.name, ActMethod.name, SnapshotMethod.name])
+        #expect(requests.methods == [WaitMethod.name, ActMethod.name, WaitMethod.name, SnapshotMethod.name])
         #expect(run.seconds < 10)
     }
 
-    @Test func aBareWaitWatchesTheWindowUntilItIsStill() async throws {
+    @Test func aBareWaitHasTheHelperWatchTheWindow() async throws {
         let requests = Requests()
         let run = try await session(["window move 5,6", "wait"], requests)
         #expect(run.lines == ["= ok", "= settled"])
-        #expect(requests.methods == [WindowActionMethod.name, SnapshotMethod.name, SnapshotMethod.name])
+        #expect(requests.methods == [WindowActionMethod.name, WaitMethod.name])
+        let asked = try #require(requests.params(WaitMethod.self).first)
+        #expect(asked.element.isEmpty && !asked.gone && asked.timeout == 1)
     }
 
     @Test func aWaitForSecondsTakesThatLong() async throws {

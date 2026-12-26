@@ -218,7 +218,7 @@ final class LineSession {
         case .help(let word): succeed(Lines.help(word, pictures: offersPictures))
         case .pressKey(let key):
             pressKey(key)
-        case .waitUntilSettled: waitUntilSettled()
+        case .waitUntilSettled: waitUntilStill()
         case .pause(let seconds): pause(seconds)
         }
     }
@@ -265,22 +265,24 @@ final class LineSession {
     }
 
     /// The ref of an element, for the requests that take only a ref: found by reading the element
-    /// when it is named another way, once the running action's wait has ended; nil when that
-    /// failed, after writing why.
+    /// when it is named another way; nil when that failed, after writing why.
     func ref(of element: Lines.Target) -> String? {
         if case .ref(let ref) = element { return ref }
-        settleRunning()
-        guard !lost, let found = send(ReadMethod.self, .init(target: target, element: element.selector, visible: true)) else { return nil }
+        guard let found = send(ReadMethod.self, .init(target: target, element: element.selector, visible: true)) else { return nil }
         remember(found.element.ref)
         return found.element.ref
     }
 
     /// Takes a picture of the window or of one element, gives it, and remembers how it lies on the
-    /// window for the points of later lines.
+    /// window for the points of later lines. An element named without a ref is looked up only once
+    /// the running action's window has been drawn, which the look-up alone wouldn't wait for.
     private func see(_ element: Lines.Target?) {
         var ref: String?
-        if let element {
-            guard let found = self.ref(of: element) else { return }
+        if case .ref(let named)? = element {
+            ref = named
+        } else if let element {
+            finish()
+            guard !lost, let found = self.ref(of: element) else { return }
             ref = found
         }
         let params = ScreenshotMethod.Params(target: target, element: ref, maxSize: Self.pictureSize, labels: false, grid: nil, points: true)
@@ -361,12 +363,6 @@ final class LineSession {
         fail(Lines.failure(of: error, refLetters: refLetters, adding: (error as? RPCError).flatMap(adding)))
     }
 
-    /// Writes the running action's lines until its last, before a request that would cut its wait
-    /// though it only reads.
-    func settleRunning() {
-        if running != nil { settle() }
-    }
-
     /// Writes the lines that have already arrived for the running action.
     private func pollLater() {
         do {
@@ -391,31 +387,23 @@ final class LineSession {
         }
     }
 
-    /// How long a bare `wait` watches a window that keeps changing, in seconds.
-    private static let settlePatience: TimeInterval = 5
+    /// How many seconds in a row the helper watches a window for a bare `wait`, one at a time, so
+    /// that a call that is cancelled stops waiting.
+    private static let stillnessSeconds = 5
 
-    /// Waits for the running action's last line, or with none running until two reads of the
-    /// window a moment apart are the same.
-    private func waitUntilSettled() {
-        if running != nil {
-            settle()
-            if !lost { succeed("settled") }
-            return
-        }
-        let deadline = Date().addingTimeInterval(Self.settlePatience)
-        let listing = SnapshotMethod.Params(target: target, maxNodes: 250, maxDepth: 40)
-        var last: UINode?
-        while true {
-            guard let read = attempt({ try connection.call(SnapshotMethod.self, listing).root }) else { return }
-            switch read {
+    /// Has the helper watch the window until it has stopped changing, and says so when it hasn't.
+    private func waitUntilStill() {
+        let params = WaitMethod.Params(target: target, element: ElementSelector(), gone: false, timeout: 1)
+        for _ in 0..<Self.stillnessSeconds {
+            guard let answer = attempt({ try connection.call(WaitMethod.self, params) }) else { return }
+            switch answer {
             case .failure(let error): return succeed("nothing to wait for: " + Lines.failure(of: error))
-            case .success(let root):
-                if root == last { return succeed("settled") }
-                last = root
+            case .success(let result) where result.satisfied: return succeed("settled")
+            case .success: break
             }
-            guard deadline.timeIntervalSinceNow > 0, !isCancelled() else { return succeed("still changing after \(Self.settlePatience.short) s") }
-            Thread.sleep(forTimeInterval: 0.25)
+            if isCancelled() { break }
         }
+        succeed("still changing after \(Self.stillnessSeconds) s")
     }
 
     /// Lets `seconds` pass, writing the lines that come for the running action meanwhile.

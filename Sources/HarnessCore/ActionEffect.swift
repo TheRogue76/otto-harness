@@ -53,8 +53,8 @@ package enum ActionEffect {
     /// `noChange`, since the effect may still be on its way.
     package static func judgeEarly(_ early: inout ActionResult) {
         guard early.effect == nil else { return }
-        let hasShown = !early.changes.isEmpty || early.moreChanges > 0 || early.focus != nil
-            || early.notices.contains { showing.contains($0.kind) }
+        let hasNotice = early.notices.contains { showing.contains($0.kind) }
+        let hasShown = !early.changes.isEmpty || early.moreChanges > 0 || early.focus != nil || hasNotice
         early.effect = hasShown ? "confirmed" : "unverifiable"
         early.suggestion = hasShown ? nil : sentAdvice
     }

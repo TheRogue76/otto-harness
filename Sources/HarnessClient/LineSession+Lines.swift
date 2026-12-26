@@ -89,8 +89,7 @@ extension LineSession {
         readSoFar[result.element.ref] = nil
         let plain = Lines.read(result)
         guard limited || Lines.showsPartOfList(result) else { return succeed(plain) }
-        settleRunning()
-        guard !lost, let found = attempt({ try items(of: result, isPage: params.page == true, until: until, max: max) }) else { return }
+        guard let found = attempt({ try items(of: result, isPage: params.page == true, until: until, max: max) }) else { return }
         switch found {
         case .success(let read?): give(read, of: result.element.ref, until: until)
         case .success(nil) where limited:
@@ -105,10 +104,9 @@ extension LineSession {
     /// Reads on in the list of what `params` name, `name` in a refusal, from where the last read of
     /// it stopped: first the items that read had no room for, then the next ones by scrolling.
     func readOn(_ params: ReadMethod.Params, until: String?, max: Int?, named name: String) {
-        settleRunning()
         var visible = params
         visible.visible = true
-        guard !lost, let element = params.element?.ref ?? send(ReadMethod.self, visible)?.element.ref else { return }
+        guard let element = params.element?.ref ?? send(ReadMethod.self, visible)?.element.ref else { return }
         guard let last = readSoFar[element] else {
             return fail("there is no read of \(name) to go on from: write read \(name) first, with until or max for a part of it")
         }
@@ -296,22 +294,19 @@ extension LineSession {
 
     /// Lists the menu bar, or the app's menu bar extras, or the menu at `path`.
     func menus(_ path: [String], extras: Bool) {
-        settleRunning()
-        guard !lost, let result = send(MenuMethod.self, .init(app: target.app, path: path, extras: extras ? true : nil)) else { return }
+        guard let result = send(MenuMethod.self, .init(app: target.app, path: path, extras: extras ? true : nil)) else { return }
         succeed(Lines.menus(result))
     }
 
     /// Lists the app's windows.
     func windows() {
-        settleRunning()
-        guard !lost, let result = send(WindowsMethod.self, .init(app: target.app)) else { return }
+        guard let result = send(WindowsMethod.self, .init(app: target.app)) else { return }
         succeed(Lines.windows(result.windows))
     }
 
     /// Lists the window's tabs.
     func tabs() {
-        settleRunning()
-        guard !lost, let result = send(TabsMethod.self, .init(target: target)) else { return }
+        guard let result = send(TabsMethod.self, .init(target: target)) else { return }
         remember(result.tabs.first?.ref)
         succeed(Lines.tabs(result))
     }
@@ -326,8 +321,7 @@ extension LineSession {
             ref = given
         case .label, .named: break
         }
-        settleRunning()
-        guard !lost, let found = send(TabsMethod.self, .init(target: target)) else { return nil }
+        guard let found = send(TabsMethod.self, .init(target: target)) else { return nil }
         do {
             let chosen = if let ref { try Lines.tab(ref, in: found.tabs) } else { try Lines.tab(titled: tab.selector.text ?? "", in: found.tabs) }
             remember(chosen.ref)
@@ -365,8 +359,7 @@ extension LineSession {
 
     /// Reads the clipboard.
     func clipboard() {
-        settleRunning()
-        guard !lost, let result = send(ClipboardMethod.self, .init()) else { return }
+        guard let result = send(ClipboardMethod.self, .init()) else { return }
         succeed(Lines.clipboard(result))
     }
 
@@ -393,8 +386,7 @@ extension LineSession {
 
     /// Lists the simulators and the Android devices there are, each kind with how a call names one.
     private func listDevices() {
-        settleRunning()
-        guard !lost, let simulators = attempt({ Render.simulator(try connection.call(SimulatorMethod.self, .init(action: .list))) }),
+        guard let simulators = attempt({ Render.simulator(try connection.call(SimulatorMethod.self, .init(action: .list))) }),
               let android = attempt({ Render.android(try connection.call(AndroidMethod.self, .init(action: .list))) }) else { return }
         func said(_ kind: String, _ list: Result<String, any Error>) -> String {
             switch list {
@@ -428,8 +420,7 @@ extension LineSession {
 
     /// Stops one recording, or every one of the caller's.
     func stopRecording(_ id: String?) {
-        settleRunning()
-        guard !lost, let result = send(RecordStopMethod.self, .init(id: id)) else { return }
+        guard let result = send(RecordStopMethod.self, .init(id: id)) else { return }
         let stopped = result.recordings.map { "\($0.id): \($0.path) (\($0.seconds.short) s, \($0.bytes) bytes)" }
         succeed(stopped.isEmpty ? "no recordings were running" : stopped.joined(separator: "; "))
     }

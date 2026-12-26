@@ -19,10 +19,11 @@ extension Double {
     public var plain: String {
         guard isFinite else { return "\(self)" }
         if self == rounded(), abs(self) < 1e15 { return String(Int64(self)) }
-        let digits = 12 - log10(abs(self)).rounded(.up)
+        let magnitude: Double = abs(self)
+        let digits: Double = 12 - log10(magnitude).rounded(.up)
         guard (0...22).contains(digits) else { return String(self) }
-        let scale = pow(10, digits)
-        let clean = (self * scale).rounded() / scale
+        let scale: Double = pow(10, digits)
+        let clean: Double = (self * scale).rounded() / scale
         return clean == clean.rounded() ? String(Int64(clean)) : String(clean)
     }
 }
