@@ -1,0 +1,168 @@
+import Foundation
+import HarnessProtocol
+
+extension LiveLines {
+    /// Most elements `find` gives.
+    static let findLimit = 20
+
+    /// The reply to `find`: each element found, saying which are out of view, and when there are
+    /// several what each is in.
+    static func found(_ result: FindMethod.Result, _ target: Target) -> String {
+        var parts = result.matches.map { match in
+            var text = element(match.node)
+            if result.matches.count > 1, let place = match.path.last { text += " in \(place)" }
+            if match.node.hit == nil { text += " (out of view)" }
+            return text
+        }
+        if parts.isEmpty { parts = ["nothing matches \(target.written)"] }
+        if result.matches.count >= findLimit { parts.append("(the first \(findLimit); a longer text narrows it)") }
+        return (parts + messages(result.notices).map { "(note: \($0))" }).joined(separator: " | ")
+    }
+
+    /// What a read couldn't show, in the live wording.
+    static func partial(_ result: ReadMethod.Result) -> [String] {
+        result.notices.filter { ["partialList", "truncated", "incompleteRows"].contains($0.kind) }.map { notice in
+            let text = message(notice)
+            guard let advice = text.range(of: "; `collect`") else { return text }
+            return text[..<advice.lowerBound] + "."
+        }
+    }
+
+    /// Roles of elements that hold items, one below the other or in a grid.
+    static let listRoles: Set<String> = ["AXTable", "AXOutline", "AXList", "AXCollectionView", "AXGrid"]
+
+    /// Whether a plain read of an element showed only part of a list the element is, or scrolls: a
+    /// table some of whose rows weren't read, or a list that has only its rows on screen.
+    static func showsPartOfList(_ result: ReadMethod.Result) -> Bool {
+        if let table = result.table { return table.rows.count < table.total }
+        guard listRoles.contains(result.element.role) || result.element.role == "AXScrollArea" else { return false }
+        return result.notices.contains { $0.kind == "partialList" }
+    }
+
+    /// A list to read by scrolling: the element that holds it, and the roles its items may have,
+    /// the likeliest first.
+    struct ItemList: Equatable {
+        var within: String
+        var roles: [String]
+    }
+
+    /// The list `root` is or holds: rows when there are any, else articles, else the commonest kind
+    /// of child of its fullest list, or of `root` itself when it scrolls; nil when it holds none. A
+    /// listing leaves out groups that only hold others, as a web list's items often are, so groups
+    /// come first for a list that shows none.
+    static func list(in root: UINode) -> ItemList? {
+        var nodes: [UINode] = []
+        func visit(_ node: UINode) {
+            nodes.append(node)
+            node.children.forEach(visit)
+        }
+        visit(root)
+        if nodes.contains(where: { $0.role == "AXRow" }) { return ItemList(within: root.ref, roles: ["row"]) }
+        if nodes.contains(where: { $0.subrole == "AXDocumentArticle" }) { return ItemList(within: root.ref, roles: ["article"]) }
+        let lists = nodes.filter { listRoles.contains($0.role) && !$0.children.isEmpty }
+        let fullest = lists.max { $0.children.count < $1.children.count } ?? (root.role == "AXScrollArea" && root.children.count > 1 ? root : nil)
+        guard let fullest else { return nil }
+        let children = fullest.children.filter { $0.role != "AXListMarker" }
+        let counts = Dictionary(grouping: children, by: \.role).mapValues(\.count)
+        guard let most = counts.values.max(), let role = children.first(where: { counts[$0.role] == most })?.role else { return nil }
+        let mayHideGroups = fullest.role == "AXList" && !["AXGroup", "AXCell"].contains(role)
+        return ItemList(within: fullest.ref, roles: mayHideGroups ? ["AXGroup", role] : [role])
+    }
+
+    /// The reply to `read` for a list read by scrolling: how many items and why it stopped, the
+    /// columns, then each item with its ref on one line, within `listReadLimit` characters: the
+    /// last ones when it read `until` a text, otherwise the first.
+    static func items(_ items: [CollectMethod.Item], stopped: String, columns: [String]?, role: String, until: String?) -> String {
+        let why = switch stopped {
+        case "max": "with maybe more below, which a higher max reads"
+        case "until": "the last one holding the text"
+        case "end": "to the end of the list"
+        case "time": "before the time ran out; until or max reads less"
+        case "stuck": "which is all that shows without scrolling it: use scroll, then read it again"
+        default: stopped
+        }
+        let noun = role == "AXGroup" ? "item" : Render.shortRole(role)
+        var head = "\(items.count) \(noun)\(items.count == 1 ? "" : "s"), \(why)"
+        if stopped == "end", let until { head += ", and none holds \"\(until)\"" }
+        let texts = items.map { item in
+            item.ref + " " + item.text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+                .joined(separator: " | ")
+        }
+        var length = 0
+        let fromEnd = stopped == "until"
+        let kept = (fromEnd ? texts.reversed() : texts).prefix { text in
+            length += text.count + 2
+            return length <= listReadLimit
+        }
+        let left = texts.count - kept.count
+        var parts = [columns.flatMap { $0.isEmpty ? nil : $0.joined(separator: " | ") }].compactMap(\.self)
+        if fromEnd, left > 0 { parts.append("(\(left) before these)") }
+        parts += fromEnd ? kept.reversed() : Array(kept)
+        if !fromEnd, left > 0 { parts.append("(+\(left) more; read until <text> or max <n> gives a part)") }
+        return "\(head): " + parts.joined(separator: "; ")
+    }
+
+    /// The reply to `menus`: the items, a submenu marked ›, with their shortcuts.
+    static func menus(_ result: MenuMethod.Result) -> String {
+        let items = result.items.filter { !$0.isSeparator }.map { item in
+            [item.mark, item.title, item.hasSubmenu ? "›" : nil, item.shortcut, item.enabled ? nil : "disabled"].compactMap(\.self).joined(separator: " ")
+        }
+        return ((items.isEmpty ? ["nothing listed"] : items) + messages(result.notices).map { "(note: \($0))" }).joined(separator: " | ")
+    }
+
+    /// The reply to `windows`: each window's ID, title, size, place and state.
+    static func windows(_ windows: [WindowInfo]) -> String {
+        guard !windows.isEmpty else { return "no windows" }
+        return windows.map { window in
+            if window.simulator != nil || window.android != nil { return "\(window.id) " + Render.windowHeader(window) }
+            let frame = window.frame
+            let place = "\(Int(frame.width))x\(Int(frame.height)) at \(Int(frame.x)),\(Int(frame.y))"
+            return (["\(window.id) \"\(window.title)\" \(place)"] + Render.states(of: window)).joined(separator: " ")
+        }.joined(separator: " | ")
+    }
+
+    /// A tab as `tabs` gives it: `e3 tab "Inbox" selected`.
+    static func tab(_ tab: UINode) -> String {
+        "\(tab.ref) tab \(Render.quote(tab.label ?? "untitled", limit: 80))" + (tab.selected == true ? " selected" : "")
+    }
+
+    /// The reply to `tabs`: each tab, then the address of the page showing.
+    static func tabs(_ result: TabsMethod.Result) -> String {
+        (result.tabs.map(tab) + [result.url.map { "showing \($0)" }].compactMap(\.self)).joined(separator: " | ")
+    }
+
+    /// The tab of `tabs` that `title` means: the one with exactly that title, else the one whose
+    /// title holds it, ignoring case.
+    static func tab(titled title: String, in tabs: [UINode]) throws -> UINode {
+        let exact = tabs.filter { $0.label?.caseInsensitiveCompare(title) == .orderedSame }
+        let holding = exact.isEmpty ? tabs.filter { $0.label?.range(of: title, options: .caseInsensitive) != nil } : exact
+        if holding.count == 1 { return holding[0] }
+        guard holding.isEmpty else { throw LineProblem("\(holding.count) tabs match \"\(title)\": \(holding.map(tab).joined(separator: "; ")). Use one of these refs.") }
+        throw LineProblem("no tab matches \"\(title)\"; there are \(tabs.map(tab).joined(separator: "; "))")
+    }
+
+    /// The Close button inside the tab `root`: the one labelled so, else the only button there.
+    static func closeButton(in root: UINode) -> UINode? {
+        var buttons: [UINode] = []
+        func visit(_ node: UINode) {
+            if node.role == "AXButton" { buttons.append(node) }
+            node.children.forEach(visit)
+        }
+        root.children.forEach(visit)
+        return buttons.first { $0.label?.lowercased().hasPrefix("close") == true } ?? (buttons.count == 1 ? buttons[0] : nil)
+    }
+
+    /// The reply to `clipboard`: its text, or what it holds instead.
+    static func clipboard(_ result: ClipboardMethod.Result) -> String {
+        if result.items == 0 { return "(empty)" }
+        if result.concealed { return "(a password manager marked it concealed, so its text isn't given)" }
+        guard let text = result.text else { return "(no text; it holds \(result.types.prefix(8).joined(separator: ", ")))" }
+        guard text.count > listReadLimit else { return text }
+        return String(text.prefix(listReadLimit)) + "…(+\(text.count - listReadLimit) more characters)"
+    }
+
+    /// A reply made of the lines of one of the longer texts, on one line.
+    static func joined(_ text: String) -> String {
+        text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " | ")
+    }
+}

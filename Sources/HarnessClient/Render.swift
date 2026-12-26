@@ -43,22 +43,29 @@ public enum Render {
         guard !result.windows.isEmpty else { return "No windows." }
         return result.windows.map { window in
             if window.simulator != nil || window.android != nil { return "\(window.id)  " + windowHeader(window) }
-            var states: [String] = []
-            if window.focused { states.append("focused") }
-            if window.main { states.append("main") }
-            if window.minimized { states.append("minimized") }
-            if window.otherSpace == true {
-                states.append("on another Space")
-            } else if !window.onScreen && !window.minimized {
-                states.append("off screen")
-            }
-            if window.hasSheet { states.append("sheet open") }
-            if let subrole = window.subrole, subrole != "AXStandardWindow" { states.append(shortRole(subrole)) }
-            if let holder = window.claimedBy { states.append("in use by \(holder)") }
+            let states = states(of: window)
             let frame = window.frame
             return "\(window.id)  \(window.app.name)  \"\(window.title)\"  \(Int(frame.width))x\(Int(frame.height)) at (\(Int(frame.x)),\(Int(frame.y)))"
                 + (states.isEmpty ? "" : "  " + states.joined(separator: ", "))
         }.joined(separator: "\n")
+    }
+
+    /// What a list of windows says about `window` after its place: `focused`, `minimized`, `sheet
+    /// open` and the like.
+    static func states(of window: WindowInfo) -> [String] {
+        var states: [String] = []
+        if window.focused { states.append("focused") }
+        if window.main { states.append("main") }
+        if window.minimized { states.append("minimized") }
+        if window.otherSpace == true {
+            states.append("on another Space")
+        } else if !window.onScreen && !window.minimized {
+            states.append("off screen")
+        }
+        if window.hasSheet { states.append("sheet open") }
+        if let subrole = window.subrole, subrole != "AXStandardWindow" { states.append(shortRole(subrole)) }
+        if let holder = window.claimedBy { states.append("in use by \(holder)") }
+        return states
     }
 
     public static func menu(_ result: MenuMethod.Result, path: [String], extras: Bool = false) -> String {
@@ -136,7 +143,7 @@ public enum Render {
     }
 
     /// An element's line; `lean` leaves out the click point, the actions, the URL, and the
-    /// identifier of an element that has a label.
+    /// identifier of an element that has a label, and writes the others' as a line names them.
     static func node(_ node: UINode, lean: Bool) -> String {
         var parts = [node.ref, shortRole(node.subrole.flatMap { subroleNames[$0] } ?? node.role)]
         let whole = node.subrole == "AXOCRText"
@@ -150,7 +157,7 @@ public enum Render {
                 parts.append("= " + quote(value, limit: whole ? .max : 80))
             }
         }
-        if let identifier = node.identifier, !lean || node.label == nil { parts.append("id=\(identifier)") }
+        if let identifier = node.identifier, !lean || node.label == nil { parts.append(lean ? identifierWord(identifier) : "id=\(identifier)") }
         if !lean, let url = node.url { parts.append("url=" + (url.count > urlLimit ? String(url.prefix(urlLimit)) + "…" : url)) }
         if node.enabled == false { parts.append("disabled") }
         if node.focused == true { parts.append("focused") }
@@ -160,6 +167,11 @@ public enum Render {
         if !lean, let hit = node.hit, node.role != "AXWindow" { parts.append("@\(Int(hit.x)),\(Int(hit.y))") }
         if node.omitted > 0 { parts.append("(+\(node.omitted) more)") }
         return parts.joined(separator: " ")
+    }
+
+    /// An identifier as a line names it: `#save-button`, in quotes when it holds a space.
+    static func identifierWord(_ identifier: String) -> String {
+        identifier.contains(where: \.isWhitespace) ? "#\"\(identifier)\"" : "#" + identifier
     }
 
     static let toggleRoles: Set<String> = ["AXCheckBox", "AXRadioButton", "AXMenuItemCheckbox"]
@@ -245,6 +257,12 @@ public enum Render {
         "AXGenericElement": "element", "AXSplitGroup": "split", "AXDisclosureTriangle": "disclosure",
         "AXRadioGroup": "radiogroup", "AXTabGroup": "tabs", "AXComboBox": "combobox", "AXValueIndicator": "indicator",
     ]
+
+    /// The common roles as a listing prints them, lowercased.
+    static let printedRoles = Set((Array(roleNames.values) + Array(subroleNames.values) + [
+        "button", "link", "row", "cell", "image", "heading", "list", "group", "window", "sheet", "slider", "table", "outline", "menuItem",
+        "webArea", "toolbar", "incrementor",
+    ]).map { $0.lowercased() })
 
     static func shortRole(_ role: String) -> String {
         if let name = roleNames[role] { return name }

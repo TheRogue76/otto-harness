@@ -21,6 +21,14 @@ public enum TemporaryScreenshots {
         return directory.appendingPathComponent("\(app)-\(window.id)-\(stamp).png")
     }
 
+    /// A new file in `directory` for a movie of the app `app` names, after creating the folder if
+    /// it is missing. Movies aren't pruned.
+    public static func movie(of app: String, in directory: URL = directory, now: Date = Date()) throws -> URL {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let name = String(app.map { $0.isLetter || $0.isNumber ? $0 : "-" })
+        return directory.appendingPathComponent("\(name)-\(Int(now.timeIntervalSince1970 * 1000)).mov")
+    }
+
     /// Deletes the folder's PNGs last changed more than `lifetime` ago, and returns how many.
     @discardableResult
     public static func prune(_ directory: URL = directory, now: Date = Date(), lifetime: TimeInterval = lifetime) -> Int {

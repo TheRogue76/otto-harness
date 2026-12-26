@@ -1,5 +1,5 @@
 import Foundation
-import HarnessClient
+@testable import HarnessClient
 import HarnessProtocol
 import Testing
 
@@ -43,8 +43,8 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
     }
 
     @Test func everyCommandForm() {
-        #expect(command("look") == .look(root: nil))
-        #expect(command("look e4") == .look(root: "e4"))
+        #expect(command("look") == .look(nil))
+        #expect(command("look e4") == .look(.ref("e4")))
         #expect(command("press e12") == .act(.press, element: .ref("e12"), text: nil))
         #expect(command("  PRESS \"Save\"\r") == .act(.press, element: .label("Save"), text: nil))
         #expect(command("select k7") == .act(.select, element: .ref("k7"), text: nil))
@@ -56,7 +56,7 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
         #expect(command("menu File > Save As…") == .menu(["File", "Save As…"]))
         #expect(command("read e9") == .read(.ref("e9")))
         #expect(command("read \"Notes\"") == .read(.label("Notes")))
-        #expect(command("wait Saved") == .waitFor("Saved"))
+        #expect(command("wait Saved") == .waitFor(.label("Saved")))
         #expect(command("wait") == .waitUntilSettled)
         #expect(command("Wait") == .waitUntilSettled)
     }
@@ -82,20 +82,20 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
         #expect(command(#"type C:\path\x"#) == .act(.type, element: nil, text: #"C:\path\x"#))
         #expect(command(#"type ""#) == .act(.type, element: nil, text: "\""))
         #expect(command(#"set e3 "a\nb""#) == .act(.setValue, element: .ref("e3"), text: "a\nb"))
-        #expect(command(#"wait "Saved ""#) == .waitFor("Saved "))
+        #expect(command(#"wait "Saved ""#) == .waitFor(.label("Saved ")))
     }
 
     @Test func everyProblem() {
-        #expect(problem("press") == "press needs an element: a ref from a listing or a label in double quotes")
-        #expect(problem("select   ") == "select needs an element: a ref from a listing or a label in double quotes")
-        #expect(problem("read") == "read needs an element: a ref from a listing or a label in double quotes")
+        #expect(problem("press") == "press needs an element: \(LiveLines.elementNeeded)")
+        #expect(problem("select   ") == "select needs an element: \(LiveLines.elementNeeded)")
+        #expect(problem("read") == "read needs an element: \(LiveLines.elementNeeded)")
         #expect(problem("press \"Save") == "press needs a closing double quote after the label")
         #expect(problem("press \"Save\" now") == "press takes one element; nothing goes after the label's closing quote")
         #expect(problem("press e12 now") == "press takes one element; nothing goes after e12")
         #expect(problem("set e3") == "set needs text after the element, like set \"Name\" hello, or set \"Name\" \"\" to empty it")
         #expect(problem("set e3 ") == "set needs text after the element, like set \"Name\" hello, or set \"Name\" \"\" to empty it")
-        #expect(problem("set Name Ada") == "set needs an element first, a ref from a listing or a label in double quotes, then the text")
-        #expect(problem("set") == "set needs an element first, a ref from a listing or a label in double quotes, then the text")
+        #expect(problem("set Name Ada") == "set needs an element first, \(LiveLines.elementNeeded), then the text")
+        #expect(problem("set") == "set needs an element first, \(LiveLines.elementNeeded), then the text")
         #expect(problem("set \"Name") == "set needs a closing double quote after the label")
         #expect(problem("type") == "type needs the text to type, like type hello")
         #expect(problem("type ") == "type needs the text to type, like type hello")
@@ -103,7 +103,6 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
         #expect(problem("menu") == "menu needs menu titles separated by >, like menu File > Save")
         #expect(problem("menu File >") == "menu needs menu titles separated by >, like menu File > Save")
         #expect(problem("menu > Save") == "menu needs menu titles separated by >, like menu File > Save")
-        #expect(problem("look Save") == "look takes nothing, or a ref from a listing to list inside one element")
         #expect(problem("wait \"\"") == "wait needs the text to wait for, like wait Saved")
     }
 
@@ -128,15 +127,15 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
         #expect(command("press <Back>") == .act(.press, element: .label("<Back>"), text: nil))
         #expect(command("select <r2>") == .act(.select, element: .ref("r2"), text: nil))
         #expect(command(#"read <"Notes">"#) == .read(.label("Notes")))
-        #expect(command("look <e4>") == .look(root: "e4"))
+        #expect(command("look <e4>") == .look(.ref("e4")))
         #expect(command("set <e3> Ada") == .act(.setValue, element: .ref("e3"), text: "Ada"))
         #expect(command(#"set <"Name"> Ada"#) == .act(.setValue, element: .label("Name"), text: "Ada"))
     }
 
     @Test func anUnknownWordListsTheCommands() {
         let message = problem("I will now press the button")
-        #expect(message == "\"I\" isn't a command; the commands are look, see, press, select, set, type, key, click, scroll, drag, menu, read and wait")
-        #expect(problem("hover e3")?.hasPrefix("\"hover\" isn't a command") == true)
+        #expect(message == "\"I\" isn't a command; the commands are look, find, see, read, wait, expect, press, select, set, focus, type, key, paste, scroll-to, click, hover, long-press, scroll, swipe, drag, menu, menus, windows, window, tabs, tab, close-tab, reload, launch, quit, clipboard, device, build, record and help")
+        #expect(problem("hoover e3")?.hasPrefix("\"hoover\" isn't a command") == true)
     }
 
     @Test func targetsBecomeSelectors() {
@@ -159,7 +158,7 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
         )
         #expect(LiveLines.element(button) == #"e4 button "Increment" disabled"#)
         let bare = UINode(ref: "e5", role: "AXButton", identifier: "close", hit: Point(x: 1, y: 2))
-        #expect(LiveLines.element(bare) == "e5 button id=close")
+        #expect(LiveLines.element(bare) == "e5 button #close")
         #expect(Render.node(button) == #"e4 button "Increment" id=increment-button url=https://example.com disabled actions: showmenu @69,105"#)
     }
 
@@ -179,7 +178,7 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
         #expect(parts.count == 202)
         #expect(parts[0] == #"e1 text "1""#)
         #expect(parts[199] == #"e200 text "200""#)
-        #expect(parts[200] == "(+5 more; look <ref> lists inside one element)")
+        #expect(parts[200] == "(+5 more; look <el> lists inside one element)")
         #expect(parts[201] == "(note: A sheet is open.)")
         #expect(!listing.contains("Not in front"))
         #expect(LiveLines.listing(snapshot(UINode(ref: "e0", role: "AXGroup", children: [UINode(ref: "e1", role: "AXGroup", children: [UINode(ref: "e2", role: "AXGroup", label: "x")])]))) == #"e2 group "x""#)
@@ -275,11 +274,13 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
         #expect(LiveLines.read(withTable) == "Name | Size; a | 1; b | 2")
         let labelled = ReadMethod.Result(app: app, window: window, element: element, text: nil, links: [], notices: [])
         #expect(LiveLines.read(labelled) == "Notes")
+        let both = ReadMethod.Result(app: app, window: window, element: element, text: "a | 1\nb | 2", links: [], table: table, notices: [])
+        #expect(LiveLines.read(both) == "Name | Size; a | 1; b | 2")
         let long = String(repeating: "word ", count: 100)
         let field = UINode(ref: "e4", role: "AXTextField", label: "Body", value: long)
         #expect(LiveLines.read(ReadMethod.Result(app: app, window: window, element: field, text: nil, links: [], notices: [])) == long)
         let bare = UINode(ref: "e6", role: "AXButton", identifier: "close", hit: Point(x: 1, y: 1))
-        #expect(LiveLines.read(ReadMethod.Result(app: app, window: window, element: bare, text: nil, links: [], notices: [])) == "e6 button id=close")
+        #expect(LiveLines.read(ReadMethod.Result(app: app, window: window, element: bare, text: nil, links: [], notices: [])) == "e6 button #close")
     }
 
     @Test func aWholeValueIsCutToo() {
@@ -296,11 +297,11 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
 
     @Test func waitFoundAndNotFound() {
         let found = WaitMethod.Result(satisfied: true, node: text("e8", "Saved"), window: nil, milliseconds: 400)
-        #expect(LiveLines.wait(found, text: "Saved") == (false, #"e8 text "Saved""#))
+        #expect(LiveLines.wait(found, for: .label("Saved")) == (false, #"e8 text "Saved""#))
         let bare = WaitMethod.Result(satisfied: true, node: nil, window: nil, milliseconds: 400)
-        #expect(LiveLines.wait(bare, text: "Saved") == (false, "found"))
+        #expect(LiveLines.wait(bare, for: .label("Saved")) == (false, "found"))
         let missing = WaitMethod.Result(satisfied: false, node: nil, window: nil, milliseconds: 10_020)
-        #expect(LiveLines.wait(missing, text: "Saved") == (true, #""Saved" didn't show in 10 s"#))
+        #expect(LiveLines.wait(missing, for: .label("Saved")) == (true, #""Saved" didn't show in 10 s"#))
     }
 
     @Test func aFailureIsOneShortLine() {
@@ -314,21 +315,49 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
     @Test func describeNamesEveryCommand() {
         let text = LiveLines.describe
         for word in LiveLines.commandWords where word != "see" {
-            #expect(text.contains("\n\(word) "))
+            #expect(text.contains("\n\(word) "), "\(word)")
         }
         #expect(LiveLines.describe(pictures: true).contains("\nsee "))
-        #if os(macOS)
-        #expect(text.contains("key <keys>        send a key or shortcut: return, tab, escape, cmd+s"))
-        #else
-        #expect(text.contains("key <keys>        send a key or shortcut: return, tab, escape, ctrl+s"))
-        #endif
-        #expect(text.hasPrefix("You operate one app window by writing commands, one per line, and nothing else. Each line gets one line back.\n"))
+        #expect(text.contains("key <keys>        send a key or shortcut: return, tab, escape, \(LiveLines.exampleShortcut)"))
+        #expect(text.hasPrefix(LiveLines.opening + "\n"))
         #expect(!text.hasSuffix("\n"))
         #expect(text.contains("\nmenu <path>       choose a menu bar command, written like: menu File > Save\n"))
-        #expect(text.contains(#"<el> is the element's label in double quotes, like "Save", or its ref, copied from a listing exactly as it is written there; use the ref when a label is shared or missing."#))
-        #expect(text.hasSuffix("\nA reply that starts with = says what changed, and where the keyboard focus went if it moved. One that starts with ! says why the line failed: the lines before it ran, and the lines after it were not run. A line that starts with ~ is a change that landed after the reply."))
+        #expect(text.contains("copied from a listing exactly as it is written there"))
+        #expect(text.hasSuffix("\n" + LiveLines.replySentence))
         #expect(text.contains("\nselect <el>       select a row or item, such as a file in a list by its name\n"))
         #expect(!text.contains("Write several lines at once"))
+    }
+
+    @Test func theDescriptionsFitWhereAHostCutsThem() {
+        #expect(LiveLines.describe(pictures: true).count < 4_096)
+        #expect(SlimMCPTools.grammar(pictures: true).count < 4_096)
+    }
+
+    @Test func helpSaysWhatTheListSays() {
+        let short = LiveLines.help(nil)
+        for verb in LiveLines.verbs {
+            let whole = LiveLines.help(verb.word)
+            for form in verb.forms {
+                #expect(short.contains("\(form.form): \(form.meaning)"))
+                #expect(whole.contains("\(form.form): \(form.meaning)"))
+            }
+            #expect(whole.hasSuffix("example: \(verb.example)"))
+            #expect(verb.forms.allSatisfy { $0.form.prefix { $0 != " " } == verb.word })
+        }
+        #expect(Set(LiveLines.commandWords).count == LiveLines.commandWords.count)
+    }
+
+    @Test func everyExampleAndEveryWordIsACommand() {
+        for verb in LiveLines.verbs where !verb.example.contains(", or ") {
+            guard case .command = LiveLines.parse(verb.example) else {
+                Issue.record("\(verb.example) isn't a command")
+                continue
+            }
+        }
+        for word in LiveLines.commandWords {
+            guard case .problem(let message) = LiveLines.parse(word) else { continue }
+            #expect(!message.contains("isn't a command"), "\(word)")
+        }
     }
 }
 
@@ -463,7 +492,7 @@ private func point(_ x: Double, _ y: Double) -> LiveLines.PointerTarget {
     .point(Point(x: x, y: y))
 }
 
-private let targetsTaken = "a ref, a label in double quotes, or a point like 120,45"
+private let targetsTaken = LiveLines.pointerTargets
 
 @Suite struct LivePointerParsingTests {
     @Test func eachWordAfterClick() {
@@ -568,12 +597,9 @@ private let targetsTaken = "a ref, a label in double quotes, or a point like 120
 @Suite struct LivePointerWritingTests {
     @Test func describeHasThePointerLines() {
         let text = LiveLines.describe
-        #if os(macOS)
-        let shortcut = "cmd+s"
-        #else
-        let shortcut = "ctrl+s"
-        #endif
-        #expect(text.contains("\nkey <keys>        send a key or shortcut: return, tab, escape, \(shortcut)\nclick <el>        click it with the mouse when press can't reach it; click twice <el>; click right <el> opens a menu whose items come back to press\nscroll <el> <dir> scroll over it: up, down, left or right\ndrag <el> to <el> drag one thing onto another\nmenu <path>"))
+        #expect(text.contains("\nclick <el>        click it with the mouse when press can't reach it; click twice <el>; click right <el> opens a menu whose items come back to press\nhover <el> "))
+        #expect(text.contains("\nscroll <el> <dir> scroll over it: up, down, left or right\n"))
+        #expect(text.contains("\ndrag <el> to <el> drag one thing onto another\nmenu <path>"))
         #expect(!text.contains("real"))
         #expect(!text.contains("120,45"))
     }
@@ -653,7 +679,7 @@ private let targetsTaken = "a ref, a label in double quotes, or a point like 120
         #expect(problem(#"see "a" "b""#) == "see takes one element; nothing goes after the label's closing quote")
         #expect(problem(#"see "open"#) == "see needs a closing double quote after the label")
         #expect(problem("see e12 extra") == "see takes one element; nothing goes after e12")
-        #expect(LiveLines.commandWords.prefix(2) == ["look", "see"])
+        #expect(LiveLines.commandWords.prefix(3) == ["look", "find", "see"])
     }
 
     private func measure(_ horizontal: Double, _ vertical: Double, corner: Point = Point(x: 0, y: 0)) -> LiveLines.PictureMeasure {
@@ -709,9 +735,8 @@ private let targetsTaken = "a ref, a label in double quotes, or a point like 120
         let plain = LiveLines.describe
         let pictures = LiveLines.describe(pictures: true)
         let lines = [
-            "see               a picture of the window",
-            "see <el>          a picture of one element",
-            "click <x>,<y>     click a point as it is in the last picture",
+            "see [<el>]        a picture of the window, or of one element",
+            "click <x>,<y>     click a point as it is in the last picture; the lines below take one too",
         ]
         #expect(LiveLines.describe(pictures: false) == plain)
         for line in lines {
@@ -719,8 +744,6 @@ private let targetsTaken = "a ref, a label in double quotes, or a point like 120
             #expect(!plain.contains(line))
         }
         #expect(!plain.contains("see") && !plain.contains("picture"))
-        #expect(pictures.contains("\nlook <ref>        list only what is inside one element\nsee               a picture of the window\nsee <el>          a picture of one element\npress <el>"))
-        #expect(pictures.contains("opens a menu whose items come back to press\nclick <x>,<y>     click a point as it is in the last picture\nscroll <el> <dir>"))
         let withoutThem = pictures.split(separator: "\n", omittingEmptySubsequences: false).filter { !lines.contains(String($0)) }.joined(separator: "\n")
         #expect(withoutThem == plain)
     }
@@ -743,7 +766,7 @@ private let targetsTaken = "a ref, a label in double quotes, or a point like 120
 @Suite struct LiveForgivingTests {
     @Test func aColonBeforeACommandWordIsDropped() {
         #expect(LiveLines.parse(": press x12") == LiveLines.parse("press x12"))
-        #expect(LiveLines.parse("  :look") == .command(.look(root: nil)))
+        #expect(LiveLines.parse("  :look") == .command(.look(nil)))
         #expect(LiveLines.parse(":  Read \"Notes\"") == LiveLines.parse("read \"Notes\""))
         guard case .problem(let message) = LiveLines.parse(": hello there") else {
             Issue.record("a colon before another word should stay a problem")
@@ -770,9 +793,9 @@ private let targetsTaken = "a ref, a label in double quotes, or a point like 120
         for line in ["wait 1", "wait 2s", "wait 500ms", "wait 1.5", "wait 3 seconds", "wait  2 s"] {
             #expect(command(line) == .waitUntilSettled, "\(line)")
         }
-        #expect(command(#"wait "1""#) == .waitFor("1"))
-        #expect(command("wait 1 item") == .waitFor("1 item"))
-        #expect(command("wait 2024 report") == .waitFor("2024 report"))
+        #expect(command(#"wait "1""#) == .waitFor(.label("1")))
+        #expect(command("wait 1 item") == .waitFor(.label("1 item")))
+        #expect(command("wait 2024 report") == .waitFor(.label("2024 report")))
     }
 
     @Test func noRefusalShowsAMadeUpRef() {

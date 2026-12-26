@@ -136,7 +136,8 @@ private func screenshot(_ element: String?) throws -> ScreenshotMethod.Result {
 /// with no window and opens one on `launch`, `Closed` runs with none and opens none. Every app has
 /// one window but `Notes`, which has two, and `Many`, which has twelve. `find` sees buttons
 /// labelled "Tab" and "New Tab" in `Tabs`, "New Tab" in `Browser`, none elsewhere, and fails in
-/// `Unsearchable`.
+/// `Unsearchable`. `registerMore` adds the rest: what lists, tabs, menus, windows, the clipboard,
+/// recording and devices answer.
 func liveStandIn(
     _ requests: Requests, gate: any PairingGate = OpenGate(), connected: @escaping @Sendable (Int32) -> Void = { _ in }
 ) throws -> SocketServer {
@@ -156,6 +157,92 @@ private func titled(_ id: UInt32, _ title: String) -> WindowInfo {
 private func notRunning(_ app: String?, _ requests: Requests) throws {
     guard app == "Broken" || (app == "Gone" && !requests.methods.contains(LaunchMethod.name)) else { return }
     throw RPCError(code: RPCErrorCode.notFound, message: "No app matching “\(app ?? "")” has an accessibility tree. Apps that do: Fixture.")
+}
+
+/// What a read of the stand-in's lists gives: `table` a table read whole, `long` one of whose 3
+/// rows two were read, `feed` a list that shows only part of itself, `plain` one whose items show as text;
+/// `k9` a button its ref still reaches though it left the window; nil for anything else.
+private func longList(_ params: ReadMethod.Params) -> ReadMethod.Result? {
+    func result(_ ref: String, _ role: String, table: ReadMethod.Table? = nil, notices: [Notice] = []) -> ReadMethod.Result {
+        ReadMethod.Result(app: app, window: window, element: UINode(ref: ref, role: role), text: "part", links: [], table: table, notices: notices)
+    }
+    if params.element?.ref == "k9" {
+        return ReadMethod.Result(app: app, window: window, element: UINode(ref: "k9", role: "AXButton", label: "Closed"), text: nil, links: [], notices: [])
+    }
+    switch params.element?.identifier {
+    case "plain": return result("l2", "AXList")
+    case "table": return result("t1", "AXTable", table: .init(columns: ["Key"], rows: [["a"], ["b"]], first: 0, total: 2))
+    case "long": return result("t2", "AXTable", table: .init(columns: ["Key"], rows: [["a"], ["b"]], first: 0, total: 3))
+    case "feed": return result("s1", "AXScrollArea", notices: [Notice(kind: "partialList", message: "Partial; `collect` scrolls it.")])
+    default: return nil
+    }
+}
+
+/// What is inside the stand-in's lists `s1` and `l2`, and inside its tabs `t8` and `t9`; nil for anything else.
+private func insides(_ ref: String?) -> UINode? {
+    switch ref {
+    case "l2":
+        UINode(ref: "l2", role: "AXList", children: ["Apple", "Pear"].map { UINode(ref: $0, role: "AXStaticText", label: $0) })
+    case "s1":
+        UINode(ref: "s1", role: "AXScrollArea", children: [
+            UINode(ref: "l1", role: "AXList", children: ["i1", "i2"].map { UINode(ref: $0, role: "AXGroup", label: $0) }),
+        ])
+    case "t8":
+        UINode(ref: "t8", role: "AXRadioButton", subrole: "AXTabButton", label: "Inbox", children: [UINode(ref: "b8", role: "AXButton", label: "Close")])
+    case "t9":
+        UINode(ref: "t9", role: "AXRadioButton", subrole: "AXTabButton", label: "Other")
+    default:
+        nil
+    }
+}
+
+/// Registers the methods only the newer lines use. `collect` gives two items at a time, five in
+/// all.
+private func registerMore(_ router: Router, _ requests: Requests) {
+    router.register(CollectMethod.self) { params, _ in
+        requests.record(CollectMethod.name, params)
+        if params.within == "l2" {
+            guard params.item.role == "AXStaticText" else { throw RPCError(code: RPCErrorCode.notFound, message: "Nothing in the list matches.") }
+            return CollectMethod.Result(app: app, window: window, items: [.init(ref: "r1", text: "Apple", links: [])], stopped: "end", notices: [])
+        }
+        let given = (requests.params(CollectMethod.self).count - 1) * 2
+        let items = (given + 1...given + 2).prefix { $0 <= 5 }.prefix(params.max).map { CollectMethod.Item(ref: "r\($0)", text: "Item \($0)", links: []) }
+        return CollectMethod.Result(app: app, window: window, items: Array(items), stopped: given + 2 >= 5 ? "end" : "max", columns: nil, notices: [])
+    }
+    router.register(TabsMethod.self) { params, _ in
+        requests.record(TabsMethod.name, params)
+        let tabs = [("t8", "Inbox"), ("t9", "Other")].map { UINode(ref: $0.0, role: "AXRadioButton", subrole: "AXTabButton", label: $0.1, selected: $0.0 == "t9") }
+        return TabsMethod.Result(window: window, tabs: tabs, url: "https://example.com")
+    }
+    router.register(MenuMethod.self) { params, _ in
+        requests.record(MenuMethod.name, params)
+        let item = MenuMethod.Item(title: "New", enabled: true, shortcut: "⌘N", mark: nil, isSeparator: false, hasSubmenu: false, children: [])
+        return MenuMethod.Result(app: app, items: [item])
+    }
+    router.register(WindowActionMethod.self) { params, _ in
+        requests.record(WindowActionMethod.name, params)
+        return result()
+    }
+    router.register(QuitMethod.self) { params, _ in
+        requests.record(QuitMethod.name, params)
+        return QuitMethod.Result(app: app, quit: params.force, message: params.force ? "Fixture quit." : "Fixture is still running.")
+    }
+    router.register(ClipboardMethod.self) { params, _ in
+        requests.record(ClipboardMethod.name, params)
+        return ClipboardMethod.Result(types: ["public.utf8-plain-text"], text: "copied", concealed: false, items: 1)
+    }
+    router.register(RecordStartMethod.self) { params, _ in
+        requests.record(RecordStartMethod.name, params)
+        return RecordStartMethod.Result(id: "rec-1", path: params.path, app: app)
+    }
+    router.register(RecordStopMethod.self) { params, _ in
+        requests.record(RecordStopMethod.name, params)
+        return RecordStopMethod.Result(recordings: [.init(id: "rec-1", path: "/tmp/a.mov", seconds: 2, bytes: 10)])
+    }
+    router.register(SimulatorMethod.self) { params, _ in
+        requests.record(SimulatorMethod.name, params)
+        return SimulatorMethod.Result(performed: "\(params.action.rawValue) done", text: "one\ntwo")
+    }
 }
 
 private func startServer(
@@ -209,6 +296,9 @@ private func startServer(
     router.register(SnapshotMethod.self) { params, _ in
         requests.record(SnapshotMethod.name, params)
         try notRunning(params.target.app, requests)
+        if let inside = insides(params.root) {
+            return SnapshotMethod.Result(window: window, root: inside, notices: [], shownCount: 1, readCount: 1, milliseconds: 1)
+        }
         if params.target.app == "Closed" {
             throw RPCError(code: RPCErrorCode.failed, message: "Closed has no windows. It may be closed, or a menu bar app.")
         }
@@ -243,6 +333,11 @@ private func startServer(
     router.register(FindMethod.self) { params, _ in
         requests.record(FindMethod.name, params)
         if params.target.app == "Unsearchable" { throw RPCError(code: RPCErrorCode.failed, message: "The window can't be searched.") }
+        if params.role == "switch" || params.identifier == "wifi" {
+            let count = requests.params(FindMethod.self).count
+            let node = UINode(ref: "e4", role: "AXCheckBox", subrole: "AXSwitch", label: "Wi-Fi", value: count > 1 ? "1" : "0", hit: Point(x: 1, y: 1))
+            return FindMethod.Result(window: window, matches: [FindMethod.Match(node: node, path: [])], notices: [])
+        }
         let labels = ["Tabs": ["Tab", "New Tab"], "Browser": ["New Tab"]][params.target.app] ?? []
         let matches = labels.filter { label in
             params.exact ? label.lowercased() == params.text?.lowercased() : label.lowercased().contains(params.text?.lowercased() ?? "")
@@ -254,6 +349,7 @@ private func startServer(
     }
     router.register(ReadMethod.self) { params, _ in
         requests.record(ReadMethod.name, params)
+        if let list = longList(params) { return list }
         switch params.element?.text {
         case "Many":
             throw RPCError(code: RPCErrorCode.ambiguous, message: "2 elements match “Many”: e3; e9. \(SelectorAdvice.severalMatch)")
@@ -275,6 +371,7 @@ private func startServer(
         guard params.element.text == "Saved" else { return WaitMethod.Result(satisfied: false, node: nil, window: nil, milliseconds: 10_000) }
         return WaitMethod.Result(satisfied: true, node: UINode(ref: "e8", role: "AXStaticText", label: "Saved"), window: nil, milliseconds: 40)
     }
+    registerMore(router, requests)
     let server = SocketServer(path: "/tmp/mh-ls-\(UUID().uuidString.prefix(8)).sock", router: router) { descriptor in
         connected(descriptor)
         return CallerIdentity(displayName: "Test Agent", key: "test|unsigned|test", chain: [])
@@ -388,9 +485,9 @@ private func failedTimes(_ count: Int) -> String {
 
     @Test func anUnknownWordIsAFailedLine() async throws {
         let requests = Requests()
-        let run = try await session(["hover e3", "look"], requests)
+        let run = try await session(["dance e3", "look"], requests)
         #expect(run.lines.count == 2)
-        #expect(run.lines.first?.hasPrefix(#"! "hover" isn't a command; the commands are look"#) == true)
+        #expect(run.lines.first?.hasPrefix(#"! "dance" isn't a command; the commands are look"#) == true)
         #expect(run.lines.last == "! not run: the line before it failed")
         #expect(requests.methods.isEmpty)
         #expect(!run.succeeded)
@@ -582,12 +679,12 @@ private func announce(gate: any PairingGate = OpenGate(), knowsLiveStart: Bool =
     }
 
     @Test func anotherLineOrASuccessStartsTheCountAgain() async throws {
-        let other = try await sessionOneAtATime(["press x1", "press x1", "hover e3", "press x1", "press x1"])
+        let other = try await sessionOneAtATime(["press x1", "press x1", "dance e3", "press x1", "press x1"])
         #expect(other.lines.count == 5)
         #expect(other.lines.allSatisfy { !$0.contains("This line has failed") })
         let success = try await sessionOneAtATime(["press x1", "press x1", "look", "press x1", "press x1"])
         #expect(success.lines == [noElement, noElement, #"= e0 window "Fixture" | e3 button "Add""#, noElement, noElement])
-        let problems = try await sessionOneAtATime(["hover e3", "hover e3", "hover e3"])
+        let problems = try await sessionOneAtATime(["dance e3", "dance e3", "dance e3"])
         #expect(problems.lines.last?.hasSuffix("This line has failed 3 times; look, then try another way.") == true)
     }
 }

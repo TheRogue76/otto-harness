@@ -88,8 +88,8 @@ public final class LiveSession {
     /// How long to wait for an input line while an action's wait runs, so its lines keep flowing.
     static let pollInterval: TimeInterval = 0.01
 
-    private let connection: HarnessConnection
-    private let target: Target
+    let connection: HarnessConnection
+    let target: Target
     private let write: (String) -> Void
     private let pictureSize: Int
     private let pictures: LivePictures
@@ -104,7 +104,7 @@ public final class LiveSession {
     /// How the last picture given lies on the window.
     private var picture: LiveLines.PictureMeasure?
     /// The request id of the live action whose wait may still be running.
-    private var running: Int?
+    private(set) var running: Int?
     /// Whether a change or a notice has been written for the running action.
     private var reported = false
     private var lastSucceeded = true
@@ -112,7 +112,7 @@ public final class LiveSession {
     private var lineFailed = false
     /// Why the connection was lost, once it has been.
     private var lostTo: (any Error)?
-    private var lost: Bool { lostTo != nil }
+    var lost: Bool { lostTo != nil }
     /// The line being handled, trimmed.
     private var current = ""
     /// The last line that failed, trimmed, and how many times running it has failed.
@@ -249,7 +249,12 @@ public final class LiveSession {
     private func execute(_ command: LiveLines.Command) {
         switch command {
         case .look(let root):
-            guard let result = send(SnapshotMethod.self, .init(target: target, root: root, maxNodes: 250, maxDepth: 40)) else { return }
+            var ref: String?
+            if let root {
+                guard let found = self.ref(of: root) else { return }
+                ref = found
+            }
+            guard let result = send(SnapshotMethod.self, .init(target: target, root: ref, maxNodes: 250, maxDepth: 40)) else { return }
             remember(result.root.ref)
             listedWindow = result.window
             succeed(LiveLines.listing(result))
@@ -257,34 +262,60 @@ public final class LiveSession {
             see(element)
         case .act(let action, let element, let text):
             act(ActMethod.self, .init(target: target, element: element?.selector, action: action, value: text, live: true))
-        case .click(let action, let place, let real):
-            act(PointerMethod.self, .init(
-                target: target, action: action, element: place.selector, point: windowPoint(place), diff: true, real: real ? true : nil, live: true
-            ))
-        case .scroll(let place, let dx, let dy):
-            act(PointerMethod.self, .init(
-                target: target, action: .scroll, element: place.selector, point: windowPoint(place), dx: dx, dy: dy, diff: true, live: true
-            ))
-        case .drag(let from, let to):
-            act(PointerMethod.self, .init(
+        case .click(let action, let place, let real, let modifiers):
+            point(.init(target: target, action: action, element: place.selector, point: windowPoint(place), modifiers: modifiers, real: real ? true : nil))
+        case .hold(let action, let place, let seconds):
+            point(.init(target: target, action: action, element: place.selector, point: windowPoint(place), hold: seconds))
+        case .scroll(let place, let dx, let dy, let real):
+            point(.init(target: target, action: .scroll, element: place.selector, point: windowPoint(place), dx: dx, dy: dy, real: real ? true : nil))
+        case .swipe(let place, let dx, let dy):
+            point(.init(target: target, action: .swipe, element: place.selector, point: windowPoint(place), dx: dx, dy: dy, duration: 0.3))
+        case .drag(let from, let to, let modifiers):
+            point(.init(
                 target: target, action: .drag, element: from.selector, point: windowPoint(from), to: to.selector, toPoint: windowPoint(to),
-                diff: true, live: true
+                modifiers: modifiers
             ))
         case .menu(let path):
-            act(MenuSelectMethod.self, .init(app: target.app, path: path, live: true))
-        case .read(let element):
-            guard let result = send(ReadMethod.self, .init(target: target, element: element.selector)) else { return }
-            remember(result.element.ref)
-            succeed(LiveLines.read(result))
-        case .waitFor(let text):
-            guard let result = send(WaitMethod.self, .init(target: target, element: ElementSelector(text: text))) else { return }
+            let extras = Self.extras(path)
+            act(MenuSelectMethod.self, .init(app: target.app, path: extras ?? path, extras: extras == nil ? nil : true, live: true))
+        case .menus(let path): menus(path)
+        case .find(let wanted): find(wanted)
+        case .read(let element, let until, let max):
+            read(.init(target: target, element: element.selector), until: until, max: max, named: element.written)
+        case .readPage(let until, let max):
+            read(.init(target: target, page: true), until: until, max: max, named: "the page")
+        case .waitFor(let wanted, let gone, let timeout):
+            guard let result = send(WaitMethod.self, .init(target: target, element: wanted.selector, gone: gone, timeout: timeout)) else { return }
             remember(result.node?.ref)
-            let reply = LiveLines.wait(result, text: text)
+            let reply = LiveLines.wait(result, for: wanted, gone: gone)
             if reply.failed {
                 fail(reply.text)
             } else {
                 succeed(reply.text)
             }
+        case .expect(let element, let expectation, let timeout): expect(element, expectation, timeout: timeout)
+        case .windows: windows()
+        case .window(let action, let first, let second):
+            act(WindowActionMethod.self, .init(
+                target: target, action: action, x: action == .move ? first : nil, y: action == .move ? second : nil,
+                width: action == .resize ? first : nil, height: action == .resize ? second : nil
+            ))
+        case .tabs: tabs()
+        case .tab(let tab):
+            guard let ref = tabRef(tab) else { return }
+            press(ref)
+        case .closeTab(let tab): closeTab(tab)
+        case .reload:
+            act(ActMethod.self, .init(target: target, element: nil, action: .key, value: LiveLines.shortcutKey + "+r", live: true))
+        case .launch(let line): launch(line)
+        case .quit(let force): quit(force: force)
+        case .clipboard: clipboard()
+        case .device(let line): device(line)
+        case .build(let line): succeed("started \(line.start(for: target))")
+        case .buildStatus(let id): buildStatus(id)
+        case .recordStart(let path, let seconds): startRecording(path, seconds: seconds)
+        case .recordStop(let id): stopRecording(id)
+        case .help(let word): succeed(LiveLines.help(word))
         case .pressKey(let key):
             pressKey(key)
         case .waitUntilSettled:
@@ -293,21 +324,31 @@ public final class LiveSession {
         }
     }
 
+    /// Sends a pointer action that may answer before its wait ends.
+    private func point(_ params: PointerMethod.Params) {
+        var params = params
+        params.live = true
+        act(PointerMethod.self, params)
+    }
+
+    /// The ref of an element, for the requests that take only a ref: found by reading the element
+    /// when it is named another way, once the running action's wait has ended; nil when that
+    /// failed, after writing why.
+    func ref(of element: LiveLines.Target) -> String? {
+        if case .ref(let ref) = element { return ref }
+        settleRunning()
+        guard !lost, let found = send(ReadMethod.self, .init(target: target, element: element.selector, visible: true)) else { return nil }
+        remember(found.element.ref)
+        return found.element.ref
+    }
+
     /// Takes a picture of the window or of one element, puts it where pictures go, and remembers
-    /// how it lies on the window for the points of later lines. An element named by its label is
-    /// first read for its ref, once the running action's wait has ended.
+    /// how it lies on the window for the points of later lines.
     private func see(_ element: LiveLines.Target?) {
         var ref: String?
-        switch element {
-        case .ref(let given)?:
-            ref = given
-        case .label?:
-            if running != nil { settle() }
-            guard !lost, let found = send(ReadMethod.self, .init(target: target, element: element?.selector)) else { return }
-            ref = found.element.ref
-            remember(ref)
-        case nil:
-            break
+        if let element {
+            guard let found = self.ref(of: element) else { return }
+            ref = found
         }
         let params = ScreenshotMethod.Params(target: target, element: ref, maxSize: pictureSize, labels: false, grid: nil, points: true)
         guard let result = send(ScreenshotMethod.self, params) else { return }
@@ -371,7 +412,7 @@ public final class LiveSession {
     }
 
     /// Sends an action that may answer before its wait ends; it is then the running one.
-    private func act<M: RPCMethod>(_ method: M.Type, _ params: M.Params) where M.Result == ActionResult {
+    func act<M: RPCMethod>(_ method: M.Type, _ params: M.Params) where M.Result == ActionResult {
         let result = send(method, params)
         running = result?.following == true ? connection.lastRequestID : nil
         reported = result.map(LiveLines.reports) ?? false
@@ -381,23 +422,47 @@ public final class LiveSession {
 
     /// Sends a request and writes the lines that came before its response; nil when it failed,
     /// after writing why.
-    private func send<M: RPCMethod>(_ method: M.Type, _ params: M.Params) -> M.Result? {
+    func send<M: RPCMethod>(_ method: M.Type, _ params: M.Params) -> M.Result? {
+        switch attempt({ try connection.call(method, params) }) {
+        case .success(let result)?: return result
+        case .failure(let error)?: refuse(error)
+        case nil: break
+        }
+        return nil
+    }
+
+    /// Runs `body`, which makes requests on the connection, and writes the lines that came
+    /// meanwhile; an error of the helper's or of a line is given back, and nil means the
+    /// connection was lost, after writing so.
+    func attempt<Value>(_ body: () throws -> Value) -> Result<Value, any Error>? {
         do {
-            let result = try connection.call(method, params)
+            let value = try body()
             connection.takeQueuedNotifications().forEach(take)
-            return result
-        } catch let error as RPCError {
-            connection.takeQueuedNotifications().forEach(take)
-            fail(LiveLines.failure(error, refLetters: refLetters, adding: adding(error)))
+            return .success(value)
         } catch let error as SocketError {
             lose(error)
         } catch let error as HarnessClientError {
             lose(error)
         } catch {
             connection.takeQueuedNotifications().forEach(take)
-            fail(LiveLines.failure(message: String(describing: error)))
+            return .failure(error)
         }
         return nil
+    }
+
+    /// Writes the failure for an error of the helper's or of a line.
+    func refuse(_ error: any Error) {
+        switch error {
+        case let error as RPCError: fail(LiveLines.failure(error, refLetters: refLetters, adding: adding(error)))
+        case let error as LineProblem: fail(LiveLines.failure(message: error.message))
+        default: fail(LiveLines.failure(message: String(describing: error)))
+        }
+    }
+
+    /// Writes the running action's lines until its last, before a request that would cut its wait
+    /// though it only reads.
+    func settleRunning() {
+        if running != nil { settle() }
     }
 
     /// Writes the lines that have already arrived for the running action.
@@ -434,7 +499,7 @@ public final class LiveSession {
     }
 
     /// Writes the reply line, or passes it to `writing` to write.
-    private func succeed(_ text: String, writing: ((String) -> Void)? = nil) {
+    func succeed(_ text: String, writing: ((String) -> Void)? = nil) {
         (writing ?? write)(LiveLines.line(.reply, text))
         lastSucceeded = true
         failing = nil
@@ -442,7 +507,7 @@ public final class LiveSession {
 
     /// Writes the failure, saying so when the same line has failed `repeatedFailures` times
     /// running.
-    private func fail(_ text: String) {
+    func fail(_ text: String) {
         let count = failing?.line == current ? (failing?.count ?? 0) + 1 : 1
         failing = (current, count)
         let note = count >= Self.repeatedFailures ? " This line has failed \(count) times; look, then try another way." : ""
@@ -452,7 +517,7 @@ public final class LiveSession {
     }
 
     /// Remembers the letters `ref` starts with, for the failure of a ref with others.
-    private func remember(_ ref: String?) {
+    func remember(_ ref: String?) {
         if let letters = ref.flatMap(LiveLines.refLetters) { refLetters = letters }
     }
 
