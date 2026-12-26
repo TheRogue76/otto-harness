@@ -137,10 +137,8 @@ public final class MCPTools {
         ])
     }
 
-    /// The names of the tools there are, as an error names them.
-    private var toolNames: String {
-        pictures ? "look, do and see" : "look and do"
-    }
+    /// The names of the tools there are, as a sentence gives them.
+    public static let names = "look, do and see"
 
     /// Runs one tool call and gives its result.
     func call(_ tool: String, _ arguments: MCPArguments) -> JSONValue {
@@ -175,7 +173,7 @@ public final class MCPTools {
             let element = arguments.text("on").map { " " + Self.elementWord($0) } ?? ""
             return try run(["see" + element], app: try arguments.required("app"), window: window)
         default:
-            throw LineProblem("There is no tool \(tool); the tools are \(toolNames).")
+            throw LineProblem("There is no tool \(tool); the tools are \(pictures ? Self.names : "look and do").")
         }
     }
 
@@ -206,19 +204,22 @@ public final class MCPTools {
             guard case .command(let command) = Lines.parse(line, pictures: pictures), command.needsApp else { continue }
             throw LineProblem("Give app: \(line.trimmingCharacters(in: .whitespaces)) works in an app's window, and look with no app lists the running apps. Nothing was run.")
         }
-        if let answers = helpAlone(lines) { return (answers, false) }
+        if let answered = helpAlone(lines) { return answered }
         return try run(lines, app: "", window: nil)
     }
 
-    /// The answers to `lines` when every one is a `help` line, which needs no helper; nil when one
-    /// isn't.
-    private func helpAlone(_ lines: [String]) -> [AnswerPiece]? {
+    /// The answers to `lines` when they are `help` lines, or lines that can't be read, which need no
+    /// helper; nil when one is anything else.
+    private func helpAlone(_ lines: [String]) -> (pieces: [AnswerPiece], failed: Bool)? {
         var answers: [AnswerPiece] = []
-        for line in lines {
-            guard case .command(.help(let word)) = Lines.parse(line, pictures: pictures) else { return nil }
-            answers.append(.line(Lines.line(.reply, Lines.help(word, pictures: pictures))))
+        for (index, line) in lines.enumerated() {
+            switch Lines.parse(line, pictures: pictures) {
+            case .command(.help(let word)): answers.append(.line(Lines.line(.reply, Lines.help(word, pictures: pictures))))
+            case .problem(let problem): return (answers + [.line(Lines.line(.failure, problem))] + Self.notRun(lines.count - index - 1), true)
+            case .command, .blank: return nil
+            }
         }
-        return answers
+        return (answers, false)
     }
 
     /// An element as a line names it: one written in a form a listing prints as it is; any other

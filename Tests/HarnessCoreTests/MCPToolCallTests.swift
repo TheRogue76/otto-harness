@@ -222,6 +222,9 @@ private func count(_ requests: Requests, _ method: String) -> Int {
         let answer = try #require(reply["result"])
         #expect(failed(answer) == false)
         #expect(text(answer).split(separator: "\n").count == 2 && text(answer).contains("\n= press <el>: press a button"))
+        let unread = try HarnessJSON.decoder.decode(JSONValue.self, from: server.handle(call("do", ["lines": "help\npress\nhelp"]).line) ?? Data())
+        let refused = try #require(unread["result"])
+        #expect(failed(refused) == true && text(refused).hasSuffix(notRun) && text(refused).contains("\n! press needs an element"))
     }
 
     @Test func whatIsntReadySaysWhatTheUserMustDo() async throws {

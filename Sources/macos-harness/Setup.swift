@@ -77,6 +77,11 @@ struct SetupPlan {
     static let serverName = HarnessProduct.mcpServerName
     static let legacyServerName = HarnessProduct.legacyMCPServerName
 
+    /// The closing message for a host that starts the server with its next session.
+    static func startNote(_ host: String) -> String {
+        "Done. Start a new \(host) session to use \(HarnessProduct.displayName)'s tools: \(MCPTools.names)."
+    }
+
     /// The CLI's name as the user typed it, for hints.
     static var command: String { (cliPath() as NSString).lastPathComponent }
 
@@ -92,7 +97,7 @@ struct SetupPlan {
     }
 
     static func gemini(cli: String) -> SetupPlan {
-        var plan = SetupPlan(agentName: "Gemini CLI", status: "", done: "Done. Start a new Gemini CLI session to use the \(HarnessProduct.mcpServerName) tools.")
+        var plan = SetupPlan(agentName: "Gemini CLI", status: "", done: startNote("Gemini CLI"))
         guard let gemini = which("gemini") else {
             plan.problem = "Gemini CLI (`gemini`) isn't on your PATH. Install it, or add the server yourself: gemini mcp add -s user \(serverName) \(cli) mcp"
             plan.status = "Gemini CLI: not installed"
@@ -145,7 +150,7 @@ struct SetupPlan {
         let name = host == .cursor ? "Cursor" : "opencode"
         let next = host == .cursor
             ? "Done. Restart Cursor or start a new `agent` session; the Cursor CLI may ask you to approve the server (`agent mcp enable \(serverName)`)."
-            : "Done. Start a new opencode session to use the \(HarnessProduct.mcpServerName) tools."
+            : startNote("opencode")
         var plan = SetupPlan(agentName: name, status: "", done: next)
         let installed: Bool
         switch host {
@@ -201,7 +206,7 @@ struct SetupPlan {
     }
 
     static func claude(cli: String) -> SetupPlan {
-        var plan = SetupPlan(agentName: "Claude Code", status: "", done: "Done. Start a new Claude Code session to use the \(HarnessProduct.mcpServerName) tools.")
+        var plan = SetupPlan(agentName: "Claude Code", status: "", done: startNote("Claude Code"))
         guard let claude = which("claude") else {
             plan.problem = "Claude Code (`claude`) isn't on your PATH. Install it, or add the server yourself: claude mcp add --scope user \(serverName) -- \(cli) mcp"
             plan.status = "Claude Code: not installed"
@@ -227,7 +232,7 @@ struct SetupPlan {
     }
 
     static func codex(cli: String) -> SetupPlan {
-        var plan = SetupPlan(agentName: "Codex", status: "", done: "Done. Start a new Codex session to use the \(HarnessProduct.mcpServerName) tools.")
+        var plan = SetupPlan(agentName: "Codex", status: "", done: startNote("Codex"))
         guard let codex = which("codex") else {
             plan.problem = "Codex (`codex`) isn't on your PATH. Install it, or add the server yourself: codex mcp add \(serverName) -- \(cli) mcp"
             plan.status = "Codex: not installed"
