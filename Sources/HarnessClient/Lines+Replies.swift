@@ -232,6 +232,14 @@ extension Lines {
         throw LineProblem("no tab matches \"\(title)\"; there are \(tabs.map(tab).joined(separator: "; "))")
     }
 
+    /// The tab of `tabs` next to the selected one, after it or before it, going round at either end.
+    static func tab(after: Bool, in tabs: [UINode]) throws -> UINode {
+        guard let showing = tabs.firstIndex(where: { $0.selected == true }) else {
+            throw LineProblem("the window doesn't say which of its tabs shows; there are \(tabs.map(tab).joined(separator: "; "))")
+        }
+        return tabs[(showing + (after ? 1 : tabs.count - 1)) % tabs.count]
+    }
+
     /// The tab of `tabs` with this ref.
     static func tab(_ ref: String, in tabs: [UINode]) throws -> UINode {
         guard let found = tabs.first(where: { $0.ref == ref }) else {

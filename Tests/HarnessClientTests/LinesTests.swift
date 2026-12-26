@@ -583,6 +583,8 @@ private let targetsTaken = Lines.pointerTargets
         #expect(command("scroll e12 RIGHT 50.5") == .scroll(at("e12"), dx: -50.5, dy: 0))
         #expect(command(#"scroll "List" Down 20"#) == .scroll(labelled("List"), dx: 0, dy: -20))
         #expect(command("scroll 200, 150 up") == .scroll(point(200, 150), dx: 0, dy: 300))
+        #expect(command("scroll down") == .scroll(.window, dx: 0, dy: -300))
+        #expect(command("scroll real Up 40") == .scroll(.window, dx: 0, dy: 40, real: true))
         #expect(command("scroll <e3> down") == .scroll(at("e3"), dx: 0, dy: -300))
         #expect(Lines.scrollAmount == 300)
     }
@@ -594,8 +596,8 @@ private let targetsTaken = Lines.pointerTargets
     }
 
     @Test func scrollProblems() {
-        #expect(problem("scroll down") == "scroll needs a target before the direction, like scroll \"Notes\" down")
-        #expect(problem("scroll Up 30") == "scroll needs a target before the direction, like scroll \"Notes\" down")
+        #expect(problem("scroll down e12") == "scroll needs a target before the direction, like scroll \"Notes\" down")
+        #expect(problem("scroll Up 0") == "scroll's amount is a positive number of points, like scroll \"Notes\" down 300")
         #expect(problem("scroll") == "scroll needs a target, then a direction, like scroll \"Notes\" down")
         #expect(problem("scroll List down") == "scroll takes \(targetsTaken)")
         #expect(problem("scroll e12") == "scroll needs a direction after the target: up, down, left or right")

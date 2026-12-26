@@ -1,7 +1,7 @@
 ---
 type: Analysis
 title: "The talking loop, timed before it is built"
-description: "A request on the fixture through a coding agent that is kept running and writes lines which run as they arrive: 16 of 16 passed, the first action done 1.4 s after the request and a simple task finished in 1.6 to 1.9 s, against 7 to 36 s for an agent started for the task with Otto's tools, and 0.2 s for a line with no model; a second look at the window costs a turn of about 2 s; low effort was no faster and failed once; the API route, a local model, speech to text and pictures weren't measured."
+description: "A request on the fixture through a coding agent that is kept running and writes lines which run as they arrive: 16 of 16 passed, the first action done 1.4 s after the request and a simple task finished in 1.6 to 1.9 s, against 7 to 36 s for an agent started for the task with Otto's tools, and 0.2 s for a line with no model; a second look at the window costs a turn of about 2 s; low effort was no faster and failed once; a local model behind an API is as fast once loaded and passed 20 of 24, failing where it said done too soon; a hosted model by API, speech to text and pictures weren't measured."
 tags: [measurement, voice, talk, model-loop, speed, coding-agent]
 status: stable
 generated: { by: claude-code/claude-fable-5-2, at: 2026-12-26T22:10:00Z }
@@ -12,6 +12,10 @@ sources:
     resource: "A rig that keeps one Claude Code process up (`--print` with `stream-json` in and out, partial messages, none of its own tools, no MCP servers, Otto's `help` in the system prompt), gives it a request and the window's listing, and runs each line of the reply through `otto-dev do` as it is completed; on the fixture, on the development Mac (M3 Pro), macOS 27.2, the dev helper of 3.0.0, Claude Code 2.1.354 with its Haiku model, 26 December 2026"
     title: The loop on the fixture
     author: claude-code/claude-fable-5-2
+  - id: local
+    resource: "The same rig with a streamed request to a local server in place of the kept agent, `/v1/chat/completions` and `/v1/messages`, temperature 0, 26 December 2026"
+    title: The loop with a model on the computer
+    author: claude-code/claude-opus-5-6
 ---
 
 Step 1 of [Otto for people](/plan/otto-for-people.md): whether a model
@@ -66,10 +70,37 @@ Inside the loop a line took 0.30 s and a listing 0.14 s, each a new
 - **Low effort didn't help.** With `--effort low` the first words came
   no sooner (0.94 s) and one of eight requests was left half done.
 
+# The API route, with a model on the computer
+
+The same requests, three times each, to a mixture-of-experts model of 35
+billion parameters served on the same Mac by a local server, streamed in
+OpenAI's form and in Anthropic's, thinking off.[^local] This measures a
+local model, and that the API route works in both forms. It says nothing of
+how fast a hosted model answers: there was no key to measure one with.
+
+| | OpenAI's form | Anthropic's form |
+|---|---|---|
+| First words | 0.83 s | 0.78 s |
+| First action done | 1.34 s | 1.32 s |
+| A request that needs one reply | 1.64 s | 1.63 s |
+| Passed | 10 of 12 | 10 of 12 |
+
+- **A local model is as fast as the kept agent** once it is loaded.
+  Loading took 20 s, so it has to be loaded before the user speaks, and it
+  holds most of the memory it needs while it waits.
+- **All four failures were the same**: it opened the sheet, said it was
+  done and never looked again. So `done` can't be taken at its word when
+  something new has just appeared in the window: the loop should show the
+  model the window once more.
+- **What the prompt shows is what a small model writes.** With the help and
+  the listing given as `do` answers them, starting with `=`, it began its
+  own lines with `=`, and they failed. Without the mark, and with one
+  worked example, it wrote clean lines.
+
 # Not measured
 
-A model through an API with a key and a model on the computer (neither
-was at hand), the time speech to text adds, a picture against a listing,
-and anything harder than the fixture.
+A hosted model by API, the time speech to text adds, a picture against a
+listing, and anything harder than the fixture.
 
 [^run]: The loop on the fixture
+[^local]: The loop with a model on the computer

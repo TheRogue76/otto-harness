@@ -341,6 +341,9 @@ private let named = Lines.Target.identifier("save-button")
     @Test func tabsAndTheRest() {
         #expect(command("tabs") == .tabs)
         #expect(command("tab Inbox") == .tab(.label("Inbox")))
+        #expect(command("tab next") == .tabBeside(after: true))
+        #expect(command("tab Previous") == .tabBeside(after: false))
+        #expect(command(#"tab "next""#) == .tab(.label("next")))
         #expect(command("reload") == .reload)
         #expect(command("clipboard") == .clipboard)
         #expect(command("quit") == .quit(force: false))
@@ -605,6 +608,15 @@ private let window = WindowInfo(
         #expect(try Lines.tab(titled: "(3)", in: tabs).ref == "t1")
         #expect(throws: LineProblem(#"2 tabs match "Inb": t1 tab "Inbox (3)"; t2 tab "Inbox". Use one of these refs."#)) { try Lines.tab(titled: "Inb", in: tabs) }
         #expect(throws: LineProblem(#"no tab matches "z"; there are t1 tab "Inbox (3)"; t2 tab "Inbox""#)) { try Lines.tab(titled: "z", in: tabs) }
+    }
+
+    @Test func theTabBesideTheOneShowing() throws {
+        func tabs(showing: Int?) -> [UINode] { ["t0", "t1", "t2"].enumerated().map { UINode(ref: $1, role: "AXRadioButton", label: $1, selected: $0 == showing) } }
+        #expect(try Lines.tab(after: true, in: tabs(showing: 0)).ref == "t1")
+        #expect(try Lines.tab(after: true, in: tabs(showing: 2)).ref == "t0")
+        #expect(try Lines.tab(after: false, in: tabs(showing: 0)).ref == "t2")
+        #expect(throws: LineProblem.self) { try Lines.tab(after: true, in: tabs(showing: nil)) }
+        #expect(throws: LineProblem.self) { try Lines.tab(after: true, in: []) }
     }
 
     @Test func theCloseButtonOfATab() {

@@ -1,7 +1,7 @@
 ---
 type: Design
 title: Interface contract and compatibility
-description: "What agents, scripts and flows can rely on from 3.0 until 4.0: the three tools, the lines and how they name an element, a point and an address, the marks and outcomes of a reply, the eleven commands with their exit codes and JSON, the keys of a flow, and the effect, via, change, notice and error vocabularies; and how a name changes."
+description: "What agents, scripts and flows can rely on from 3.0 until 4.0: the three tools, the lines and how they name an element, a point and an address, the marks and outcomes of a reply, the twelve commands with their exit codes and JSON, the keys of a flow, and the effect, via, change, notice and error vocabularies; and how a name changes."
 tags: [design, interface, compatibility, mcp, cli, lines, flows, errors, 3.0]
 status: draft
 generated: { by: claude-code/claude-opus-5-6, at: 2026-12-26T08:30:00Z }
@@ -150,13 +150,14 @@ didn't take or a window that didn't come forward, fails (1003); that is no
 
 # The command line
 
-Eleven commands:
+Twelve commands:
 
 | Command | Options |
 |---|---|
 | `look` | `-a`/`--app`, `-w`/`--window`, `--find`, `--inside`, `--json` |
 | `do [<line> …]` | `-a`/`--app`, `-w`/`--window`, `--json`; without lines, those of standard input |
 | `see` | `-a`/`--app`, `-w`/`--window`, `--on`, `-o`/`--out`, `--json` |
+| `ask <request …>` | `-a`/`--app`, `-w`/`--window`, `--json`; which requests it knows isn't covered, since more are added |
 | `flow run <paths>` | `--var name=value`, `--junit`, `--artifacts`, `--record off\|failures\|always`, `--json` |
 | `flow check <paths>` | `--var` |
 | `flow export <session>` | `--name`, `--out`, `--journal` |
@@ -183,7 +184,7 @@ is `~/.config/otto/policy.yaml`, with `blocked`, `read_only` and
 
 ## JSON
 
-`look`, `do` and `see` print a list with one result for each line:
+`look`, `do`, `see` and `ask` print a list with one result for each line:
 
 | Field | Holds |
 |---|---|

@@ -22,6 +22,10 @@ steps:
   - expect heading "Outcomes" visible
   - go ${pages}/rebuild.html in "macos-harness typing page"
   - expect webarea "macos-harness rebuild page" visible
+  - tab next
+  - expect heading "Outcomes" visible
+  - tab previous
+  - expect webarea "macos-harness rebuild page" visible
   - shell: |
       pid=$(pgrep -o -f -- '--user-data-dir=${profile}')
       fails() { ! ${otto} do -a "$pid" "$2" > "${profile}/reply" 2>&1 && grep -q "$1" "${profile}/reply"; }

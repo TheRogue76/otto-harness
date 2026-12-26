@@ -1,7 +1,7 @@
 ---
 type: Design
 title: "Talking to Otto"
-description: "The design, before any of it is built, of the parts that serve a person directly: a request Otto knows runs as lines with no model, anything else goes to a model loop that reads the window as text and writes lines that run as they arrive, powered by a coding agent, an API key or a local model; the app window, the setup and the bar; and what the Mac's speech framework and a coding agent's command line offer for it."
+description: "The design of the parts that serve a person directly, of which the requests Otto knows are built, as `otto ask`: such a request runs as lines with no model, anything else goes to a model loop that reads the window as text and writes lines that run as they arrive, powered by a coding agent, an API key or a local model; the app window, the setup and the bar; and what the Mac's speech framework and a coding agent's command line offer for it."
 tags: [design, voice, talk, model-loop, app, speech, draft]
 status: draft
 generated: { by: claude-code/claude-fable-5-2, at: 2026-12-26T21:30:00Z }
@@ -22,7 +22,8 @@ sources:
 ---
 
 The decisions behind this are in [Otto for people](/plan/otto-for-people.md).
-Nothing here is built, and what is marked as to be measured may change it.
+Built so far: [the requests Otto knows](#the-requests-otto-knows), as
+`otto ask`. What is marked as to be measured may change the rest.
 
 # The loop
 
@@ -46,11 +47,41 @@ flowchart TD
   each line runs when it is complete, while the next is still being
   written. A line's reply says what changed, which goes back, so a
   second question about whether the step worked is often not needed.
+  When a line made something new appear, such as a sheet, the window is
+  shown to the model again even if it said it was done: a small model often
+  says so too soon ([measured](/research/talk-loop-timings.md)).
 - **A picture is sent only when it is asked for**, as an agent does
   with `see` today. To be measured: how much sooner a model starts on a
   listing than on a picture.
 - While the user speaks, the window can be read, so the listing is
   ready when the speech ends. To be measured.
+
+# The requests Otto knows
+
+`SpokenRequest` in `HarnessClient` gives the lines for a request, or
+nothing; `otto ask` runs them as `do` would. The bar will use the same.
+
+- **Whole requests only.** Each form has to match from the first word to
+  the last. A request that is half known is not known: “open Safari and go
+  to example.com” goes to the thinking, since doing its first half and
+  dropping the rest is worse than waiting.
+- **What only points at something isn't known**: “click that”, “the first
+  result”. Nor is a request with “then” in it.
+- **Typed text is kept as it was given**, down to its full stop, and only
+  “and press return” after it is read as more than text. “Type … into …”
+  and “type … in the … field” set a field; a plain “in” doesn't, or “type
+  the plan is in the old barn” would.
+- **“Press delete” presses what is called Delete**; “press the delete key”
+  is the key. Return, escape, tab, space and the arrows are always keys.
+- **A control is named by its label alone**, without the kind of control
+  said after it: people say button for a link. Several that fit are refused
+  by the line, which lists them.
+- **Tabs go through `tab next` and `tab previous`**, lines made for this:
+  Safari in the background ignores all of ctrl+tab, cmd+shift+] and
+  cmd+opt+right, which Chrome takes, while pressing the tab works in both.
+- **`scroll down` with no element** was made for this too: the pointer over
+  the middle of the window, which the session finds by reading its root.
+- **English only so far.**
 
 # What does the thinking
 
@@ -101,8 +132,8 @@ Drawn on the design canvas and accepted as the direction.[^canvas]
   `--model` and `--no-session-persistence`.[^cli] So one process can
   stay up and take request after request. Measured: its first words
   come about a second after the request and a simple request is done in
-  under 2 s ([the loop, timed](/research/talk-loop-timings.md)); an API
-  is still to be measured beside it.
+  under 2 s ([the loop, timed](/research/talk-loop-timings.md)); a local
+  model behind an API is as fast, and a hosted one is still to be measured.
 - **Where the lines are read.** The parser of lines is in
   `HarnessClient`, which the command line, the MCP server and the Linux
   Control Tower link and the Mac helper doesn't. A loop that runs as a
@@ -111,7 +142,7 @@ Drawn on the design canvas and accepted as the direction.[^canvas]
 
 # Not settled
 
-- The names of the command and the lines.
+- The names of the lines for a dry run and for pointing.
 - Speech to text on Linux, where the system has none.
 - Whether the bar and the loop live in the helper app or beside it.
 

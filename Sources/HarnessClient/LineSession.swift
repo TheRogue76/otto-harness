@@ -188,7 +188,12 @@ final class LineSession {
         case .hold(let action, let place, let seconds):
             point(.init(target: target, action: action, element: place.selector, hold: seconds), at: place)
         case .scroll(let place, let dx, let dy, let real):
-            point(.init(target: target, action: .scroll, element: place.selector, dx: dx, dy: dy, real: real ? true : nil), at: place)
+            var selector = place.selector
+            if place == .window {
+                guard let window = windowElement() else { return }
+                selector = window
+            }
+            point(.init(target: target, action: .scroll, element: selector, dx: dx, dy: dy, real: real ? true : nil), at: place)
         case .swipe(let place, let dx, let dy):
             point(.init(target: target, action: .swipe, element: place.selector, dx: dx, dy: dy, duration: 0.3), at: place)
         case .drag(let from, let to, let modifiers, let hold, let place):
@@ -228,6 +233,7 @@ final class LineSession {
         case .tabs: tabs()
         case .tab(let tab):
             showTab(tab)
+        case .tabBeside(let after): showTab(after: after)
         case .closeTab(let tab): closeTab(tab)
         case .reload:
             act(ActMethod.self, .init(target: target, element: nil, action: .key, value: Lines.shortcutKey + "+r"))
@@ -299,6 +305,13 @@ final class LineSession {
             return nil
         }
         return (taken.measure.windowPoint(point), Target(app: target.app, window: taken.window))
+    }
+
+    /// The window the lines are for as an element; nil when it can't be read, after writing why.
+    private func windowElement() -> ElementSelector? {
+        guard let found = send(SnapshotMethod.self, .init(target: target, root: nil, maxNodes: 1, maxDepth: 1)) else { return nil }
+        remember(found.root.ref)
+        return ElementSelector(ref: found.root.ref)
     }
 
     /// The ref of an element, for the requests that take only a ref: found by reading the element

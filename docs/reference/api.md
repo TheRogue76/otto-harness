@@ -2,7 +2,7 @@
 
 # Otto's API at a glance
 
-Three tools, eleven commands and flows, and one language of lines for what is done in an app. This page shows the ways in, and every line by what it is for and what it touches on your Mac. The options of each are in the reference of [the lines](lines.md), the [MCP server](mcp.md) and the [command line](cli.md); what stays stable across versions is in the [interface contract](../../knowledge/design/interface-contract.md).
+Three tools, twelve commands and flows, and one language of lines for what is done in an app. This page shows the ways in, and every line by what it is for and what it touches on your Mac. The options of each are in the reference of [the lines](lines.md), the [MCP server](mcp.md) and the [command line](cli.md); what stays stable across versions is in the [interface contract](../../knowledge/design/interface-contract.md).
 
 ## The ways in
 
@@ -16,7 +16,7 @@ config:
 ---
 flowchart LR
     mcp["MCP server<br/>3 tools:<br/>look, do, see"]:::way
-    cli["Command line<br/>11 commands: look, do, see<br/>and 8 beside them"]:::way
+    cli["Command line<br/>12 commands: look, do, see<br/>and 9 beside them"]:::way
     flows["Flows<br/>YAML files whose<br/>steps are lines"]:::way
     lines["One line language<br/>38 words, such as<br/>press #quot;Save#quot;"]:::core
     helper["Otto helper<br/>pairing, policy,<br/>window claims,<br/>Stop, journal"]:::core
@@ -81,7 +81,7 @@ flowchart TB
     end
     subgraph g2["Act on an element"]
         direction TB
-        n7["press, select, set,<br/>focus, type, choose-file,<br/>scroll-to"]:::acts
+        n7["press, select, set,<br/>focus, type, choose-file,<br/>scroll-to<br/>commands: ask"]:::acts
         n8["key, paste, menu"]:::takes
     end
     subgraph g3["Use the pointer"]
@@ -175,6 +175,7 @@ Where a line reaches further than its row says:
 
 | Command | Group | Touches | Note |
 | --- | --- | --- | --- |
+| [`otto ask`](cli.md#otto-ask) | Act on an element | Acts | Whatever the lines it runs touch; it writes each one. |
 | [`otto flow run`](cli.md#otto-flow-run) | Film and automate | Acts | Whatever the flow's steps touch. |
 | [`otto flow check`](cli.md#otto-flow-check) | Film and automate | Housekeeping | Only files: checks flows for mistakes without running them. |
 | [`otto flow export`](cli.md#otto-flow-export) | Film and automate | Housekeeping | Only files: turns a session in the journal into a flow. |

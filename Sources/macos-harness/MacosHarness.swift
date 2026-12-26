@@ -11,7 +11,7 @@ struct MacosHarness: ParsableCommand {
         discussion: "look, do and see are for apps: look lists what is in a window, do runs lines in it (`do 'help'` lists them), and see gives a picture. The rest set \(HarnessProduct.displayName) up and control it. Commands talk to the \(HarnessProduct.displayName) menu bar helper, which holds the Screen Recording and Accessibility permissions. The helper starts automatically.",
         version: HarnessVersion.string,
         subcommands: [
-            Look.self, DoLines.self, See.self, FlowCommand.self, JournalCommand.self, Doctor.self, Setup.self, PermissionsCommand.self, Stop.self,
+            Look.self, DoLines.self, See.self, Ask.self, FlowCommand.self, JournalCommand.self, Doctor.self, Setup.self, PermissionsCommand.self, Stop.self,
             Resume.self, MCP.self, Spike.self, Parse.self,
         ]
     )

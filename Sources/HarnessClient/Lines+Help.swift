@@ -159,8 +159,8 @@ extension Lines {
         Verb(
             word: "scroll",
             forms: [CommandHelp(form: "scroll <el> <dir>", meaning: "scroll over it: up, down, left or right")],
-            detail: "It goes \(Int(scrollAmount)) points or as many as follow the direction, in the background where the window takes that; scroll real uses the user's own mouse. A point x,y works too.",
-            examples: [#"scroll "Messages" down 600"#]
+            detail: "It goes \(Int(scrollAmount)) points or as many as follow the direction, in the background where the window takes that; scroll real uses the user's own mouse. A point x,y works too, and with no element, scroll down, it scrolls over the middle of the window.",
+            examples: [#"scroll "Messages" down 600"#, "scroll down"]
         ),
         Verb(
             word: "swipe",
@@ -207,8 +207,8 @@ extension Lines {
         Verb(
             word: "tab",
             forms: [CommandHelp(form: "tab <el>", meaning: "show a tab, named by its title or ref")],
-            detail: "Part of the title will do when no other tab holds it.",
-            examples: [#"tab "Inbox""#]
+            detail: "Part of the title will do when no other tab holds it. tab next and tab previous show the one beside it; for a tab called that, put the title in double quotes.",
+            examples: [#"tab "Inbox""#, "tab next"]
         ),
         Verb(
             word: "close-tab",

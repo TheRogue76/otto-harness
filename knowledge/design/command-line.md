@@ -18,6 +18,9 @@ server's own. Beside them stay only the commands that set Otto up or control
 it and operate no app: `doctor`, `setup`, `permissions`, `stop`, `resume`,
 `journal`, `flow` and `mcp`, and the hidden `spike`.
 
+`ask`, after 3.0, takes a plain request and runs the lines for it through
+the same code ([talking to Otto](/design/talk.md)).
+
 A command there isn't gets one message, whatever it was called: there are
 three verbs for apps, and `otto do 'help'` lists the lines. No list of the
 commands of 2.x is kept.

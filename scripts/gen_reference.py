@@ -162,6 +162,7 @@ VERBS = {
     "see": ("reads", "Nothing. Gives a picture of an app's window, or of one element."),
 }
 COMMANDS = {
+    "ask": ("Act on an element", "acts", "Whatever the lines it runs touch; it writes each one."),
     "flow run": ("Film and automate", "acts", "Whatever the flow's steps touch."),
     "flow check": ("Film and automate", "housekeeping", "Only files: checks flows for mistakes without running them."),
     "flow export": ("Film and automate", "housekeeping", "Only files: turns a session in the journal into a flow."),
@@ -261,7 +262,7 @@ def cli_reference(entries):
         HEADER.format(source=f"`{COMMAND} <command> --help`"),
         "# CLI reference\n\n",
         "Every command, as `--help` prints it. `look`, `do` and `see` are for apps, and `do` takes "
-        "[the lines](lines.md); the others set Otto up and control it. With `--json` the three print a result for "
+        "[the lines](lines.md); `ask` turns a plain request into lines and runs them; the others set Otto up and control it. With `--json` these print a result for "
         "each line: the `line`, its `status` (`ran`, `failed` or `notRun`), the `reply` or the `error` with its code, and "
         "the helper's `result`. They exit with 0 when every line ran, 64 when the first that failed couldn't be read, "
         "and 1 when it failed. The values that stay stable are in the "

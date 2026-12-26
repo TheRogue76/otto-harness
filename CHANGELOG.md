@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- **`otto ask`: a request in plain words, with no AI.** `otto ask open Safari`,
+  `otto ask -a Safari scroll down a bit`, `otto ask -a Notes "type hello and press return"`. It
+  knows short requests of common forms, shows the lines it runs for each, and does nothing for one
+  it doesn't know. It is the first part of [talking to
+  Otto](https://github.com/TheRogue76/otto-harness/blob/main/docs/ask.md).
+- **`scroll down` with no element** scrolls over the middle of the window.
+- **`tab next` and `tab previous`** show the browser tab beside the one that shows, in the
+  background too, where Safari ignores the keyboard shortcuts.
+
 ## 3.0.0
 
 One small API in place of the old one: three verbs, `look`, `do` and `see`, and one language

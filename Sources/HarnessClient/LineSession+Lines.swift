@@ -373,6 +373,19 @@ extension LineSession {
         press(tab.ref)
     }
 
+    /// Shows the tab after the one that shows, or before it.
+    func showTab(after: Bool) {
+        guard let found = send(TabsMethod.self, .init(target: target)) else { return }
+        do {
+            let beside = try Lines.tab(after: after, in: found.tabs)
+            remember(beside.ref)
+            guard found.tabs.count > 1 else { return succeed("\(Lines.tab(beside)); it is the window's only tab") }
+            press(beside.ref)
+        } catch {
+            fail(Lines.reason(error))
+        }
+    }
+
     /// Presses the element `ref` names.
     private func press(_ ref: String) {
         act(ActMethod.self, .init(target: target, element: ElementSelector(ref: ref), action: .press))
