@@ -99,7 +99,7 @@ public enum MenuService {
     static func ready(
         _ path: [String], from items: [AXUIElement], in app: AppRef, cameForward: Bool, context: ActionContext
     ) async throws -> AXUIElement {
-        let place = place(path, in: app)
+        let place = Self.place(path, in: app)
         try await untilLookedOver(MenuAge.shared.behind(in: place.menu).filter { $0.item == place }, from: items, in: app, context: context)
         var isNew = false
         var until = ContinuousClock.now
@@ -107,17 +107,17 @@ public enum MenuService {
             let reading = MenuAge.shared.began(place.menu)
             isNew = reading.isNew
             let found = Result { () throws -> (AXUIElement, MenuAge.ItemState) in
-                let item = try item(at: path, from: items, in: app.name)
-                return (item, state(of: item))
+                let current = try Self.item(at: path, from: items, in: app.name)
+                return (current, Self.state(of: current))
             }
             until = MenuAge.shared.ended(reading)
-            let (item, state) = try found.get()
-            MenuAge.shared.found(place, in: state)
-            guard state.isEnabled else {
+            let (current, itsState) = try found.get()
+            MenuAge.shared.found(place, in: itsState)
+            guard itsState.isEnabled else {
                 let isInFront = await AppControl.frontmostPID() == app.pid
                 throw RPCError(code: RPCErrorCode.disabled, message: disabledMessage(path, appName: app.name, frontmost: isInFront))
             }
-            return item
+            return current
         }
         var mayComeForward = cameForward
         return try await Settle.lookingAgain(in: Target(app: String(app.pid)), context: context) {
