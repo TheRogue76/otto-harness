@@ -69,41 +69,17 @@ public enum RealInput {
     }
 
     private static let clock = NSLock()
-    nonisolated(unsafe) private static var lastSyntheticEvent = Date.distantPast
-    nonisolated(unsafe) private static var lastSyntheticKey = Date.distantPast
     nonisolated(unsafe) private static var lastWarp: CGPoint?
 
-    /// How long after the harness posts a key a key press can still be that key arriving late.
-    static let keySettle: TimeInterval = 0.25
-
+    /// Notes that the harness has just posted an event of the mouse, or of the keyboard when `key`,
+    /// for `UserInput` to tell it from the user's.
     static func markSynthetic(key: Bool = false) {
-        clock.withLock {
-            lastSyntheticEvent = Date()
-            if key { lastSyntheticKey = lastSyntheticEvent }
-        }
-    }
-
-    /// Whether a key press at `keyDown` was one the harness posted.
-    static func isOwnKey(at keyDown: Date) -> Bool {
-        isOwnKey(at: keyDown, lastPosted: clock.withLock { lastSyntheticKey })
-    }
-
-    /// Whether a key press at `keyDown` was the harness's, whose last key was posted at
-    /// `lastPosted`.
-    static func isOwnKey(at keyDown: Date, lastPosted: Date) -> Bool {
-        abs(keyDown.timeIntervalSince(lastPosted)) <= keySettle
+        UserInput.posted(keyboard: key)
     }
 
     /// Whether the user pressed a key after `start`; keys the harness posted don't count.
     static func userTyped(after start: Date) -> Bool {
-        let keyDown = Date().addingTimeInterval(-UserActivity.secondsSinceTyping())
-        return typedByUser(keyDown: keyDown, after: start, lastPosted: clock.withLock { lastSyntheticKey })
-    }
-
-    /// Whether the latest key press, at `keyDown`, was the user's: after `start`, and late enough
-    /// after the harness's own last key, posted at `lastPosted`, not to be that key.
-    static func typedByUser(keyDown: Date, after start: Date, lastPosted: Date) -> Bool {
-        keyDown > start && keyDown.timeIntervalSince(lastPosted) > keySettle
+        UserInput.happened([.key], after: start)
     }
 
     /// Moves the cursor to `point` without an event and remembers where.
@@ -120,16 +96,22 @@ public enum RealInput {
 
     /// Seconds since the user's own mouse or keyboard input, ignoring events the harness posted.
     public static func secondsSinceUserInput() -> Double {
-        let types: [CGEventType] = [.mouseMoved, .leftMouseDown, .rightMouseDown, .leftMouseDragged, .scrollWheel, .keyDown, .flagsChanged]
-        let sinceInput = types.map { CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: $0) }.min() ?? .infinity
-        let sinceOurs = clock.withLock { Date().timeIntervalSince(lastSyntheticEvent) }
-        return sinceInput + 0.05 < sinceOurs ? sinceInput : .infinity
+        UserInput.seconds()
     }
 
-    static func waitForUserIdle(quiet: Double = 1.0, timeout: Double = 8) async -> Bool {
+    /// Waits until the user has left the mouse and keyboard alone for `quiet` seconds; false when
+    /// they didn't within `timeout`. Throws when they stop the agent of `context` meanwhile.
+    static func waitForUserIdle(quiet: Double = 1.0, timeout: Double = 8, context: ActionContext) async throws -> Bool {
+        let isIdle = await waitForUserIdle(quiet: quiet, timeout: timeout, unless: context.shouldAbort)
+        try await context.throwIfStopped()
+        return isIdle
+    }
+
+    private static func waitForUserIdle(quiet: Double, timeout: Double, unless isStopped: () async -> Bool) async -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         while secondsSinceUserInput() < quiet {
             if Date() > deadline { return false }
+            if await isStopped() { return false }
             try? await Task.sleep(for: .milliseconds(150))
         }
         return true
@@ -162,7 +144,6 @@ public enum RealInput {
             held.remove(modifier.flag)
             postKey(modifier.code, down: false, flags: held, source: source)
         }
-        markSynthetic()
     }
 
     static func postKey(_ code: CGKeyCode, down: Bool, flags: CGEventFlags, source: CGEventSource?) {
@@ -183,7 +164,6 @@ public enum RealInput {
             flags.remove(key.flag)
             postKey(key.code, down: false, flags: flags, source: source)
         }
-        markSynthetic()
         return held.map(\.symbol)
     }
 }
@@ -328,7 +308,7 @@ final class RealInputSession {
         let grant = try await RealInput.Lease.shared.acquire(owner: context.owner, name: context.ownerName)
         var handedOn: FrontHandOff.Held?
         do {
-            guard await RealInput.waitForUserIdle() else {
+            guard try await RealInput.waitForUserIdle(context: context) else {
                 throw RPCError(code: RPCErrorCode.failed, message: "The user is using the mouse or keyboard, so no real input was sent. Try again in a moment.")
             }
             if await context.shouldAbort() {
@@ -769,7 +749,6 @@ final class RealInputSession {
             heldFlags.insert(modifier.flag)
             RealInput.postKey(modifier.code, down: true, flags: heldFlags, source: source)
         }
-        RealInput.markSynthetic()
     }
 
     private func releaseModifiers() {
@@ -778,7 +757,6 @@ final class RealInputSession {
             heldFlags.remove(modifier.flag)
             RealInput.postKey(modifier.code, down: false, flags: heldFlags, source: source)
         }
-        RealInput.markSynthetic()
     }
 
     private func pause(_ seconds: Double) async throws {

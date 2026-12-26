@@ -93,7 +93,7 @@ extension Lines {
         Verb(
             word: "set",
             forms: [CommandHelp(form: "set <el> <value>", meaning: "replace a field's text, or set a switch or checkbox (on, off), slider, stepper or pop-up")],
-            detail: #"The value runs to the end of the line; in double quotes it may hold \n, \t, \" and \\, and "" empties a field. A slider or stepper takes a number on the scale the listing shows (0 to 1 on iOS), goes to the nearest value it has, and the reply says which. A field that nothing else took may want key tab. An address put in a browser's address bar loads with key return. A text with lists, links or several paragraphs is refused, as a value would flatten it: select what to replace, then type or paste."#,
+            detail: #"The value runs to the end of the line; in double quotes it may hold \n, \t, \" and \\, and "" empties a field. A slider or stepper takes a number on the scale the listing shows (0 to 1 on iOS), goes to the nearest value it has, and the reply says which. A field that nothing else took may want key tab. An address put in a browser's address bar loads with key return. A text with headings, lists, links, tables or images is refused, as a value would flatten it: select what to replace, then type or paste."#,
             examples: [#"set "Name" Ada"#, #"set "Wi-Fi" on"#]
         ),
         Verb(

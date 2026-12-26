@@ -250,6 +250,8 @@ extension ActionService {
         var menuTurn: UUID?
         var changes = await watchChanges(for: context.early, window: window, app: app)
         let focusBefore: Settle.FocusBefore? = window.isSimulator ? nil : Settle.FocusBefore(app: app)
+        let mayBeAddress = [.setValue, .type].contains(params.action) && !params.real && !window.isSimulator
+        let isAddressBar = mayBeAddress ? await AddressBar.holds(target.element, role: target.raw.role, app: app) : false
         switch params.action {
         case .press:
             if let action = try? pressAction(for: target, name: name) {
@@ -482,12 +484,12 @@ extension ActionService {
         case .type:
             let text = try required(params.value, "type needs text")
             if params.element == nil {
-                if let notice = try await focusNamedWindow(window, of: app, named: params.target.window != nil) { notices.append(notice) }
+                if let notice = try await focusNamedWindow(window, of: app, named: params.target.window != nil, context: context) { notices.append(notice) }
                 try await checkKeyWindow(of: app, context: context, sending: "Typing without a field")
             }
-            if typeThroughAX(text, into: target) {
+            let isTyped = isAddressBar && AddressBar.type(text, into: target.element)
+            if isTyped || typeThroughAX(text, into: target) {
                 via = "AX"
-                if await AddressBar.holds(target.element, role: target.raw.role, app: app) { AddressBar.keepTyped(in: target.element) }
             } else {
                 try await checkKeyWindow(of: app, context: context, sending: "The typed keys")
                 postText(text, to: app.pid)
@@ -520,7 +522,7 @@ extension ActionService {
                     if let panel = try await FilePanels.keyTarget(in: window, of: app) {
                         post(combo, to: panel)
                     } else {
-                        if let notice = try await focusNamedWindow(window, of: app, named: params.target.window != nil) { notices.append(notice) }
+                        if let notice = try await focusNamedWindow(window, of: app, named: params.target.window != nil, context: context) { notices.append(notice) }
                         try await checkKeyWindow(of: app, context: context, sending: "The paste")
                         post(combo, to: app.pid)
                     }
@@ -557,7 +559,7 @@ extension ActionService {
                 post(combo, to: panel)
                 notices.append(Notice(kind: "panel", message: "A file panel is open, so the keys went to its process."))
             } else {
-                if let notice = try await focusNamedWindow(window, of: app, named: params.target.window != nil) { notices.append(notice) }
+                if let notice = try await focusNamedWindow(window, of: app, named: params.target.window != nil, context: context) { notices.append(notice) }
                 try await checkKeyWindow(of: app, context: context, sending: combo.display)
                 post(combo, to: app.pid)
             }
@@ -572,10 +574,13 @@ extension ActionService {
             }
         }
 
+        let isBorrowed = KeyLoan.current?.isOut == true
+        if isBorrowed, via == "background keys" { await untilTaken(sentText, by: target.element, before: textBefore, app: app) }
+        notices += KeyLoan.current?.giveBack() ?? []
         var result = ActionResult(app: app, window: window.info, element: node, performed: performed, via: via, notices: notices)
-        if [.setValue, .type].contains(params.action), !params.real, !window.isSimulator, let text = params.value,
-           await AddressBar.holds(target.element, role: target.raw.role, app: app) {
-            result.notices.append(AddressBar.notLoaded(text, minimized: window.info.minimized))
+        if isAddressBar, let held = AX.value(target.element) ?? params.value,
+           let waiting = AddressBar.notLoaded(held, minimized: window.info.minimized) {
+            result.notices.append(waiting)
             ActionEffect.judge(&result, step: .element(params.action), checked: false)
             edits = false
         }
@@ -592,7 +597,7 @@ extension ActionService {
             let outcome = setOutcome
             let element = target.element
             await Settle.finish(
-                &result, before: before, window: window, app: app, changes: changes, early: context.early, focusBefore: focusBefore,
+                &result, before: before, window: window, app: app, changes: changes, early: context.early, focusBefore: isBorrowed ? nil : focusBefore,
                 acted: window.isSimulator ? nil : Settle.Acted(element: element, before: node), focus: Settle.FocusMeaning(params.action),
                 noting: { early in
                     if edits { ActionEffect.noteEditing(&early, outcome: outcome, text: AX.value(element)) }
@@ -680,7 +685,7 @@ extension ActionService {
         }
         let allowFocused = [.type, .key, .paste].contains(params.action)
         let namedFocus = allowFocused && params.element == nil && !params.real && !window.isSimulator
-            ? try await focusNamedWindow(window, of: app, named: params.target.window != nil) : nil
+            ? try await focusNamedWindow(window, of: app, named: params.target.window != nil, context: context) : nil
         let target: ResolvedElement
         if window.isSimulator, let selector = params.element, selector.ref == nil, !selector.isEmpty {
             target = try await SimulatorScrolling.reveal(selector, window: window, app: app, deadline: scrollDeadline)
@@ -1105,14 +1110,14 @@ extension ActionService {
     /// Leaves things as they are when the window already holds the keys (`holdsTheKeys`): it is
     /// the app's main window and no window is focused or the focused one is minor, as while
     /// Finder's rename editor is open, which taking the focus would close.
-    static func focusNamedWindow(_ window: WindowService.Window, of app: AppRef, named: Bool) async throws -> Notice? {
+    static func focusNamedWindow(_ window: WindowService.Window, of app: AppRef, named: Bool, context: ActionContext) async throws -> Notice? {
         guard named, !window.info.hasSheet, WindowService.focusedWindowID(of: app) != window.info.id, !holdsTheKeys(window, of: app) else { return nil }
-        let inUse = try await KeyLoan.take(for: window, of: app)
+        let isBorrowed = try await KeyLoan.take(for: window, of: app, context: context)
         _ = AX.set(window.element, "AXMain", kCFBooleanTrue)
         _ = AX.set(window.element, "AXFocused", kCFBooleanTrue)
         for _ in 0..<10 {
             if WindowService.focusedWindowID(of: app) == window.info.id {
-                return inUse ?? Notice(kind: "keyWindow", message: "Made window \(window.info.id) “\(window.info.title)” \(app.name)'s focused window first, since keys go to its focused window.")
+                return isBorrowed ? nil : Notice(kind: "keyWindow", message: "Made window \(window.info.id) “\(window.info.title)” \(app.name)'s focused window first, since keys go to its focused window.")
             }
             try? await Task.sleep(for: .milliseconds(50))
         }
@@ -1120,6 +1125,16 @@ extension ActionService {
             code: RPCErrorCode.failed,
             message: "Keys go to \(app.name)'s focused window, and window \(window.info.id) “\(window.info.title)” couldn't be made its focused window, so nothing was sent. Bring it forward with window activate first, or put the text in a field with set <el> <text>."
         )
+    }
+
+    /// Waits until the app has taken the keys posted to it, before its keys go to another window: text
+    /// until `element` holds it, anything else until the app has answered twice since.
+    static func untilTaken(_ text: String?, by element: AXUIElement, before: String?, app: AppRef) async {
+        if let text, await arrives(text, in: element, before: before) { return }
+        for _ in 0..<2 {
+            try? await Task.sleep(for: .milliseconds(60))
+            _ = WindowService.focusedWindowID(of: app)
+        }
     }
 
     /// Refuses keystrokes that would land in a window another agent session is working in:

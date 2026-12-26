@@ -7,21 +7,20 @@ struct FormattedTextTests {
     private func block(_ children: RawNode...) -> RawNode { RawNode(role: "AXGroup", children: children) }
     private func editor(_ children: RawNode...) -> RawNode { RawNode(role: "AXTextArea", children: children) }
 
-    @Test func plainTextHasNoFormatting() {
+    @Test func plainTextHasNoFormattingHoweverManyLines() {
         #expect(FormattedText.formatting(of: editor()).inWords == nil)
         #expect(FormattedText.formatting(of: editor(text("One"), text("Two"))).inWords == nil)
-        #expect(FormattedText.formatting(of: editor(block(text("One paragraph")))).inWords == nil)
-        #expect(FormattedText.formatting(of: editor(block(text("One")), block())).inWords == nil)
+        #expect(FormattedText.formatting(of: editor(block(text("let a = 1")), block(text("let b = 2")), block())).inWords == nil)
+        #expect(FormattedText.formatting(of: editor(block(block(text("One")), block(text("Two"))))).inWords == nil)
     }
 
-    @Test func blocksListsAndLinksAreFormatting() {
-        #expect(FormattedText.formatting(of: editor(block(text("One")), block(text("Two")))).inWords == "2 blocks")
-        #expect(FormattedText.formatting(of: editor(block(block(text("One")), block(text("Two"))))).inWords == "2 blocks")
+    @Test func structureIsFormatting() {
         let link = RawNode(role: "AXLink", title: "Guide", children: [text("Guide")])
         #expect(FormattedText.formatting(of: editor(block(text("See "), link))).inWords == "a link")
         let list = RawNode(role: "AXList", children: [block(text("a")), block(text("b"))])
         let rich = editor(RawNode(role: "AXHeading", children: [text("Plan")]), block(text("See "), link, link), list)
-        #expect(FormattedText.formatting(of: rich).inWords == "2 blocks, a list and 2 links")
+        #expect(FormattedText.formatting(of: rich).inWords == "a heading, a list and 2 links")
+        #expect(FormattedText.formatting(of: editor(RawNode(role: "AXTable"), RawNode(role: "AXImage"))).inWords == "a table and an image")
     }
 
     @Test func theRefusalSaysWhatToDoInstead() {

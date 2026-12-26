@@ -19,7 +19,7 @@ steps:
   - shell: |
       pid=$(pgrep -o -f -- '--user-data-dir=${profile}')
       refuses() { ! ${otto} set-value -a "$pid" --role textarea --text "$1" --value "$2" > "${profile}/reply" 2>&1 && grep -q "formatted text ($3)" "${profile}/reply"; }
-      refuses Rich hello "2 blocks, a list and a link"
+      refuses Rich hello "a list and a link"
   - expect: { role: text, text: alpha, exact: true }
   - set-value: { role: textarea, text: Plain, value: "new text" }
   - set-value: { role: textarea, text: Single, value: "another line" }

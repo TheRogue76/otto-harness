@@ -6,8 +6,9 @@ import HarnessProtocol
 /// Text editors whose formatting a set would flatten.
 enum FormattedEditor {
     /// Throws when setting the value of `target`, called `name`, would turn formatted text into
-    /// plain text: a web editor with several blocks, a list, links or pictures, or a text view of
-    /// the Mac's own with links, pictures or a list.
+    /// plain text: a web editor with a heading, a list, a link, a table or an image, or a text view
+    /// of the Mac's own with an image or a list. A link there may be one the app found by itself, so
+    /// it says nothing.
     static func check(_ target: ResolvedElement, name: String) throws {
         guard target.raw.role == "AXTextArea" else { return }
         let read = AXReader(maxNodes: 400, maxDepth: 20, timeBudget: 0.5, rowsOutOfView: .skip).read(target.element)
@@ -30,7 +31,7 @@ enum FormattedEditor {
         return formatting(of: text)
     }
 
-    /// The links, pictures and lists in `text`, as accessibility marks them.
+    /// The images and lists in `text`, as accessibility marks them.
     static func formatting(of text: NSAttributedString) -> FormattedText.Formatting {
         var found = FormattedText.Formatting()
         let whole = NSRange(location: 0, length: text.length)
@@ -41,8 +42,7 @@ enum FormattedEditor {
             }
             return runs
         }
-        found.links = count("AXLink")
-        found.others = count("AXAttachment")
+        found.images = count("AXAttachment")
         found.lists = count("AXListItemPrefix") > 0 ? 1 : 0
         return found
     }
