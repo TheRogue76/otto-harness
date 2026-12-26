@@ -4,10 +4,10 @@ A harness that lets coding agents (Claude Code, Codex, pi and others) see and
 operate the apps of a Mac or a Linux desktop, iOS Simulators and Android
 devices: the counterpart of Claude's iOS Simulator tool.
 
-Status: 3.0 is on its way ([decisions](knowledge/plan/otto-3.md),
-[design](knowledge/design/api-3.md)): one small API of three verbs and one
-language of lines, in place of the 24 MCP tools and 44 commands of 2.x. The
-latest release is 2.4.0, of 23 December 2026. What each release brought is in
+Status: the latest release is 3.0.0, of 26 December 2026
+([decisions](knowledge/plan/otto-3.md), [design](knowledge/design/api-3.md)):
+one small API of three verbs and one language of lines, in place of the 24 MCP
+tools and 44 commands of 2.x. What each release brought is in
 [CHANGELOG.md](CHANGELOG.md), and the milestones are in the
 [roadmap](knowledge/plan/roadmap.md).
 

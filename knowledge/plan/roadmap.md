@@ -457,7 +457,7 @@ the [Linux plan](/plan/linux.md); the starting point is the [Linux port
 audit](/research/linux-port-audit.md). Work lands on `main` as one PR per step, merged only
 with the owner's approval and green CI.
 
-# 3.0 (one small API) — planned 2026-12-26
+# 3.0 (one small API) — done 2026-12-26
 
 The three-tool line API in place of the 24-tool MCP API and `otto live`,
 the early reply for every caller, the agents' feedback of December, and
