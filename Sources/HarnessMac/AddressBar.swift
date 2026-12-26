@@ -32,11 +32,15 @@ enum AddressBar {
         AX.set(element, "AXValue", value as CFString)
     }
 
-    /// The notice that the text only stands in the address bar.
-    static func notLoaded(_ text: String) -> Notice {
-        Notice(
+    /// The notice that the text only stands in the address bar, and what loads it; return doesn't
+    /// in a minimized window.
+    static func notLoaded(_ text: String, minimized: Bool) -> Notice {
+        let how = minimized
+            ? "return doesn't load it while the window is minimized: `window restore` it, then `key return`."
+            : "the page isn't loaded until `key return`."
+        return Notice(
             kind: ActionEffect.addressKind,
-            message: "The text only stands in the address bar; the page isn't loaded until `key return`, or open it in a tab with `launch \(address(in: text))`."
+            message: "The text only stands in the address bar; \(how) `launch \(address(in: text))` opens it in a tab."
         )
     }
 

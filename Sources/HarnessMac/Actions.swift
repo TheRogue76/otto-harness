@@ -575,7 +575,7 @@ extension ActionService {
         var result = ActionResult(app: app, window: window.info, element: node, performed: performed, via: via, notices: notices)
         if [.setValue, .type].contains(params.action), !params.real, !window.isSimulator, let text = params.value,
            await AddressBar.holds(target.element, role: target.raw.role, app: app) {
-            result.notices.append(AddressBar.notLoaded(text))
+            result.notices.append(AddressBar.notLoaded(text, minimized: window.info.minimized))
             ActionEffect.judge(&result, step: .element(params.action), checked: false)
             edits = false
         }

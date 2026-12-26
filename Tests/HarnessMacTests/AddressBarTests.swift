@@ -7,7 +7,8 @@ struct AddressBarTests {
         #expect(AddressBar.address(in: "https://example.com/a") == "https://example.com/a")
         #expect(AddressBar.address(in: " example.com/a?b=1 ") == "https://example.com/a?b=1")
         #expect(AddressBar.address(in: "weather in Cupertino") == "<url>" && AddressBar.address(in: "notes") == "<url>")
-        let notice = AddressBar.notLoaded("example.com")
+        #expect(AddressBar.notLoaded("example.com", minimized: true).message.contains("`window restore`"))
+        let notice = AddressBar.notLoaded("example.com", minimized: false)
         #expect(notice.kind == ActionEffect.addressKind && notice.message.contains("isn't loaded until `key return`"))
     }
 }
