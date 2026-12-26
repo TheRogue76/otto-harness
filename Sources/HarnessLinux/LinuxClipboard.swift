@@ -16,6 +16,10 @@ public actor LinuxClipboard {
     /// The most of one type kept to put back after pasting.
     static let largestKept = 16 * 1024 * 1024
 
+    /// How long a pasted text stays on the clipboard at least, and at most when no app has read it.
+    static let leastLent = Duration.milliseconds(300)
+    static let mostLent = Duration.seconds(1)
+
     private var current: WaylandClipboard?
 
     func clipboard() async throws -> any ClipboardAccess {
@@ -60,8 +64,9 @@ public actor LinuxClipboard {
         return hint?.trimmingCharacters(in: .whitespacesAndNewlines) == "secret"
     }
 
-    /// Puts `text` on the clipboard while `body` runs, then puts back what was there, unless
-    /// something else changed the clipboard meanwhile; says whether it was put back.
+    /// Puts `text` on the clipboard while `body` runs and until an app has read it, then puts back
+    /// what was there, unless something else changed the clipboard meanwhile; says whether it was
+    /// put back.
     @discardableResult
     public func borrow(for text: String, _ body: @Sendable () async throws -> Void) async throws -> Bool {
         let clipboard = try await clipboard()
@@ -71,7 +76,13 @@ public actor LinuxClipboard {
         }
         try await clipboard.set(Dictionary(uniqueKeysWithValues: Self.textTypes.map { ($0, Data(text.utf8)) }))
         let outcome = await Result { try await body() }
-        try await Task.sleep(for: .milliseconds(300))
+        try await Task.sleep(for: Self.leastLent)
+        if case .success = outcome {
+            let deadline = ContinuousClock.now + Self.mostLent - Self.leastLent
+            while !clipboard.wasRead, clipboard.ownsSelection, ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+        }
         let putBack = clipboard.ownsSelection
         if putBack {
             if saved.isEmpty { try? await clipboard.clear() } else { try? await clipboard.set(saved) }
@@ -85,6 +96,8 @@ public actor LinuxClipboard {
 protocol ClipboardAccess: Sendable {
     var types: [String] { get }
     var ownsSelection: Bool { get }
+    /// Whether anyone has read what the harness last put there.
+    var wasRead: Bool { get }
     func read(_ mime: String) async throws -> Data?
     func set(_ items: [String: Data]) async throws
     func clear() async throws

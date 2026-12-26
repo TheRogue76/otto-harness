@@ -10,32 +10,15 @@ package struct HelperObserver: RequestObserver {
     let journal: Journal
     /// Where the user stops agents, for the refusal, e.g. " from the macOS Harness menu bar".
     let whereStopped: String
-    /// Called when an agent the user had already allowed live mode starts a live session.
-    let onLiveSessionUnasked: (@Sendable (CallerIdentity) async -> Void)?
 
     package init(
         activity: ActivityCenter, policy: PolicyStore, journal: Journal,
-        whereStopped: String = " from the \(HarnessProduct.displayName) menu bar (or with ⌃⌥⌘.)",
-        onLiveSessionUnasked: (@Sendable (CallerIdentity) async -> Void)? = nil
+        whereStopped: String = " from the \(HarnessProduct.displayName) menu bar (or with ⌃⌥⌘.)"
     ) {
         self.activity = activity
         self.policy = policy
         self.journal = journal
         self.whereStopped = whereStopped
-        self.onLiveSessionUnasked = onLiveSessionUnasked
-    }
-
-    package func liveSession(started: Bool, asked: Bool, context: RequestContext) async {
-        let key = context.caller.instanceKey
-        if started {
-            await activity.liveSessionStarted(key)
-            if !asked, let onLiveSessionUnasked {
-                let caller = context.caller
-                Task { await onLiveSessionUnasked(caller) }
-            }
-        } else {
-            await activity.liveSessionEnded(key)
-        }
     }
 
     package func refusal(for request: RPCRequest, context: RequestContext) async -> RPCError? {
@@ -48,8 +31,13 @@ package struct HelperObserver: RequestObserver {
         return await PolicyEnforcer.refusal(for: request, store: policy, restrictions: context.connection.restrictions)
     }
 
+    package func didConclude(_ request: RPCRequest, context: RequestContext, line: LaterChanges) async {
+        await journal.record(line, of: request, caller: context.caller)
+    }
+
     package func didHandle(_ request: RPCRequest, context: RequestContext, response: RPCResponse, started: Date, milliseconds: Int) async {
-        await journal.record(request, response: response, caller: context.caller, milliseconds: milliseconds, at: started)
+        let waited = Int(context.waited / .milliseconds(1))
+        await journal.record(request, response: response, caller: context.caller, milliseconds: milliseconds, waited: waited, at: started)
         if let window = response.result?["window"].flatMap({ try? $0.decode(as: WindowInfo.self) }) {
             await WindowClaims.shared.renew(WindowClaims.key(for: window), owner: context.caller.instanceKey)
         }

@@ -78,11 +78,17 @@ destinations, scroll amounts), which `flow export` turns back into steps
 (see [flows](/design/flows.md)).
 
 The time is the moment the helper took the request, written to the
-millisecond, and the duration runs from there to the response; for a
-`live` action that is its early reply (see [otto live](/design/live.md)).
-So the gap an agent left between two requests is the next entry's time
-less this one's time and duration. Until the second step of otto live
-the time was when the entry was written, after the response, to the
+millisecond, and the duration runs from there to the response, which
+an action gives before its window has settled (see [when an action
+answers](/design/actions.md)). So the changes and notices in an
+entry are those of that reply. What the action came to after it gets an entry
+of its own when that adds something: `afterwards` holds the effect it had in
+the end, or `failed`, and `notices` the kinds that came later. `flow export`
+and a session's count of entries leave those out. A read's duration includes
+the time it waited for the window to settle after the action before it, and
+`waited` says how much that was. So the gap an agent left between two
+requests is the next entry's time less this one's time and duration. Until
+2.4.0 the time was when the entry was written, after the response, to the
 second; files written then still read.
 
 **Typed and set text is never written**, only its length

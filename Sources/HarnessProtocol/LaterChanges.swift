@@ -1,6 +1,6 @@
 import Foundation
 
-/// What a `live` action saw after its early reply: the params of a `changes` notification.
+/// What an action saw after it answered: the params of a `changes` notification.
 public struct LaterChanges: Codable, Sendable, Equatable {
     /// The notification's method.
     public static let method = "changes"
@@ -17,7 +17,7 @@ public struct LaterChanges: Codable, Sendable, Equatable {
     public var milliseconds: Int
     /// True on the request's last line.
     public var done: Bool
-    /// True when the next request ended the wait before the window settled.
+    /// True when the next action ended the wait before the window settled.
     public var cut: Bool?
     /// On the last line, whether the action visibly did something, as in `ActionResult`.
     public var effect: String?

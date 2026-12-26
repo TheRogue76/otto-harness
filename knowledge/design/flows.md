@@ -27,7 +27,6 @@ policy:                    # added to the user's policy for this run only
 platforms: [macos, linux]  # where the flow runs; elsewhere it's reported as SKIP
 min_macos: 27              # the oldest macOS it runs on; on older ones it's a SKIP
 skip_if_running: [Spotify] # SKIP while the user's copy runs, for flows that launch with arguments (2.2)
-quick: true                # action steps wait only until the app's change events pause; a step's `quick: false` opts out
 setup:
   - launch: { app: Calculator, activate: true }
 steps:
@@ -55,7 +54,7 @@ helper restarts.
 |---|---|
 | `paste` | `paste: text` or `paste: { text, …selector, real }`, like `type`, through the clipboard ([#23](https://github.com/TheRogue76/macos-harness/issues/23)) |
 | `launch`, `quit` | `launch` takes `open`, `activate`, `arguments`, `new_instance`, `appearance` (light or dark), `language`, `locale`, `allow_idle_when_covered` and `as: name` (later steps target that copy by name); `quit` succeeds when the app isn't running; `if_launched: true` quits only an app this run launched |
-| `press`, `focus`, `select`, `scroll-to`, `increment`, `decrement`, `set-value`, `type`, `key` | The `act` actions; `type` and `key` take `real: true`. These, `menu` and the mouse steps take `quick: true` inside their mapping, as `--quick` ([actions](/design/actions.md)) |
+| `press`, `focus`, `select`, `scroll-to`, `increment`, `decrement`, `set-value`, `type`, `key` | The `act` actions; `type` and `key` take `real: true`. They answer before the window has settled, and every step that reads waits for it ([actions](/design/actions.md)) |
 | `menu: [File, Save…]`, `window: close` | Menu items and window actions; `menu: { path: [Extra, Item], extras: true }` chooses from a menu bar extra (the extra's name may be left out when the app has one), and `real: true` clicks it with the real mouse (`flows/fixture/menu-extra.yaml`) |
 | `click` (`right`, `count`), `double-click`, `right-click`, `hover` (`dwell`), `drag` (`from`, `to`), `scroll` (`down`, `up`, `left`, `right`, or `dx`/`dy` as `pointer` takes them) | The mouse, on an element or `{ x, y }`: clicks and scrolls try the window in the background first and `real: true` skips that, the rest use the real mouse; a drag's `to` can add `app` and `window` to end in another app or window (`to: { app: TextEdit, role: textarea }`), with `x`, `y` in that window |
 | `wait` | `wait: {seconds: 2}` pauses, as `sleep: 2` does ([#138](https://github.com/TheRogue76/macos-harness/issues/138)); otherwise until an element appears (or `gone: true`), default 10 s; with `ocr: true`, until text recognition finds the text in the window's pixels ([#33](https://github.com/TheRogue76/macos-harness/issues/33)) |
@@ -89,7 +88,7 @@ per flow.
 
 Each step's line starts with `✓` when it passed (for an action, when its
 effect was seen), `→` when an action was delivered and nothing was seen,
-followed by whether nothing changed or it can't be told, `✗` when it failed
+followed by whether nothing changed or no effect was seen yet, `✗` when it failed
 and `-` when it was skipped. `→` doesn't fail the flow: check what matters
 with `expect`. In the JSON such a step is `passed` with an `effect` of
 `noChange` or `unverifiable` ([actions](/design/actions.md)).

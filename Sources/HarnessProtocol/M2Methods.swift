@@ -47,6 +47,7 @@ public enum ElementAction: String, Codable, Sendable, CaseIterable {
 /// Reads the clipboard: its types, and its text unless a password manager marked it concealed.
 public enum ClipboardMethod: RPCMethod {
     public static let name = "clipboard"
+    public static let timing = RequestTiming.waits
 
     public struct Params: Codable, Sendable {
         public init() {}
@@ -113,6 +114,7 @@ public struct ActionResult: Codable, Sendable {
     public var changes: [UIChange]
     /// Changes left out of `changes` for length.
     public var moreChanges: Int
+    /// How long after the action its window was last read for this result, in milliseconds.
     public var settledMilliseconds: Int
     public var notices: [Notice]
     /// Global screen point acted on, for the on-screen ripple.
@@ -123,8 +125,9 @@ public struct ActionResult: Codable, Sendable {
     public var effect: String?
     /// What to try next when the effect isn't confirmed.
     public var suggestion: String?
-    /// True on an early reply to a `live` action when `changes` notifications follow for this
-    /// request; absent otherwise.
+    /// True when the action answered before its window settled: `changes`, `notices` and `effect`
+    /// are what was known then, and `changes` notifications follow for this request. Absent
+    /// otherwise.
     public var following: Bool?
     /// The element that has the keyboard focus now, when the action moved it and `changes`
     /// doesn't already say so: it went outside the acted-on window's tree, or to another window
@@ -169,6 +172,7 @@ public struct ActionResult: Codable, Sendable {
 
 public enum ActMethod: RPCMethod {
     public static let name = "act"
+    public static let timing = RequestTiming.acts
 
     public struct Params: Codable, Sendable {
         public var target: Target
@@ -183,21 +187,12 @@ public enum ActMethod: RPCMethod {
         public var option: String?
         /// How many times for `increment` and `decrement`.
         public var count: Int
-        /// Wait for the UI to settle and report what changed.
-        public var diff: Bool
         /// For type and key: send real keystrokes to the frontmost app instead of background events.
         public var real: Bool
-        /// Wait only until the app's own change events pause instead of the full settle, so a
-        /// change that lands a moment later isn't reported. Nil means off.
-        public var quick: Bool?
-        /// Answer as soon as the first read after the action shows what changed so far, and send
-        /// what the rest of the wait adds as `changes` notifications on the same connection. Nil
-        /// means off.
-        public var live: Bool?
 
         public init(
             target: Target, element: ElementSelector?, action: ElementAction, value: String? = nil,
-            option: String? = nil, count: Int = 1, diff: Bool = true, real: Bool = false, quick: Bool? = nil, live: Bool? = nil
+            option: String? = nil, count: Int = 1, real: Bool = false
         ) {
             self.target = target
             self.element = element
@@ -205,10 +200,7 @@ public enum ActMethod: RPCMethod {
             self.value = value
             self.option = option
             self.count = count
-            self.diff = diff
             self.real = real
-            self.quick = quick
-            self.live = live
         }
 
         public init(from decoder: Decoder) throws {
@@ -219,10 +211,7 @@ public enum ActMethod: RPCMethod {
             value = try container.decodeIfPresent(String.self, forKey: .value)
             option = try container.decodeIfPresent(String.self, forKey: .option)
             count = try container.decodeIfPresent(Int.self, forKey: .count) ?? 1
-            diff = try container.decodeIfPresent(Bool.self, forKey: .diff) ?? true
             real = try container.decodeIfPresent(Bool.self, forKey: .real) ?? false
-            quick = try container.decodeIfPresent(Bool.self, forKey: .quick)
-            live = try container.decodeIfPresent(Bool.self, forKey: .live)
         }
     }
 
@@ -231,6 +220,7 @@ public enum ActMethod: RPCMethod {
 
 public enum MenuSelectMethod: RPCMethod {
     public static let name = "menu-select"
+    public static let timing = RequestTiming.acts
 
     public struct Params: Codable, Sendable {
         public var app: String
@@ -238,33 +228,21 @@ public enum MenuSelectMethod: RPCMethod {
         public var path: [String]
         /// Bring the app to the front first.
         public var activate: Bool
-        public var diff: Bool
         /// Choose from one of the app's menu bar extras (status items): the path starts at the
         /// extra's name, which may be left out when the app has only one.
         public var extras: Bool?
         /// With extras, click the extra with the real mouse instead of pressing it through
         /// accessibility, for extras that open only on a click (SwiftUI's window-style ones).
         public var real: Bool?
-        /// Wait only until the app's own change events pause instead of the full settle, so a
-        /// change that lands a moment later isn't reported. Nil means off.
-        public var quick: Bool?
-        /// Answer as soon as the first read after choosing the item shows what changed so far, and
-        /// send what the rest of the wait adds as `changes` notifications on the same connection.
-        /// Nil means off; choosing from a menu bar extra always answers once.
-        public var live: Bool?
 
         public init(
-            app: String, path: [String], activate: Bool = true, diff: Bool = true, extras: Bool? = nil, real: Bool? = nil,
-            quick: Bool? = nil, live: Bool? = nil
+            app: String, path: [String], activate: Bool = true, extras: Bool? = nil, real: Bool? = nil
         ) {
             self.app = app
             self.path = path
             self.activate = activate
-            self.diff = diff
             self.extras = extras
             self.real = real
-            self.quick = quick
-            self.live = live
         }
     }
 
@@ -273,6 +251,7 @@ public enum MenuSelectMethod: RPCMethod {
 
 public enum WindowActionMethod: RPCMethod {
     public static let name = "window"
+    public static let timing = RequestTiming.waits
 
     public enum Action: String, Codable, Sendable, CaseIterable {
         case activate, move, resize, minimize, restore, fullscreen
@@ -305,6 +284,7 @@ public enum WindowActionMethod: RPCMethod {
 
 public enum LaunchMethod: RPCMethod {
     public static let name = "launch"
+    public static let timing = RequestTiming.waits
 
     /// Whether an item to open is a URL (`https://…`, any `scheme://…`) rather than a file path.
     public static func isURL(_ item: String) -> Bool {
@@ -390,6 +370,7 @@ public enum LaunchMethod: RPCMethod {
 
 public enum QuitMethod: RPCMethod {
     public static let name = "quit"
+    public static let timing = RequestTiming.waits
 
     public struct Params: Codable, Sendable {
         public var app: String
@@ -419,7 +400,7 @@ public enum QuitMethod: RPCMethod {
 
 public enum WaitMethod: RPCMethod {
     public static let name = "wait"
-    public static let letsLiveWaitFinish = true
+    public static let timing = RequestTiming.waits
 
     public struct Params: Codable, Sendable {
         public var target: Target
@@ -471,6 +452,7 @@ public enum PointerAction: String, Codable, Sendable, CaseIterable {
 /// Real mouse input. It moves the user's cursor (put back afterwards) and needs the app in front.
 public enum PointerMethod: RPCMethod {
     public static let name = "pointer"
+    public static let timing = RequestTiming.acts
 
     public struct Params: Codable, Sendable {
         public var target: Target
@@ -495,23 +477,14 @@ public enum PointerMethod: RPCMethod {
         public var hold: Double
         /// Drag: seconds the move takes.
         public var duration: Double
-        public var diff: Bool
         /// Use the real mouse for clicks and scrolls that could otherwise reach the window in the
         /// background.
         public var real: Bool?
-        /// Wait only until the app's own change events pause instead of the full settle, so a
-        /// change that lands a moment later isn't reported. Nil means off.
-        public var quick: Bool?
-        /// Answer as soon as the first read after the action shows what changed so far, and send
-        /// what the rest of the wait adds as `changes` notifications on the same connection. Nil
-        /// means off.
-        public var live: Bool?
 
         public init(
             target: Target, action: PointerAction, element: ElementSelector? = nil, point: Point? = nil,
             to: ElementSelector? = nil, toPoint: Point? = nil, toTarget: Target? = nil, modifiers: [String] = [],
-            dx: Double = 0, dy: Double = 0, hold: Double = 0.3, duration: Double = 0.6, diff: Bool = true, real: Bool? = nil,
-            quick: Bool? = nil, live: Bool? = nil
+            dx: Double = 0, dy: Double = 0, hold: Double = 0.3, duration: Double = 0.6, real: Bool? = nil
         ) {
             self.target = target
             self.action = action
@@ -525,10 +498,7 @@ public enum PointerMethod: RPCMethod {
             self.dy = dy
             self.hold = hold
             self.duration = duration
-            self.diff = diff
             self.real = real
-            self.quick = quick
-            self.live = live
         }
     }
 

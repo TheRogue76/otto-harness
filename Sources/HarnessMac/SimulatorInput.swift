@@ -224,7 +224,7 @@ enum SimulatorInput {
     static func menu(_ path: [String], window: WindowService.Window, hub: AppRef) async throws -> String {
         _ = AX.set(window.element, "AXMain", kCFBooleanTrue)
         _ = AX.perform(window.element, "AXRaise")
-        let result = try await AppControl.menuSelect(.init(app: "\(hub.pid)", path: path, activate: true, diff: false))
+        let result = try await AppControl.menuSelect(.init(app: "\(hub.pid)", path: path, activate: true), looking: false)
         return "chose \(path.joined(separator: " › ")) (\(result.via))"
     }
 

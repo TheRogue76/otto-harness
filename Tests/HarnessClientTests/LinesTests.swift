@@ -243,15 +243,24 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
         once.effect = nil
         #expect(Lines.reply(once) == "ok")
         var early = action()
-        early.effect = "noChange"
+        early.effect = "unverifiable"
         early.following = true
+        #expect(Lines.reply(early) == "sent; nothing has shown yet")
+        early.notices = [Notice(kind: "focusUnknown", message: "Unknown.")]
+        #expect(Lines.reply(early).hasSuffix("; sent; nothing has shown yet"))
+        early.changes = [changed("e7", from: "0", to: "1")]
+        early.effect = "confirmed"
+        #expect(!Lines.reply(early).contains("nothing has shown yet"))
+        early.changes = []
+        early.notices = []
+        early.effect = "confirmed"
         #expect(Lines.reply(early) == "ok")
         var changedOnce = action(changes: [changed("e7", from: "0", to: "1")])
         changedOnce.effect = "unverifiable"
         #expect(Lines.reply(changedOnce) == #"e7 text "0" → "1""#)
     }
 
-    @Test func theHelpersAdviceTakesTheLiveWording() {
+    @Test func theHelpersAdviceTakesTheLinesWording() {
         let none = RPCError(code: RPCErrorCode.notFound, message: "Nothing matches “No Such Button”. \(SelectorAdvice.nothingMatches)")
         #expect(Lines.failure(of: none) == "Nothing matches “No Such Button”. look lists what is there.")
         let several = RPCError(code: RPCErrorCode.ambiguous, message: "2 elements match “Save”: e3; e9. \(SelectorAdvice.severalMatch)")
@@ -290,6 +299,9 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
         #expect(Lines.later(LaterChanges(request: 1, milliseconds: 900, done: true), reported: false) == "no change seen in the window")
         #expect(Lines.later(LaterChanges(request: 1, milliseconds: 900, done: true, suggestion: "Look."), reported: false) == "no change seen in the window")
         #expect(Lines.later(LaterChanges(request: 1, milliseconds: 900, done: true, effect: "confirmed"), reported: false) == nil)
+        let done = LaterChanges(request: 1, milliseconds: 900, done: true, effect: "confirmed")
+        #expect(Lines.later(done, reported: true, unconfirmed: true) == "it took effect")
+        #expect(Lines.later(done, reported: true, unconfirmed: false) == nil)
         let failed = LaterChanges(request: 1, notices: [Notice(kind: "failed", message: "Gone.")], milliseconds: 900, done: true, effect: "noChange")
         #expect(Lines.later(failed, reported: false) == "Gone.")
     }

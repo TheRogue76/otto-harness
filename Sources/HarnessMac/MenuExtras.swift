@@ -160,7 +160,7 @@ enum MenuExtras {
         }
 
         let window = try? await TargetResolver.resolve(Target(app: params.app)).window
-        let before = params.diff ? window.map { Settle.Capture.take(window: $0, app: app) } : nil
+        let before = window.map { Settle.Capture.take(window: $0, app: app) }
         let windowsBefore = onScreenWindowIDs(of: app)
         let point = AX.frame(extra).map { Point(x: $0.midX.rounded(), y: $0.midY.rounded()) }
         try await UserActivity.guardMenuOpening(name)
@@ -181,7 +181,7 @@ enum MenuExtras {
             )
             if let before, let window {
                 await Settle.finish(&result, before: before, window: window, app: app)
-            } else if params.diff {
+            } else {
                 result.notices += await openedWindows(of: app, besides: windowsBefore)
             }
         case .window(let opened):
@@ -203,7 +203,7 @@ enum MenuExtras {
                 screenPoint: point
             )
             if real { try? await Task.sleep(for: .milliseconds(400)) }
-            if params.diff { await listContents(of: opened, app: opened.info.app, into: &result, since: started) }
+            await listContents(of: opened, app: opened.info.app, into: &result, since: started)
         case .nothing:
             guard location.rest.isEmpty else {
                 throw RPCError(

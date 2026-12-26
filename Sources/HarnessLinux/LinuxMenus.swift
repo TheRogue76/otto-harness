@@ -75,15 +75,20 @@ extension LinuxDesktop {
         guard let first = params.path.first else {
             throw RPCError(code: RPCErrorCode.invalidParams, message: "Give the menu path, e.g. File > Save.")
         }
-        var place = try await place(Target(app: params.app))
-        try await context.claim(WindowClaims.key(window: place.info.id), place: "\(place.ref.name)'s window “\(place.info.title)”")
-        var tree = try await tree(of: place, limit: 8000)
-        let before = tree
-        let tops = topMenus(in: tree, items: place.items)
-        guard let top = tops.first(where: { titleMatches($0.title, first) }) else {
-            throw RPCError(code: RPCErrorCode.notFound, message: tops.isEmpty
-                ? "\(place.ref.name)'s window has no menu bar or menu buttons." : notFound(first, among: tops.compactMap(\.title)))
+        let located = try await lookingAgain(in: Target(app: params.app), context: context) {
+            let place = try await place(Target(app: params.app))
+            try await claim(place, context: context)
+            let tree = try await tree(of: place, limit: 8000)
+            let tops = topMenus(in: tree, items: place.items)
+            guard let top = tops.first(where: { titleMatches($0.title, first) }) else {
+                throw RPCError(code: RPCErrorCode.notFound, message: tops.isEmpty
+                    ? "\(place.ref.name)'s window has no menu bar or menu buttons." : notFound(first, among: tops.compactMap(\.title)))
+            }
+            return (place: place, tree: tree, top: top)
         }
+        var (place, tree) = (located.place, located.tree)
+        let (before, top) = (located.tree, located.top)
+        beginWait(context.early?.wait, in: place)
         var chosen = top.node
         if params.path.count > 1 {
             var menu: RawNode?
@@ -94,13 +99,8 @@ extension LinuxDesktop {
                     guard let current = menu else {
                         throw RPCError(code: RPCErrorCode.failed, message: "\(params.path[index]) didn't open a menu.")
                     }
-                    let items = menuItems(of: current)
-                    guard let item = items.first(where: { titleMatches($0, title) }) else {
-                        throw RPCError(code: RPCErrorCode.notFound, message: notFound(title, among: items.compactMap(\.label)))
-                    }
-                    if item.enabled == false {
-                        throw RPCError(code: RPCErrorCode.disabled, message: "“\(title)” is disabled, so nothing happened.")
-                    }
+                    let item: RawNode
+                    (place, tree, item) = try await choice(title, in: current, place: place, tree: tree, context: context)
                     chosen = item
                     if index < params.path.count - 2 {
                         if submenu(of: item).map(menuItems(of:))?.isEmpty ?? true {
@@ -116,19 +116,47 @@ extension LinuxDesktop {
                 throw error
             }
         }
-        let changes = await watch(place, quick: params.quick, live: context.live != nil)
+        let changes = await watch(place)
         try await pressNode(chosen, in: place)
         let shaper = TreeShaper(window: place.frame, maxNodes: 1, maxDepth: 0, ref: registrar(place))
         let node = shaper.makeNode(chosen, visible: chosen.frame)
         var result = ActionResult(
             app: place.ref, window: place.info, element: node, performed: "chose \(params.path.joined(separator: " > "))", via: "at-spi"
         )
-        var isCompared = false
-        if params.diff {
-            isCompared = await settle(&result, before: before, place: place, changes: changes, live: context.live, patient: true) != nil
-        }
+        let isCompared = await settle(&result, before: before, place: place, changes: changes, context: context, early: context.early, patient: true) != nil
         judge(&result, step: .menu, compared: isCompared)
         return result
+    }
+
+    /// The item called `title` of a menu that is open or whose items are known without opening it.
+    /// One that is missing or disabled is looked for again in the same menu, as `lookingAgain`
+    /// does: nothing is pressed for that.
+    static func choice(
+        _ title: String, in menu: RawNode, place: Place, tree: RawNode, context: ActionContext
+    ) async throws -> (Place, RawNode, RawNode) {
+        var (menu, place, tree) = (menu, place, tree)
+        return try await lookingAgain(context: context) {
+            guard let items = try? await ATSPI.items(of: place.app.bus, on: place.connection) else { return nil }
+            place.items = items
+            guard let now = try? await self.tree(of: place, limit: 8000) else { return nil }
+            tree = now
+            menu = find(menu.key, in: now) ?? menu
+            return places(of: menu)
+        } _: {
+            (place, tree, try choice(title, in: menu))
+        }
+    }
+
+    /// The item called `title` of a menu; an error when there is none or it is disabled.
+    static func choice(_ title: String, in menu: RawNode) throws -> RawNode {
+        let items = menuItems(of: menu)
+        guard let item = items.first(where: { titleMatches($0, title) }) else {
+            throw RPCError(code: RPCErrorCode.notFound, message: notFound(title, among: items.compactMap(\.label)))
+        }
+        guard item.enabled != false else {
+            throw RPCError(code: RPCErrorCode.disabled, message: "“\(title)” is disabled, so nothing happened.")
+        }
+        return item
     }
 
     /// A top-level menu opened when it isn't: a menu button pressed, or a menu bar item pressed

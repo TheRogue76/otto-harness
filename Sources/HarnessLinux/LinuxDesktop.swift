@@ -251,7 +251,7 @@ public enum LinuxDesktop {
         let app = try pick(target.app, from: try await ATSPI.apps(on: connection))
         let items = try await ATSPI.items(of: app.bus, on: connection)
         let windows = items.filter { $0.parent == ATSPI.root && windowRoles.contains($0.role) }
-        let ref = AppRef(name: displayName(app), bundleIdentifier: appID(app), pid: app.pid ?? -1)
+        let ref = ref(of: app)
         let window: ATSPIItem
         if let id = target.window {
             guard let match = windows.first(where: { windowID(bus: app.bus, path: $0.path) == id }) else {
@@ -324,6 +324,11 @@ public enum LinuxDesktop {
         return String(id.split(separator: ".").last ?? Substring(id))
     }
 
+    /// The app as results name it.
+    static func ref(of app: ATSPIApp) -> AppRef {
+        AppRef(name: displayName(app), bundleIdentifier: appID(app), pid: app.pid ?? -1)
+    }
+
     /// A reverse-DNS app ID, when the app's name is one.
     static func appID(_ app: ATSPIApp) -> String? {
         let parts = app.name.split(separator: ".")
@@ -347,7 +352,7 @@ public enum LinuxDesktop {
         let role = ATSPIRoles.ax(window.role, states: window.states)
         if let placed {
             return WindowInfo(
-                id: windowID(bus: app.bus, path: window.path), app: AppRef(name: displayName(app), bundleIdentifier: appID(app), pid: app.pid ?? -1),
+                id: windowID(bus: app.bus, path: window.path), app: ref(of: app),
                 title: window.name, frame: Rect(x: placed.frame.minX, y: placed.frame.minY, width: placed.frame.width, height: placed.frame.height),
                 onScreen: placed.visible, minimized: placed.minimized || window.states.contains(.iconified),
                 focused: placed.focused && !placed.minimized, main: placed.focused && !placed.minimized,
@@ -355,7 +360,7 @@ public enum LinuxDesktop {
             )
         }
         return WindowInfo(
-            id: windowID(bus: app.bus, path: window.path), app: AppRef(name: displayName(app), bundleIdentifier: appID(app), pid: app.pid ?? -1),
+            id: windowID(bus: app.bus, path: window.path), app: ref(of: app),
             title: window.name, frame: Rect(x: 0, y: 0, width: size.width, height: size.height),
             onScreen: window.states.contains(.showing), minimized: window.states.contains(.iconified),
             focused: window.states.contains(.active), main: window.states.contains(.active), subrole: role?.subrole,

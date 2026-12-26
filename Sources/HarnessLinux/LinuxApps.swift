@@ -19,8 +19,11 @@ public enum LinuxApps {
         try refuseDevices(params.app, verb: "launch", android: "android launch", simulator: "sim launch")
         let started = Date()
         if params.newInstance != true, let running = try? await runningApp(params.app) {
-            let windows = try await LinuxDesktop.windows(WindowsMethod.Params(app: String(running.pid))).windows
-            return LaunchMethod.Result(app: running, windows: windows, alreadyRunning: true, milliseconds: milliseconds(since: started))
+            do {
+                let windows = try await LinuxDesktop.windows(WindowsMethod.Params(app: String(running.pid))).windows
+                return LaunchMethod.Result(app: running, windows: windows, alreadyRunning: true, milliseconds: milliseconds(since: started))
+            } catch where !isAlive(running.pid) {
+            }
         }
         guard let command = command(for: params.app) else {
             throw RPCError(
@@ -89,11 +92,20 @@ public enum LinuxApps {
         }
     }
 
+    /// Has requests that read the app a launch started wait until its windows hold still.
+    public static func settle(_ launched: LaunchMethod.Result, owner: String) {
+        guard !launched.alreadyRunning, !launched.windows.isEmpty else { return }
+        let target = Target(app: String(launched.app.pid))
+        SettlingWait.start(owner: owner, app: launched.app, window: nil) { wait in
+            _ = await LinuxDesktop.untilStill(target, limit: SettlePace.limit, wait: wait)
+        }
+    }
+
     /// The running app a name or pid means, as a reference.
     static func runningApp(_ query: String) async throws -> AppRef {
         let connection = try await ATSPIBus.shared.connection()
         let app = try LinuxDesktop.pick(query, from: try await ATSPI.apps(on: connection))
-        return AppRef(name: LinuxDesktop.displayName(app), bundleIdentifier: LinuxDesktop.appID(app), pid: app.pid ?? -1)
+        return LinuxDesktop.ref(of: app)
     }
 
     /// Whether the app's windows have something in them: GTK shows a window before its contents

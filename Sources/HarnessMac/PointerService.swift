@@ -6,34 +6,20 @@ import HarnessProtocol
 
 extension PointerService {
     /// Runs a pointer action on a Mac window or simulator, or on an Android device. With
-    /// `context.live`, a click, double-click, scroll or drag within its window on a Mac window
+    /// `context.early`, a click, double-click, scroll or drag within its window on a Mac window
     /// answers after the first read of its settle and sends what the rest of the wait adds; the
     /// verdict on its effect, and the background route's notices, come with the result. The
-    /// rest answer once, when they end (see `answersLive`).
+    /// rest answer once, when they end (see `answersEarly`).
     public static func pointer(_ params: PointerMethod.Params, context: ActionContext) async throws -> ActionResult {
         if params.target.androidDevice != nil { return try await AndroidService.pointer(params, context: context) }
         var params = params
         params.hold = min(params.hold, longestGesture)
         params.duration = min(params.duration, longestGesture)
-        let (app, window) = try await TargetResolver.resolve(TargetResolver.target(params.target, holding: params.element?.ref))
-        try OwnUI.refuse(app)
-        let drop = try await params.action == .drag ? dropTarget(params.toTarget, from: app, window: window) : nil
-        try await context.claim(window, app: app)
-        if let drop { try await context.claim(drop.window, app: drop.app) }
-        let liveReply = answersLive(params.action, dropsElsewhere: drop != nil, onSimulator: window.isSimulator) ? context.live : nil
-        let treeNotice = try await Snapshotter.prepare(window, app: app)
-        var dropNotice: Notice?
-        if let drop { dropNotice = try await Snapshotter.prepare(drop.window, app: drop.app) }
-        let windowRead = params.diff ? ElementResolver.sharedRead(for: params.element, window: window) : nil
-        var before = params.diff ? Settle.Capture.take(window: window, app: app, from: windowRead) : nil
-        var dropBefore = params.diff ? drop.map { Settle.Capture.take(window: $0.window, app: $0.app) } : nil
         let flags = try modifierFlags(params.modifiers)
-
-        var start = params.point
-        if window.isSimulator, params.action == .scroll || params.action == .swipe, start == nil, params.element == nil {
-            start = Point(x: (window.space.size.width / 2).rounded(), y: (window.space.size.height / 2).rounded())
-        }
-        var target = try await place(params.element, point: start, window: window, app: app, role: "target", read: windowRead)
+        let located = try await Settle.lookingAgain(in: params.target, context: context) { try await locate(params, context: context) }
+        let (app, window, drop, treeNotice, dropNotice) = (located.app, located.window, located.drop, located.treeNotice, located.dropNotice)
+        var (before, dropBefore, target) = (located.before, located.dropBefore, located.target)
+        let early = answersEarly(params.action, dropsElsewhere: drop != nil, onSimulator: window.isSimulator) ? context.early : nil
         if window.isSimulator, params.action == .scroll,
            let paged = await scrollSimulatorPages(params, target: target, window: window, app: app, before: before) {
             return paged
@@ -75,10 +61,10 @@ extension PointerService {
                 app: app, window: window.info, element: target.node, performed: performed, via: gesture.via,
                 notices: [treeNotice, turn?.notice ?? nil].compactMap { $0 }, screenPoint: Point(x: point.x, y: point.y)
             )
-            let outcome = await BackgroundInput.attempt(gesture, app: app, window: window, at: point, before: before, live: liveReply, result: &result)
+            let outcome = await BackgroundInput.attempt(gesture, app: app, window: window, at: point, before: before, early: early, result: &result)
             if let turn { await context.endTurn(turn.token, holdingMenuOf: outcome == .effect ? app.pid : nil) }
             if BackgroundInput.stands(outcome) {
-                ActionEffect.judge(&result, step: .pointer(params.action), checked: outcome != .unchecked)
+                ActionEffect.judge(&result, step: .pointer(params.action), checked: true)
                 return result
             }
             backgroundNotice = BackgroundInput.fallbackNotice(gesture, outcome: outcome)
@@ -87,12 +73,12 @@ extension PointerService {
         let frame = window.space.frame
         await RealInputHooks.shared.willAct?(target.point ?? CGPoint(x: frame.midX, y: frame.midY), performed, context.owner, context.ownerName)
         let session = try await RealInputSession.begin(app: app, window: window, context: context, keyboard: false, drop: drop)
-        if session.waited, params.diff {
+        if session.waited {
             before = Settle.Capture.take(window: window, app: app)
             dropBefore = drop.map { Settle.Capture.take(window: $0.window, app: $0.app) }
         }
-        let changes = await ActionService.watchChanges(diff: params.diff, quick: nil, live: liveReply != nil, window: window, app: app)
-        let focusBefore: Settle.FocusBefore? = liveReply == nil ? nil : Settle.FocusBefore(app: app)
+        let changes = await ActionService.watchChanges(for: early, window: window, app: app)
+        let focusBefore: Settle.FocusBefore? = early == nil ? nil : Settle.FocusBefore(app: app)
         let point: CGPoint
         do {
             target = try await bringOnScreen(target, session: session, window: window)
@@ -131,12 +117,12 @@ extension PointerService {
         if params.action == .hover {
             result.notices.append(Notice(kind: "cursor", message: "The cursor stays over the target so tooltips and hover states remain visible."))
         }
-        if let before {
-            let acted = liveReply == nil ? nil : target.element.flatMap { element in target.node.map { Settle.Acted(element: element, before: $0) } }
-            await Settle.finish(
-                &result, before: before, window: window, app: app, changes: changes, live: liveReply, focusBefore: focusBefore, acted: acted
-            )
-        }
+        let isOnText = target.node.map { BackgroundInput.textInputRoles.contains($0.role) } ?? false
+        let acted = early == nil ? nil : target.element.flatMap { element in target.node.map { Settle.Acted(element: element, before: $0) } }
+        await Settle.finish(
+            &result, before: before, window: window, app: app, changes: changes, early: early, focusBefore: focusBefore, acted: acted,
+            focus: isOnText ? .effect : .mention
+        )
         if let drop, let dropBefore {
             await settleDrop(&result, drop: drop, before: dropBefore)
         }
@@ -144,24 +130,64 @@ extension PointerService {
             let seen = Set(result.changes.map(\.node.ref))
             result.changes += contextMenuItems(app: app, window: window).filter { !seen.contains($0.node.ref) }
         }
+        ActionEffect.judge(&result, step: .pointer(params.action), checked: true)
+        early?.conclude(result)
         if let notice = await session.finish(
             keepFront: params.action == .hover || params.action == .rightClick, holdOpenMenu: params.action == .rightClick,
-            handingOn: liveReply?.isCutForRealInput == true
+            handingOn: early?.wait.isCutForRealInput == true
         ) {
             result.notices.append(notice)
         }
-        ActionEffect.judge(&result, step: .pointer(params.action), checked: params.diff)
         return result
+    }
+
+    /// What a pointer action found before it acts.
+    struct Located {
+        var app: AppRef
+        var window: WindowService.Window
+        /// The other window a drag ends in.
+        var drop: DropTarget?
+        /// The windows as they were before the action.
+        var before: Settle.Capture
+        var dropBefore: Settle.Capture?
+        var target: Placement
+        var treeNotice: Notice?
+        var dropNotice: Notice?
+    }
+
+    /// Finds the app, the windows and the place a pointer action names, claims the windows and
+    /// reads them before anything is done to them; an error when one isn't there.
+    static func locate(_ params: PointerMethod.Params, context: ActionContext) async throws -> Located {
+        let (app, window) = try await TargetResolver.resolve(TargetResolver.target(params.target, holding: params.element?.ref))
+        try OwnUI.refuse(app)
+        let drop = try await params.action == .drag ? dropTarget(params.toTarget, from: app, window: window) : nil
+        try await context.claim(window, app: app)
+        if let drop { try await context.claim(drop.window, app: drop.app) }
+        let treeNotice = try await Snapshotter.prepare(window, app: app)
+        var dropNotice: Notice?
+        if let drop { dropNotice = try await Snapshotter.prepare(drop.window, app: drop.app) }
+        let windowRead = ElementResolver.sharedRead(for: params.element, window: window)
+        let before = Settle.Capture.take(window: window, app: app, from: windowRead)
+        let dropBefore = drop.map { Settle.Capture.take(window: $0.window, app: $0.app) }
+        var start = params.point
+        if window.isSimulator, params.action == .scroll || params.action == .swipe, start == nil, params.element == nil {
+            start = Point(x: (window.space.size.width / 2).rounded(), y: (window.space.size.height / 2).rounded())
+        }
+        let target = try await place(params.element, point: start, window: window, app: app, role: "target", read: windowRead)
+        return Located(
+            app: app, window: window, drop: drop, before: before, dropBefore: dropBefore, target: target, treeNotice: treeNotice,
+            dropNotice: dropNotice
+        )
     }
 
     /// Most seconds a gesture holds or moves.
     static let longestGesture: Double = 600
 
-    /// Whether a pointer action answers early when the request is live: a click, double-click or
+    /// Whether a pointer action answers before its window has settled: a click, double-click or
     /// scroll, or a drag that ends in the window it starts in, on a Mac window. A right-click
     /// answers once, with its context menu's items; so do a drag into another window, a hover, a
     /// long-press, a swipe, and anything on a simulator.
-    static func answersLive(_ action: PointerAction, dropsElsewhere: Bool, onSimulator: Bool) -> Bool {
+    static func answersEarly(_ action: PointerAction, dropsElsewhere: Bool, onSimulator: Bool) -> Bool {
         guard !onSimulator else { return false }
         switch action {
         case .click, .doubleClick, .scroll: return true
@@ -199,7 +225,7 @@ extension PointerService {
     /// Scrolls a simulator screen by whole pages through accessibility, when the target or the
     /// screen's main list can. Returns nil when it can't, so the caller swipes instead.
     static func scrollSimulatorPages(
-        _ params: PointerMethod.Params, target: Placement, window: WindowService.Window, app: AppRef, before: Settle.Capture?
+        _ params: PointerMethod.Params, target: Placement, window: WindowService.Window, app: AppRef, before: Settle.Capture
     ) async -> ActionResult? {
         let vertical = abs(params.dy) >= abs(params.dx)
         let amount = vertical ? params.dy : params.dx
@@ -213,9 +239,7 @@ extension PointerService {
             app: app, window: window.info, element: target.node,
             performed: "scrolled \(direction.rawValue) \(moved) page\(moved == 1 ? "" : "s")", via: "AX"
         )
-        if let before {
-            await Settle.finish(&result, before: before, window: window, app: app)
-        }
+        await Settle.finish(&result, before: before, window: window, app: app)
         return result
     }
 

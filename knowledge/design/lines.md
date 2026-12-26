@@ -133,10 +133,11 @@ count as its picture from then on.
   its own window for its role and the start of its text finds the same
   ref. `wait` with a ref is the same check. `count <n>` searches for one
   more than it expects, in flows as well, which stopped at 20 before.
-- **`wait <seconds>`** pauses, for 30 seconds at most. A bare `wait` lets the
-  running action finish, or with none running (after `launch`, `device` or
-  `window`) reads the window until two reads a moment apart are the same, for 5
-  seconds at most.
+- **`wait <seconds>`** pauses, for 30 seconds at most. A bare `wait` has the
+  helper watch the window until it has stopped changing, whatever came before
+  it ([actions](/design/actions.md)): `settled`, or `still changing after 5 s`.
+  It asks for one second at a time, so that a call that is cancelled stops
+  waiting.
 - **`read <el> more`** goes on after the last item the last read of the element
   gave. The helper knows which items it gave (`collect`'s `continue`), and the
   session keeps those a reply had no room for.
@@ -149,9 +150,9 @@ count as its picture from then on.
   a button known as Close by its label, subrole or identifier; a tab
   without one, as in Safari or a browser in another language, is refused
   with the shortcut to use.
-- **Lines that read and whose request would cut a live wait** (`menus`,
-  `windows`, `tabs`, `clipboard`, and the scrolling of `read`) first let
-  the running action finish, so they show what it did.
+- **Lines that read** show the window after the action before them: since
+  step 4 the helper has every read wait for it
+  ([when an action answers](/design/actions.md)).
 - **`launch`** stays outside the session, since a
   session can't start in a named window of an app that isn't running.
   A bare word such as `launch Notes` is refused: it would be taken for

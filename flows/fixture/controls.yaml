@@ -52,6 +52,21 @@ steps:
       result = json.load(sys.stdin)
       texts = [item["text"] for item in result["items"]]
       sys.exit(0 if result["started"] == "top" and texts == ["Milk", "Bread", "Milk", "Eggs", "Milk", "Milk"] * 10 else "read %d from %s" % (len(texts), result["started"]))'
+  - press: { id: delete-button }
+  - expect: { id: confirm-button, timeout: 0 }
+  - press: { id: confirm-button }
+  - expect: { id: chosen-value, value: Deleted }
+  - press: { id: delete-button }
+  - press: { id: confirm-button }
+  - expect: { id: chosen-value, value: Deleted }
+  - expect: { id: confirm-button, gone: true }
+  - set-value: { id: code-field, value: "123" }
+  - press: { id: send-button }
+  - expect: { id: chosen-value, value: Sent 123 }
+  - set-value: { id: code-field, value: "456" }
+  - sleep: 0.25
+  - press: { id: send-button }
+  - expect: { id: chosen-value, value: Sent 456 }
 teardown:
   - quit: Harness Fixture
   - shell: "case '${files}' in /tmp/macos-harness-*) rm -rf '${files}';; esac"

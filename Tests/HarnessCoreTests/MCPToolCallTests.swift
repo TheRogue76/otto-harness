@@ -53,7 +53,7 @@ private func serve(
 
 /// Runs `calls` through a server on a stand-in helper.
 private func serve(_ calls: [Call], _ requests: Requests = Requests(), gate: (any PairingGate)? = nil, pictures: Bool = true) async throws -> ServerRun {
-    let server = try gate.map { try liveStandIn(requests, gate: $0) } ?? liveStandIn(requests)
+    let server = try gate.map { try standIn(requests, gate: $0) } ?? standIn(requests)
     defer { server.stop() }
     let path = server.path
     return try await serve(calls, pictures: pictures) { path }
@@ -95,8 +95,8 @@ private func count(_ requests: Requests, _ method: String) -> Int {
         #expect(run.answers.map(failed) == [false, false])
         #expect(requests.params(SnapshotMethod.self).map(\.root) == [nil, "e2"])
         #expect(requests.params(SnapshotMethod.self).allSatisfy { $0.target == Target(app: "Fixture") })
-        #expect(Array(requests.methods.prefix(2)) == [HelloMethod.name, LiveStartMethod.name])
-        #expect(count(requests, LiveStartMethod.name) == 1)
+        #expect(requests.methods.first == HelloMethod.name)
+        #expect(count(requests, HelloMethod.name) == 1)
     }
 
     @Test func lookWithNoAppListsTheAppsAndTheirWindows() async throws {
@@ -187,7 +187,6 @@ private func count(_ requests: Requests, _ method: String) -> Int {
             call("look", ["app": "Notes", "window": "Other"]),
             call("look", ["app": "Notes", "window": "Other"]),
         ], requests)
-        #expect(count(requests, LiveStartMethod.name) == 3)
         #expect(count(requests, HelloMethod.name) == 3)
         #expect(text(run.answers[2]) == #"~ after your last call: k1 text "0" → "2""# + "\n" + listing + "\n" + otherWindow)
         #expect(requests.params(SnapshotMethod.self).map(\.target) == [
@@ -211,7 +210,7 @@ private func count(_ requests: Requests, _ method: String) -> Int {
         ], requests)
         #expect(run.answers.map(failed) == [false, false, false])
         #expect(requests.params(ActMethod.self).map(\.target.window) == [11, 12, 12])
-        #expect(count(requests, LiveStartMethod.name) == 2)
+        #expect(count(requests, HelloMethod.name) == 2)
     }
 
     @Test func aSessionThatCantStartKeepsWhatWasAnswered() async throws {
@@ -242,7 +241,7 @@ private func count(_ requests: Requests, _ method: String) -> Int {
 
     @Test func aLossInThePreviousAppIsNoFailureOfTheNext() async throws {
         let connections = Mutex<[Int32]>([])
-        let server = try liveStandIn(Requests()) { descriptor in connections.withLock { $0.append(descriptor) } }
+        let server = try standIn(Requests()) { descriptor in connections.withLock { $0.append(descriptor) } }
         defer { server.stop() }
         let path = server.path
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) {
@@ -273,7 +272,7 @@ private func count(_ requests: Requests, _ method: String) -> Int {
 
     @Test func aCancelledCallRunsNoMoreLinesAndGetsNoAnswer() async throws {
         let requests = Requests()
-        let server = try liveStandIn(requests)
+        let server = try standIn(requests)
         defer { server.stop() }
         let path = server.path
         let answered = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Bool, any Error>) in
@@ -290,6 +289,28 @@ private func count(_ requests: Requests, _ method: String) -> Int {
         }
         #expect(!answered)
         #expect(count(requests, ActMethod.name) == 1)
+    }
+
+    @Test func aBareWaitSaysWhenTheWindowIsStillChanging() async throws {
+        let requests = Requests()
+        let run = try await serve([call("do", ["app": "Restless", "lines": "wait\nclipboard"])], requests)
+        #expect(run.answers.map(text) == ["= still changing after 5 s\n= copied"])
+        #expect(run.answers.map(failed) == [false])
+        #expect(requests.params(WaitMethod.self).map(\.timeout) == [1, 1, 1, 1, 1])
+    }
+
+    @Test func aReplyWithNothingToSeeYetDoesNotReadAsDone() {
+        let app = AppRef(name: "Fixture", bundleIdentifier: nil, pid: 1)
+        var click = ActionResult(app: app, window: nil, element: nil, performed: "clicked the canvas", via: "background click", settledMilliseconds: 130)
+        click.following = true
+        ActionEffect.judgeEarly(&click)
+        let printed = Render.action(click)
+        #expect(printed.contains("seen after 130 ms") && printed.hasSuffix(ActionEffect.sentAdvice))
+        #expect(Lines.reply(click) == "sent; nothing has shown yet")
+        let step = FlowResult.Step(
+            phase: "steps", index: 1, summary: "click the canvas", status: .passed, milliseconds: 130, effect: FlowRunner.effect(of: click)
+        )
+        #expect(FlowRunner.line(step).hasPrefix("→ ") && FlowRunner.line(step).hasSuffix("sent, no effect seen yet"))
     }
 
     @Test func lookFindsAText() async throws {
@@ -358,19 +379,10 @@ private func count(_ requests: Requests, _ method: String) -> Int {
         }
     }
 
-    @Test func liveModeRefusedIsTheCallsError() async throws {
-        let requests = Requests()
-        let run = try await serve([call("look", ["app": "Fixture"])], requests, gate: NoLiveGate())
-        #expect(run.answers.map(failed) == [true])
-        #expect(text(run.answers[0]).contains("isn't allowed to use live mode"))
-        #expect(run.notes == ["Waiting for you to allow live mode for “Test Agent” in the \(HarnessProduct.displayName) prompt (up to 2 minutes)…"])
-        #expect(count(requests, SnapshotMethod.name) == 0)
-    }
-
     @Test func aClosedConnectionGetsANewSessionAndTheLinesAgain() async throws {
         let requests = Requests()
         let connections = Mutex<[Int32]>([])
-        let server = try liveStandIn(requests) { descriptor in connections.withLock { $0.append(descriptor) } }
+        let server = try standIn(requests) { descriptor in connections.withLock { $0.append(descriptor) } }
         defer { server.stop() }
         let path = server.path
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) {
@@ -382,14 +394,14 @@ private func count(_ requests: Requests, _ method: String) -> Int {
         ]) { path }
         #expect(run.answers.map(text) == [listing, listing + "\n= ok"])
         #expect(run.answers.map(failed) == [false, false])
-        #expect(count(requests, LiveStartMethod.name) == 2)
+        #expect(count(requests, HelloMethod.name) == 2)
         #expect(count(requests, SnapshotMethod.name) == 2)
     }
 
     @Test func anActionInFlightWhenTheConnectionClosesIsNotRunAgain() async throws {
         let requests = Requests()
         let connections = Mutex<[Int32]>([])
-        let server = try liveStandIn(requests) { descriptor in connections.withLock { $0.append(descriptor) } }
+        let server = try standIn(requests) { descriptor in connections.withLock { $0.append(descriptor) } }
         defer { server.stop() }
         let path = server.path
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.7) {
@@ -408,13 +420,13 @@ private func count(_ requests: Requests, _ method: String) -> Int {
         #expect(run.answers.map(failed) == [true, false])
         #expect(text(run.answers[1]) == listing)
         #expect(count(requests, ActMethod.name) == 1)
-        #expect(count(requests, LiveStartMethod.name) == 2)
+        #expect(count(requests, HelloMethod.name) == 2)
     }
 
     @Test func aReadInFlightWhenTheConnectionClosesRunsAgain() async throws {
         let requests = Requests()
         let connections = Mutex<[Int32]>([])
-        let server = try liveStandIn(requests) { descriptor in connections.withLock { $0.append(descriptor) } }
+        let server = try standIn(requests) { descriptor in connections.withLock { $0.append(descriptor) } }
         defer { server.stop() }
         let path = server.path
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.7) {
@@ -424,7 +436,7 @@ private func count(_ requests: Requests, _ method: String) -> Int {
         #expect(run.answers.map(text) == [[listing, #"= e8 text "Slow""#, "= ok"].joined(separator: "\n")])
         #expect(run.answers.map(failed) == [false])
         #expect(count(requests, WaitMethod.name) == 2)
-        #expect(count(requests, LiveStartMethod.name) == 2)
+        #expect(count(requests, HelloMethod.name) == 2)
     }
 
     @Test func launchStartsAnAppThatIsntRunning() async throws {
@@ -653,7 +665,6 @@ private let stood = " (read from where the list stood, not from its top: scroll 
         #expect(acts.map(\.action) == [.focus, .scrollTo, .paste, .key])
         #expect(acts.map(\.value) == [nil, nil, "a b", Lines.shortcutKey + "+r"])
         #expect(acts.map(\.element) == [ElementSelector(identifier: "name"), ElementSelector(text: "Row 9"), nil, nil])
-        #expect(acts.allSatisfy { $0.live == true })
     }
 
     @Test func theNewPointerLines() async throws {
@@ -665,7 +676,6 @@ private let stood = " (read from where the list stood, not from its top: scroll 
         #expect(sent[2].dx == 0 && sent[2].dy == -50 && sent[2].duration == 0.3)
         #expect(sent[3].modifiers == ["cmd"] && sent[3].real == nil && sent[4].real == true && sent[4].dy == -300)
         #expect(sent[5].modifiers == ["opt"] && sent[5].to == ElementSelector(identifier: "bin"))
-        #expect(sent.allSatisfy { $0.live == true && $0.diff })
     }
 
     @Test func menusWindowsAndTheClipboard() async throws {
@@ -836,7 +846,7 @@ private let stood = " (read from where the list stood, not from its top: scroll 
     @Test func aLaunchIsntSentTwice() async throws {
         let requests = Requests()
         let connections = Mutex<[Int32]>([])
-        let server = try liveStandIn(requests) { descriptor in connections.withLock { $0.append(descriptor) } }
+        let server = try standIn(requests) { descriptor in connections.withLock { $0.append(descriptor) } }
         defer { server.stop() }
         let path = server.path
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.7) {

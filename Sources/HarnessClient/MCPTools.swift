@@ -446,8 +446,10 @@ public final class MCPTools {
     /// The line naming `others`, the windows a listing didn't show, so one can be asked for.
     static func otherWindows(_ others: [WindowInfo]) -> String? {
         guard !others.isEmpty else { return nil }
-        let titles = others.prefix(otherWindowLimit).map { window in
-            "\"" + (window.title.count > otherTitleLimit ? window.title.prefix(otherTitleLimit - 1) + "…" : window.title) + "\""
+        let titles = others.prefix(otherWindowLimit).map { window -> String in
+            var title: String = window.title
+            if title.count > otherTitleLimit { title = String(title.prefix(otherTitleLimit - 1)) + "…" }
+            return "\"\(title)\""
         }
         let more = others.count > otherWindowLimit ? " and \(others.count - otherWindowLimit) more" : ""
         let noun = others.count == 1 ? "other window" : "other windows"
@@ -502,8 +504,8 @@ final class ToolSession {
     private let session: LineSession
     private let written = WrittenPieces()
 
-    /// Opens a connection with `open`, says hello and asks for live mode, giving `note` the lines
-    /// that say where the user answers. `record` holds how pictures lie on their windows, and
+    /// Opens a connection with `open` and says hello, giving `note` the line that says where the user
+    /// allows an agent that isn't paired yet. `record` holds how pictures lie on their windows, and
     /// outlives the session.
     init(
         app: String, target: String, window: String?, windowID: UInt32?, pictures: Bool, record: PictureRecord,
@@ -511,8 +513,7 @@ final class ToolSession {
     ) throws {
         (self.app, self.target, self.window, self.windowID) = (app, target, window, windowID)
         let connection = try open()
-        let hello = try connection.helloAnnouncingPairing(kind: "mcp", note: note)
-        try LineSession.announce(on: connection, name: hello.caller.displayName, liveAllowed: hello.caller.liveAllowed, note: note)
+        _ = try connection.helloAnnouncingPairing(kind: "mcp", note: note)
         let written = self.written
         session = LineSession(
             connection: connection, target: Target(app: target, window: windowID),

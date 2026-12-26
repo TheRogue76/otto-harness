@@ -258,7 +258,7 @@ public final class SimulatorScreens: @unchecked Sendable {
         if existing.count == 1, Self.isMainWindow(existing[0]), await Self.launchedRecently(hub) {
             main = existing[0]
         } else {
-            _ = try await AppControl.menuSelect(.init(app: "\(hub.pid)", path: ["File", "New Window"], activate: false, diff: false))
+            _ = try await AppControl.menuSelect(.init(app: "\(hub.pid)", path: ["File", "New Window"], activate: false), looking: false)
             main = try await waitForWindow(of: hub, excluding: Set(existing.map(\.info.id))) { Self.isMainWindow($0) }
         }
         guard let row = Self.sidebarRow(for: device.udid, in: main.element) else {

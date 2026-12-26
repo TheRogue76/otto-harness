@@ -7,8 +7,17 @@ public struct RequestContext: Sendable {
     public let connection: ConnectionState
     /// The id of the request being handled; set by `Router.handle`.
     public var request: Int?
-    /// Whether the user was asked to allow live mode for this request, just now.
-    public var askedForLive = false
+    /// The app the request names, as it names it; set by `Router.handle`.
+    var query: String?
+    /// The action before this one in the window this request acts in, when that window may still
+    /// be changing because of it: what the request looks for may still be on its way.
+    public var unsettled: Unsettled?
+    /// When the helper took the request, and how long it then waited for a window to settle
+    /// before handling it.
+    public var taken: Date?
+    public var waited: Duration = .zero
+    /// Called with what an action's last line said, or would have, once it has answered early.
+    var concluded: (@Sendable (LaterChanges) -> Void)?
 
     public init(caller: CallerIdentity, connection: ConnectionState = ConnectionState(), request: Int? = nil) {
         self.caller = caller
@@ -22,49 +31,25 @@ public final class ConnectionState: @unchecked Sendable {
     private let lock = NSLock()
     private var current = PolicyRestrictions()
     private let lines = NSLock()
-    private var sink: (@Sendable (Data) -> Void)?
+    private var sink: (@Sendable (LaterChanges) -> Void)?
     private var holding = false
-    private var held: [Data] = []
-    private var running: LiveReply?
-    private var live = false
-    private var closed = false
-    private var closing: [@Sendable () -> Void] = []
+    private var held: [LaterChanges] = []
+    private var running: SettlingWait?
 
     public init() {}
 
-    /// Whether the connection has become a live session; it stays one until it closes.
-    public var isLive: Bool { lock.withLock { live } }
-
-    /// Makes the connection a live session; true only the first time.
-    public func becomeLive() -> Bool {
-        lock.withLock {
-            guard !live else { return false }
-            live = true
-            return true
-        }
-    }
-
-    /// Runs `body` once when the connection closes, or now when it already has.
-    public func whenClosed(_ body: @escaping @Sendable () -> Void) {
-        let now = lock.withLock {
-            guard !closed else { return true }
-            closing.append(body)
-            return false
-        }
-        if now { body() }
-    }
-
-    /// Where notification lines for the connection go; the socket server installs it.
-    public func installNotificationSink(_ sink: @escaping @Sendable (Data) -> Void) {
+    /// Where `changes` lines for the connection go; the socket server installs it. It must not
+    /// wait for the client.
+    public func installNotificationSink(_ sink: @escaping @Sendable (LaterChanges) -> Void) {
         lines.withLock { self.sink = sink }
     }
 
     /// Whether notifications can reach the other end of the connection.
     public var takesNotifications: Bool { lines.withLock { sink != nil } }
 
-    /// Sends a notification line, or keeps it until `releaseNotifications` while a request is
+    /// Sends a `changes` line, or keeps it until `releaseNotifications` while a request is
     /// being handled, so it never reaches the wire before that request's response.
-    public func notify(_ line: Data) {
+    public func notify(_ line: LaterChanges) {
         lines.withLock {
             guard let sink else { return }
             if holding { held.append(line) } else { sink(line) }
@@ -86,63 +71,33 @@ public final class ConnectionState: @unchecked Sendable {
         }
     }
 
-    /// Whether a live action is still running after its reply.
-    public var hasLiveAction: Bool { lock.withLock { running != nil } }
+    /// The wait of the connection's last action, while its window is still settling.
+    var settling: SettlingWait? { lock.withLock { running } }
 
-    /// Makes `live` the connection's running live action, ending any other at once.
-    func adopt(_ live: LiveReply) {
+    /// Makes `wait` the connection's, ending any other at once.
+    func adopt(_ wait: SettlingWait) {
         let previous = lock.withLock {
-            let previous = running
-            running = live
-            return previous
+            defer { running = wait }
+            return running
         }
         previous?.cut()
     }
 
-    /// Forgets `live` once it has finished.
-    func clear(_ live: LiveReply) {
+    /// Forgets `wait` once it has finished.
+    func clear(_ wait: SettlingWait) {
         lock.withLock {
-            if running === live { running = nil }
+            if running === wait { running = nil }
         }
     }
 
-    /// Ends the running live action and returns once its last line is sent. With `cut` it ends
-    /// now: it reads once more and the line says `cut`. Without, it is hurried: it finishes reading
-    /// the window as its usual wait would, skips what comes after (the Mac's pixel watch), and the
-    /// line comes without `cut`. `forRealInput`, with `cut`, says the request that ends it asks for
-    /// the real mouse or keyboard (see `LiveReply.isCutForRealInput`).
-    public func endLiveAction(cut: Bool = true, forRealInput: Bool = false) async {
-        guard let live = lock.withLock({ running }) else { return }
-        if cut { live.cut(forRealInput: forRealInput) } else { live.hurry() }
-        await live.ended()
-        clear(live)
-    }
-
-    /// Returns once the running live action has ended on its own, neither cut nor hurried, and its
-    /// last line is sent.
-    public func waitOutLiveAction() async {
-        guard let live = lock.withLock({ running }) else { return }
-        await live.ended()
-        clear(live)
-    }
-
-    /// Ends the connection: cuts the running live action, drops whatever it sends later and runs
-    /// what `whenClosed` was given, once.
+    /// Ends the connection: whatever its last action still sends is dropped. The action itself
+    /// carries on until its window has settled.
     public func close() {
-        let (live, bodies) = lock.withLock {
-            let live = running
-            running = nil
-            let bodies = closed ? [] : closing
-            closed = true
-            closing = []
-            return (live, bodies)
-        }
+        lock.withLock { running = nil }
         lines.withLock {
             sink = nil
             held = []
         }
-        live?.cut()
-        bodies.forEach { $0() }
     }
 
     /// Restrictions the connection added to the user's policy.
@@ -162,15 +117,6 @@ public final class ConnectionState: @unchecked Sendable {
 public protocol PairingGate: Sendable {
     func isPaired(_ caller: CallerIdentity) async -> Bool
     func requestApproval(for caller: CallerIdentity) async -> Bool
-    /// Whether a paired caller may use live mode without being asked.
-    func isLiveApproved(_ caller: CallerIdentity) async -> Bool
-    /// Asks the user to allow live mode for a paired caller; true when they did.
-    func requestLiveApproval(for caller: CallerIdentity) async -> Bool
-}
-
-extension PairingGate {
-    public func isLiveApproved(_ caller: CallerIdentity) async -> Bool { true }
-    public func requestLiveApproval(for caller: CallerIdentity) async -> Bool { true }
 }
 
 /// Sees every request: may refuse gated ones (a stopped agent) and records what happened.
@@ -179,33 +125,41 @@ public protocol RequestObserver: Sendable {
     func refusal(for request: RPCRequest, context: RequestContext) async -> RPCError?
     /// Called once the response is ready; `started` is when the helper took the request.
     func didHandle(_ request: RPCRequest, context: RequestContext, response: RPCResponse, started: Date, milliseconds: Int) async
-    /// Called when a connection becomes a live session (`started`, with whether the user was
-    /// asked to allow live mode just now) and when that connection closes.
-    func liveSession(started: Bool, asked: Bool, context: RequestContext) async
+    /// Called with the last line of an action that answered before its window had settled.
+    func didConclude(_ request: RPCRequest, context: RequestContext, line: LaterChanges) async
 }
 
 extension RequestObserver {
-    public func liveSession(started: Bool, asked: Bool, context: RequestContext) async {}
+    public func didConclude(_ request: RPCRequest, context: RequestContext, line: LaterChanges) async {}
 }
 
 /// Maps method names to handlers. Register everything before the server starts.
 public final class Router: @unchecked Sendable {
     public typealias RawHandler = @Sendable (JSONValue?, RequestContext) async throws -> JSONValue
 
-    private var handlers: [String: (requiresPairing: Bool, letsLiveWaitFinish: Bool, waitsOutLiveWait: Bool, handler: RawHandler)] = [:]
+    private var handlers: [String: (requiresPairing: Bool, timing: RequestTiming, handler: RawHandler)] = [:]
     private let gate: PairingGate
     private let observer: RequestObserver?
+    private let settling: SettlingWindows
+    private let resolve: @Sendable (String) async -> Int32?
 
-    public init(gate: PairingGate, observer: RequestObserver? = nil) {
+    /// `settling` holds the windows that requests on any connection wait for, and `resolve` gives
+    /// the process of the running app a request names, nil when it can't tell.
+    public init(
+        gate: PairingGate, observer: RequestObserver? = nil, settling: SettlingWindows = .shared,
+        resolve: @escaping @Sendable (String) async -> Int32? = { _ in nil }
+    ) {
         self.gate = gate
         self.observer = observer
+        self.settling = settling
+        self.resolve = resolve
     }
 
     public func register<M: RPCMethod>(
         _ method: M.Type,
         _ body: @escaping @Sendable (M.Params, RequestContext) async throws -> M.Result
     ) {
-        handlers[M.name] = (M.requiresPairing, M.letsLiveWaitFinish, M.waitsOutLiveWait, { raw, context in
+        handlers[M.name] = (M.requiresPairing, M.timing, { raw, context in
             let params: M.Params
             do {
                 params = try (raw ?? .object([:])).decode(as: M.Params.self)
@@ -216,22 +170,82 @@ public final class Router: @unchecked Sendable {
         })
     }
 
-    /// Whether the method named `method` only reads, so a live action before it may finish its
-    /// wait; false for a method nobody registered.
-    public func letsLiveWaitFinish(_ method: String) -> Bool {
-        handlers[method]?.letsLiveWaitFinish ?? false
+    /// What `request` does about windows that are still settling: its method's timing, `apart` for a
+    /// method nobody registered. A wait that names nothing to wait for is for the whole of it.
+    func timing(of request: RPCRequest) -> RequestTiming {
+        guard let timing = handlers[request.method]?.timing else { return .apart }
+        guard request.method == WaitMethod.name,
+              let element = request.params?["element"].flatMap({ try? $0.decode(as: ElementSelector.self) }), element.isEmpty else { return timing }
+        return .waitsForPixels
     }
 
-    /// Whether the method named `method` waits for all of a live action's wait before it; false
-    /// for a method nobody registered.
-    public func waitsOutLiveWait(_ method: String) -> Bool {
-        handlers[method]?.waitsOutLiveWait ?? false
+    /// The apps and windows `request` names: its target and where a drag of its ends. An app that one
+    /// of `waits` was in under the same name is not looked up again, which takes longer than the
+    /// rest of this.
+    private func asked(by request: RPCRequest, knownFrom waits: [SettlingWait]) async -> [SettlingWindows.Asked] {
+        var asked: [SettlingWindows.Asked] = []
+        guard let params = request.params else { return asked }
+        var targets: [JSONValue] = []
+        if let target = params["target"] { targets.append(target) }
+        if let drop = params["toTarget"] { targets.append(drop) }
+        if targets.isEmpty { targets = [params] }
+        for target in targets {
+            guard let app = target["app"]?.stringValue else { continue }
+            let window = target["window"]?.numberValue.map { UInt32(windowID: $0) }
+            var pid = waits.lazy.compactMap { $0.pid(for: app) }.first
+            if pid == nil { pid = await resolve(app) }
+            asked.append(SettlingWindows.Asked(query: app, pid: pid, window: window))
+        }
+        return asked
+    }
+
+    /// Deals with the windows that are still settling before `request` is handled. One that acts
+    /// ends the wait of the action before it on its connection, those of the same agent's in what
+    /// it acts on, and with real input those that used it. One that reads waits until what it
+    /// reads has settled, whoever acted there, or, when it names no app, until the agent's own
+    /// have; only real input waits for the front and the like to be given back too. Returns the
+    /// action whose effect may still be on its way where the request acts.
+    func makeWay(for request: RPCRequest, context: RequestContext) async -> Unsettled? {
+        let timing = timing(of: request)
+        let (own, all) = (context.connection.settling, settling.waits)
+        let recent = timing == .acts ? settling.ended : []
+        guard timing != .apart, own != nil || !all.isEmpty || !recent.isEmpty else { return nil }
+        let asked = await asked(by: request, knownFrom: [own].compactMap(\.self) + all + recent.reversed())
+        let owner = context.caller.instanceKey
+        func isAsked(_ wait: SettlingWait) -> Bool {
+            asked.isEmpty ? wait.owner == owner : asked.contains(where: wait.isIn)
+        }
+        if timing == .acts {
+            let forRealInput = Self.asksForRealInput(request)
+            var ending: [SettlingWait] = []
+            if let own { ending.append(own) }
+            for wait in all where wait.owner == owner && wait !== own {
+                if isAsked(wait) || (forRealInput && wait.usesRealInput) { ending.append(wait) }
+            }
+            ending.forEach { $0.cut(forRealInput: forRealInput) }
+            for wait in ending {
+                if forRealInput { await wait.ended() } else { await wait.readable() }
+            }
+            let there = ending.filter { isAsked($0) || !$0.hasPlace } + recent.filter { $0.owner == owner && isAsked($0) }
+            return Unsettled.last(of: there.compactMap(\.unsettled))
+        }
+        var waits = all.filter(isAsked)
+        if let own, !own.hasPlace, !waits.contains(where: { $0 === own }) { waits.append(own) }
+        if timing == .waits { waits.forEach { $0.hurry() } }
+        for wait in waits { await wait.readable() }
+        return nil
     }
 
     public func handle(_ request: RPCRequest, context: RequestContext) async -> RPCResponse {
-        let started = Date()
+        let started = context.taken ?? Date()
         var context = context
         context.request = request.id
+        context.query = PolicyEnforcer.targetApp(of: request)
+        let handled = context
+        context.concluded = { [observer] line in
+            guard let observer else { return }
+            Task { await observer.didConclude(request, context: handled, line: line) }
+        }
         let response = await respond(to: request, context: context)
         let milliseconds = Int(Date().timeIntervalSince(started) * 1000)
         await observer?.didHandle(request, context: context, response: response, started: started, milliseconds: milliseconds)
@@ -247,25 +261,9 @@ public final class Router: @unchecked Sendable {
         #endif
     }
 
-    /// Whether a request starts or uses live mode: `live.start`, or params with `live: true`.
-    static func asksForLive(_ request: RPCRequest) -> Bool {
-        request.method == LiveStartMethod.name || request.params?["live"]?.boolValue == true
-    }
-
     /// Whether a request asks for the real mouse or keyboard: params with `real: true`.
     static func asksForRealInput(_ request: RPCRequest) -> Bool {
         request.params?["real"]?.boolValue == true
-    }
-
-    /// Makes the connection a live session the first time, telling the observer now and again
-    /// when the connection closes.
-    private func startLiveSession(_ context: RequestContext) async {
-        guard context.connection.becomeLive() else { return }
-        await observer?.liveSession(started: true, asked: context.askedForLive, context: context)
-        guard let observer else { return }
-        context.connection.whenClosed {
-            Task { await observer.liveSession(started: false, asked: false, context: context) }
-        }
     }
 
     private func respond(to request: RPCRequest, context: RequestContext) async -> RPCResponse {
@@ -284,19 +282,6 @@ public final class Router: @unchecked Sendable {
         }
         if entry.requiresPairing, let refusal = await observer?.refusal(for: request, context: context) {
             return RPCResponse(id: request.id, error: refusal)
-        }
-        var context = context
-        if entry.requiresPairing, Self.asksForLive(request) {
-            if !(await gate.isLiveApproved(context.caller)) {
-                context.askedForLive = true
-                guard await gate.requestLiveApproval(for: context.caller) else {
-                    return RPCResponse(id: request.id, error: RPCError(
-                        code: RPCErrorCode.pairingDenied,
-                        message: "\(context.caller.displayName) isn't allowed to use live mode: the user declined, or didn't answer the prompt within 2 minutes. Starting a live session again asks again."
-                    ))
-                }
-            }
-            await startLiveSession(context)
         }
         do {
             return RPCResponse(id: request.id, result: try await entry.handler(request.params, context))

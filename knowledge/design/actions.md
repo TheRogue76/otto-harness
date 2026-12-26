@@ -1,7 +1,7 @@
 ---
 type: Design
 title: Actions, safety rules and the MCP server
-description: How agents act on apps (AX first, background keys second, real mouse and keyboard last with guard rails), how targets are chosen, what an action reports back, the focus, typing and real-input guards, key combinations on any keyboard layout, stops, drags into other windows, menu bar extras, and the MCP tools.
+description: How agents act on apps (AX first, background keys second, real mouse and keyboard last with guard rails), how targets are chosen, what an action reports back and when, who waits for its window, the focus, typing and real-input guards, key combinations on any keyboard layout, stops, drags into other windows, menu bar extras, and the MCP tools.
 tags: [design, m2, m3, actions, real-input, safety, mcp]
 status: stable
 generated: { by: claude-code/claude-opus-5-5, at: 2026-10-06T19:15:00Z }
@@ -15,6 +15,13 @@ sources:
   - id: s4
     resource: /research/s4-background-input.md
     title: "S4: background input"
+  - id: one-timing
+    resource: "Step 4 of 3.0 on the development Mac (macOS 27.2), on mains, 26 December 2026: the dev helper built from 2707387 and then from the step's branch; each call 20 times, 1.2 s apart, on the test app and on a page in a throwaway Chrome, as commands and through one open `otto mcp`; `flows/fixture` three times each; real clicks as separate commands with the app in front read every 20 ms"
+    title: The one timing, before and after
+  - id: linux-timing
+    resource: "The Linux half of step 4 of 3.0, 26 December 2026: debug builds of 07a5707 and of the finished change, each with its own helper, in a private headless Sway desktop on Ubuntu; the GTK 4 fixture and a local page in a throwaway Chrome; `otto` as commands and one open `otto mcp`"
+    title: Linux, before and after
+    author: claude-code/claude-opus-5-6
 ---
 
 # Commands
@@ -29,7 +36,7 @@ sources:
 | `window <activate\|move\|resize\|minimize\|restore\|fullscreen\|exit-fullscreen\|close>` | `window` | Window management |
 | `launch App [--open file-or-url] [--arg] [--env K=V] [--activate] [--appearance light\|dark] [--language fr] [--locale fr_FR]` | `launch` | Start an app (background by default) and wait for its first window; the presets apply to that app only, as launch arguments, so an app that's already running gets a `launchArgumentsIgnored` notice ([#22](https://github.com/TheRogue76/macos-harness/issues/22)); `--open` takes files and `scheme://` URLs, which a running browser opens in a new tab, so a page is one call ([#112](https://github.com/TheRogue76/macos-harness/issues/112)) |
 | `quit App [--force]` | `quit` | Ask it to quit; reports if it's stuck on "save changes?" |
-| `wait --text … [--gone]` | `wait` | Poll until an element appears or disappears |
+| `wait [--text …] [--gone]` | `wait` | Poll until an element appears or disappears, or, naming none, until the window holds still |
 | `click [--right] [--count 2]`, `hover [--dwell]`, `drag --to… [--to-app] [--to-window]`, `scroll --down/--up/--left/--right` | `pointer` (`action` = click, double-click, right-click, hover, drag, scroll; `to_app`, `to_window` for a drag into another window) | The mouse, on an element's visible center or a window-relative `--x --y`: clicks and scrolls try the background first, the rest use the real mouse |
 | `steps '[{press: {id: A}}, …]' -a App [--observe changes\|snapshot\|none]` | `steps` | Up to 64 steps in one call, written like a flow's steps, stopping at the first failure; reports each step and one observation |
 | `type --real`, `key --real` | `act` with `real: true` | Real keystrokes to the frontmost app |
@@ -127,12 +134,7 @@ keep the focused window.
    window is rather than trusting the mark made when it was resolved, and
    `collect` tries a failed scroll once more after a pause before stopping
    with `stuck`, after a user switching desktops stopped one mid-run
-   ([#51](https://github.com/TheRogue76/macos-harness/issues/51)). With `--no-diff` the gesture still goes
-   in the background but isn't judged or repeated (effect `unverifiable`),
-   except that a right-click still waits up to a second for its menu and
-   falls back when none opens; until 1.0 `--no-diff` meant the real mouse,
-   which took the user's cursor for agents that only wanted to skip the
-   report ([#38](https://github.com/TheRogue76/macos-harness/issues/38)). A right-click waits
+   ([#51](https://github.com/TheRogue76/macos-harness/issues/51)). A right-click waits
    until the user stops typing and takes a menu turn, because the menu it
    opens takes key focus until it closes.
 4. **Real input:** mouse and keyboard events posted at the HID level, so
@@ -233,37 +235,13 @@ Before acting:
 # What an action returns
 
 The performed step (`pressed button “7” (k10) via AX`), notices, then the
-changes. The helper waits for the window to settle (two identical reads,
-≥250 ms, ~2 s cap) and diffs content and state, not positions:
+changes that showed by the time it answered (see [when an action
+answers](#when-an-action-answers)). They are diffs of content and state,
+not positions:
 `~ k6 text "79" → "797"`, `+ k45 sheet "save"`, `- k12 button "OK"`,
 `~ k53 checkbox "bold" off → on`. Windows that opened or closed are
-notices. `--no-diff` skips all of this. Toggles (Format › Bold) flip, so
+notices. Toggles (Format › Bold) flip, so
 read the change rather than assume.
-
-`--quick` (MCP and flows: `quick`) shortens the wait for callers that
-check results themselves, as a flow's `expect` does. From just before the
-action the helper counts the app's own change events (AX notifications on
-the Mac, AT-SPI events on Linux), reads the window once they have paused
-(for 120 ms on the Mac, 50 ms on Linux) and once more if events arrived
-during that read. It replies then only when the read shows a change other
-than focus moving, in a window without web content; otherwise the wait
-above runs from that read. A press settles in about half the time. What it
-gives up is reach: a second change that lands a moment later isn't
-reported, where the usual wait reports one up to about 250 ms after the
-first. On the Mac only element actions use it so far; pointer actions and
-`menu-select` take the option and wait as usual. Without `quick` nothing
-listens to the app and the wait is what it always was. The reasons and the
-timings are in the [comparison with Skyfall](/research/skyfall-comparison.md),
-where the idea came from.
-
-`live` on an `act` or `menu-select` request gives up nothing instead:
-the helper answers with what the first read after the action shows and
-sends what the rest of the usual wait adds as notifications on the same
-connection. The next request that acts cuts that wait short; one that
-only reads (`snapshot`, `find`, `read`, `wait`) lets it finish reading
-first. It is how [otto live](/design/live.md) works, which has the
-details; the CLI has it as a hidden `--live` on the element commands for
-timing and in the hidden `otto live`, and MCP doesn't.
 
 When the tree shows no change, a Mac window's pixels are watched too, every
 150 ms: for 0.5 s, or until they changed and then held still, within the
@@ -278,13 +256,238 @@ effect was seen ([#11](https://github.com/TheRogue76/macos-harness/issues/11)):
 `confirmed` when the tree changed, a window opened or closed, or the pixels
 changed; `unverifiable` for keys, menu commands, hovers and scrolls that
 changed nothing in the tree (they can work without that: saving, copying,
-tooltips, moving content into view) and for `--no-diff`; `noChange` for the
-rest. When it isn't confirmed, `suggestion` names what to try next, fitted
+tooltips, moving content into view); `noChange` for the
+rest. An early reply never says `noChange`: with nothing to see yet it is
+`unverifiable`, and says that the action was sent and nothing has shown. When it isn't confirmed, `suggestion` names what to try next, fitted
 to the action and how it was sent; the text output prints both in place of
 the old "No visible change" line. Elements scrolled out of view aren't
 compared, so a press that changed one reads as `noChange`.
 
 What the action itself was for is checked first; see the next section.
+
+# When an action answers
+
+Since 3.0 there is one timing, for the command line, MCP and flows alike,
+with no option for another: **an action answers when its own outcome is
+known, and whoever reads the window waits for it to settle.** The model's
+own pauses are most of a session, so the wait costs least where nobody needs
+it. How it came about, with the measurements that chose the times, is in
+[otto live](/design/live.md).
+
+## The reply
+
+- What can be checked directly is checked before the reply: the value a
+  `set-value` left, the option a pop-up shows, the focus, the selection, the
+  window a `window` action was for. Text sent as keys or pasted is waited
+  for in its field while the field goes on changing, for up to a second, so
+  a press right after a long `type` doesn't overtake it. `choose-file` waits
+  until the dialog has closed.
+- Then the window is read once, 50 ms after the app's change notifications
+  pause, or after 120 ms when it posts none. On Linux a press waits for the
+  first change event as long as GTK takes to act on it, up to 300 ms, and
+  the rest 50 ms. The reply has what that read shows.
+- `effect` is what is known then: `confirmed` by the action's own result or
+  by a change, and otherwise `unverifiable`, with words that say it was sent
+  and nothing has shown yet. Never `noChange`, which only the settled window
+  can tell. For typed and pasted text a focus that moved isn't a change: the
+  field takes the focus before it takes the text.
+- `typedTextMissing` is in the reply when the field has taken something by
+  then and it isn't all of the text, and is checked again at the end.
+- `following` says that the window was still settling, and
+  `settledMilliseconds` when it was read; the command line prints `seen
+  after 131 ms`, where an action that waited says `settled in`.
+- Some actions answer once, because what they are for shows later: a
+  right-click with its menu's items, a hover, a long press, a swipe, a drag
+  into another window, a menu bar extra, and everything on a simulator or an Android device, whose screens
+  can't be watched for changes and whose taps take longer to show than the
+  short wait.
+
+## After the reply
+
+The action carries on settling its window in the helper, also when the
+command that sent it has ended and its connection is closed: reads of the
+tree until two in a row are the same and 250 ms have passed, for up to 2 s.
+**While the action has shown no effect** (the tree is the same but for the
+focus, no window opened or closed, and its own result wasn't confirmed) the
+reads go on until 0.9 s after it, with the window's pixels watched beside
+them where the tree is unchanged. That is as long as 2.4.0 took for such a
+window, and it catches a sheet that an app opens only after looking
+something up. For `key` and a click into a text field the focus is the
+effect. Then come, in this order:
+
+1. the last checks: whether the value was put back (`valueReverted`),
+   whether a window opened or closed or the app quit (`appQuit`);
+2. the clipboard, given back after a paste: at once when the field holds the
+   text or something other than the focus changed, and otherwise not before
+   0.5 s after the keys, since the app may not have read it yet;
+3. the last line, with the effect in the end. From here on the window may be
+   read;
+4. the front, given back after real input, which can wait for the user to
+   stop typing.
+
+What that adds goes to a caller that keeps its connection as `changes`
+notifications, which MCP gives with its next answer as `~` lines. A command
+on the command line has ended by then, and flows and `steps` don't take
+them, so there they are dropped. A last line that confirms what the reply
+couldn't gives `~ it took effect`. The journal has an entry of its own for a
+last line that says more than the reply did, or that nothing changed (see
+[the journal](/design/journal-and-policy.md)).
+
+**A client that doesn't read holds nothing up.** An MCP server reads its
+connection only while a call runs, and a socket's buffer on the Mac is 8 KB,
+less than one line of 40 changes. So each connection's lines are written by a
+thread of its own (`Outbox`) and the helper never waits for it. At most 32
+later lines wait; beyond that the oldest are left out, never an action's last
+if another can go, and the next line for the same action counts the changes
+they held in `moreChanges` and keeps their notices.
+
+## Who waits
+
+Each request does one of four things about windows still settling
+(`RequestTiming`):
+
+| Requests | What they do |
+| --- | --- |
+| `act`, `pointer`, `menu-select` | End the wait of the same agent's action before them, on the same connection or in the same app and window on any other |
+| `snapshot`, `find`, `read`, `collect`, `menu`, `tabs`, `windows`, `clipboard`, `wait`, and `window`, `launch`, `quit` | Wait until what they name has settled, whoever acted there |
+| `screenshot`, `record stop`, `wait` with nothing named | The same, and for the pixels too |
+| The rest | Nothing |
+
+- The helper keeps the windows still settling in one place
+  (`SettlingWindows`), so it holds between separate commands: `otto press`
+  and then `otto snapshot` gives the window after the press.
+- **What a wait covers** is the window acted on, the windows the action
+  opened, and the app when a read names no window. A read of another app, or
+  of a named window nothing acted on, doesn't wait. One that names no app
+  (`clipboard`, all `windows`) waits for the agent's own.
+- `window`, `launch` and `quit` wait though they act, because the window
+  they mean is the one the action before them leaves in front.
+- A read asks the action to skip its pixel watch; a picture doesn't.
+- A `window` action and a `launch` that started the app or opened something
+  leave their window settling too: a read after them waits until it holds
+  still.
+- Reads go on once the action's last line is out. Only a request for real
+  input also waits until the front has been given back.
+- No wait is longer than the settling itself, and none longer than 10 s. The
+  journal's duration includes it, and `waited` says how much it was.
+
+**`wait` with nothing named** looks for itself, whatever came before it: it
+reads the window, or the device's screen, until two reads in a row are the
+same at the same places, then its pixels for up to a second, and fails when
+the window is still changing at its timeout.
+
+## Something that isn't there yet
+
+An action ends the wait before it, so it may look for its element, its file
+dialog or its menu item in a window that is still changing. When that fails,
+because it isn't there, there are two of it, or it is disabled, one rule
+decides on the Mac and on Linux (`Unsettled.left(for:)`):
+
+- what is there but **disabled** is looked for after every change of the
+  window until 2 s after the last action, whatever that has shown and also when
+  its window has settled: a form that checks what it was given enables its
+  button only then, and may say "Checking…" first;
+- what is **missing** is looked for as long when nothing that follows from the
+  action before has shown. What the acted-on element itself holds doesn't say
+  that what follows has come, and nor does a control that turned disabled
+  (`Settle.hasConsequence`);
+- when something that follows had shown but the window hadn't settled, it waits
+  for the window to hold still and looks once more;
+- otherwise it fails at once.
+
+An element that can be used is found at the first look, so none of this slows
+an action that finds what it needs: a `set` and a `press` in one `do` took 390
+to 434 ms before the rule for disabled elements and 391 to 415 after, on the
+Mac's test app, medians of runs taken in turn. Looking up the app a request
+names takes about 20 ms, so it isn't done again for an app that a recent action
+named the same way and that still runs.
+
+Nothing has been done to the app when it looks again: finding is a step of
+its own (`locate`).
+
+## The front, with real input
+
+A step with the real mouse or keyboard gives the front back when its window
+has settled, after its reply, and once the user isn't typing; keys Otto posted
+itself don't count as theirs. When the same agent's next real-input step
+comes before that, on any connection, the target stays in front and the
+front is given back once, after the last one. A single command gives it back
+too, since the helper carries on after the command has ended.
+
+When the helper is quit from its menu it first ends every wait and lets the
+actions give back the clipboard and the front, for up to 3 s. A helper that is
+killed can't.
+
+## What holds where
+
+| | Mac | Linux | Simulators, Android |
+| --- | --- | --- | --- |
+| An action answers before its window has settled | yes | yes | no, it answers once |
+| Reads on the same connection wait | yes | yes | nothing to wait for |
+| Reads on other connections and from other commands wait | yes | yes, also for a portal's dialog | nothing to wait for |
+| 0.9 s for an action that has shown nothing | yes, its pixels too | yes, without its pixels | |
+| A second look for what isn't there or is disabled | yes | yes | no |
+| `window` and `launch` leave their window settling | yes | yes | |
+| `wait` with nothing named | yes | yes; the pixels where no permission is needed | yes |
+| `appQuit` | yes | yes | |
+| The front and the clipboard are given back after the reply | yes | the clipboard before it, the front never | |
+
+What is particular to Linux:
+
+- The reads go on until 200 ms after the first one rather than 250 ms after
+  the action, since GTK clicks a pressed button 250 ms late.
+- The wait begins just before the action is sent, and again once it has been.
+  A `set-value` or a menu choice takes several calls, and a read on another
+  connection would otherwise see it half done.
+- What a window that opened shows counts too, so a read of a new window waits
+  until it has filled in.
+- An element that isn't there at all fails at once after a settled window,
+  where it took 3 s before 3.0.
+- A dialog that a portal shows in a process of its own is followed with a wait
+  of its own, and `choose-file` finds one that is on its way.
+- Ordinary settling never takes a picture: on GNOME and KDE that can ask the
+  user, and it hides Otto's own windows for a moment. `wait` with nothing named
+  does where it needs no permission: on Sway, and elsewhere once screenshots
+  are allowed.
+- A pasted text stays on the clipboard for 300 ms, and up to 1 s when no app
+  has read it by then. The user's own is back before the reply.
+- Whose window a request names is looked up only while a window is settling,
+  and an app that doesn't give its name in 250 ms is passed over.
+
+## Measured
+
+Medians in milliseconds, worst in brackets, before (the 2.4.0 timing for
+commands, the early reply over MCP) and after:[^one-timing]
+
+| Call | Test app, before | after | Chrome, before | after |
+| --- | ---: | ---: | ---: | ---: |
+| `otto press` | 546 (573) | 276 (318) | 514 (575) | 326 (339) |
+| `otto set-value` | 558 (599) | 307 (321) | 549 (593) | 280 (347) |
+| `otto press`, then `otto snapshot` | 671 (690) | 570 (595) | 647 (678) | 549 (589) |
+| `press`, open MCP | 213 (227) | 212 (231) | 269 (288) | 270 (287) |
+| `set`, open MCP | 216 (229) | 219 (233) | 219 (248) | 222 (241) |
+| `press` and `look` in one `do` | 491 (512) | 509 (531) | 488 (677) | 492 (521) |
+
+A command takes about half the time, and MCP, which had the early reply
+already, is as it was. The fixture flows took 91 to 93 s where they took 98
+to 100: most of their time is reads, scrolling and real input. One real
+click as a command ended at 0.96 s and gave the front back at 1.22 s; four
+of them in a row brought the test app forward once and gave the front back
+once.
+
+On Linux, in a private Sway desktop, 10 times each, 1.2 s apart, the early
+reply everywhere before too, but nothing that waited for the window:[^linux-timing]
+
+| Call | GTK test app, before | after | Chrome, before | after |
+| --- | ---: | ---: | ---: | ---: |
+| `otto press` | 336 (337) | 337 (339) | 116 (117) | 117 (119) |
+| `otto set-value` (a field; a slider in Chrome) | 86 (87) | 87 (88) | 128 (133) | 131 (134) |
+| `otto press`, then `otto snapshot` | 362 (363) | 608 (610) | 168 (171) | 444 (448) |
+| `press`, open MCP | 321 (324) | 322 (323) | 102 (103) | 103 (105) |
+| `press` and `look` in one `do` | 346 (347) | 593 (597) | 403 (405) | 432 (435) |
+
+The replies are as fast as before. What a read costs more is the wait it was
+missing.
 
 # Checking the action's own result
 
@@ -318,11 +521,11 @@ on Linux is at the end of this section.
   - *unread*: password fields and values that can't be read, judged by the
     window alone.
 
-  All of this is known before a live action's early reply, which therefore
+  All of this is known before the action answers, so its reply
   says what the element holds, or fails. The value is read once more after
   the window settles, because a page can take a value and put its own back
-  a moment later. That adds a `valueReverted` notice, which a live action's
-  last line carries, and makes the effect `noChange`. It isn't an error: a
+  a moment later. That adds a `valueReverted` notice, which the
+  action's last later change carries, and makes the effect `noChange`. It isn't an error: a
   field that empties itself after taking its text (a tag field) did its
   work, and looks the same.
 - **What is as asked already is done.** `focus` on the element that has the
@@ -367,8 +570,9 @@ on Linux is at the end of this section.
   `dialogInFront` notice then names the sheet or dialog that has it. A
   window that comes forward passes the first look, so it costs nothing.
 
-The other `window` actions carry an effect too, read from the window 300 ms
-later: where it is, its size, minimized, full screen or gone.
+The other `window` actions carry an effect too, read from the window as soon
+as it is as asked, for up to 300 ms: where it is, its size, minimized, full
+screen or gone.
 
 What an element holds is left out of the journal: the failure message ends
 with it, and the journal keeps the message up to there.
@@ -815,7 +1019,7 @@ editing ends. The result says so with an `editing` notice (send `key tab` or
 `key return`) only when it may matter: the field holds the new text and
 nothing outside it changed. A label, a button or a list that reacted means
 the app took the value, and the notice is left out; a focus that moved isn't
-a reaction. A live action decides it at its early reply, and again when the
+a reaction. It is decided when the action answers, and again when the
 window has settled. Inline rename fields
 (Notes, Finder) select their text when editing starts, so typing replaces
 it; don't send ⌘A first, which can end the edit.
@@ -941,3 +1145,4 @@ way around Codex's socket block. Setup per host is in
 [^acceptance]: M2 acceptance run
 [^m3]: M3 acceptance run
 [^s4]: "S4: background input"
+[^one-timing]: The one timing, before and after

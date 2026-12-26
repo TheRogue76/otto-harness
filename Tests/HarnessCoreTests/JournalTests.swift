@@ -123,14 +123,18 @@ struct JournalTests {
         #expect(entry.notices == ["editing"])
     }
 
-    @Test func noDiffMeansNoChangeCount() {
-        var request = act("press", value: nil)
-        if case .object(var params) = request.params {
-            params["diff"] = .bool(false)
-            request = RPCRequest(id: 1, method: ActMethod.name, params: .object(params))
+    @Test func whatAnActionCameToAfterItsAnswerIsRecorded() {
+        let request = act("set-value", value: "secret")
+        func entry(_ line: LaterChanges) -> JournalEntry? {
+            Journal.entry(for: line, of: request, caller: caller, session: "s", at: Date())
         }
-        let entry = Journal.entry(for: request, response: pressed, caller: caller, session: "s", milliseconds: 1, at: Date())
-        #expect(entry.changes == nil)
+        #expect(entry(LaterChanges(request: 1, milliseconds: 400, done: true, effect: "confirmed")) == nil)
+        let back = Notice(kind: "valueReverted", message: "It holds “old” again.")
+        let reverted = entry(LaterChanges(request: 1, notices: [back], milliseconds: 400, done: true, effect: "noChange"))
+        #expect(reverted?.afterwards == "noChange" && reverted?.notices == ["valueReverted"] && reverted?.action == "set-value")
+        #expect(reverted?.value == nil && reverted?.params == nil)
+        let failed = entry(LaterChanges(request: 1, notices: [Notice(kind: "failed", message: "Gone.")], milliseconds: 400, done: true))
+        #expect(failed?.afterwards == "failed")
     }
 
     @Test func failuresKeepTheError() {

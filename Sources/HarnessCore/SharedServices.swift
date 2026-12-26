@@ -104,6 +104,27 @@ package enum Settle {
                 || previous.enabled != change.node.enabled || previous.selected != change.node.selected
         }
     }
+
+    /// Whether `changes` show something that follows from an action: an effect outside `own`, the refs
+    /// of the acted-on element and what is in it, other than elements that turned disabled. What the
+    /// element itself holds doesn't say that what follows has come, and an app that checks a text
+    /// disables its button until it has.
+    package static func hasConsequence(_ changes: [UIChange], besides own: Set<String> = []) -> Bool {
+        changes.contains { change in
+            if own.contains(change.node.ref) { return false }
+            guard change.kind == "changed", let previous = change.before else { return true }
+            let now = change.node
+            if previous.label != now.label || previous.value != now.value || previous.selected != now.selected { return true }
+            return previous.enabled != now.enabled && now.enabled != false
+        }
+    }
+
+    /// The same for what differs between two reads of a window.
+    package static func hasConsequence(
+        before: [(ref: String, node: UINode)], after: [(ref: String, node: UINode)], besides own: Set<String> = []
+    ) -> Bool {
+        hasConsequence(diff(before: before, after: after), besides: own)
+    }
 }
 
 /// Reads one element in full, or the whole window: its whole label and value, the text inside it

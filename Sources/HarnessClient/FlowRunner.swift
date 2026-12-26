@@ -273,14 +273,13 @@ public final class FlowRunner {
             actionResults.append(try caller.call(
                 ActMethod.self,
                 .init(
-                    target: target, element: selector, action: action, value: value, count: count, diff: true, real: real,
-                    quick: step.quick == true ? true : nil
+                    target: target, element: selector, action: action, value: value, count: count, real: real
                 ),
                 timeout: 60
             ))
         case let .menu(path, extras, real):
             let params = MenuSelectMethod.Params(
-                app: target.app, path: path, extras: extras ? true : nil, real: real ? true : nil, quick: step.quick == true ? true : nil
+                app: target.app, path: path, extras: extras ? true : nil, real: real ? true : nil
             )
             actionResults.append(try caller.call(MenuSelectMethod.self, params, timeout: 60))
         case let .window(action, x, y, width, height):
@@ -295,7 +294,7 @@ public final class FlowRunner {
                     toPoint: pointer.toPoint, toTarget: target.drop(app: pointer.toApp.map(resolve), window: pointer.toWindow),
                     modifiers: pointer.modifiers, dx: pointer.dx, dy: pointer.dy,
                     hold: pointer.hold ?? 0.3, duration: pointer.duration ?? (pointer.action == .swipe ? 0.3 : 0.6),
-                    real: pointer.real ? true : nil, quick: step.quick == true ? true : nil
+                    real: pointer.real ? true : nil
                 ),
                 timeout: 60
             ))
@@ -555,7 +554,7 @@ public final class FlowRunner {
         }
         let time = step.status == .skipped && step.milliseconds == 0 ? "" : "  (\(step.milliseconds) ms)"
         let detail = step.message.map { "\n      \($0)" } ?? ""
-        let unseen = !step.isUnseen ? "" : step.effect == "noChange" ? "  sent, but no change seen" : "  sent, can't tell whether it worked"
+        let unseen = !step.isUnseen ? "" : step.effect == "noChange" ? "  sent, but no change seen" : "  sent, no effect seen yet"
         return "\(mark) \(step.phase) \(step.index)  \(step.summary)\(time)\(unseen)\(detail)"
     }
 }

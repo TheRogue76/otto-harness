@@ -274,15 +274,23 @@ final class Fixture {
     }
 }
 
-g_set_prgname("harness-fixture")
-g_set_application_name("Harness Fixture")
-let application = gtk_application_new("io.github.therogue76.HarnessFixture", GApplicationFlags(rawValue: 1 << 5))!
+/// The name `--named=` gives a second copy, so that it is an app of its own.
+let otherName = CommandLine.arguments.first { $0.hasPrefix("--named=") }.map { String($0.dropFirst("--named=".count)) }
+g_set_prgname(otherName.map { $0.lowercased() } ?? "harness-fixture")
+g_set_application_name(otherName ?? "Harness Fixture")
+let application = gtk_application_new("io.github.therogue76.\(otherName ?? "HarnessFixture")", GApplicationFlags(rawValue: 1 << 5))!
 var fixture: Fixture?
+var late: Late?
 var controls: Controls?
 on(UnsafeMutableRawPointer(application), "activate") {
     if Controls.isAsked {
         controls = Controls()
         controls?.show(in: OpaquePointer(application))
+        return
+    }
+    if Late.isAsked {
+        late = Late()
+        late?.show(in: OpaquePointer(application))
         return
     }
     if CommandLine.arguments.contains("--lists") { return ListsPage.show(in: OpaquePointer(application)) }

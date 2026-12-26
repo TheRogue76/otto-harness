@@ -12,6 +12,7 @@ final class PortalClipboard: Sendable {
         var types: [String] = []
         var known = false
         var owner = false
+        var wasRead = false
         var serving: [String: Data] = [:]
         var handler: UUID?
     }
@@ -65,6 +66,7 @@ final class PortalClipboard: Sendable {
             return
         }
         UnixPipe.writeAll(data, to: reply.fds[index])
+        state.withLock { $0.wasRead = true }
         _ = try? await connection.call(Portal.destination, path, Self.interface, "SelectionWriteDone", [.objectPath(session), .uint32(serial), .boolean(true)])
     }
 
@@ -82,6 +84,9 @@ final class PortalClipboard: Sendable {
 
     /// Whether what the harness last put on the clipboard is still there.
     var ownsSelection: Bool { state.withLock { $0.owner } }
+
+    /// Whether any program has read what the harness last put on the clipboard.
+    var wasRead: Bool { state.withLock(\.wasRead) }
 
     /// What's on the clipboard in one type, or nil when it isn't offered.
     func read(_ mime: String) async throws -> Data? {
@@ -103,6 +108,7 @@ final class PortalClipboard: Sendable {
         state.withLock { state in
             state.serving = items
             state.owner = true
+            state.wasRead = false
             state.types = items.keys.sorted()
         }
         _ = try await connection.call(

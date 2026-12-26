@@ -52,7 +52,7 @@ check "acting there is refused with error 1006" grep -q '"code" : 1006' "$OUT/cl
 check "…after waiting about 5 s for the claim to end" between 4 9 "$waited"
 check "…naming who works there" grep -q 'Demo Agent · demo-project is working in' "$OUT/claimed.json"
 sleep "$(python3 -c "print(max(0, 31 - ($(now) - $claimed)))")"
-check "once the claim lapses, acting works" $H press --id increment-button -a "$FIXTURE" --no-diff
+check "once the claim lapses, acting works" $H press --id increment-button -a "$FIXTURE"
 check "and this session's claim now refuses the made-up one" bash -c "! $H spike claim-demo $fixture"
 
 echo "== Keys and menu commands in another session's window"
@@ -68,8 +68,8 @@ field=$($H find -a TextEdit -w "$mine" --role textarea | awk 'NR == 2 { print $1
 $H spike claim-demo "$theirs" >/dev/null
 mcp_do "{\"app\":\"TextEdit\",\"window\":\"$mine\",\"lines\":\"key cmd+a\"}" > "$OUT/key.txt" 2>&1
 check "a key aimed at this session's window, which would land in theirs, is refused" grep -q 'would go to TextEdit' "$OUT/key.txt"
-check "a menu command acting on their focused window is refused" bash -c "! $H menu-select -a TextEdit Edit 'Select All' --no-diff"
-check "typing into a field of this session's own window works" $H type " ok" --into "$field" -a TextEdit -w "$mine" --no-diff
+check "a menu command acting on their focused window is refused" bash -c "! $H menu-select -a TextEdit Edit 'Select All'"
+check "typing into a field of this session's own window works" $H type " ok" --into "$field" -a TextEdit -w "$mine"
 check "…and their document is untouched" bash -c "$H find -a TextEdit -w $theirs --role textarea | grep -q '\"Theirs'"
 
 echo "== Taking turns with the mouse and keyboard"
@@ -87,9 +87,9 @@ $H click --right --role textarea -a TextEdit -w "$mine" > "$OUT/menu.txt" 2>&1
 copy=$(awk '/menuItem "Copy"/ { print $2; exit }' "$OUT/menu.txt")
 check "right-click lists the context menu as refs" test -n "$copy"
 sleep 5
-check "an item can still be chosen 5 s later" $H press "$copy" -a TextEdit -w "$mine" --no-diff
+check "an item can still be chosen 5 s later" $H press "$copy" -a TextEdit -w "$mine"
 started=$(now)
-$H click --id increment-button -a "$FIXTURE" --no-diff >/dev/null 2>&1
+$H click --id increment-button -a "$FIXTURE" >/dev/null 2>&1
 check "once the menu closed, the next click didn't wait for it" between 0 8 "$(python3 -c "print($(now) - $started)")"
 
 echo "== Cleaning up"
@@ -97,7 +97,7 @@ $H window close -a TextEdit -w "$theirs" >/dev/null 2>&1
 $H window close -a TextEdit -w "$mine" >/dev/null 2>&1
 sleep 1
 for button in $($H find Delete -a TextEdit --role button 2>/dev/null | awk '/DontSaveButton/ { print $1 }'); do
-  $H press "$button" -a TextEdit --no-diff >/dev/null 2>&1
+  $H press "$button" -a TextEdit >/dev/null 2>&1
 done
 [[ "$textedit_was_running" == 0 ]] && $H quit TextEdit >/dev/null 2>&1
 rm -f "$MINE" "$THEIRS"

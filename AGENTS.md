@@ -19,7 +19,7 @@ CLI: `doctor`, `apps`, `windows`, `snapshot`, `find`, `read`, `tabs`, `collect`,
 `select`, `scroll-to`, `increment`, `decrement`, `click`, `hover`, `drag`,
 `scroll`, `swipe`, `long-press`, `menu-select`, `window`, `launch`, `quit`,
 `wait`, `steps`, `sim`, `android`, `build`, `journal`, `clipboard`, `record`,
-`flow`, `setup`, `permissions`, `stop`, `resume`, `mcp` (and hidden `spike` and `live`). Flows:
+`flow`, `setup`, `permissions`, `stop`, `resume`, `mcp` (and hidden `spike`). Flows:
 [format](knowledge/design/flows.md). Electron and Chromium apps, OCR:
 [design](knowledge/design/chromium-and-canvas.md). iOS Simulators:
 [design](knowledge/design/ios-simulator.md). Android:

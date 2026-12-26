@@ -479,6 +479,9 @@ private let window = WindowInfo(
         #expect(Lines.windowReply(result) == "A sheet is open.")
         result.notices = []
         #expect(Lines.windowReply(result) == "ok")
+        result.effect = "unverifiable"
+        result.following = true
+        #expect(Lines.windowReply(result).hasSuffix("sent; nothing has shown yet"))
     }
 
     @Test func findSaysWhereEachIs() {

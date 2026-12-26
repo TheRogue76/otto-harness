@@ -22,15 +22,16 @@ enum LinuxHandlers {
             let paired = await pairing.isApproved(context.caller)
             let stopped = await activity.isStopped(context.caller)
             let instance = await activity.instanceName(for: context.caller)
-            let liveAllowed = await pairing.isLiveAllowed(context.caller)
-            return CallerInfo(context.caller, paired: paired, stopped: stopped, instance: instance, liveAllowed: paired && liveAllowed)
+            return CallerInfo(context.caller, paired: paired, stopped: stopped, instance: instance)
         }
 
         @Sendable func actionContext(_ request: RequestContext) -> ActionContext {
             let caller = request.caller
             let name = caller.folder.map { "\(caller.displayName) · \($0)" } ?? caller.displayName
             let backgroundOnly = PolicyEnforcer.isBackgroundOnly(store: policy, restrictions: request.connection.restrictions)
-            return ActionContext(owner: caller.instanceKey, ownerName: name, backgroundOnly: backgroundOnly) { await activity.isStopped(caller) }
+            var acting = ActionContext(owner: caller.instanceKey, ownerName: name, backgroundOnly: backgroundOnly) { await activity.isStopped(caller) }
+            acting.unsettled = request.unsettled
+            return acting
         }
 
         router.register(HelloMethod.self) { _, context in
@@ -39,8 +40,6 @@ enum LinuxHandlers {
                 bundleIdentifier: bundleIdentifier, caller: await callerInfo(context)
             )
         }
-
-        router.register(LiveStartMethod.self) { _, context in LiveStartMethod.Result(asked: context.askedForLive) }
 
         router.register(DoctorMethod.self) { _, context in
             var report = DoctorMethod.Result(
@@ -122,9 +121,9 @@ enum LinuxHandlers {
         }
         router.register(ActMethod.self) { params, context in
             if params.target.androidDevice != nil { return try await AndroidService.act(params, context: actionContext(context)) }
-            return try await LiveAction.run(live: params.live, context: context) { live in
+            return try await EarlyReply.run(context: context) { early in
                 var acting = actionContext(context)
-                acting.live = live
+                acting.early = early
                 return try await LinuxDesktop.act(params, context: acting)
             }
         }
@@ -135,9 +134,9 @@ enum LinuxHandlers {
         }
         router.register(PointerMethod.self) { params, context in
             if params.target.androidDevice != nil { return try await AndroidService.pointer(params, context: actionContext(context)) }
-            return try await LiveAction.run(live: params.live, context: context) { live in
+            return try await EarlyReply.run(context: context) { early in
                 var acting = actionContext(context)
-                acting.live = live
+                acting.early = early
                 return try await LinuxDesktop.pointer(params, context: acting)
             }
         }
@@ -148,9 +147,9 @@ enum LinuxHandlers {
 
         router.register(MenuMethod.self) { params, _ in try await LinuxDesktop.menu(params) }
         router.register(MenuSelectMethod.self) { params, context in
-            try await LiveAction.run(live: params.live, context: context) { live in
+            try await EarlyReply.run(context: context) { early in
                 var acting = actionContext(context)
-                acting.live = live
+                acting.early = early
                 return try await LinuxDesktop.menuSelect(params, context: acting)
             }
         }
@@ -158,9 +157,17 @@ enum LinuxHandlers {
             if params.target.androidDevice != nil {
                 throw RPCError(code: RPCErrorCode.invalidParams, message: "An Android device has one screen and no windows to arrange; `window` is for desktop apps.")
             }
-            return try await LinuxDesktop.window(params, context: actionContext(context))
+            return try await EarlyReply.run(context: context) { early in
+                var acting = actionContext(context)
+                acting.early = early
+                return try await LinuxDesktop.window(params, context: acting)
+            }
         }
-        router.register(LaunchMethod.self) { params, _ in try await LinuxApps.launch(params) }
+        router.register(LaunchMethod.self) { params, context in
+            let launched = try await LinuxApps.launch(params)
+            LinuxApps.settle(launched, owner: context.caller.instanceKey)
+            return launched
+        }
         router.register(QuitMethod.self) { params, _ in try await LinuxApps.quit(params) }
         router.register(ClipboardMethod.self) { _, _ in try await LinuxClipboard.shared.read() }
         router.register(RecordStartMethod.self) { params, context in
@@ -172,12 +179,5 @@ enum LinuxHandlers {
         router.register(SimulatorMethod.self) { _, _ in
             throw RPCError(code: RPCErrorCode.failed, message: "iOS Simulators need macOS.")
         }
-    }
-
-    nonisolated static func desktopUnsupported(_ command: String) -> RPCError {
-        RPCError(
-            code: RPCErrorCode.failed,
-            message: "`\(command)` on Linux desktop apps isn't supported yet; apps, windows and `window`, launch, quit, snapshot, find, read, wait, menus, element actions, screenshots, the mouse and keyboard, clipboard and paste work on them, and everything works on Android targets (android:<device>)."
-        )
     }
 }

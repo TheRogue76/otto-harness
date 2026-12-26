@@ -352,12 +352,12 @@ enum ATSPITree {
     }
 
     /// A number as elements' values show it: a whole one that fits in 64 bits without a fraction,
-    /// any other, also an infinite one or NaN, as Swift writes it, with no more digits than one of
-    /// single precision has: Chrome gives 0.8 as 0.800000011920929.
+    /// one of single precision with no more digits than that has, since Chrome gives 0.8 as
+    /// 0.800000011920929, and any other as someone would write it.
     static func decimal(_ number: Double) -> String {
         if let whole = Int64(exactly: number) { return String(whole) }
         let single = Float(number)
-        return Double(single) == number ? String(single) : String(number)
+        return Double(single) == number ? String(single) : number.plain
     }
 
     /// The paths of the elements whose text only their Text interface has: ones of no particular

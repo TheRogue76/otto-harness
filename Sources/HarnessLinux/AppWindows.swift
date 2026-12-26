@@ -29,10 +29,7 @@ struct AppWindows: Equatable {
     /// The windows and focus the items of the app on `bus` show. A focused element in the active
     /// window wins over others; without one, a focused element counts only when it's the only one.
     init(items: [ATSPIItem], bus: String) {
-        let showingKnown = items.contains { $0.states.contains(.showing) }
-        let shown = items.filter { item in
-            Self.isWindow(item) && (!showingKnown || item.states.contains(.showing) || item.states.contains(.iconified))
-        }
+        let shown = Self.shown(items)
         windows = shown.filter { !$0.name.isEmpty }.map { Window(id: LinuxDesktop.windowID(bus: bus, path: $0.path), path: $0.path, title: $0.name) }
         let byPath = Dictionary(items.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
         let shownPaths = Set(shown.map(\.path))
@@ -43,6 +40,19 @@ struct AppWindows: Equatable {
         let chosen = focused.first { $0.1.states.contains(.active) } ?? (focused.count == 1 ? focused[0] : nil)
         focus = chosen?.0
         focusWindow = chosen?.1.path
+    }
+
+    /// The windows that are showing or minimized, titled or not.
+    private static func shown(_ items: [ATSPIItem]) -> [ATSPIItem] {
+        let showingKnown = items.contains { $0.states.contains(.showing) }
+        return items.filter { item in
+            isWindow(item) && (!showingKnown || item.states.contains(.showing) || item.states.contains(.iconified))
+        }
+    }
+
+    /// The ids of the windows of the app on `bus` that are showing or minimized, titled or not.
+    static func shown(_ items: [ATSPIItem], bus: String) -> Set<UInt32> {
+        Set(shown(items).map { LinuxDesktop.windowID(bus: bus, path: $0.path) })
     }
 
     /// Whether an item is one of its app's windows.

@@ -36,10 +36,14 @@ public final class HarnessConnection {
     private var queued: [RPCNotification] = []
     /// How long `call` waits when it isn't told, in seconds; nil waits forever.
     var patience: TimeInterval?
+    /// Whether notifications that arrive while a response is awaited are kept for
+    /// `nextNotification` and `takeQueuedNotifications`; otherwise they are dropped.
+    var keepsNotifications = false
     /// The id of the request sent last.
     public private(set) var lastRequestID: Int?
-    /// The helper's version, once it has said hello.
+    /// The helper's version and its protocol's, once it has said hello.
     private var helperVersion: String?
+    private var helperProtocol: Int?
 
     init(location: HelperLocation, socket: LineSocket) {
         self.location = location
@@ -191,7 +195,7 @@ public final class HarnessConnection {
         guard response.id == id else {
             throw HarnessClientError.protocolError("response id \(String(describing: response.id)) for request \(id)")
         }
-        if let error = response.error { throw error }
+        if let error = response.error { throw mismatch(behind: error, of: M.name) ?? error }
         guard let result = response.result else {
             throw HarnessClientError.protocolError("response has neither result nor error")
         }
@@ -199,7 +203,8 @@ public final class HarnessConnection {
     }
 
     /// The next response on the connection, waiting until `deadline` (nil waits forever); when
-    /// that passes, request `id` counts as abandoned. Notifications that come first are queued.
+    /// that passes, request `id` counts as abandoned. Notifications that come first are
+    /// queued, or dropped (see `keepsNotifications`).
     private func readResponse(to id: Int, until deadline: Date?) throws -> RPCResponse {
         while true {
             let line: Data
@@ -210,7 +215,7 @@ public final class HarnessConnection {
                 throw SocketError.timedOut
             }
             if let notification = Self.notification(in: line) {
-                queued.append(notification)
+                if keepsNotifications { queued.append(notification) }
                 continue
             }
             return try HarnessJSON.decoder.decode(RPCResponse.self, from: line)
@@ -287,11 +292,35 @@ extension HarnessConnection {
         )
     }
 
+    /// The error to give in place of `error` when the helper couldn't read the request for `method`
+    /// because it is of another version; nil when it is of this one.
+    private func mismatch(behind error: RPCError, of method: String) -> RPCError? {
+        guard Self.isUnreadRequest(error), method != HelloMethod.name else { return nil }
+        if helperVersion == nil { _ = try? helloAnnouncingPairing(kind: "cli", note: { _ in }) }
+        guard let helperVersion, let helperProtocol else { return nil }
+        return Self.mismatch(helper: helperVersion, protocol: helperProtocol)
+    }
+
+    /// Whether an error is the helper's for a request whose shape it doesn't know.
+    static func isUnreadRequest(_ error: RPCError) -> Bool {
+        error.code == RPCErrorCode.invalidParams && error.message.hasPrefix("invalid params for ")
+    }
+
+    /// The error for a helper of another version; nil for one of this version and protocol.
+    static func mismatch(helper: String, protocol helperProtocol: Int) -> RPCError? {
+        guard helper != HarnessVersion.string || helperProtocol != HarnessVersion.protocolVersion else { return nil }
+        let name = HarnessProduct.displayName
+        return RPCError(
+            code: RPCErrorCode.failed,
+            message: "The \(name) helper that is running is version \(helper), of another build than this one (\(HarnessVersion.string)), and couldn't read the request, so nothing was done. Restart \(name): quit it from its menu bar panel and try again, which starts the new one."
+        )
+    }
+
     /// Says hello to the helper as a client of `kind` and, if this agent isn't paired yet, gives
     /// `note` a line saying where the user approves it.
     public func helloAnnouncingPairing(kind: String, note: (String) -> Void) throws -> HelloMethod.Result {
         let hello = try call(HelloMethod.self, .init(clientVersion: HarnessVersion.string, clientKind: kind), timeout: 10)
-        helperVersion = hello.helperVersion
+        (helperVersion, helperProtocol) = (hello.helperVersion, hello.protocolVersion)
         if !hello.caller.paired {
             note("Waiting for you to allow “\(hello.caller.displayName)” in the \(HarnessProduct.displayName) prompt (up to 2 minutes)…")
         }

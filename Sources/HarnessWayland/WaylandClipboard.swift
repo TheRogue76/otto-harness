@@ -16,6 +16,7 @@ public final class WaylandClipboard: Sendable {
         var selection: UInt32?
         var source: UInt32?
         var cancelled = false
+        var wasRead = false
     }
 
     let connection: WaylandConnection
@@ -104,6 +105,7 @@ public final class WaylandClipboard: Sendable {
                 let mime = try event.string() ?? ""
                 let descriptor = try event.fd()
                 UnixPipe.writeAll(payload[mime] ?? Data(), to: descriptor)
+                self?.state.withLock { if $0.source == source { $0.wasRead = true } }
             case 1:
                 self?.state.withLock { if $0.source == source { $0.cancelled = true } }
             default:
@@ -117,6 +119,7 @@ public final class WaylandClipboard: Sendable {
             defer {
                 state.source = source
                 state.cancelled = false
+                state.wasRead = false
             }
             return state.source
         }
@@ -131,6 +134,9 @@ public final class WaylandClipboard: Sendable {
     public var ownsSelection: Bool {
         state.withLock { $0.source != nil && !$0.cancelled }
     }
+
+    /// Whether any program has read what this connection last put on the clipboard.
+    public var wasRead: Bool { state.withLock(\.wasRead) }
 
     /// Empties the clipboard.
     public func clear() async throws {

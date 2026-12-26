@@ -21,6 +21,9 @@ struct ControlsView: View {
     @State private var airplane = false
     @State private var color = "Red"
     @State private var chosen = "Nothing chosen"
+    @State private var isAskingToDelete = false
+    @State private var code = ""
+    @State private var isCodeChecked = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 24) {
@@ -85,12 +88,45 @@ struct ControlsView: View {
                 Button("Choose Picture…") { choose(asSheet: true, types: [.png]) }.accessibilityIdentifier("choose-picture-button")
                 Button("Choose Folder…") { choose(asSheet: true, folders: true) }.accessibilityIdentifier("choose-folder-button")
                 Button("Save As…") { save() }.accessibilityIdentifier("save-button")
+                Button("Delete Later…") { askToDeleteLater() }.accessibilityIdentifier("delete-button")
+                HStack {
+                    TextField("Code", text: $code).accessibilityIdentifier("code-field")
+                    Button("Send Code") { chosen = "Sent \(code)" }.disabled(!isCodeChecked).accessibilityIdentifier("send-button")
+                }
+                .onChange(of: code) { checkLater() }
                 Text(chosen).accessibilityIdentifier("chosen-value")
             }
             .frame(width: 300)
         }
         .padding(16)
-        .frame(width: 720, height: 560)
+        .frame(width: 720, height: 600)
+        .sheet(isPresented: $isAskingToDelete) {
+            VStack {
+                Text("Delete it?")
+                Button("Confirm") {
+                    chosen = "Deleted"
+                    isAskingToDelete = false
+                }
+                .accessibilityIdentifier("confirm-button")
+            }
+            .padding(24)
+        }
+    }
+
+    /// Lets the code be sent 0.7 s after it changed, as an app does that checks it first, and says
+    /// meanwhile that it is being checked.
+    private func checkLater() {
+        isCodeChecked = false
+        chosen = "Checking \(code)"
+        let asked = code
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
+            if asked == code { isCodeChecked = true }
+        }
+    }
+
+    /// Asks whether to delete, 0.6 s later, as an app does that has something to look up first.
+    private func askToDeleteLater() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { isAskingToDelete = true }
     }
 
     /// Opens an open panel, on the window or in one of its own.

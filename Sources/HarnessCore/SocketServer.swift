@@ -120,33 +120,34 @@ public final class SocketServer: Sendable {
     private func serve(_ connection: LineSocket) {
         let context = RequestContext(caller: identify(connection.fd))
         let state = context.connection
-        state.installNotificationSink { line in try? connection.writeLine(line) }
-        defer { state.close() }
+        let outbox = Outbox { line in (try? connection.writeLine(line)) != nil }
+        state.installNotificationSink { outbox.send($0) }
+        defer {
+            state.close()
+            outbox.close()
+        }
         log.info("connection from \(context.caller.displayName)")
         while let line = try? connection.readLine() {
+            let taken = Date()
             let decoded = Result { try HarnessJSON.decoder.decode(RPCRequest.self, from: line) }
-            if state.hasLiveAction {
-                let request = try? decoded.get()
-                if let request, router.waitsOutLiveWait(request.method) {
-                    block { await state.waitOutLiveAction() }
-                } else {
-                    let cut = request.map { !router.letsLiveWaitFinish($0.method) } ?? true
-                    let forRealInput = cut && request.map(Router.asksForRealInput) == true
-                    block { await state.endLiveAction(cut: cut, forRealInput: forRealInput) }
-                }
-            }
-            state.holdNotifications()
             let response: RPCResponse
             switch decoded {
             case .success(let request):
-                response = waitFor { await self.router.handle(request, context: context) }
+                response = waitFor {
+                    var context = context
+                    let arrived = ContinuousClock.now
+                    context.taken = taken
+                    context.unsettled = await self.router.makeWay(for: request, context: context)
+                    context.waited = ContinuousClock.now - arrived
+                    state.holdNotifications()
+                    return await self.router.handle(request, context: context)
+                }
             case .failure(let error):
                 response = RPCResponse(id: nil, error: RPCError(
                     code: RPCErrorCode.parseError, message: "could not parse request: \(error)"
                 ))
             }
-            guard let data = Self.encoded(response),
-                  (try? connection.writeLine(data)) != nil else { return }
+            guard let data = Self.encoded(response), outbox.respond(data) else { return }
             state.releaseNotifications()
         }
     }
@@ -164,16 +165,6 @@ public final class SocketServer: Sendable {
                 code: RPCErrorCode.internalError, message: "Couldn't encode the result: \(reason)."
             )))
         }
-    }
-
-    /// Blocks the calling thread until `work` finishes.
-    private func block(_ work: @escaping @Sendable () async -> Void) {
-        let done = DispatchSemaphore(value: 0)
-        Task {
-            await work()
-            done.signal()
-        }
-        done.wait()
     }
 
     /// Blocks the calling thread until `work` finishes.

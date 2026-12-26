@@ -25,7 +25,13 @@ public struct JournalEntry: Codable, Equatable, Sendable {
     public var changes: Int?
     public var notices: [String]?
     public var error: RPCError?
+    /// From `time` to the response.
     public var milliseconds: Int
+    /// How many of those the request waited for the window to settle after the action before it.
+    public var waited: Int?
+    /// Set on an entry that says what an action came to after its response, which has an entry of
+    /// its own before it: the effect it had in the end. Its notices are those that came later.
+    public var afterwards: String?
     /// The request's parameters, without typed or set text.
     public var params: JSONValue?
 
@@ -121,7 +127,8 @@ public enum JournalReader {
         let files = (try? FileManager.default.contentsOfDirectory(atPath: directory)) ?? []
         return files.filter { $0.hasSuffix(".jsonl") }.sorted(by: >).compactMap { file in
             let id = String(file.dropLast(".jsonl".count))
-            let entries = (try? self.entries(of: id, in: directory)) ?? []
+            let all = (try? self.entries(of: id, in: directory)) ?? []
+            let entries = all.filter { $0.afterwards == nil }
             guard let first = entries.first, let last = entries.last else { return nil }
             var apps: [String] = []
             for app in entries.compactMap(\.app) where !apps.contains(app) { apps.append(app) }

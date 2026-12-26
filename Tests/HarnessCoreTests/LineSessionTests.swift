@@ -26,14 +26,6 @@ private struct OpenGate: PairingGate {
     func requestApproval(for caller: CallerIdentity) async -> Bool { true }
 }
 
-/// A gate that pairs everyone and refuses live mode.
-struct NoLiveGate: PairingGate {
-    func isPaired(_ caller: CallerIdentity) async -> Bool { true }
-    func requestApproval(for caller: CallerIdentity) async -> Bool { true }
-    func isLiveApproved(_ caller: CallerIdentity) async -> Bool { false }
-    func requestLiveApproval(for caller: CallerIdentity) async -> Bool { false }
-}
-
 /// A gate that pairs no one.
 struct ClosedGate: PairingGate {
     func isPaired(_ caller: CallerIdentity) async -> Bool { false }
@@ -64,7 +56,7 @@ private let editorFocus = FocusMove(element: UINode(ref: "e122", role: "AXTextFi
 /// the focus and ends with no change seen; `x1` fails; `x2` matches nothing; `q1714` is from before
 /// the helper restarted; `z1` takes 3 s to answer; `u1` replies early and sends its change only
 /// when hurried or cut; anything else answers once.
-private func act(_ ref: String?, reply: LiveReply?) async throws -> ActionResult {
+private func act(_ ref: String?, reply: EarlyReply?) async throws -> ActionResult {
     switch ref {
     case "e1":
         reply?.reply(result(changes: [change("1")]))
@@ -73,19 +65,19 @@ private func act(_ ref: String?, reply: LiveReply?) async throws -> ActionResult
         try await Task.sleep(for: .milliseconds(50))
     case "s1":
         reply?.reply(result())
-        await reply?.sleep(for: .milliseconds(300))
-        reply?.send([change(reply?.isCut == true ? "cut" : "late")])
-        await reply?.sleep(for: .seconds(20), wakingWhenHurried: true)
+        await reply?.wait.sleep(for: .milliseconds(300))
+        reply?.send([change(reply?.wait.isCut == true ? "cut" : "late")])
+        await reply?.wait.sleep(for: .seconds(20), wakingWhenHurried: true)
     case "w1":
         reply?.reply(result())
-        await reply?.sleep(for: .milliseconds(300))
-        reply?.send([change(reply?.isCut == true ? "cut" : "late")])
-        await reply?.sleep(for: .milliseconds(500), wakingWhenHurried: true)
-        reply?.send([change(reply?.isHurried == true ? "hurried" : "watched")])
+        await reply?.wait.sleep(for: .milliseconds(300))
+        reply?.send([change(reply?.wait.isCut == true ? "cut" : "late")])
+        await reply?.wait.sleep(for: .milliseconds(500), wakingWhenHurried: true)
+        reply?.send([change(reply?.wait.isHurried == true ? "hurried" : "watched")])
     case "h1":
         reply?.reply(result())
-        await reply?.sleep(for: .seconds(20))
-        reply?.send([change(reply?.isCut == true ? "cut" : "slept")])
+        await reply?.wait.sleep(for: .seconds(20))
+        reply?.send([change(reply?.wait.isCut == true ? "cut" : "slept")])
     case "n1":
         reply?.reply(result())
         return result(effect: "noChange")
@@ -107,8 +99,8 @@ private func act(_ ref: String?, reply: LiveReply?) async throws -> ActionResult
         throw RPCError(code: RPCErrorCode.notFound, message: RefAdvice.stale("q1714", of: "Fixture"))
     case "u1":
         reply?.reply(result())
-        await reply?.sleep(for: .seconds(20), wakingWhenHurried: true)
-        if reply?.isHurried == true || reply?.isCut == true { reply?.send([change("hurried")]) }
+        await reply?.wait.sleep(for: .seconds(20), wakingWhenHurried: true)
+        if reply?.wait.isHurried == true || reply?.wait.isCut == true { reply?.send([change("hurried")]) }
     case "z1":
         try await Task.sleep(for: .seconds(3))
     default:
@@ -136,7 +128,7 @@ private func screenshot(_ element: String?) throws -> ScreenshotMethod.Result {
 }
 
 /// A stand-in helper on a socket of its own, recording the requests it takes in `requests`:
-/// `live.start` (when it knows it), hello, apps, windows, snapshot, act, menu-select, pointer,
+/// hello, apps, windows, snapshot, act, menu-select, pointer,
 /// screenshot, read, wait and launch; `connected` is given each connection's descriptor. The apps
 /// `Gone` and `Broken` aren't running: `Gone` starts on `launch`, `Broken` fails to; `Empty` runs
 /// with no window and opens one on `launch`, `Closed` runs with none and opens none. Every app has
@@ -144,7 +136,7 @@ private func screenshot(_ element: String?) throws -> ScreenshotMethod.Result {
 /// labelled "Tab" and "New Tab" in `Tabs`, "New Tab" in `Browser`, none elsewhere, and fails in
 /// `Unsearchable`. `registerMore` adds the rest: what lists, tabs, menus, windows, the clipboard,
 /// recording and devices answer.
-func liveStandIn(
+func standIn(
     _ requests: Requests, gate: any PairingGate = OpenGate(), connected: @escaping @Sendable (Int32) -> Void = { _ in }
 ) throws -> SocketServer {
     try startServer(requests, gate: gate, connected: connected)
@@ -305,14 +297,14 @@ private let refusals = [
 ]
 
 private func startServer(
-    _ requests: Requests, gate: any PairingGate = OpenGate(), knowsLiveStart: Bool = true, connected: @escaping @Sendable (Int32) -> Void = { _ in }
+    _ requests: Requests, gate: any PairingGate = OpenGate(), connected: @escaping @Sendable (Int32) -> Void = { _ in }
 ) throws -> SocketServer {
-    let router = Router(gate: gate)
+    let windows = SettlingWindows()
+    let router = Router(gate: gate, settling: windows)
     router.register(HelloMethod.self) { params, context in
         requests.record(HelloMethod.name, params)
         let caller = CallerInfo(
-            displayName: context.caller.displayName, identityKey: context.caller.key, paired: true, chain: [],
-            liveAllowed: await gate.isLiveApproved(context.caller)
+            displayName: context.caller.displayName, identityKey: context.caller.key, paired: true, chain: []
         )
         return HelloMethod.Result(helperVersion: HarnessVersion.string, protocolVersion: HarnessVersion.protocolVersion, bundleIdentifier: "test", caller: caller)
     }
@@ -340,12 +332,6 @@ private func startServer(
             return WindowsMethod.Result(windows: [window] + (1...11).map { titled(UInt32(10 + $0), "Window number \($0) with a long title to cut") })
         default:
             return WindowsMethod.Result(windows: [window])
-        }
-    }
-    if knowsLiveStart {
-        router.register(LiveStartMethod.self) { params, context in
-            requests.record(LiveStartMethod.name, params)
-            return LiveStartMethod.Result(asked: context.askedForLive)
         }
     }
     router.register(LaunchMethod.self) { params, _ in
@@ -376,18 +362,18 @@ private func startServer(
     }
     router.register(ActMethod.self) { params, context in
         requests.record(ActMethod.name, params)
-        return try await LiveAction.run(live: params.live, context: context) { reply in try await act(params.element?.ref, reply: reply) }
+        return try await EarlyReply.run(context: context, in: windows) { reply in try await act(params.element?.ref, reply: reply) }
     }
     router.register(MenuSelectMethod.self) { params, context in
         requests.record(MenuSelectMethod.name, params)
-        return try await LiveAction.run(live: params.live, context: context) { reply in
+        return try await EarlyReply.run(context: context, in: windows) { reply in
             reply?.reply(result())
             return result()
         }
     }
     router.register(PointerMethod.self) { params, context in
         requests.record(PointerMethod.name, params)
-        return try await LiveAction.run(live: params.live, context: context) { reply in
+        return try await EarlyReply.run(context: context, in: windows) { reply in
             reply?.reply(result())
             return result()
         }
@@ -438,6 +424,9 @@ private func startServer(
             }
             let node = UINode(ref: "o1", role: "OCRText", label: "Total", value: "Total 42", hit: Point(x: 111, y: 61))
             return WaitMethod.Result(satisfied: true, node: node, window: window, milliseconds: 300)
+        }
+        if params.element.isEmpty {
+            return WaitMethod.Result(satisfied: params.target.app != "Restless", node: nil, window: window, milliseconds: 300)
         }
         if params.element.text == "Slow" {
             try await Task.sleep(for: .seconds(3))
@@ -520,7 +509,6 @@ private func failedTimes(_ count: Int) -> String {
         let requests = Requests()
         let run = try await session(["press e1"], requests)
         #expect(run.lines == [#"= k1 text "0" → "1""#, #"~ k1 text "0" → "2""#])
-        #expect(requests.params(ActMethod.self).first?.live == true)
         #expect(run.succeeded)
         #expect(run.seconds < 10)
     }
@@ -566,7 +554,7 @@ private func failedTimes(_ count: Int) -> String {
         #expect(acts[2].element == ElementSelector(ref: "f1") && acts[2].value == "a\nb \"q\"")
         #expect(acts[3].element == nil && acts[3].value == "hi")
         #expect(acts[4].element == nil && acts[4].value == "return")
-        #expect(acts.allSatisfy { $0.live == true && $0.target == Target(app: "Fixture") })
+        #expect(acts.allSatisfy { $0.target == Target(app: "Fixture") })
     }
 
     @Test func aMenuPathReachesTheHelperSplit() async throws {
@@ -576,7 +564,6 @@ private func failedTimes(_ count: Int) -> String {
         let menu = try #require(requests.params(MenuSelectMethod.self).first)
         #expect(menu.path == ["File", "Save As…"])
         #expect(menu.app == "Fixture")
-        #expect(menu.live == true)
     }
 
     @Test func pointerLinesReachTheHelper() async throws {
@@ -593,7 +580,7 @@ private func failedTimes(_ count: Int) -> String {
         #expect(pointer[4].element == ElementSelector(ref: "e7") && pointer[4].dx == 0 && pointer[4].dy == -300)
         #expect(pointer[5].dx == 100 && pointer[5].dy == 0)
         #expect(pointer[6].element == ElementSelector(ref: "e1") && pointer[6].to == nil && pointer[6].toPoint == Point(x: 30.5, y: 40.5))
-        #expect(pointer.allSatisfy { $0.live == true && $0.diff && $0.quick == nil && $0.toTarget == nil && $0.modifiers.isEmpty })
+        #expect(pointer.allSatisfy { $0.toTarget == nil && $0.modifiers.isEmpty })
         #expect(pointer.map(\.target.window) == [nil, nil, 7, nil, nil, nil, 7])
     }
 
@@ -626,15 +613,17 @@ private func failedTimes(_ count: Int) -> String {
         let requests = Requests()
         let run = try await session(["wait", "press e1", "wait", "look"], requests)
         #expect(run.lines == ["= settled", #"= k1 text "0" → "1""#, #"~ k1 text "0" → "2""#, "= settled", #"= e0 window "Fixture" | e3 button "Add""#])
-        #expect(requests.methods == [SnapshotMethod.name, SnapshotMethod.name, ActMethod.name, SnapshotMethod.name])
+        #expect(requests.methods == [WaitMethod.name, ActMethod.name, WaitMethod.name, SnapshotMethod.name])
         #expect(run.seconds < 10)
     }
 
-    @Test func aBareWaitWatchesTheWindowUntilItIsStill() async throws {
+    @Test func aBareWaitHasTheHelperWatchTheWindow() async throws {
         let requests = Requests()
         let run = try await session(["window move 5,6", "wait"], requests)
         #expect(run.lines == ["= ok", "= settled"])
-        #expect(requests.methods == [WindowActionMethod.name, SnapshotMethod.name, SnapshotMethod.name])
+        #expect(requests.methods == [WindowActionMethod.name, WaitMethod.name])
+        let asked = try #require(requests.params(WaitMethod.self).first)
+        #expect(asked.element.isEmpty && !asked.gone && asked.timeout == 1)
     }
 
     @Test func aWaitForSecondsTakesThatLong() async throws {
@@ -673,56 +662,6 @@ private func failedTimes(_ count: Int) -> String {
         let run = try await sessionOneAtATime(["press x1", "look"])
         #expect(run.lines == ["! No element x1. Take a new listing.", #"= e0 window "Fixture" | e3 button "Add""#])
         #expect(run.succeeded)
-    }
-}
-
-/// What announcing a session to a stand-in helper did: the notes written, the error thrown and
-/// the requests the helper took.
-private func announce(gate: any PairingGate = OpenGate(), knowsLiveStart: Bool = true, liveAllowed: Bool?) async throws -> (notes: [String], error: RPCError?, methods: [String]) {
-    let requests = Requests()
-    let server = try startServer(requests, gate: gate, knowsLiveStart: knowsLiveStart)
-    defer { server.stop() }
-    let path = server.path
-    return try await withCheckedThrowingContinuation { continuation in
-        Thread {
-            continuation.resume(with: Result {
-                let connection = try HarnessConnection.connect(socketPath: path)
-                var notes: [String] = []
-                do {
-                    try LineSession.announce(on: connection, name: "Test Agent", liveAllowed: liveAllowed) { notes.append($0) }
-                    return (notes, nil, requests.methods)
-                } catch let error as RPCError {
-                    return (notes, error, requests.methods)
-                }
-            })
-        }.start()
-    }
-}
-
-@Suite struct LiveAnnouncementTests {
-    @Test func aSessionAnnouncesItself() async throws {
-        let announced = try await announce(liveAllowed: true)
-        #expect(announced.methods == [LiveStartMethod.name])
-        #expect(announced.notes.isEmpty)
-        #expect(announced.error == nil)
-    }
-
-    @Test func itSaysItWaitsWhenLiveModeIsNotAllowedYet() async throws {
-        let announced = try await announce(liveAllowed: false)
-        #expect(announced.notes == ["Waiting for you to allow live mode for “Test Agent” in the \(HarnessProduct.displayName) prompt (up to 2 minutes)…"])
-        #expect(announced.error == nil)
-    }
-
-    @Test func aRefusalStopsTheSession() async throws {
-        let announced = try await announce(gate: NoLiveGate(), liveAllowed: false)
-        #expect(announced.error?.code == RPCErrorCode.pairingDenied)
-        #expect(announced.error?.message.contains("isn't allowed to use live mode") == true)
-    }
-
-    @Test func aHelperThatDoesNotKnowLiveStartIsLetBe() async throws {
-        let announced = try await announce(knowsLiveStart: false, liveAllowed: nil)
-        #expect(announced.error == nil)
-        #expect(announced.notes.isEmpty)
     }
 }
 

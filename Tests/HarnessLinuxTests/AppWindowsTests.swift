@@ -52,6 +52,7 @@ struct AppWindowsTests {
         let windows = AppWindows(items: [mainWindow, tooltip, toolTipRole, hidden, minimized, nested], bus: Self.bus)
         #expect(windows.windows.map(\.title) == ["Fixture", "Small"])
         #expect(windows.windows.map(\.id) == [id("/w1"), id("/w5")])
+        #expect(AppWindows.shown([mainWindow, tooltip, toolTipRole, hidden, minimized, nested], bus: Self.bus) == [id("/w1"), id("/t"), id("/w5")])
     }
 
     @Test func findsTheFocusInTheActiveWindow() {

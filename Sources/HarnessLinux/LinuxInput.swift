@@ -15,18 +15,23 @@ extension LinuxDesktop {
         if context.backgroundOnly {
             throw PolicyEnforcer.backgroundOnly("step needs the real mouse, which it doesn't use")
         }
-        let (compositor, place) = try await placedWindow(params.target, needs: params.action.rawValue)
-        try await context.claim(WindowClaims.key(window: place.info.id), place: "\(place.ref.name)'s window “\(place.info.title)”")
-        let before = try await tree(of: place, limit: 4000)
-        var (start, node) = try await point(params.element, or: params.point, in: place, tree: before)
+        if params.action == .drag, params.toTarget != nil {
+            throw RPCError(code: RPCErrorCode.failed, message: "Dragging into another window isn't supported on Linux yet.")
+        }
+        let (compositor, place, before, aim, drop) = try await lookingAgain(in: params.target, context: context) {
+            let (compositor, place) = try await placedWindow(params.target, needs: params.action.rawValue)
+            try await claim(place, context: context)
+            let before = try await tree(of: place, limit: 4000)
+            let aim = try await self.aim(params.element, or: params.point, in: place, tree: before)
+            let drop = params.action == .drag ? try await self.aim(params.to, or: params.toPoint, in: place, tree: before) : nil
+            return (compositor, place, before, aim, drop)
+        }
+        var (start, node) = try await point(aim, in: place)
         let shaper = TreeShaper(window: place.frame, maxNodes: 1, maxDepth: 0, ref: registrar(place))
         let name = node.map { ActionService.describe(shaper.makeNode($0, visible: $0.frame)) } ?? "the point \(Int(bounded: start.x)),\(Int(bounded: start.y))"
         var end: CGPoint?
-        if params.action == .drag {
-            if params.toTarget != nil {
-                throw RPCError(code: RPCErrorCode.failed, message: "Dragging into another window isn't supported on Linux yet.")
-            }
-            end = try await point(params.to, or: params.toPoint, in: place, tree: before).point
+        if let drop {
+            end = try await point(drop, in: place).point
             if let node, params.to != nil {
                 guard let moved = await pointInView(of: node, in: place) else {
                     throw RPCError(code: RPCErrorCode.failed, message: "\(name) went out of view when what to drag it to was scrolled into view, so nothing was dragged. They have to show at the same time.")
@@ -36,7 +41,9 @@ extension LinuxDesktop {
         }
         let modifiers = try xkbModifiers(KeyChord.modifiers(named: params.modifiers))
         let (token, waited) = try await context.takeTurn()
-        let changes = await watch(place, quick: params.quick, live: context.live != nil)
+        let changes = await watch(place)
+        let early = answersEarly(params.action) ? context.early : nil
+        beginWait(early?.wait, in: place, usingRealInput: true)
         let performed: String
         do {
             try await bringForward(place.placed!, of: place.ref.name, with: compositor)
@@ -94,12 +101,25 @@ extension LinuxDesktop {
             via: "virtual-pointer", notices: place.notices + [waited].compactMap { $0 }
         )
         result.screenPoint = point
-        var isCompared = false
-        if params.diff {
-            isCompared = await settle(&result, before: before, place: place, changes: changes, live: context.live) != nil
-        }
+        let isCompared = await settle(
+            &result, before: before, place: place, changes: changes, context: context, early: early, acted: node?.key?.base as? ATSPIKey,
+            focus: node.map { textRoles.contains($0.role) } == true ? .effect : .mention
+        ) != nil
         judge(&result, step: .pointer(params.action), compared: isCompared)
         return result
+    }
+
+    /// The roles of elements a click gives the focus to, to type into.
+    static let textRoles: Set<String> = ["AXTextField", "AXTextArea", "AXComboBox"]
+
+    /// Whether a pointer action answers before its window has settled. A right-click answers once,
+    /// with its menu's items, and so do those whose effect shows later: a hover, a long press and a
+    /// swipe.
+    static func answersEarly(_ action: PointerAction) -> Bool {
+        switch action {
+        case .click, .doubleClick, .scroll, .drag: true
+        case .rightClick, .hover, .longPress, .swipe: false
+        }
     }
 
     /// `key`, and `type` with real input: keys through the virtual keyboard into the window,
@@ -108,20 +128,22 @@ extension LinuxDesktop {
         if context.backgroundOnly {
             throw PolicyEnforcer.backgroundOnly("step needs the real keyboard, which it doesn't use")
         }
-        let (compositor, place) = try await placedWindow(params.target, needs: params.action.rawValue)
-        try await context.claim(WindowClaims.key(window: place.info.id), place: "\(place.ref.name)'s window “\(place.info.title)”")
-        let before = try await tree(of: place, limit: 4000)
-        var node: RawNode?
-        if let selector = params.element, !selector.isEmpty {
-            node = try await resolve(selector, in: place, tree: before)
+        let (compositor, place, before, node) = try await lookingAgain(in: params.target, context: context) {
+            let (compositor, place) = try await placedWindow(params.target, needs: params.action.rawValue)
+            try await claim(place, context: context)
+            let before = try await tree(of: place, limit: 4000)
+            guard let selector = params.element, !selector.isEmpty else { return (compositor, place, before, RawNode?.none) }
+            return (compositor, place, before, try await resolve(selector, in: place, tree: before))
         }
         let value = try ActionService.required(
             params.value, params.action == .key ? "key needs a combination, e.g. enter" : "\(params.action.rawValue) needs text"
         )
         let (token, waited) = try await context.takeTurn()
-        let changes = await watch(place, quick: params.quick, live: context.live != nil)
+        let changes = await watch(place)
+        beginWait(context.early?.wait, in: place, usingRealInput: true)
         let performed: String
         var receiver = TextReceiver.unknown
+        var field = (node?.key?.base as? ATSPIKey)?.path
         var notices = place.notices + [waited].compactMap { $0 }
         do {
             try await bringForward(place.placed!, of: place.ref.name, with: compositor)
@@ -130,7 +152,8 @@ extension LinuxDesktop {
             }
             if params.action != .key {
                 let items = (try? await ATSPI.items(of: place.app.bus, on: place.connection)) ?? []
-                receiver = TextReceiver(items: items, bus: place.app.bus, window: place.window.path, named: (node?.key?.base as? ATSPIKey)?.path)
+                receiver = TextReceiver(items: items, bus: place.app.bus, window: place.window.path, named: field)
+                field = field ?? AppWindows(items: items, bus: place.app.bus).focus
             }
             let input = try await compositor.input()
             defer { Task { await input.release() } }
@@ -150,7 +173,7 @@ extension LinuxDesktop {
                     let putBack = try await LinuxClipboard.shared.borrow(for: value) {
                         try await input.tap("v", modifiers: XKBKeymap.control)
                         try await input.flush()
-            await LinuxSession.shared.noteOwnInput()
+                        await LinuxSession.shared.noteOwnInput()
                     }
                     if !putBack {
                         notices.append(Notice(kind: "clipboardChanged", message: "The clipboard changed while pasting, so it wasn't put back."))
@@ -168,22 +191,45 @@ extension LinuxDesktop {
             throw error
         }
         await context.endTurn(token, holdingMenuWhile: nil)
+        if params.action != .key, receiver.showsText, let field {
+            await arrives(value, before: node?.value) { try? await tree(of: place, from: field, limit: 1).value }
+        }
         let shaper = TreeShaper(window: place.frame, maxNodes: 1, maxDepth: 0, ref: registrar(place))
         var result = ActionResult(
             app: place.ref, window: place.info, element: node.map { shaper.makeNode($0, visible: $0.frame) }, performed: performed,
             via: "virtual-keyboard", notices: notices
         )
-        var isCompared = false
-        if params.diff {
-            let after = await settle(&result, before: before, place: place, changes: changes, live: context.live)
-            isCompared = after != nil
-            if params.action != .key, receiver.showsText,
-               let notice = typedTextNotice(value, pasted: params.action == .paste, into: node, name: node.map { ActionService.describe(shaper.makeNode($0, visible: $0.frame)) } ?? "the field", after: after) {
-                result.notices.append(notice)
-            }
+        let name = node.map { ActionService.describe(shaper.makeNode($0, visible: $0.frame)) } ?? "the field"
+        let isPaste = params.action == .paste
+        let typed = params.action != .key && receiver.showsText ? value : nil
+        let after = await settle(
+            &result, before: before, place: place, changes: changes, context: context, early: context.early,
+            acted: field.map { ATSPIKey(bus: place.app.bus, path: $0) }, focus: params.action == .key ? .effect : .nothing
+        ) { early, tree in
+            if let notice = typedTextNotice(typed, pasted: isPaste, into: node, name: name, after: tree, changedOnly: true) { early.notices.append(notice) }
+        }
+        let isCompared = after != nil
+        if let notice = typedTextNotice(typed, pasted: isPaste, into: node, name: name, after: after) {
+            result.notices.append(notice)
         }
         judge(&result, step: .element(params.action), compared: isCompared)
         return result
+    }
+
+    /// Waits for a field to hold `text`, sent to it as keys, reading its value while it goes on
+    /// changing, for up to 1 s: until it has stayed the same for 150 ms, or for 120 ms when it never
+    /// changed from `before`. At once when it held the text already or its value can't be read.
+    static func arrives(_ text: String, before: String?, value: () async -> String?) async {
+        guard before?.contains(text) != true else { return }
+        let started = ContinuousClock.now
+        var last = before
+        var changed = started
+        while ContinuousClock.now - started < .seconds(1) {
+            guard let now = await value(), !now.contains(text) else { return }
+            if now != last { (last, changed) = (now, .now) }
+            if ContinuousClock.now - changed > .milliseconds(last == before ? 120 : 150) { return }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
     }
 
     /// Clicks a window-relative point with the real pointer, to give what's there focus.
@@ -225,17 +271,34 @@ extension LinuxDesktop {
         return (compositor, place)
     }
 
-    /// A window-relative point: the middle of the part of an element that shows, which is scrolled
-    /// into view first when none does, or the point given.
-    static func point(_ selector: ElementSelector?, or point: Point?, in place: Place, tree: RawNode) async throws -> (point: CGPoint, node: RawNode?) {
-        if let selector, selector.ocr == true {
-            return (try await recognizedPoint(selector, in: place), nil)
-        }
+    /// What the pointer is to go to, before anything is done to bring it into view.
+    enum Aim {
+        case element(RawNode)
+        case point(CGPoint)
+    }
+
+    /// The element or the window-relative point a pointer action names.
+    static func aim(_ selector: ElementSelector?, or point: Point?, in place: Place, tree: RawNode) async throws -> Aim {
+        if let selector, selector.ocr == true { return .point(try await recognizedPoint(selector, in: place)) }
         if let selector, !selector.isEmpty {
             let node = try await resolve(selector, in: place, tree: tree)
             guard let frame = node.frame, frame.width > 0, frame.height > 0 else {
                 throw RPCError(code: RPCErrorCode.failed, message: "That element has no size on screen, so there's nowhere to point at.")
             }
+            return .element(node)
+        }
+        guard let point else {
+            throw RPCError(code: RPCErrorCode.invalidParams, message: "Say where: an element (a ref, --text, --role or --id) or --x and --y.")
+        }
+        return .point(CGPoint(x: point.x, y: point.y))
+    }
+
+    /// Where to put the pointer in the window: the middle of the part of an element that shows,
+    /// which is scrolled into view first when none does, or the point given.
+    static func point(_ aim: Aim, in place: Place) async throws -> (point: CGPoint, node: RawNode?) {
+        switch aim {
+        case .point(let point): return (point, nil)
+        case .element(let node):
             if let shown = await pointInView(of: node, in: place) { return (shown, node) }
             if let key = node.key?.base as? ATSPIKey, let item = place.items.first(where: { $0.path == key.path }) {
                 try? await Element(bus: place.app.bus, item: item, connection: place.connection, name: "").scrollIntoView(in: place)
@@ -247,10 +310,6 @@ extension LinuxDesktop {
                 message: "\(ActionService.describe(shaper.makeNode(node, visible: nil))) is scrolled out of view and couldn't be brought into it, so the mouse wasn't used. Scroll what holds it first."
             )
         }
-        guard let point else {
-            throw RPCError(code: RPCErrorCode.invalidParams, message: "Say where: an element (a ref, --text, --role or --id) or --x and --y.")
-        }
-        return (CGPoint(x: point.x, y: point.y), nil)
     }
 
     /// The middle of the part of an element that shows now, in its window; nil when none does.

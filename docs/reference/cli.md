@@ -137,7 +137,8 @@ SUBCOMMANDS:
   launch                  Launch an app (in the background unless --activate) and wait for its
                           first window.
   quit                    Quit an app (asks it nicely unless --force).
-  wait                    Wait until an element appears (or with --gone, disappears).
+  wait                    Wait until an element appears (or with --gone, disappears), or, naming
+                          none, until the window has stopped changing.
   click                   Click an element or point: in the background when the window takes it,
                           else with the real mouse. Prefer `press` when the element has an AX
                           action.
@@ -434,7 +435,7 @@ OPTIONS:
 OVERVIEW: Press a button, checkbox, tab, menu button or any element with a press action (through
 AX; your cursor stays put).
 
-USAGE: otto press [<ref>] [--text <text>] [--role <role>] [--id <id>] [--exact] [--ocr] --app <app> [--window <window>] [--no-diff] [--quick] [--json]
+USAGE: otto press [<ref>] [--text <text>] [--role <role>] [--id <id>] [--exact] [--ocr] --app <app> [--window <window>] [--json]
 
 ARGUMENTS:
   <ref>                   Ref from snapshot or find, e.g. k12.
@@ -450,10 +451,6 @@ OPTIONS:
                           android:<device> for an Android emulator or phone.
   -w, --window <window>   Window ID from `windows`, or part of the window's title; defaults to the
                           focused window.
-  --no-diff               Don't wait for the UI to settle or report changes.
-  --quick                 Report what changed as soon as the app's own change events pause instead
-                          of waiting the full time; a change that lands a moment later isn't
-                          reported.
   --json                  Print JSON instead of text.
   --version               Show the version.
   -h, --help              Show help information.
@@ -465,7 +462,7 @@ OPTIONS:
 OVERVIEW: Set a field's text, a switch or checkbox (on or off), a slider, a stepper or a pop-up
 button.
 
-USAGE: otto set-value [<ref>] [--text <text>] [--role <role>] [--id <id>] [--exact] [--ocr] --value <value> --app <app> [--window <window>] [--no-diff] [--quick] [--json]
+USAGE: otto set-value [<ref>] [--text <text>] [--role <role>] [--id <id>] [--exact] [--ocr] --value <value> --app <app> [--window <window>] [--json]
 
 ARGUMENTS:
   <ref>                   Ref from snapshot or find, e.g. k12.
@@ -482,10 +479,6 @@ OPTIONS:
                           android:<device> for an Android emulator or phone.
   -w, --window <window>   Window ID from `windows`, or part of the window's title; defaults to the
                           focused window.
-  --no-diff               Don't wait for the UI to settle or report changes.
-  --quick                 Report what changed as soon as the app's own change events pause instead
-                          of waiting the full time; a change that lands a moment later isn't
-                          reported.
   --json                  Print JSON instead of text.
   --version               Show the version.
   -h, --help              Show help information.
@@ -497,7 +490,7 @@ OPTIONS:
 OVERVIEW: Type text at the cursor of the focused element (or --into a ref), without moving your
 cursor.
 
-USAGE: otto type <text> [--into <into>] [--real] --app <app> [--window <window>] [--no-diff] [--quick] [--json]
+USAGE: otto type <text> [--into <into>] [--real] --app <app> [--window <window>] [--json]
 
 ARGUMENTS:
   <text>                  The text to type.
@@ -510,10 +503,6 @@ OPTIONS:
                           android:<device> for an Android emulator or phone.
   -w, --window <window>   Window ID from `windows`, or part of the window's title; defaults to the
                           focused window.
-  --no-diff               Don't wait for the UI to settle or report changes.
-  --quick                 Report what changed as soon as the app's own change events pause instead
-                          of waiting the full time; a change that lands a moment later isn't
-                          reported.
   --json                  Print JSON instead of text.
   --version               Show the version.
   -h, --help              Show help information.
@@ -525,7 +514,7 @@ OPTIONS:
 OVERVIEW: Paste text at the cursor of the focused element (or --into a ref) through the clipboard,
 for apps that ignore typing; your clipboard is put back.
 
-USAGE: otto paste <text> [--into <into>] [--real] --app <app> [--window <window>] [--no-diff] [--quick] [--json]
+USAGE: otto paste <text> [--into <into>] [--real] --app <app> [--window <window>] [--json]
 
 ARGUMENTS:
   <text>                  The text to paste.
@@ -537,10 +526,6 @@ OPTIONS:
                           android:<device> for an Android emulator or phone.
   -w, --window <window>   Window ID from `windows`, or part of the window's title; defaults to the
                           focused window.
-  --no-diff               Don't wait for the UI to settle or report changes.
-  --quick                 Report what changed as soon as the app's own change events pause instead
-                          of waiting the full time; a change that lands a moment later isn't
-                          reported.
   --json                  Print JSON instead of text.
   --version               Show the version.
   -h, --help              Show help information.
@@ -552,7 +537,7 @@ OPTIONS:
 OVERVIEW: Send a key or shortcut to an app, e.g. return, esc, cmd+s, ⇧⌘N (letters and digits follow
 the current keyboard layout).
 
-USAGE: otto key <combo> [--real] --app <app> [--window <window>] [--no-diff] [--quick] [--json]
+USAGE: otto key <combo> [--real] --app <app> [--window <window>] [--json]
 
 ARGUMENTS:
   <combo>                 The key combination.
@@ -564,10 +549,6 @@ OPTIONS:
                           android:<device> for an Android emulator or phone.
   -w, --window <window>   Window ID from `windows`, or part of the window's title; defaults to the
                           focused window.
-  --no-diff               Don't wait for the UI to settle or report changes.
-  --quick                 Report what changed as soon as the app's own change events pause instead
-                          of waiting the full time; a change that lands a moment later isn't
-                          reported.
   --json                  Print JSON instead of text.
   --version               Show the version.
   -h, --help              Show help information.
@@ -578,7 +559,7 @@ OPTIONS:
 ```text
 OVERVIEW: Give an element keyboard focus.
 
-USAGE: otto focus [<ref>] [--text <text>] [--role <role>] [--id <id>] [--exact] [--ocr] --app <app> [--window <window>] [--no-diff] [--quick] [--json]
+USAGE: otto focus [<ref>] [--text <text>] [--role <role>] [--id <id>] [--exact] [--ocr] --app <app> [--window <window>] [--json]
 
 ARGUMENTS:
   <ref>                   Ref from snapshot or find, e.g. k12.
@@ -594,10 +575,6 @@ OPTIONS:
                           android:<device> for an Android emulator or phone.
   -w, --window <window>   Window ID from `windows`, or part of the window's title; defaults to the
                           focused window.
-  --no-diff               Don't wait for the UI to settle or report changes.
-  --quick                 Report what changed as soon as the app's own change events pause instead
-                          of waiting the full time; a change that lands a moment later isn't
-                          reported.
   --json                  Print JSON instead of text.
   --version               Show the version.
   -h, --help              Show help information.
@@ -609,7 +586,7 @@ OPTIONS:
 OVERVIEW: Select a row, tab or item, or with --option choose in a pop-up button, menu button or
 combo box.
 
-USAGE: otto select [<ref>] [--text <text>] [--role <role>] [--id <id>] [--exact] [--ocr] [--option <option>] --app <app> [--window <window>] [--no-diff] [--quick] [--json]
+USAGE: otto select [<ref>] [--text <text>] [--role <role>] [--id <id>] [--exact] [--ocr] [--option <option>] --app <app> [--window <window>] [--json]
 
 ARGUMENTS:
   <ref>                   Ref from snapshot or find, e.g. k12.
@@ -627,10 +604,6 @@ OPTIONS:
                           android:<device> for an Android emulator or phone.
   -w, --window <window>   Window ID from `windows`, or part of the window's title; defaults to the
                           focused window.
-  --no-diff               Don't wait for the UI to settle or report changes.
-  --quick                 Report what changed as soon as the app's own change events pause instead
-                          of waiting the full time; a change that lands a moment later isn't
-                          reported.
   --json                  Print JSON instead of text.
   --version               Show the version.
   -h, --help              Show help information.
@@ -642,7 +615,7 @@ OPTIONS:
 OVERVIEW: Answer an app's open file dialog with a file or folder, in the background where the
 dialog takes that.
 
-USAGE: otto choose-file <path> --app <app> [--window <window>] [--no-diff] [--quick] [--json]
+USAGE: otto choose-file <path> --app <app> [--window <window>] [--json]
 
 ARGUMENTS:
   <path>                  The file's path.
@@ -652,10 +625,6 @@ OPTIONS:
                           android:<device> for an Android emulator or phone.
   -w, --window <window>   Window ID from `windows`, or part of the window's title; defaults to the
                           focused window.
-  --no-diff               Don't wait for the UI to settle or report changes.
-  --quick                 Report what changed as soon as the app's own change events pause instead
-                          of waiting the full time; a change that lands a moment later isn't
-                          reported.
   --json                  Print JSON instead of text.
   --version               Show the version.
   -h, --help              Show help information.
@@ -666,7 +635,7 @@ OPTIONS:
 ```text
 OVERVIEW: Scroll an element into view.
 
-USAGE: otto scroll-to [<ref>] [--text <text>] [--role <role>] [--id <id>] [--exact] [--ocr] --app <app> [--window <window>] [--no-diff] [--quick] [--json]
+USAGE: otto scroll-to [<ref>] [--text <text>] [--role <role>] [--id <id>] [--exact] [--ocr] --app <app> [--window <window>] [--json]
 
 ARGUMENTS:
   <ref>                   Ref from snapshot or find, e.g. k12.
@@ -682,10 +651,6 @@ OPTIONS:
                           android:<device> for an Android emulator or phone.
   -w, --window <window>   Window ID from `windows`, or part of the window's title; defaults to the
                           focused window.
-  --no-diff               Don't wait for the UI to settle or report changes.
-  --quick                 Report what changed as soon as the app's own change events pause instead
-                          of waiting the full time; a change that lands a moment later isn't
-                          reported.
   --json                  Print JSON instead of text.
   --version               Show the version.
   -h, --help              Show help information.
@@ -696,7 +661,7 @@ OPTIONS:
 ```text
 OVERVIEW: Step a slider or stepper up.
 
-USAGE: otto increment [<ref>] [--text <text>] [--role <role>] [--id <id>] [--exact] [--ocr] [--count <count>] --app <app> [--window <window>] [--no-diff] [--quick] [--json]
+USAGE: otto increment [<ref>] [--text <text>] [--role <role>] [--id <id>] [--exact] [--ocr] [--count <count>] --app <app> [--window <window>] [--json]
 
 ARGUMENTS:
   <ref>                   Ref from snapshot or find, e.g. k12.
@@ -713,10 +678,6 @@ OPTIONS:
                           android:<device> for an Android emulator or phone.
   -w, --window <window>   Window ID from `windows`, or part of the window's title; defaults to the
                           focused window.
-  --no-diff               Don't wait for the UI to settle or report changes.
-  --quick                 Report what changed as soon as the app's own change events pause instead
-                          of waiting the full time; a change that lands a moment later isn't
-                          reported.
   --json                  Print JSON instead of text.
   --version               Show the version.
   -h, --help              Show help information.
@@ -727,7 +688,7 @@ OPTIONS:
 ```text
 OVERVIEW: Step a slider or stepper down.
 
-USAGE: otto decrement [<ref>] [--text <text>] [--role <role>] [--id <id>] [--exact] [--ocr] [--count <count>] --app <app> [--window <window>] [--no-diff] [--quick] [--json]
+USAGE: otto decrement [<ref>] [--text <text>] [--role <role>] [--id <id>] [--exact] [--ocr] [--count <count>] --app <app> [--window <window>] [--json]
 
 ARGUMENTS:
   <ref>                   Ref from snapshot or find, e.g. k12.
@@ -744,10 +705,6 @@ OPTIONS:
                           android:<device> for an Android emulator or phone.
   -w, --window <window>   Window ID from `windows`, or part of the window's title; defaults to the
                           focused window.
-  --no-diff               Don't wait for the UI to settle or report changes.
-  --quick                 Report what changed as soon as the app's own change events pause instead
-                          of waiting the full time; a change that lands a moment later isn't
-                          reported.
   --json                  Print JSON instead of text.
   --version               Show the version.
   -h, --help              Show help information.
@@ -766,7 +723,7 @@ left out when the app has only one, and a path of just the extra presses it (for
 window or act on a click). Extras that ignore an accessibility press and open only on a click, such
 as SwiftUI's window-style ones, need --real; the window they open then stays open.
 
-USAGE: otto menu-select [<path> ...] --app <app> [--no-activate] [--extras] [--real] [--no-diff] [--quick] [--json]
+USAGE: otto menu-select [<path> ...] --app <app> [--no-activate] [--extras] [--real] [--json]
 
 ARGUMENTS:
   <path>                  Menu titles down to the item; with --extras, the extra's name first.
@@ -778,10 +735,6 @@ OPTIONS:
                           bar.
   --real                  With --extras: click the extra with the real mouse, for extras that open
                           only on a click (SwiftUI's window-style ones).
-  --no-diff               Don't wait for the UI to settle or report changes.
-  --quick                 Report what changed as soon as the app's own change events pause instead
-                          of waiting the full time; a change that lands a moment later isn't
-                          reported.
   --json                  Print JSON instead of text.
   --version               Show the version.
   -h, --help              Show help information.
@@ -868,7 +821,8 @@ OPTIONS:
 ## otto wait
 
 ```text
-OVERVIEW: Wait until an element appears (or with --gone, disappears).
+OVERVIEW: Wait until an element appears (or with --gone, disappears), or, naming none, until the
+window has stopped changing.
 
 USAGE: otto wait [<ref>] [--text <text>] [--role <role>] [--id <id>] [--exact] [--ocr] --app <app> [--window <window>] [--gone] [--timeout <timeout>] [--json]
 
@@ -935,10 +889,6 @@ OPTIONS:
   --count <count>         Clicks: 2 for a double-click. (default: 1)
   --real                  Use the real mouse without trying the background first.
   --modifiers <modifiers> Keys held during the action, comma-separated: cmd,shift,opt,ctrl.
-  --no-diff               Don't wait for the UI to settle or report changes.
-  --quick                 Report what changed as soon as the app's own change events pause instead
-                          of waiting the full time; a change that lands a moment later isn't
-                          reported.
   --json                  Print JSON instead of text.
   --version               Show the version.
   -h, --help              Show help information.
@@ -973,10 +923,6 @@ OPTIONS:
   -w, --window <window>   Window ID from `windows`, or part of the window's title; defaults to the
                           focused window.
   --dwell <dwell>         Seconds to stay. (default: 1.2)
-  --no-diff               Don't wait for the UI to settle or report changes.
-  --quick                 Report what changed as soon as the app's own change events pause instead
-                          of waiting the full time; a change that lands a moment later isn't
-                          reported.
   --json                  Print JSON instead of text.
   --version               Show the version.
   -h, --help              Show help information.
@@ -1028,10 +974,6 @@ OPTIONS:
   -w, --window <window>   Window ID from `windows`, or part of the window's title; defaults to the
                           focused window.
   --modifiers <modifiers> Keys held during the action, comma-separated: cmd,shift,opt,ctrl.
-  --no-diff               Don't wait for the UI to settle or report changes.
-  --quick                 Report what changed as soon as the app's own change events pause instead
-                          of waiting the full time; a change that lands a moment later isn't
-                          reported.
   --json                  Print JSON instead of text.
   --version               Show the version.
   -h, --help              Show help information.
@@ -1071,10 +1013,6 @@ OPTIONS:
                           android:<device> for an Android emulator or phone.
   -w, --window <window>   Window ID from `windows`, or part of the window's title; defaults to the
                           focused window.
-  --no-diff               Don't wait for the UI to settle or report changes.
-  --quick                 Report what changed as soon as the app's own change events pause instead
-                          of waiting the full time; a change that lands a moment later isn't
-                          reported.
   --json                  Print JSON instead of text.
   --version               Show the version.
   -h, --help              Show help information.
@@ -1117,10 +1055,6 @@ OPTIONS:
   --up <up>               Points to move up. (default: 0.0)
   --down <down>           Points to move down. (default: 0.0)
   --duration <duration>   Seconds the move takes. (default: 0.3)
-  --no-diff               Don't wait for the UI to settle or report changes.
-  --quick                 Report what changed as soon as the app's own change events pause instead
-                          of waiting the full time; a change that lands a moment later isn't
-                          reported.
   --json                  Print JSON instead of text.
   --version               Show the version.
   -h, --help              Show help information.
@@ -1155,10 +1089,6 @@ OPTIONS:
   -w, --window <window>   Window ID from `windows`, or part of the window's title; defaults to the
                           focused window.
   --hold <hold>           Seconds to hold. (default: 1.0)
-  --no-diff               Don't wait for the UI to settle or report changes.
-  --quick                 Report what changed as soon as the app's own change events pause instead
-                          of waiting the full time; a change that lands a moment later isn't
-                          reported.
   --json                  Print JSON instead of text.
   --version               Show the version.
   -h, --help              Show help information.

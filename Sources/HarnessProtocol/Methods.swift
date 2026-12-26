@@ -28,12 +28,10 @@ public struct CallerInfo: Codable, Sendable, Equatable {
     /// What tells this agent process apart from other sessions of the same agent, such as the
     /// folder it works in.
     public var instance: String?
-    /// Whether the user has allowed this agent live mode; nil from a helper that doesn't say.
-    public var liveAllowed: Bool?
 
     public init(
         displayName: String, identityKey: String, paired: Bool, chain: [ProcessSummary], stopped: Bool = false,
-        instance: String? = nil, liveAllowed: Bool? = nil
+        instance: String? = nil
     ) {
         self.displayName = displayName
         self.identityKey = identityKey
@@ -41,7 +39,6 @@ public struct CallerInfo: Codable, Sendable, Equatable {
         self.chain = chain
         self.stopped = stopped
         self.instance = instance
-        self.liveAllowed = liveAllowed
     }
 
     /// The display name with the instance, e.g. "Claude Code · macos-harness".
@@ -58,7 +55,6 @@ public struct CallerInfo: Codable, Sendable, Equatable {
         chain = try container.decode([ProcessSummary].self, forKey: .chain)
         stopped = try container.decodeIfPresent(Bool.self, forKey: .stopped) ?? false
         instance = try container.decodeIfPresent(String.self, forKey: .instance)
-        liveAllowed = try container.decodeIfPresent(Bool.self, forKey: .liveAllowed)
     }
 }
 
@@ -285,22 +281,6 @@ public enum SpikeMethod: RPCMethod {
 
         public init(report: String) {
             self.report = report
-        }
-    }
-}
-
-/// Announces a session of the MCP server's lines on the connection, so the user is asked to allow live mode
-/// before the first command rather than at it.
-public enum LiveStartMethod: RPCMethod {
-    public static let name = "live.start"
-    public typealias Params = EmptyParams
-
-    public struct Result: Codable, Sendable, Equatable {
-        /// Whether the user was asked to allow live mode just now.
-        public var asked: Bool
-
-        public init(asked: Bool) {
-            self.asked = asked
         }
     }
 }

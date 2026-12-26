@@ -27,7 +27,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         HarnessPaths.migrateLegacyFolders()
         ScreenImagingProvider.use(MacScreenImaging())
-        let router = Router(gate: pairing, observer: HelperObserver(activity: activity, policy: policy, journal: journal))
+        let router = Router(gate: pairing, observer: HelperObserver(activity: activity, policy: policy, journal: journal)) { app in
+            await MainActor.run { try? AppResolver.resolve(app).pid }
+        }
         HelperHandlers.register(
             on: router, pairing: pairing, activity: activity, overlay: overlay, ui: hooks, policy: policy,
             journalDirectory: journal.directory
@@ -112,6 +114,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !permissions.allGranted {
             onboarding.show()
         }
+    }
+
+    /// Has the actions still settling a window give back the clipboard and the front first, for 3 s
+    /// at most.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard SettlingWindows.shared.isBusy else { return .terminateNow }
+        Task {
+            await SettlingWindows.shared.endAll(within: .seconds(3))
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
     }
 
     func applicationWillTerminate(_ notification: Notification) {

@@ -78,7 +78,7 @@ struct BackgroundRouteSettingTests {
     private let available = SkyLight.missing.isEmpty
 
     private func params(_ action: PointerAction, dy: Double = 0, real: Bool? = nil) -> PointerMethod.Params {
-        PointerMethod.Params(target: Target(app: "Test"), action: action, dy: dy, diff: true, real: real)
+        PointerMethod.Params(target: Target(app: "Test"), action: action, dy: dy, real: real)
     }
 
     private func settings(backgroundRoute: Bool, in scratch: ScratchDefaults) -> SettingsStore {

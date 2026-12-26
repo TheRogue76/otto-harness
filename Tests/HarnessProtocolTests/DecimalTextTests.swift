@@ -13,4 +13,14 @@ struct DecimalTextTests {
         #expect((-0.01).fixed(1) == "0.0")
         #expect(7.6.fixed(0) == "8")
     }
+
+    @Test func whatBinaryArithmeticLeavesOverDoesNotShow() {
+        #expect(0.7999999999999999.plain == "0.8")
+        #expect((0.1 + 0.2).plain == "0.3")
+        #expect(2.9999999999999996.plain == "3")
+        #expect(50.0.plain == "50" && (-0.0).plain == "0")
+        #expect(0.123456.plain == "0.123456" && (-12.5).plain == "-12.5")
+        #expect(787654321.5.plain == "787654321.5")
+        #expect(Double.infinity.plain == "inf")
+    }
 }

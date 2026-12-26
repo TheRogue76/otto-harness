@@ -7,8 +7,8 @@ import Testing
 @testable import HarnessMac
 
 struct BackgroundInputTests {
-    private func params(_ action: PointerAction, modifiers: [String] = [], dy: Double = 0, diff: Bool = true, real: Bool? = nil, toTarget: Target? = nil) -> PointerMethod.Params {
-        PointerMethod.Params(target: Target(app: "TextEdit"), action: action, toTarget: toTarget, modifiers: modifiers, dy: dy, diff: diff, real: real)
+    private func params(_ action: PointerAction, modifiers: [String] = [], dy: Double = 0, real: Bool? = nil, toTarget: Target? = nil) -> PointerMethod.Params {
+        PointerMethod.Params(target: Target(app: "TextEdit"), action: action, toTarget: toTarget, modifiers: modifiers, dy: dy, real: real)
     }
 
     @Test func clicksAndScrollsTryTheBackground() {
@@ -16,12 +16,6 @@ struct BackgroundInputTests {
         #expect(BackgroundInput.gesture(for: params(.doubleClick)) == .click(count: 2, button: .left))
         #expect(BackgroundInput.gesture(for: params(.rightClick)) == .click(count: 1, button: .right))
         #expect(BackgroundInput.gesture(for: params(.scroll, dy: -200)) == .scroll(dx: 0, dy: -200))
-    }
-
-    @Test func withoutADiffTheyStillTryTheBackgroundUnchecked() {
-        #expect(BackgroundInput.gesture(for: params(.click, diff: false)) == .click(count: 1, button: .left))
-        #expect(BackgroundInput.gesture(for: params(.scroll, dy: -200, diff: false)) == .scroll(dx: 0, dy: -200))
-        #expect(BackgroundInput.stands(.unchecked))
     }
 
     @Test func theRestUsesTheRealMouse() {
@@ -34,16 +28,16 @@ struct BackgroundInputTests {
         #expect(BackgroundInput.gesture(for: params(.click, toTarget: Target(app: "Finder"))) == nil)
     }
 
-    @Test func clicksScrollsAndDragsInTheirWindowAnswerLive() {
+    @Test func clicksScrollsAndDragsInTheirWindowAnswerEarly() {
         for action in [PointerAction.click, .doubleClick, .scroll, .drag] {
-            #expect(PointerService.answersLive(action, dropsElsewhere: false, onSimulator: false))
+            #expect(PointerService.answersEarly(action, dropsElsewhere: false, onSimulator: false))
         }
-        #expect(!PointerService.answersLive(.drag, dropsElsewhere: true, onSimulator: false))
+        #expect(!PointerService.answersEarly(.drag, dropsElsewhere: true, onSimulator: false))
         for action in [PointerAction.rightClick, .hover, .longPress, .swipe] {
-            #expect(!PointerService.answersLive(action, dropsElsewhere: false, onSimulator: false))
+            #expect(!PointerService.answersEarly(action, dropsElsewhere: false, onSimulator: false))
         }
         for action in PointerAction.allCases {
-            #expect(!PointerService.answersLive(action, dropsElsewhere: false, onSimulator: true))
+            #expect(!PointerService.answersEarly(action, dropsElsewhere: false, onSimulator: true))
         }
     }
 
@@ -123,7 +117,7 @@ struct MissingSkyLightTests {
     private let onScreen: (UInt32) -> Bool = { _ in true }
 
     private func routes(_ action: PointerAction, dy: Double = 0) -> Bool {
-        let params = PointerMethod.Params(target: Target(app: "Test"), action: action, dy: dy, diff: true)
+        let params = PointerMethod.Params(target: Target(app: "Test"), action: action, dy: dy)
         return BackgroundInput.route(for: params, at: inside, in: window, isOnScreen: onScreen) != nil
     }
 
@@ -202,32 +196,5 @@ struct BackgroundOutcomeTests {
         let notice = BackgroundInput.fallbackNotice(.click(count: 1, button: .right), outcome: .noMenu)
         #expect(notice.kind == "backgroundNoEffect")
         #expect(notice.message.contains("opened no menu"))
-    }
-
-    @Test func aPixelWatchWaitsAtMostUntilItsDeadline() {
-        #expect(BackgroundInput.delayBeforeLook(watched: 0, changed: false) == 0.15)
-        #expect(BackgroundInput.delayBeforeLook(watched: 0.3, changed: false) == 0.15)
-        #expect(abs(BackgroundInput.delayBeforeLook(watched: 0.45, changed: false) - 0.05) < 1e-9)
-        #expect(BackgroundInput.delayBeforeLook(watched: 0.6, changed: false) == 0)
-        #expect(BackgroundInput.delayBeforeLook(watched: 0.45, changed: true) == 0.15)
-    }
-
-    @Test func aWatchThatSeesNoChangeStartsNoLookPastItsDeadline() {
-        func starts(_ look: Double) -> [Double] {
-            var watched = 0.0
-            var starts: [Double] = []
-            repeat {
-                watched += BackgroundInput.delayBeforeLook(watched: watched, changed: false)
-                starts.append(watched)
-                watched += look
-            } while watched < Settle.pixelWatch
-            return starts
-        }
-        for look in [0.002, 0.016, 0.033, 0.1, 0.17, 0.6] {
-            #expect(starts(look).last! <= Settle.pixelWatch + 1e-9, "a look of \(look) s")
-        }
-        let fast = starts(0.016)
-        #expect(fast.count == 4)
-        #expect(zip(fast, [0.15, 0.316, 0.482, 0.5]).allSatisfy { abs($0 - $1) < 1e-9 })
     }
 }

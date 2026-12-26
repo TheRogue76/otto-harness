@@ -24,10 +24,12 @@ final class LineSession {
     let record: PictureRecord
     /// Whether the caller can be given pictures.
     let offersPictures: Bool
-    /// The request id of the live action whose wait may still be running.
+    /// The request id of the action whose window may still be settling.
     private(set) var running: Int?
     /// Whether a change or a notice has been written for the running action.
     private var reported = false
+    /// Whether the running action's effect hadn't been seen when it was last written of.
+    private var unconfirmed = false
     /// Whether the line being handled has failed.
     private var lineFailed = false
     /// Why the connection was lost, once it has been.
@@ -66,26 +68,7 @@ final class LineSession {
         self.offersPictures = offersPictures
         self.record = record
         self.write = write
-    }
-
-    /// How long `announce` waits for the helper, a little over the two minutes the prompt waits.
-    static let announceTimeout: TimeInterval = 130
-
-    /// Tells the helper a live session starts on `connection`, so the user is asked to allow live
-    /// mode now if they haven't; `liveAllowed` is what `hello` said, and when it is false `note`
-    /// is given a line saying where the user answers. A helper that doesn't know `live.start` is
-    /// let be; a refusal is thrown.
-    static func announce(
-        on connection: HarnessConnection, name: String, liveAllowed: Bool?, note: (String) -> Void
-    ) throws {
-        if liveAllowed == false {
-            note("Waiting for you to allow live mode for “\(name)” in the \(HarnessProduct.displayName) prompt (up to 2 minutes)…")
-        }
-        do {
-            _ = try connection.call(LiveStartMethod.self, .init(), timeout: announceTimeout)
-        } catch let error as RPCError where error.code == RPCErrorCode.methodNotFound {
-            return
-        }
+        connection.keepsNotifications = true
     }
 
     /// What `perform` did with its lines.
@@ -174,11 +157,11 @@ final class LineSession {
         case .see(let element):
             see(element)
         case .act(let action, let element, let text):
-            act(ActMethod.self, .init(target: target, element: element?.selector, action: action, value: text, live: true))
+            act(ActMethod.self, .init(target: target, element: element?.selector, action: action, value: text))
         case .choose(let element, let option):
-            act(ActMethod.self, .init(target: target, element: element.selector, action: .select, option: option, live: true))
+            act(ActMethod.self, .init(target: target, element: element.selector, action: .select, option: option))
         case .chooseFile(let path):
-            act(ActMethod.self, .init(target: target, element: nil, action: .chooseFile, value: path, live: true))
+            act(ActMethod.self, .init(target: target, element: nil, action: .chooseFile, value: path))
         case .click(let action, let place, let real, let modifiers):
             point(.init(target: target, action: action, element: place.selector, modifiers: modifiers, real: real ? true : nil), at: place)
         case .hold(let action, let place, let seconds):
@@ -190,11 +173,11 @@ final class LineSession {
         case .drag(let from, let to, let modifiers, let hold, let place):
             drag(from, to: to, modifiers: modifiers, hold: hold ?? 0.3, place: place)
         case .menu(let path, let extras, let real):
-            act(MenuSelectMethod.self, .init(app: target.app, path: path, extras: extras ? true : nil, real: real ? true : nil, live: true))
+            act(MenuSelectMethod.self, .init(app: target.app, path: path, extras: extras ? true : nil, real: real ? true : nil))
         case .menus(let path, let extras): menus(path, extras: extras)
         case .findDrawn(let text): findDrawn(text)
         case .waitForDrawn(let text, let timeout): waitForDrawn(text, timeout: timeout)
-        case .real(let action, let text): act(ActMethod.self, .init(target: target, element: nil, action: action, value: text, real: true, live: true))
+        case .real(let action, let text): act(ActMethod.self, .init(target: target, element: nil, action: action, value: text, real: true))
         case .find(let wanted): find(wanted)
         case .read(let element, let until, let max, let more):
             let params = ReadMethod.Params(target: target, element: element.selector)
@@ -215,18 +198,17 @@ final class LineSession {
         case .expect(let element, let expectation, let timeout): expect(element, expectation, timeout: timeout)
         case .windows: windows()
         case .window(let action, let first, let second):
-            guard let result = send(WindowActionMethod.self, .init(
+            act(WindowActionMethod.self, .init(
                 target: target, action: action, x: action == .move ? first : nil, y: action == .move ? second : nil,
                 width: action == .resize ? first : nil, height: action == .resize ? second : nil
-            )) else { return }
-            succeed(Lines.windowReply(result))
+            ), worded: Lines.windowReply)
         case .tabs: tabs()
         case .tab(let tab):
             guard let ref = tabRef(tab) else { return }
             press(ref)
         case .closeTab(let tab): closeTab(tab)
         case .reload:
-            act(ActMethod.self, .init(target: target, element: nil, action: .key, value: Lines.shortcutKey + "+r", live: true))
+            act(ActMethod.self, .init(target: target, element: nil, action: .key, value: Lines.shortcutKey + "+r"))
         case .launch: fail("launch runs before the lines after it, not among them")
         case .quit(let force): quit(force: force)
         case .clipboard: clipboard()
@@ -238,7 +220,7 @@ final class LineSession {
         case .help(let word): succeed(Lines.help(word, pictures: offersPictures))
         case .pressKey(let key):
             pressKey(key)
-        case .waitUntilSettled: waitUntilSettled()
+        case .waitUntilSettled: waitUntilStill()
         case .pause(let seconds): pause(seconds)
         }
     }
@@ -250,7 +232,7 @@ final class LineSession {
     private func point(_ params: PointerMethod.Params, at place: Lines.PointerTarget) {
         guard let (point, target) = aim(place, in: params.target) else { return }
         var params = params
-        (params.point, params.target, params.live) = (point, target, true)
+        (params.point, params.target) = (point, target)
         act(PointerMethod.self, params)
     }
 
@@ -265,7 +247,7 @@ final class LineSession {
         guard let (point, start) = aim(from, in: target), let (toPoint, end) = aim(to, in: drop ?? start) else { return }
         act(PointerMethod.self, .init(
             target: drop == nil ? end : start, action: .drag, element: from.selector, point: point, to: to.selector, toPoint: toPoint,
-            toTarget: drop == nil ? nil : end, modifiers: modifiers, hold: hold, live: true
+            toTarget: drop == nil ? nil : end, modifiers: modifiers, hold: hold
         ))
     }
 
@@ -285,22 +267,24 @@ final class LineSession {
     }
 
     /// The ref of an element, for the requests that take only a ref: found by reading the element
-    /// when it is named another way, once the running action's wait has ended; nil when that
-    /// failed, after writing why.
+    /// when it is named another way; nil when that failed, after writing why.
     func ref(of element: Lines.Target) -> String? {
         if case .ref(let ref) = element { return ref }
-        settleRunning()
-        guard !lost, let found = send(ReadMethod.self, .init(target: target, element: element.selector, visible: true)) else { return nil }
+        guard let found = send(ReadMethod.self, .init(target: target, element: element.selector, visible: true)) else { return nil }
         remember(found.element.ref)
         return found.element.ref
     }
 
     /// Takes a picture of the window or of one element, gives it, and remembers how it lies on the
-    /// window for the points of later lines.
+    /// window for the points of later lines. An element named without a ref is looked up only once
+    /// the running action's window has been drawn, which the look-up alone wouldn't wait for.
     private func see(_ element: Lines.Target?) {
         var ref: String?
-        if let element {
-            guard let found = self.ref(of: element) else { return }
+        if case .ref(let named)? = element {
+            ref = named
+        } else if let element {
+            finish()
+            guard !lost, let found = self.ref(of: element) else { return }
             ref = found
         }
         let params = ScreenshotMethod.Params(target: target, element: ref, maxSize: Self.pictureSize, labels: false, grid: nil, points: true)
@@ -328,19 +312,23 @@ final class LineSession {
             return
         }
         if found.matches.isEmpty {
-            act(ActMethod.self, .init(target: target, element: nil, action: .key, value: key, live: true))
+            act(ActMethod.self, .init(target: target, element: nil, action: .key, value: key))
         } else {
-            act(ActMethod.self, .init(target: target, element: ElementSelector(text: key, exact: true), action: .press, value: nil, live: true))
+            act(ActMethod.self, .init(target: target, element: ElementSelector(text: key, exact: true), action: .press, value: nil))
         }
     }
 
-    /// Sends an action that may answer before its wait ends; it is then the running one.
-    func act<M: RPCMethod>(_ method: M.Type, _ params: M.Params) where M.Result == ActionResult {
+    /// Sends an action, which may answer before its window has settled and is then the running one,
+    /// and writes its reply as `worded` gives it.
+    func act<M: RPCMethod>(
+        _ method: M.Type, _ params: M.Params, worded: (ActionResult) -> String = Lines.reply
+    ) where M.Result == ActionResult {
         let result = send(method, params)
         running = result?.following == true ? connection.lastRequestID : nil
         reported = result.map(Lines.reports) ?? false
+        unconfirmed = result?.following == true && result?.effect == "unverifiable"
         remember(result?.changes.first?.node.ref ?? result?.focus?.element.ref)
-        if let result { succeed(Lines.reply(result)) }
+        if let result { succeed(worded(result)) }
     }
 
     /// Sends a request and writes the lines that came before its response; nil when it failed,
@@ -378,12 +366,6 @@ final class LineSession {
         fail(Lines.failure(of: error, refLetters: refLetters, adding: (error as? RPCError).flatMap(adding)))
     }
 
-    /// Writes the running action's lines until its last, before a request that would cut its wait
-    /// though it only reads.
-    func settleRunning() {
-        if running != nil { settle() }
-    }
-
     /// Writes the lines that have already arrived for the running action.
     private func pollLater() {
         do {
@@ -408,31 +390,23 @@ final class LineSession {
         }
     }
 
-    /// How long a bare `wait` watches a window that keeps changing, in seconds.
-    private static let settlePatience: TimeInterval = 5
+    /// How many seconds in a row the helper watches a window for a bare `wait`, one at a time, so
+    /// that a call that is cancelled stops waiting.
+    private static let stillnessSeconds = 5
 
-    /// Waits for the running action's last line, or with none running until two reads of the
-    /// window a moment apart are the same.
-    private func waitUntilSettled() {
-        if running != nil {
-            settle()
-            if !lost { succeed("settled") }
-            return
-        }
-        let deadline = Date().addingTimeInterval(Self.settlePatience)
-        let listing = SnapshotMethod.Params(target: target, maxNodes: 250, maxDepth: 40)
-        var last: UINode?
-        while true {
-            guard let read = attempt({ try connection.call(SnapshotMethod.self, listing).root }) else { return }
-            switch read {
+    /// Has the helper watch the window until it has stopped changing, and says so when it hasn't.
+    private func waitUntilStill() {
+        let params = WaitMethod.Params(target: target, element: ElementSelector(), gone: false, timeout: 1)
+        for _ in 0..<Self.stillnessSeconds {
+            guard let answer = attempt({ try connection.call(WaitMethod.self, params) }) else { return }
+            switch answer {
             case .failure(let error): return succeed("nothing to wait for: " + Lines.failure(of: error))
-            case .success(let root):
-                if root == last { return succeed("settled") }
-                last = root
+            case .success(let result) where result.satisfied: return succeed("settled")
+            case .success: break
             }
-            guard deadline.timeIntervalSinceNow > 0, !isCancelled() else { return succeed("still changing after \(Self.settlePatience.short) s") }
-            Thread.sleep(forTimeInterval: 0.25)
+            if isCancelled() { break }
         }
+        succeed("still changing after \(Self.stillnessSeconds) s")
     }
 
     /// Lets `seconds` pass, writing the lines that come for the running action meanwhile.
@@ -449,8 +423,8 @@ final class LineSession {
     private func take(_ notification: RPCNotification) {
         guard notification.method == LaterChanges.method, let running,
               let later = try? notification.params?.decode(as: LaterChanges.self), later.request == running else { return }
-        if let text = Lines.later(later, reported: reported) { write(Lines.line(.later, text)) }
-        if Lines.reports(later) { reported = true }
+        if let text = Lines.later(later, reported: reported, unconfirmed: unconfirmed) { write(Lines.line(.later, text)) }
+        if Lines.reports(later) { (reported, unconfirmed) = (true, false) }
         if later.done { self.running = nil }
     }
 
