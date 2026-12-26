@@ -64,7 +64,7 @@ extension LinuxDesktop {
             performed = done.performed
             if done.isSelected { setOutcome = .took }
         case .setValue:
-            let value = try ActionService.required(params.value, "set-value needs a value")
+            let value = try ActionService.required(params.value, "set needs a value")
             let done = try await set(value, on: element, node: target, isSecure: isSecure, in: place, context: context)
             if case .refused(let held)? = done.outcome { throw SetValue.failure(name: name, role: target.role, held: held) }
             (readBack, setOutcome) = (done.readBack, done.outcome)
@@ -292,7 +292,7 @@ extension LinuxDesktop {
         let before = try await tree(of: place, limit: 4000)
         let target = try await element(params.element, in: place, tree: before, allowFocused: params.action == .type)
         guard let key = target.key?.base as? ATSPIKey, let item = place.items.first(where: { $0.path == key.path }) else {
-            throw RPCError(code: RPCErrorCode.failed, message: "That element is no longer in \(place.ref.name); take a new snapshot.")
+            throw RPCError(code: RPCErrorCode.failed, message: "That element is no longer in \(place.ref.name); look again.")
         }
         let shaper = TreeShaper(window: place.frame, maxNodes: 1, maxDepth: 0, ref: registrar(place))
         let node = shaper.makeNode(target, visible: target.frame?.intersection(place.frame))
@@ -312,7 +312,7 @@ extension LinuxDesktop {
     static func element(_ selector: ElementSelector?, in place: Place, tree: RawNode, allowFocused: Bool) async throws -> RawNode {
         if let selector, !selector.isEmpty { return try await resolve(selector, in: place, tree: tree) }
         guard allowFocused else {
-            throw RPCError(code: RPCErrorCode.invalidParams, message: "Say which element: a ref, or --text, --role or --id.")
+            throw RPCError(code: RPCErrorCode.invalidParams, message: "Say which element: a ref, a label in double quotes or an identifier.")
         }
         func first(_ node: RawNode, _ matches: (RawNode) -> Bool) -> RawNode? {
             if matches(node) { return node }
@@ -323,7 +323,7 @@ extension LinuxDesktop {
         }
         guard let focused = first(tree, { $0.focused == true && ($0.role == "AXTextField" || $0.role == "AXTextArea") })
             ?? first(tree, { $0.focused == true }) else {
-            throw RPCError(code: RPCErrorCode.failed, message: "Nothing in \(place.ref.name)'s window has focus; name the field with a ref or --text.")
+            throw RPCError(code: RPCErrorCode.failed, message: "Nothing in \(place.ref.name)'s window has focus; focus <el> puts the focus in one.")
         }
         return focused
     }
@@ -427,7 +427,7 @@ extension LinuxDesktop {
                 if names.allSatisfy({ !ATSPIRoles.isNamed($0) || $0.contains(".") }) {
                     throw RPCError(
                         code: RPCErrorCode.failed,
-                        message: "\(name) offers no accessibility actions, as GTK 4 check buttons don't; `click` it instead."
+                        message: "\(name) offers no accessibility actions, as GTK 4 check buttons don't; click it instead."
                     )
                 }
                 throw RPCError(code: RPCErrorCode.failed, message: "\(name) has no \(wanted == "AXPress" ? "press" : wanted) action.")
@@ -551,7 +551,7 @@ extension LinuxDesktop {
         /// Inserts text at the caret, or at the end when there's no caret.
         func insert(_ text: String) async throws {
             guard item.interfaces.contains(Self.editableText) else {
-                throw RPCError(code: RPCErrorCode.failed, message: "\(name) doesn't take text through accessibility; type into it with the real keyboard (`type --real`, real=true).")
+                throw RPCError(code: RPCErrorCode.failed, message: "\(name) doesn't take text through accessibility; focus it, then write type real \"<text>\".")
             }
             var position = (try? await property(Self.text, "CaretOffset").int) ?? -1
             if position < 0 { position = (try? await property(Self.text, "CharacterCount").int) ?? 0 }
@@ -569,7 +569,7 @@ extension LinuxDesktop {
     /// naming no element, until the window holds still.
     public static func wait(_ params: WaitMethod.Params) async throws -> WaitMethod.Result {
         if params.element.ocr == true, params.element.text?.isEmpty ?? true {
-            throw RPCError(code: RPCErrorCode.invalidParams, message: "Text recognition needs the text to look for (--text).")
+            throw RPCError(code: RPCErrorCode.invalidParams, message: "Text recognition needs the text to look for.")
         }
         if params.element.isEmpty { return try await waitUntilStill(params) }
         let started = Date()

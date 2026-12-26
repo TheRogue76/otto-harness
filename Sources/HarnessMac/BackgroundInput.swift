@@ -221,7 +221,7 @@ enum BackgroundInput {
     static func unconfirmedNotice(_ gesture: Gesture) -> Notice {
         Notice(
             kind: "backgroundUnconfirmed",
-            message: "The \(gesture.noun) went to the window in the background, but nothing visible changed; it may have worked out of sight. It wasn't repeated with the real mouse, which could do it twice: if it didn't take, repeat it with real=true (--real)."
+            message: "The \(gesture.noun) went to the window in the background, but nothing visible changed; it may have worked out of sight. It wasn't repeated with the real mouse, which could do it twice: if it didn't take, repeat it with click real or scroll real."
         )
     }
 

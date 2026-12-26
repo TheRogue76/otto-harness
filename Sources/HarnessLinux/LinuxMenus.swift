@@ -172,7 +172,7 @@ extension LinuxDesktop {
         guard top.node.actions.contains("AXPress") else {
             throw RPCError(
                 code: RPCErrorCode.failed,
-                message: "\(top.node.label ?? "That menu")'s menu opens only with a click, as GTK 4 menu bars' do; `click` it, then press the item."
+                message: "\(top.node.label ?? "That menu")'s menu opens only with a click, as GTK 4 menu bars' do; click it, then press the item."
             )
         }
         try await pressNode(top.node, in: place)

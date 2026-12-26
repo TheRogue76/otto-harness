@@ -58,7 +58,7 @@ extension LinuxDesktop {
         if outcome.stop == .stuck {
             notices.append(Notice(
                 kind: "listStuck",
-                message: "\(current.ref.name)'s list didn't scroll on through accessibility (its toolkit can't, or its window isn't showing), so only the items in its tree were collected. If there are more, scroll the list with `scroll` and call again with --continue (continue=true)."
+                message: "\(current.ref.name)'s list didn't scroll on through accessibility (its toolkit can't, or its window isn't showing), so only the items in its tree were collected. If there are more, use scroll, then read it again."
             ))
         }
         return CollectService.result(outcome, app: current.ref, window: current.info, ref: shaper.ref, start: start, notices: notices)

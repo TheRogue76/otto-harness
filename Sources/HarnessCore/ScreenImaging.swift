@@ -97,7 +97,7 @@ public enum ScreenImagingProvider {
     /// The platform's imaging, or an error saying this platform has none yet.
     package static func imaging() throws -> any ScreenImaging {
         guard let imaging = current.withLock({ $0 }) else {
-            throw RPCError(code: RPCErrorCode.failed, message: "Screenshots and text recognition aren't available on this platform yet.")
+            throw RPCError(code: RPCErrorCode.failed, message: "Pictures and text recognition aren't available on this platform yet.")
         }
         return imaging
     }

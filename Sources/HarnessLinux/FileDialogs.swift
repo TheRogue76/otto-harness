@@ -559,7 +559,7 @@ struct FileDialogAnswer: Sendable {
         let place = shown.map { "It shows \($0)" } ?? "It doesn't say which folder it shows"
         return RPCError(
             code: RPCErrorCode.failed,
-            message: "\(name)'s file dialog goes to a path only with the keyboard; through accessibility it can only go to the folder it shows and those above it. \(place), and nothing was chosen. Send `key ctrl+l` to the dialog, type the path with the real keyboard and send `key return`."
+            message: "\(name)'s file dialog goes to a path only with the keyboard; through accessibility it can only go to the folder it shows and those above it. \(place), and nothing was chosen. Send key ctrl+l to the dialog, type the path with the real keyboard and send key return."
         )
     }
 }

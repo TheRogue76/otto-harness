@@ -40,9 +40,9 @@ struct ActionEffectTests {
 
     @Test func suggestionsFitTheRoute() {
         let pressed = ActionEffect.assess(step: .element(.press), via: "AX", changed: false, notices: [], checked: true)
-        #expect(pressed.suggestion?.contains("`click`") == true)
+        #expect(pressed.suggestion?.contains("click") == true)
         let clicked = ActionEffect.assess(step: .element(.press), via: "real input", changed: false, notices: [], checked: true)
-        #expect(clicked.suggestion?.contains("--ocr") == true)
+        #expect(clicked.suggestion?.contains("find ocr") == true)
         #expect(ActionEffect.assess(step: .element(.press), via: "AX", changed: true, notices: [], checked: true).suggestion == nil)
     }
 

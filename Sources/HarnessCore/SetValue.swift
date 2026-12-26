@@ -89,12 +89,12 @@ package enum SetValue {
     /// What to try on an element with this role that doesn't keep the value it was given.
     package static func advice(for role: String) -> String {
         switch role {
-        case "AXCheckBox", "AXRadioButton": "`press` or `click` it to change it."
-        case "AXPopUpButton", "AXMenuButton": "`select` it with the option to choose, or `press` it and then the item in its menu."
-        case "AXComboBox": "`select` it with the option to choose, or `focus` it and `type`."
+        case "AXCheckBox", "AXRadioButton": "press or click it to change it."
+        case "AXPopUpButton", "AXMenuButton": "select it with the option to choose, or press it and then the item in its menu."
+        case "AXComboBox": "select it with the option to choose, or focus it and type."
         case "AXSlider": "It may have no such value; if it has, `drag` its knob."
-        case "AXIncrementor": "It may have no such value; if it has, `focus` it and `type`, or `press` its arrows."
-        default: "`focus` it and `type` instead."
+        case "AXIncrementor": "It may have no such value; if it has, focus it and type, or press its arrows."
+        default: "focus it and type instead."
         }
     }
 

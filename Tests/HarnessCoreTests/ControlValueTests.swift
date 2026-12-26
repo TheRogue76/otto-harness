@@ -107,14 +107,14 @@ struct ControlValueTests {
 
     @Test func aPutBackValueIsSaidAndAdvisedAsTheControlShowsIt() {
         let notice = SetValue.reverted(to: "0", role: "AXCheckBox")
-        #expect(notice.message == "The element took the value, then held “off” again. `press` or `click` it to change it.")
+        #expect(notice.message == "The element took the value, then held “off” again. press or click it to change it.")
         #expect(SetValue.reverted(to: "0", role: "AXSlider").message.contains("held “0” again"))
         var result = ActionResult(
             app: AppRef(name: "Fixture", bundleIdentifier: nil, pid: 9), window: nil, element: UINode(ref: "k1", role: "AXCheckBox"),
             performed: "set", via: "AX", notices: [notice]
         )
         ActionEffect.judge(&result, step: .element(.setValue), checked: true, outcome: .refused("0"))
-        #expect(result.suggestion == "The app put its own value back. `press` or `click` it to change it.")
+        #expect(result.suggestion == "The app put its own value back. press or click it to change it.")
     }
 }
 

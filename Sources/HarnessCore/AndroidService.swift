@@ -82,11 +82,11 @@ public enum AndroidService {
         if shaped.omitted > 0 {
             notices.append(Notice(
                 kind: "truncated",
-                message: "\(shaped.omitted) elements left out by the limits; run snapshot with --root <ref> on a node marked \"+N more\", or raise --max-nodes."
+                message: "\(shaped.omitted) elements left out by the limits; look <el> lists inside one element."
             ))
         }
         if shaped.offscreen > 0 {
-            notices.append(Notice(kind: "offscreen", message: "\(shaped.offscreen) elements are scrolled out of view; `find` still searches them."))
+            notices.append(Notice(kind: "offscreen", message: "\(shaped.offscreen) elements are scrolled out of view; find still searches them."))
         }
         return SnapshotMethod.Result(
             window: screen.window, root: shaped.root, notices: notices, shownCount: shaped.shown, readCount: tree.count,
@@ -226,11 +226,11 @@ public enum AndroidService {
             }.raw
         }
         guard allowFocused else {
-            throw RPCError(code: RPCErrorCode.invalidParams, message: "Say which element: a ref, or --text, --role or --id.")
+            throw RPCError(code: RPCErrorCode.invalidParams, message: "Say which element: a ref, a label in double quotes or an identifier.")
         }
         guard let focused = first(in: tree, where: { $0.focused == true && $0.role == "AXTextField" })
             ?? first(in: tree, where: { $0.focused == true }) else {
-            throw RPCError(code: RPCErrorCode.failed, message: "Nothing on \(screen.device.name)'s screen has focus; name the field with a ref or --text.")
+            throw RPCError(code: RPCErrorCode.failed, message: "Nothing on \(screen.device.name)'s screen has focus; focus <el> puts the focus in one.")
         }
         return focused
     }
@@ -367,7 +367,7 @@ public enum AndroidService {
 
     public static func act(_ params: ActMethod.Params, context: ActionContext) async throws -> ActionResult {
         if params.element?.ocr == true {
-            throw RPCError(code: RPCErrorCode.invalidParams, message: "Text found by OCR isn't an element; tap it with `click --ocr` instead.")
+            throw RPCError(code: RPCErrorCode.invalidParams, message: "Text found by OCR isn't an element; click its point instead.")
         }
         if params.action == .chooseFile {
             throw RPCError(code: RPCErrorCode.invalidParams, message: "choose-file answers the file dialogs of Mac apps; on Android, pick the file on the screen.")
@@ -402,12 +402,12 @@ public enum AndroidService {
         let performed: String
         switch params.action {
         case .paste, .chooseFile:
-            throw RPCError(code: RPCErrorCode.invalidParams, message: "\(params.action.rawValue) isn't available on Android; use type, or set-value on a text field.")
+            throw RPCError(code: RPCErrorCode.invalidParams, message: "\(params.action.rawValue) isn't available on Android; use type, or set on a text field.")
         case .press, .select, .focus:
             try await tap(try center(target, name: name, screen: screen), screen: screen)
             performed = params.action == .focus ? "focused \(name)" : "tapped \(name)"
         case .setValue:
-            let value = try ActionService.required(params.value, "set-value needs a value")
+            let value = try ActionService.required(params.value, "set needs a value")
             if target.role == "AXCheckBox" || target.role == "AXRadioButton" {
                 let on = try ControlValue.isOn(value, for: name)
                 if (target.value == "1") != on { try await tap(try center(target, name: name, screen: screen), screen: screen) }
@@ -480,7 +480,7 @@ public enum AndroidService {
         if let selector = params.element, selector.ocr == true {
             let found = try await recognizeText(selector.text, exact: selector.exact, on: screen)
             guard found.count == 1, let first = found.first else {
-                throw RPCError(code: found.isEmpty ? RPCErrorCode.notFound : RPCErrorCode.ambiguous, message: found.isEmpty ? "Text recognition didn't find “\(selector.text ?? "")”." : "“\(selector.text ?? "")” appears \(found.count) times; use --x and --y.")
+                throw RPCError(code: found.isEmpty ? RPCErrorCode.notFound : RPCErrorCode.ambiguous, message: found.isEmpty ? "Text recognition didn't find “\(selector.text ?? "")”." : "“\(selector.text ?? "")” appears \(found.count) times; click one by its point.")
             }
             point = CGPoint(x: first.frame.midX, y: first.frame.midY)
             node = first.node(index: 1)
@@ -499,7 +499,7 @@ public enum AndroidService {
         } else if params.action == .scroll || params.action == .swipe {
             point = CGPoint(x: screen.size.width / 2, y: screen.size.height / 2)
         } else {
-            throw RPCError(code: RPCErrorCode.invalidParams, message: "Give the target as a ref, --text/--role/--id, or --x and --y in pixels.")
+            throw RPCError(code: RPCErrorCode.invalidParams, message: "Give the target as a ref, a label in double quotes, an identifier, or a point x,y.")
         }
         let what = node.map(ActionService.describe) ?? "point (\(Int(bounded: point.x)), \(Int(bounded: point.y)))"
         let x = Int(bounded: point.x)
@@ -591,7 +591,7 @@ public enum AndroidService {
     }
 
     static func unreadable(_ screen: Screen) -> RPCError {
-        RPCError(code: RPCErrorCode.failed, message: "\(screen.device.name)'s screenshot couldn't be read.")
+        RPCError(code: RPCErrorCode.failed, message: "\(screen.device.name)'s picture couldn't be read.")
     }
 
     public static func screenshot(_ params: ScreenshotMethod.Params) async throws -> ScreenshotMethod.Result {

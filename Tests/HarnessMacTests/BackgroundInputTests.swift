@@ -183,7 +183,7 @@ struct BackgroundSkipTests {
             step: .pointer(.click), via: "background click", changed: false, notices: ["backgroundUnconfirmed"], checked: true
         )
         #expect(assessed.effect == "unverifiable")
-        #expect(assessed.suggestion?.contains("real=true") == true)
+        #expect(assessed.suggestion?.contains("click real") == true)
     }
 }
 

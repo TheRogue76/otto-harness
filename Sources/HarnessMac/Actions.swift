@@ -46,7 +46,7 @@ enum ElementResolver {
             return try pick(hits, selector: selector, app: app, purpose: purpose)
         }
         guard allowFocused else {
-            throw RPCError(code: RPCErrorCode.invalidParams, message: "Say which element: a ref, or --text, --role or --id.")
+            throw RPCError(code: RPCErrorCode.invalidParams, message: "Say which element: a ref, a label in double quotes or an identifier.")
         }
         if window.isSimulator {
             return try focusedOnSimulator(window: window, clip: clip)
@@ -54,13 +54,13 @@ enum ElementResolver {
         let appElement = AX.application(app.pid)
         guard let focused = AX.element(appElement, "AXFocusedUIElement") else {
             if orWindow { return single(window.element, clip: clip) }
-            throw RPCError(code: RPCErrorCode.failed, message: "\(app.name) has no focused element; name one with a ref or --text.")
+            throw RPCError(code: RPCErrorCode.failed, message: "\(app.name) has no focused element; focus <el> puts the focus in one.")
         }
         if let owner = AX.element(focused, "AXWindow"), !CFEqual(owner, window.element) {
             let other = AX.string(owner, "AXTitle") ?? "another window"
             throw RPCError(
                 code: RPCErrorCode.failed,
-                message: "\(app.name)'s focused element is in “\(other)”, not in window \(window.info.id) “\(window.info.title)”. Pass --into a ref from that window, or activate it first."
+                message: "\(app.name)'s focused element is in “\(other)”, not in window \(window.info.id) “\(window.info.title)”. Put the focus in this window with focus <el>, or bring it forward with window activate, first."
             )
         }
         return single(focused, clip: clip)
@@ -127,7 +127,7 @@ enum ElementResolver {
         guard let editing, let element = editing.element else {
             throw RPCError(
                 code: RPCErrorCode.failed,
-                message: "Couldn't tell which field on the simulator is being edited; name it with a ref or --text."
+                message: "Couldn't tell which field on the simulator is being edited; focus <el> puts the focus in one."
             )
         }
         return single(element, clip: clip)
@@ -310,7 +310,7 @@ extension ActionService {
                 throw RPCError(code: RPCErrorCode.failed, message: "\(name) has no accessibility action and isn't visible to click; scroll it into view first.")
             }
         case .setValue where setsWithoutText(target, onSimulator: window.isSimulator):
-            let value = try required(params.value, "set-value needs a value")
+            let value = try required(params.value, "set needs a value")
             heldBefore = AX.value(target.element)
             let done: ControlActions.Done
             if ControlValue.switchRoles.contains(target.raw.role) {
@@ -327,7 +327,7 @@ extension ActionService {
             (asked, setOutcome) = (done.isInValue ? done.asked : nil, done.outcome)
             performed = SetValue.performed(name: name, value: value, isSecure: false, outcome: setOutcome) + (done.wasSo ? ", as it was already" : "")
         case .setValue:
-            let value = try required(params.value, "set-value needs a value")
+            let value = try required(params.value, "set needs a value")
             let isText = ["AXTextField", "AXTextArea", "AXComboBox"].contains(target.raw.role)
             if target.raw.role == "AXTextField", !window.isSimulator, cantBeEdited(
                 hasFocus: hasKeyboardFocus(target.element, app: app), focusSettable: isSettable(target.element, "AXFocused"),
@@ -335,7 +335,7 @@ extension ActionService {
             ) {
                 throw RPCError(
                     code: RPCErrorCode.failed,
-                    message: "\(name) shows its text but can't be edited where it is: no cursor can be put in it. To change a name in a list, select it and send `key return`, then type, or set the field that takes the focus."
+                    message: "\(name) shows its text but can't be edited where it is: no cursor can be put in it. To change a name in a list, select it and send key return, then type, or set the field that takes the focus."
                 )
             }
             var wasChosen = false
@@ -495,7 +495,7 @@ extension ActionService {
         case .paste:
             let text = try required(params.value, "paste needs text")
             if window.isSimulator {
-                throw RPCError(code: RPCErrorCode.invalidParams, message: "paste isn't available on a simulator; use type, or `sim pasteboard set` and paste in the app.")
+                throw RPCError(code: RPCErrorCode.invalidParams, message: "paste isn't available on a simulator; use type, or device pasteboard set and paste in the app.")
             }
             if params.element != nil, isSettable(target.element, "AXFocused") { _ = AX.set(target.element, "AXFocused", kCFBooleanTrue) }
             let combo = try KeyCombo.parse("cmd+v", layout: await KeyLayout.current())
@@ -738,7 +738,7 @@ extension ActionService {
         if !inside {
             notices.append(Notice(
                 kind: "outsideTree",
-                message: "The field that took the text isn't inside the window `find` and `snapshot` read (a sheet or popover macOS keeps apart, perhaps), so they can't see it; send text without naming a field to reach it, as here."
+                message: "The field that took the text isn't inside the window that find and look read (a sheet or popover macOS keeps apart, perhaps), so they can't see it; type reaches it, as here."
             ))
         }
         guard !changed else { return notices }
@@ -783,7 +783,7 @@ extension ActionService {
     /// on a new simulator) and checking the value landed before trying once more.
     static func setValueOnSimulator(_ value: String, on target: ResolvedElement, name: String, window: WindowService.Window) async throws {
         guard isSettable(target.element, "AXValue") else {
-            throw RPCError(code: RPCErrorCode.failed, message: "\(name)'s value can't be set directly; try `type --real` or `press`.")
+            throw RPCError(code: RPCErrorCode.failed, message: "\(name)'s value can't be set directly; focus it and write type real \"<text>\", or press it.")
         }
         for _ in 0..<2 {
             let error = AX.set(target.element, "AXValue", value as CFString)
@@ -794,7 +794,7 @@ extension ActionService {
             _ = await SimulatorScreens.waitForContent(window, timeout: 15)
             if AX.value(target.element) == value { return }
         }
-        throw RPCError(code: RPCErrorCode.failed, message: "The simulator didn't take the new value of \(name); take a snapshot and try again.")
+        throw RPCError(code: RPCErrorCode.failed, message: "The simulator didn't take the new value of \(name); look and try again.")
     }
 
     /// Where to tap an element on the simulator's screen.
@@ -973,10 +973,10 @@ extension ActionService {
             return ("selected \(name)", isShownSelected(target.element))
         }
         if stayedUnselected {
-            throw RPCError(code: RPCErrorCode.failed, message: "\(name) says it can be selected, but stayed unselected; `click` it instead.")
+            throw RPCError(code: RPCErrorCode.failed, message: "\(name) says it can be selected, but stayed unselected; click it instead.")
         }
         let offered = target.raw.actions.isEmpty ? "none" : target.raw.actions.map { $0.replacingOccurrences(of: "AX", with: "").lowercased() }.joined(separator: ", ")
-        throw RPCError(code: RPCErrorCode.failed, message: "\(name) can't be selected through accessibility (its actions: \(offered)); `click` it instead.")
+        throw RPCError(code: RPCErrorCode.failed, message: "\(name) can't be selected through accessibility (its actions: \(offered)); click it instead.")
     }
 
     /// Whether `element` says it is selected: by its `AXSelected`, or a tab or radio button by its
@@ -1068,7 +1068,7 @@ extension ActionService {
     /// Sets the element's text through accessibility.
     static func setValue(_ value: String, on target: ResolvedElement, name: String) throws {
         guard isSettable(target.element, "AXValue") else {
-            throw RPCError(code: RPCErrorCode.failed, message: "\(name)'s value can't be set directly; try `type` or `press`.")
+            throw RPCError(code: RPCErrorCode.failed, message: "\(name)'s value can't be set directly; try type or press.")
         }
         let error = AX.set(target.element, "AXValue", value as CFString)
         guard error == .success else {
@@ -1109,7 +1109,7 @@ extension ActionService {
         }
         throw RPCError(
             code: RPCErrorCode.failed,
-            message: "Keys go to \(app.name)'s focused window, and window \(window.info.id) “\(window.info.title)” couldn't be made its focused window, so nothing was sent. Run `window activate` on it first, or type into a named field."
+            message: "Keys go to \(app.name)'s focused window, and window \(window.info.id) “\(window.info.title)” couldn't be made its focused window, so nothing was sent. Bring it forward with window activate first, or put the text in a field with set <el> <text>."
         )
     }
 
@@ -1120,7 +1120,7 @@ extension ActionService {
               let holder = await WindowClaims.shared.holder(of: WindowClaims.key(window: id), besides: context.owner) else { return }
         throw RPCError(
             code: RPCErrorCode.windowClaimed,
-            message: "\(what) would go to \(app.name)'s focused window, \(holder.place), where \(holder.ownerName) is working. Name the field to type into, bring your own window forward first (`window activate`), or use `press` or `menu-select`."
+            message: "\(what) would go to \(app.name)'s focused window, \(holder.place), where \(holder.ownerName) is working. Put the text in a field with set <el> <text>, bring your own window forward first (window activate), or use press or menu."
         )
     }
 
@@ -1554,7 +1554,7 @@ extension Settle {
         guard !after.nodes.isEmpty else { return }
         if window.isSimulator, after.nodes.count <= 1 {
             result.notices.append(Notice(
-                kind: "simulatorLoading", message: "The simulator's screen was still loading, so there's no list of changes; take a snapshot in a moment."
+                kind: "simulatorLoading", message: "The simulator's screen was still loading, so there's no list of changes; look in a moment."
             ))
             return
         }
@@ -1563,7 +1563,7 @@ extension Settle {
         result.moreChanges = max(0, changes.count - 40)
         if changes.isEmpty, let old = before.contents, let new = after.contents, old != new {
             result.notices.append(Notice(
-                kind: "changedOutOfView", message: "Elements scrolled out of view changed; `find` or `snapshot --since last` after scrolling shows them."
+                kind: "changedOutOfView", message: "Elements scrolled out of view changed; find lists them, in view or not."
             ))
         }
     }

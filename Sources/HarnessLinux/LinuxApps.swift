@@ -79,7 +79,7 @@ public enum LinuxApps {
         }
         return QuitMethod.Result(
             app: app, quit: false,
-            message: "\(app.name) is still running; it may be asking to save changes. Take a snapshot to see, or use --force (unsaved work is lost)."
+            message: "\(app.name) is still running; it may be asking to save changes. look shows what it asks; quit force kills it, and unsaved work is lost."
         )
     }
 

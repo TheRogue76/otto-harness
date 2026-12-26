@@ -30,7 +30,7 @@ struct ControlSetter {
     func setSwitch(_ value: String, isRadio: Bool, held read: () async -> String?, press: () async throws -> Void) async throws -> Done {
         let asked = try ControlValue.isOn(value, for: name) ? "1" : "0"
         guard var held = await read() else {
-            throw RPCError(code: RPCErrorCode.failed, message: "\(name) doesn't say whether it is on, so it wasn't pressed; look at it, then `press` it.")
+            throw RPCError(code: RPCErrorCode.failed, message: "\(name) doesn't say whether it is on, so it wasn't pressed; look at it, then press it.")
         }
         if held == asked { return Done(asked: asked, outcome: .took, wasSo: true) }
         if isRadio, asked == "0" { throw ControlValue.radioStaysOn(name) }

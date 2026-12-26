@@ -155,7 +155,7 @@ enum LinuxHandlers {
         }
         router.register(WindowActionMethod.self) { params, context in
             if params.target.androidDevice != nil {
-                throw RPCError(code: RPCErrorCode.invalidParams, message: "An Android device has one screen and no windows to arrange; `window` is for desktop apps.")
+                throw RPCError(code: RPCErrorCode.invalidParams, message: "An Android device has one screen and no windows to arrange; window is for desktop apps.")
             }
             return try await EarlyReply.run(context: context) { early in
                 var acting = actionContext(context)

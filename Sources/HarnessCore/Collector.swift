@@ -182,7 +182,7 @@ package struct Collector {
                     items = Self.items(in: root, matching: selector)
                 }
                 guard !items.isEmpty else {
-                    throw RPCError(code: RPCErrorCode.notFound, message: "Nothing in the list matches the items' role, text or identifier. Try `find` or `snapshot` to see what's there.")
+                    throw RPCError(code: RPCErrorCode.notFound, message: "Nothing in the list matches the items' role, text or identifier. look lists what is there.")
                 }
             }
             first = false

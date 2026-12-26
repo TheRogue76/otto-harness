@@ -85,7 +85,7 @@ package enum TableText {
         guard count > 0 else { return nil }
         return Notice(
             kind: "rowsOutOfView",
-            message: "Tables show only their rows on screen; \(count) more are scrolled out of view. `read` on a table gives its columns and every row, and `collect` with item row returns each row once."
+            message: "Tables show only their rows on screen; \(count) more are scrolled out of view. read <ref> on a table gives its columns and every row."
         )
     }
 
@@ -101,9 +101,9 @@ package enum TableText {
         guard table.rows.count < table.total else { return notices }
         let shown = table.rows.count
         if visibleOnly {
-            return notices + [Notice(kind: "rowsOutOfView", message: "These are the \(shown) rows on screen of \(table.total); read again without visible for them all, or `collect` with item row.")]
+            return notices + [Notice(kind: "rowsOutOfView", message: "These are the \(shown) rows on screen of \(table.total); read <ref> on the table gives every row.")]
         }
-        return notices + [Notice(kind: "truncated", message: "Read \(shown) of \(table.total) rows before the time ran out; `collect` with item row returns them all.")]
+        return notices + [Notice(kind: "truncated", message: "Read \(shown) of \(table.total) rows before the time ran out; read <ref> more goes on.")]
     }
 
     private static func oneLine(_ text: String) -> String {

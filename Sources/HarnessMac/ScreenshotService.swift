@@ -12,7 +12,7 @@ public enum ScreenshotService {
     public static func capture(_ params: ScreenshotMethod.Params) async throws -> ScreenshotMethod.Result {
         if params.target.androidDevice != nil { return try await AndroidService.screenshot(params) }
         if params.target.simulatorDevice == nil, !CGPreflightScreenCaptureAccess() {
-            throw RPCError(code: RPCErrorCode.permissionMissing, message: "\(HarnessProduct.displayName) doesn't have Screen Recording permission. Run `\(HarnessProduct.commandName) doctor`.")
+            throw RPCError(code: RPCErrorCode.permissionMissing, message: "\(HarnessProduct.displayName) doesn't have Screen Recording permission. Ask the user to run `\(HarnessProduct.commandName) doctor` and grant what it says is missing.")
         }
         let (app, window) = try await TargetResolver.resolve(TargetResolver.target(params.target, holding: params.element))
         var notices = await Notices.collect(for: window.info)
@@ -76,14 +76,14 @@ public enum ScreenshotService {
                     grid = 100
                     notices.append(Notice(
                         kind: "gridFallback",
-                        message: "Nothing in the window has a label to draw, so a 100-point grid shows its coordinates instead; click by them with `pointer`."
+                        message: "Nothing in the window has a label to draw, so a 100-point grid shows its coordinates instead; click by them."
                     ))
                 } else if let bare = TreeShaper.unlabeledArea(snapshot.root, targets: targets, width: space.size.width, height: space.size.height) {
                     grid = 100
                     let what = bare.role.hasPrefix("AX") ? String(bare.role.dropFirst(2)).lowercased() : bare.role
                     notices.append(Notice(
                         kind: "gridFallback",
-                        message: "Nothing is labeled in a large \(what) (\(bare.ref)), so a 100-point grid shows its coordinates; click there by them with `pointer`."
+                        message: "Nothing is labeled in a large \(what) (\(bare.ref)), so a 100-point grid shows its coordinates; click there by them."
                     ))
                 }
             }
@@ -134,7 +134,7 @@ public enum ScreenshotService {
             return try await simulatorImage(device, maxSize: maxSize)
         }
         guard CGPreflightScreenCaptureAccess() else {
-            throw RPCError(code: RPCErrorCode.permissionMissing, message: "\(HarnessProduct.displayName) doesn't have Screen Recording permission. Run `\(HarnessProduct.commandName) doctor`.")
+            throw RPCError(code: RPCErrorCode.permissionMissing, message: "\(HarnessProduct.displayName) doesn't have Screen Recording permission. Ask the user to run `\(HarnessProduct.commandName) doctor` and grant what it says is missing.")
         }
         if window.info.otherSpace == true {
             guard let image = SkyLight.captureWindow(window.info.id) else {
@@ -159,7 +159,7 @@ public enum ScreenshotService {
         if shown, let drawn, !WindowService.matches(drawn: drawn, frame: window.info.frame.cgRect) {
             throw RPCError(
                 code: RPCErrorCode.failed,
-                message: "\(app.name)'s window is drawn smaller than its frame, as in Stage Manager's strip, so a picture of it would be a thumbnail. Bring it forward first (`window activate`), or use `snapshot`, which reads it in full."
+                message: "\(app.name)'s window is drawn smaller than its frame, as in Stage Manager's strip, so a picture of it would be a thumbnail. Bring it forward first (window activate), or use look, which reads it in full."
             )
         }
         guard kept != nil else { return try await image(of: window, lookup: lookup, maxSize: maxSize) }
@@ -215,7 +215,7 @@ public enum ScreenshotService {
         try await Simctl.run(["io", device.udid, "screenshot", "--type=png", url.path], timeout: 30)
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let image = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) else {
-            throw RPCError(code: RPCErrorCode.failed, message: "simctl wrote a screenshot of \(device.name) that couldn't be read.")
+            throw RPCError(code: RPCErrorCode.failed, message: "simctl wrote a picture of \(device.name) that couldn't be read.")
         }
         let longest = max(image.width, image.height)
         guard maxSize > 0, longest > maxSize else { return image }

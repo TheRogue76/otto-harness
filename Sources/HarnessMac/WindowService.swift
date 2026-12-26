@@ -69,7 +69,7 @@ public enum AppResolver {
                 .filter { $0.activationPolicy == .regular }
                 .compactMap(\.localizedName)
                 .filter { $0.lowercased().contains(needle) || needle.contains($0.lowercased()) }
-            let hint = suggestions.isEmpty ? "Run `\(HarnessProduct.commandName) apps` to see what's running." : "Did you mean \(suggestions.joined(separator: ", "))?"
+            let hint = suggestions.isEmpty ? "look with no app lists the running apps." : "Did you mean \(suggestions.joined(separator: ", "))?"
             throw RPCError(code: RPCErrorCode.failed, message: "No running app matches \"\(query)\". \(hint)")
         }
         let resolved = AppRef(
@@ -212,7 +212,7 @@ public enum WindowService {
                 throw RPCError(code: RPCErrorCode.failed, message: otherSpaceMessage(first))
             }
             if NSRunningApplication(processIdentifier: app.pid)?.isHidden == true {
-                throw RPCError(code: RPCErrorCode.failed, message: "\(app.name) is hidden (⌘H), so it shows no windows. `launch \"\(app.name)\" --activate` shows it.")
+                throw RPCError(code: RPCErrorCode.failed, message: "\(app.name) is hidden (⌘H), so it shows no windows. launch activate shows it.")
             }
             throw RPCError(code: RPCErrorCode.failed, message: "\(app.name) has no windows. It may be closed, or a menu bar app.")
         }
@@ -293,13 +293,13 @@ public enum WindowService {
     }
 
     static func otherSpaceMessage(_ window: WindowInfo) -> String {
-        "\(window.app.name)'s window \(window.id) “\(window.title)” is on another Space (desktop) that isn't showing, and \(HarnessProduct.displayName) can't reach it there: only an app's main or focused window, or a window read before it moved, can be. Switch to that desktop, or bring the app forward with `launch \"\(window.app.name)\" --activate` (which switches to it), then try again."
+        "\(window.app.name)'s window \(window.id) “\(window.title)” is on another Space (desktop) that isn't showing, and \(HarnessProduct.displayName) can't reach it there: only an app's main or focused window, or a window read before it moved, can be. Switch to that desktop, or bring the app forward with launch activate (which switches to it), then try again."
     }
 
     /// Why a step that needs the real mouse or keyboard can't be done in a window on a Space that
     /// isn't showing.
     static func otherSpaceRealInputMessage(_ window: WindowInfo) -> String {
-        "\(window.app.name)'s window \(window.id) “\(window.title)” is on another Space (desktop) that isn't showing, where the real mouse and keyboard can't reach it, and this step needs them. Accessibility actions and clicks, scrolls and keys in the background work there; for the rest, switch to that desktop, or bring the app forward with `launch \"\(window.app.name)\" --activate` (which switches to it)."
+        "\(window.app.name)'s window \(window.id) “\(window.title)” is on another Space (desktop) that isn't showing, where the real mouse and keyboard can't reach it, and this step needs them. Accessibility actions and clicks, scrolls and keys in the background work there; for the rest, switch to that desktop, or bring the app forward with launch activate (which switches to it)."
     }
 
     /// The window server ID of the app's focused window, where background keys land.
@@ -326,7 +326,7 @@ public enum WindowService {
         guard AXIsProcessTrusted() else {
             throw RPCError(
                 code: RPCErrorCode.permissionMissing,
-                message: "\(HarnessProduct.displayName) doesn't have Accessibility permission. Run `\(HarnessProduct.commandName) doctor`."
+                message: "\(HarnessProduct.displayName) doesn't have Accessibility permission. Ask the user to run `\(HarnessProduct.commandName) doctor` and grant what it says is missing."
             )
         }
     }

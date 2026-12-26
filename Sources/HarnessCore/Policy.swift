@@ -268,7 +268,7 @@ public enum PolicyEnforcer {
     }
 
     package static func backgroundOnlyMessage(_ what: String) -> String {
-        "Agents work in the background only here (background_only in the \(HarnessProduct.displayName) policy, or --background-only), so this \(what). Use accessibility actions (act) and clicks, scrolls and keys that go to the window in the background."
+        "Agents work in the background only here (background_only in the \(HarnessProduct.displayName) policy, or --background-only), so this \(what). Use press, set and the other lines that act on an element, and clicks, scrolls and keys that go to the window in the background."
     }
 
     /// The app a drag ends in, as the agent named it, when that's another app or window.
@@ -288,7 +288,7 @@ public enum PolicyEnforcer {
             guard actionMethods.contains(method) else { return nil }
             return RPCError(
                 code: RPCErrorCode.blockedByPolicy,
-                message: "\(appName) is read-only for agents in the user's \(HarnessProduct.displayName) policy: snapshot, find, screenshot and menu work, actions don't."
+                message: "\(appName) is read-only for agents in the user's \(HarnessProduct.displayName) policy: looking, reading and pictures work, actions don't."
             )
         }
     }

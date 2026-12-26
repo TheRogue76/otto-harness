@@ -125,9 +125,9 @@ private func texts(_ server: MCPServer) throws -> [String] {
         #expect(!MCPTools.isNotRunning(RPCError(code: RPCErrorCode.failed, message: "Notes (pid 4) has quit and isn't running now.")))
         #expect(!MCPTools.isNotRunning(RPCError(code: RPCErrorCode.notFound, message: "No running app matches \"Notes\".")))
         #expect(!MCPTools.isNotRunning(RPCError(code: RPCErrorCode.failed, message: "TextEdit has no windows. It may be closed, or a menu bar app.")))
-        let mac = RPCError(code: RPCErrorCode.failed, message: "No running app matches \"Harness Fixture\". Run `otto apps` to see what's running.")
+        let mac = RPCError(code: RPCErrorCode.failed, message: "No running app matches \"Harness Fixture\". look with no app lists the running apps.")
         #expect(MCPTools.isNotRunning(mac))
-        #expect(Lines.failure(of: mac, adding: MCPTools.launchAdvice) == #"No running app matches "Harness Fixture". Start it with do and the line launch."#)
+        #expect(Lines.failure(of: mac, adding: MCPTools.launchAdvice) == #"No running app matches "Harness Fixture". look with no app lists the running apps. Start it with do and the line launch."#)
     }
 
     @Test func anElementIsWrittenAsALineNamesIt() {

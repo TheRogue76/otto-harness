@@ -164,7 +164,7 @@ struct GnomeCompositor: Compositor {
             data = try await Self.screenshot(on: connection)
         } catch let error as RPCError where error.code == RPCErrorCode.permissionMissing {
             throw await LinuxPermissions.missing(
-                "screenshots", "GNOME didn't allow the screenshot. Run `\(HarnessProduct.commandName) permissions grant screenshots` and choose Allow."
+                "screenshots", "GNOME didn't allow the picture. Run `\(HarnessProduct.commandName) permissions grant screenshots` and choose Allow."
             )
         }
         return try Self.crop(data, to: window, stageWidth: stageWidth)

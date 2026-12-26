@@ -280,13 +280,12 @@ extension PointerService {
             guard window.space.contains(point) else {
                 let area = window.isSimulator ? "the simulator's screen" : "the window"
                 let hint = role == "drag destination" && !window.isSimulator
-                    ? " To end the drag in another window or app, name it with --to-app and --to-window." : ""
+                    ? " To end the drag in another window or app, write in <window or app> after the second element." : ""
                 throw RPCError(code: RPCErrorCode.invalidParams, message: "(\(Int(bounded: point.x)), \(Int(bounded: point.y))) is outside \(area) (\(Int(bounded: size.width))x\(Int(bounded: size.height))).\(hint)")
             }
             return Placement(point: window.space.global(point))
         }
-        let coordinates = window.isSimulator ? "--x and --y in the simulator's points" : "window-relative --x and --y"
-        throw RPCError(code: RPCErrorCode.invalidParams, message: "Give the \(role) as a ref, --text/--role/--id, or \(coordinates).")
+        throw RPCError(code: RPCErrorCode.invalidParams, message: "Give the \(role) as a ref, a label in double quotes, an identifier, or a point x,y.")
     }
 
     /// Where text recognition finds the selector's text, preferring a line that is exactly that text.
@@ -302,7 +301,7 @@ extension PointerService {
         }
         guard candidates.count == 1 else {
             let places = candidates.prefix(8).map { "“\($0.line)” @\(Int(bounded: $0.frame.midX)),\(Int(bounded: $0.frame.midY))" }.joined(separator: "; ")
-            throw RPCError(code: RPCErrorCode.failed, message: "“\(text)” appears \(candidates.count) times: \(places). Click one with --x and --y, or be more specific.")
+            throw RPCError(code: RPCErrorCode.failed, message: "“\(text)” appears \(candidates.count) times: \(places). Click one by its point, or be more specific.")
         }
         return Placement(
             point: window.space.global(Point(x: first.frame.midX, y: first.frame.midY)),

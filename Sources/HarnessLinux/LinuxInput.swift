@@ -288,7 +288,7 @@ extension LinuxDesktop {
             return .element(node)
         }
         guard let point else {
-            throw RPCError(code: RPCErrorCode.invalidParams, message: "Say where: an element (a ref, --text, --role or --id) or --x and --y.")
+            throw RPCError(code: RPCErrorCode.invalidParams, message: "Say where: an element (a ref, a label in double quotes or an identifier) or a point x,y.")
         }
         return .point(CGPoint(x: point.x, y: point.y))
     }

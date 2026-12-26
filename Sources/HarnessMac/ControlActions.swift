@@ -23,7 +23,7 @@ enum ControlActions {
     static func setSwitch(_ value: String, on target: ResolvedElement, name: String, patience: TimeInterval, notices: inout [Notice]) async throws -> Done {
         let asked = try ControlValue.isOn(value, for: name) ? "1" : "0"
         guard var held = AX.value(target.element) else {
-            throw RPCError(code: RPCErrorCode.failed, message: "\(name) doesn't say whether it is on, so it wasn't pressed; look at it, then `press` it.")
+            throw RPCError(code: RPCErrorCode.failed, message: "\(name) doesn't say whether it is on, so it wasn't pressed; look at it, then press it.")
         }
         if held == asked { return Done(asked: asked, outcome: .took, wasSo: true) }
         if target.raw.role == "AXRadioButton", asked == "0" { throw ControlValue.radioStaysOn(name) }
@@ -210,7 +210,7 @@ extension ControlActions {
     }
 
     /// The end of the message of an error after which something is still open.
-    private static let leftOpen = "; close it with `key escape`, or a click elsewhere."
+    private static let leftOpen = "; close it with key escape, or a click elsewhere."
 
     /// Whether an error has to be passed on whatever is tried next: the user stopped the agent,
     /// or something is still open.
@@ -273,7 +273,7 @@ extension ControlActions {
         } else if ActionService.isSettable(element, "AXExpanded") {
             try ActionService.check(AX.set(element, "AXExpanded", kCFBooleanTrue), doing: "open \(name)", notices: &ignored)
         } else {
-            throw RPCError(code: RPCErrorCode.failed, message: "\(name) can't be opened through accessibility; `click` it and press the option.")
+            throw RPCError(code: RPCErrorCode.failed, message: "\(name) can't be opened through accessibility; click it and press the option.")
         }
     }
 
@@ -319,7 +319,7 @@ extension ControlActions {
             if target.raw.actions.contains("AXConfirm") { AX.perform(target.element, "AXConfirm") }
             return option.label
         }
-        throw RPCError(code: RPCErrorCode.failed, message: "“\(SetValue.shortened(option.label))” in \(name) can't be chosen through accessibility; `click` it.")
+        throw RPCError(code: RPCErrorCode.failed, message: "“\(SetValue.shortened(option.label))” in \(name) can't be chosen through accessibility; click it.")
     }
 
     /// Whether the control shows `label` as its value or in its label within 300 ms.

@@ -50,7 +50,7 @@ public actor HiddenTrees {
         guard after > before else {
             return Notice(
                 kind: "treeHidden",
-                message: "\(app.name) (\(engine.rawValue)) keeps most of its accessibility tree hidden. Quit it and launch it again with `launch \"\(app.name)\" --arg=--force-renderer-accessibility`, or work from screenshots."
+                message: "\(app.name) (\(engine.rawValue)) keeps most of its accessibility tree hidden. Quit it and launch it again with launch arg=--force-renderer-accessibility, or work from pictures."
             )
         }
         return Notice(
@@ -95,12 +95,12 @@ public actor HiddenTrees {
         if lost {
             return Notice(
                 kind: "treeHidden",
-                message: "\(app.name)'s page shows no elements any more: Chromium turned its accessibility off and didn't turn it back on, or the page is empty. If it isn't empty, quit it and run `launch \"\(app.name)\"`, or work from screenshots and `find --ocr`."
+                message: "\(app.name)'s page shows no elements any more: Chromium turned its accessibility off and didn't turn it back on, or the page is empty. If it isn't empty, quit it and launch it again, or work from pictures and find ocr."
             )
         }
         return Notice(
             kind: "treeHidden",
-            message: "\(app.name) shows its toolbar and tabs to accessibility but not the page, which it builds only when started with --force-renderer-accessibility. Quit it and run `launch \"\(app.name)\"`, which starts it that way and reopens its tabs, or work from screenshots and `find --ocr`."
+            message: "\(app.name) shows its toolbar and tabs to accessibility but not the page, which it builds only when started with --force-renderer-accessibility. Quit it and start it again with the line launch, which starts it that way and reopens its tabs, or work from pictures and find ocr."
         )
     }
 

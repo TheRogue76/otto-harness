@@ -49,13 +49,13 @@ extension LinuxDesktop {
             performed = "brought \(place.ref.name) \(name) to the front"
         case .move:
             guard let x = params.x, let y = params.y else {
-                throw RPCError(code: RPCErrorCode.invalidParams, message: "move needs --x and --y (global points, top-left).")
+                throw RPCError(code: RPCErrorCode.invalidParams, message: "move needs an x and a y (global points, top-left).")
             }
             try await compositor.arrange(placed, .move(CGPoint(x: x, y: y)))
             performed = "moved \(name) to (\(Int(bounded: x)), \(Int(bounded: y)))"
         case .resize:
             guard let width = params.width, let height = params.height, width > 0, height > 0 else {
-                throw RPCError(code: RPCErrorCode.invalidParams, message: "resize needs --width and --height (points).")
+                throw RPCError(code: RPCErrorCode.invalidParams, message: "resize needs a width and a height (points).")
             }
             try await compositor.arrange(placed, .resize(CGSize(width: width, height: height)))
             performed = "resized \(name) to \(Int(bounded: width))x\(Int(bounded: height))"
@@ -77,7 +77,7 @@ extension LinuxDesktop {
             notices.append(Notice(kind: "floated", message: "Sway only moves and resizes floating windows, so the window floats now if it was tiled."))
         }
         if params.action == .minimize, compositor is SwayCompositor {
-            notices.append(Notice(kind: "scratchpad", message: "Sway has no minimizing, so the window went to its scratchpad; `window restore` brings it back."))
+            notices.append(Notice(kind: "scratchpad", message: "Sway has no minimizing, so the window went to its scratchpad; window restore brings it back."))
         }
         let acted = ContinuousClock.now
         context.early?.wait.begin(in: place.ref, window: params.action == .close ? nil : place.info.id)
@@ -90,7 +90,7 @@ extension LinuxDesktop {
             }
             let now = standing.window.map { info(place.info, placedAs: $0) }
             let isStillOpen = params.action == .close && now != nil
-            let asking = Notice(kind: "stillOpen", message: "The window is still open; it may be asking to save changes. Take a snapshot to see.")
+            let asking = Notice(kind: "stillOpen", message: "The window is still open; it may be asking to save changes. look shows it.")
             let judged = standing == .unknown || isFrontUnknown
                 ? WindowStanding.unknownEffect(compositor: compositor.name)
                 : ActionEffect.window(params, before: place.info, now: now, fullScreen: standing.window?.fullscreen)

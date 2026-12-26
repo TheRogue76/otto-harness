@@ -8,7 +8,7 @@ extension ReadService {
     public static func read(_ params: ReadMethod.Params) async throws -> ReadMethod.Result {
         if params.target.androidDevice != nil { return try await AndroidService.read(params) }
         if params.element?.ocr == true {
-            throw RPCError(code: RPCErrorCode.invalidParams, message: "Text found by OCR has no element to read; `find --ocr` lists every line it reads.")
+            throw RPCError(code: RPCErrorCode.invalidParams, message: "Text found by OCR has no element to read; find ocr <text> gives points to click.")
         }
         let (app, window) = try await TargetResolver.resolve(TargetResolver.target(params.target, holding: params.element?.ref))
         let treeNotice = try await Snapshotter.prepare(window, app: app)

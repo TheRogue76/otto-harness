@@ -232,7 +232,7 @@ actor DesktopOptions: OptionControl {
         guard toolkit?.string != "Qt" else {
             throw RPCError(
                 code: RPCErrorCode.failed,
-                message: "\(element.name) is one of Qt's, which takes a choice only from the mouse or keyboard; `focus` it and send `key down` or `key up`, or `click` it and the option."
+                message: "\(element.name) is one of Qt's, which takes a choice only from the mouse or keyboard; focus it and send key down or key up, or click it and the option."
             )
         }
         let lists = await lists()
@@ -251,7 +251,7 @@ actor DesktopOptions: OptionControl {
     /// Chooses an item of a GTK 4 list, which has no action of its own: it is selected by its
     /// position, then the popover is asked for what Return does, which takes the selected one.
     private func activate(_ option: ControlOption, item: ATSPIItem, in lists: OptionLists) async throws {
-        let refused = RPCError(code: RPCErrorCode.failed, message: "\(element.name)'s options can't be pressed through accessibility; `click` it and the option.")
+        let refused = RPCError(code: RPCErrorCode.failed, message: "\(element.name)'s options can't be pressed through accessibility; click it and the option.")
         guard let list, let holder = lists.selectionList(in: list), let index = lists.children(of: holder.path).firstIndex(where: { $0.path == item.path }),
               try await LinuxDesktop.select(item.path, at: index, in: holder.path, of: element) == .selected else { throw refused }
         var current = lists.item(holder.path)
@@ -274,7 +274,7 @@ actor DesktopOptions: OptionControl {
             element.bus, window, ATSPI.accessible, "GetState", timeout: ATSPI.timeout
         ).first?.elements
         guard let states, !ATSPIStates(words: states.compactMap(\.int)).contains(.active) else { return "" }
-        return " Its window isn't in front, and some apps, Firefox among them, open their pop-ups only there: `window activate` it and try again."
+        return " Its window isn't in front, and some apps, Firefox among them, open their pop-ups only there: bring it forward with window activate and try again."
     }
 }
 

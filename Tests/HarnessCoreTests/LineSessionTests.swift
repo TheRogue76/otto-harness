@@ -265,7 +265,7 @@ private func registerMore(_ router: Router, _ requests: Requests) {
     }
     router.register(QuitMethod.self) { params, _ in
         requests.record(QuitMethod.name, params)
-        return QuitMethod.Result(app: app, quit: params.force, message: params.force ? "Fixture quit." : "Fixture is still running; it may be asking to save changes. Take a snapshot to see, or use --force (unsaved work is lost).")
+        return QuitMethod.Result(app: app, quit: params.force, message: params.force ? "Fixture quit." : "Fixture is still running; it may be asking to save changes. look shows what it asks; quit force kills it, and unsaved work is lost.")
     }
     router.register(ClipboardMethod.self) { params, _ in
         requests.record(ClipboardMethod.name, params)
@@ -291,7 +291,7 @@ private func registerMore(_ router: Router, _ requests: Requests) {
 
 /// What the stand-in helper answers a listing of these apps with, as when it isn't ready to work.
 private let refusals = [
-    "Unpermitted": RPCError(code: RPCErrorCode.permissionMissing, message: "Otto doesn't have Accessibility permission. Run `otto doctor`."),
+    "Unpermitted": RPCError(code: RPCErrorCode.permissionMissing, message: "Otto doesn't have Accessibility permission. Ask the user to run `otto doctor` and grant what it says is missing."),
     "Unshared": RPCError(code: RPCErrorCode.permissionMissing, message: "KDE didn't allow remote control. Run `otto permissions grant input` and allow it."),
     "Stopped": RPCError(code: RPCErrorCode.stoppedByUser, message: "The user stopped Test Agent. Ask them to resume it before trying again."),
 ]
@@ -697,12 +697,12 @@ private func failedTimes(_ count: Int) -> String {
 @Suite struct SelectorAdviceTests {
     @Test func theHelpersMessagesStayAsTheyWere() {
         let selector = ElementSelector(text: "Save")
-        #expect(throws: RPCError(code: RPCErrorCode.notFound, message: "Nothing matches “Save”. Try `find` or `snapshot` to see what's there.")) {
+        #expect(throws: RPCError(code: RPCErrorCode.notFound, message: "Nothing matches “Save”. look lists what is there.")) {
             try ElementSearch.single([], selector: selector) { _ in "" }
         }
         let hit = ElementSearch.Hit(raw: RawNode(role: "AXButton", title: "Save", actions: ["AXPress"]), path: [], visible: nil)
         #expect(
-            throws: RPCError(code: RPCErrorCode.ambiguous, message: "2 elements match “Save”: e3; e9. Use one of these refs, or narrow it with --role or --id.")
+            throws: RPCError(code: RPCErrorCode.ambiguous, message: "2 elements match “Save”: e3; e9. Use one of these refs.")
         ) {
             var refs = ["e3", "e9"].makeIterator()
             return try ElementSearch.single([hit, hit], selector: selector) { _ in refs.next() ?? "" }

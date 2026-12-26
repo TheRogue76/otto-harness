@@ -228,8 +228,8 @@ public enum AppBuilder {
         throw RPCError(
             code: RPCErrorCode.invalidParams,
             message: found.isEmpty
-                ? "No .xcodeproj or .xcworkspace in \(request.directory); pass --project or --workspace."
-                : "Several projects here (\(found)); pass --project or --workspace."
+                ? "No .xcodeproj or .xcworkspace in \(request.directory); add project= or workspace=."
+                : "Several projects here (\(found)); add project= or workspace=."
         )
     }
 
@@ -251,7 +251,7 @@ public enum AppBuilder {
         guard schemes.count == 1 else {
             throw RPCError(
                 code: RPCErrorCode.invalidParams,
-                message: schemes.isEmpty ? "xcodebuild found no schemes." : "Name a scheme with --scheme: \(schemes.joined(separator: ", "))."
+                message: schemes.isEmpty ? "xcodebuild found no schemes." : "Name a scheme, like build MyApp: \(schemes.joined(separator: ", "))."
             )
         }
         return schemes[0]
@@ -292,7 +292,7 @@ public enum AppBuilder {
                 guard result.quit else {
                     throw RPCError(
                         code: RPCErrorCode.failed,
-                        message: "An older copy of \(copy.name) (pid \(copy.pid)) is still running; it may be asking to save changes. Quit it (`quit \(copy.pid) --force` loses unsaved work) and run again."
+                        message: "An older copy of \(copy.name) (pid \(copy.pid)) is still running; it may be asking to save changes. Quit it and run again; quit force on app \(copy.pid) kills it, and unsaved work is lost."
                     )
                 }
                 replaced.append(AppRef(name: copy.name, bundleIdentifier: copy.bundleIdentifier, pid: copy.pid))

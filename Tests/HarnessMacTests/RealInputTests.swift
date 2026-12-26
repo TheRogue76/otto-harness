@@ -52,7 +52,7 @@ struct PointerTests {
             Issue.record("expected a refusal")
         } catch let error as RPCError {
             #expect(error.message.hasPrefix("(900, 300) is outside the window (400x300)."))
-            #expect(error.message.contains("--to-app and --to-window"))
+            #expect(error.message.contains("in <window or app>"))
         } catch {
             Issue.record("unexpected \(error)")
         }
@@ -263,6 +263,6 @@ struct StageManagerTests {
         let line = Render.windows(WindowsMethod.Result(windows: [window]))
         #expect(line.hasSuffix("on another Space"))
         #expect(!line.contains("off screen"))
-        #expect(WindowService.otherSpaceMessage(window).contains("launch \"Harness Fixture\" --activate"))
+        #expect(WindowService.otherSpaceMessage(window).contains("launch activate"))
     }
 }

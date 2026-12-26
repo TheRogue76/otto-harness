@@ -61,11 +61,11 @@ enum HiddenTrees {
         guard HarnessProduct.environmentValue("GLOBAL_ACCESSIBILITY", in: environment) == "1" else {
             return (nil, Notice(
                 kind: "treeHidden",
-                message: "\(name) builds its accessibility tree only when asked, and on Linux that's at launch: quit it and start it with `launch`, which adds \(flag). Or let the harness switch it on for apps already running by setting \(allowGlobalVariable)=1 for the helper; GNOME then announces \"Screen reader on\" and \"off\" each time."
+                message: "\(name) builds its accessibility tree only when asked, and on Linux that's at launch: quit it and start it with launch, which adds \(flag). Or let the harness switch it on for apps already running by setting \(allowGlobalVariable)=1 for the helper; GNOME then announces \"Screen reader on\" and \"off\" each time."
             ))
         }
         guard first, let grown = await pulse(app, window: window, on: connection) else {
-            return (nil, Notice(kind: "treeHidden", message: "\(name)'s accessibility tree didn't come on; quit it and start it with `launch`, which adds \(flag)."))
+            return (nil, Notice(kind: "treeHidden", message: "\(name)'s accessibility tree didn't come on; quit it and start it with launch, which adds \(flag)."))
         }
         return (grown, Notice(
             kind: "treeEnabled",
