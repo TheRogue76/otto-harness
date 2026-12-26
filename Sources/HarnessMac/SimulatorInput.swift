@@ -296,7 +296,7 @@ enum SimulatorScrolling {
         }
 
         init(_ screen: RawNode, selector: ElementSelector, clip: CGRect) {
-            self.init(hits: ElementSearch.search(screen, for: selector, clip: clip, limit: 60), signature: Self.signature(of: screen))
+            self.init(hits: ElementSearch.candidates(screen, for: selector, clip: clip), signature: Self.signature(of: screen))
         }
 
         /// Reads the screen in the time left before `deadline`, but at least half a second and at

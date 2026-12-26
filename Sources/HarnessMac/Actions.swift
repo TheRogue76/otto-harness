@@ -85,7 +85,7 @@ enum ElementResolver {
     /// Matches for the selector in the target's content: in `read`, a read of it within
     /// `searchLimits`, or else in a new read.
     static func search(_ selector: ElementSelector, window: WindowService.Window, in read: RawNode? = nil) -> [ElementSearch.Hit] {
-        ElementSearch.search(read ?? self.read(window), for: selector, clip: window.space.frame, limit: 60)
+        ElementSearch.candidates(read ?? self.read(window), for: selector, clip: window.space.frame)
     }
 
     /// The target's content, read within `searchLimits` with rows out of view read last.
@@ -137,7 +137,7 @@ enum ElementResolver {
     static func openMenuHits(_ selector: ElementSelector, app: AppRef) -> [ElementSearch.Hit] {
         let everywhere = CGRect(x: -1_000_000, y: -1_000_000, width: 2_000_000, height: 2_000_000)
         return AX.children(AX.application(app.pid)).filter { AX.role($0) == "AXMenu" }.flatMap { menu in
-            ElementSearch.search(AXReader(maxNodes: 400, maxDepth: 4, timeBudget: 1).read(menu), for: selector, clip: everywhere, limit: 60)
+            ElementSearch.candidates(AXReader(maxNodes: 400, maxDepth: 4, timeBudget: 1).read(menu), for: selector, clip: everywhere)
         }
     }
 

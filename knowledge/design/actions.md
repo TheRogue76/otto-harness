@@ -45,8 +45,13 @@ sources:
 
 A ref from `snapshot` or `find` (`k12`), or a selector: `--text` (label,
 value or identifier contains), `--role` (snapshot names like `switch`, `tab`,
-`popup` work), `--id` and `--exact`. With several matches, visible ones win,
-then actionable ones, then exact text matches. Still ambiguous means an
+`popup` work), `--id` and `--exact`. With
+several matches, one called just that wins, in view or not, over those called
+something longer: `press "Delete"` never presses "Delete All" while there is a
+"Delete" further down. Only a control that holds a value may still be the one
+named by the text beside it, as the field "Email address" is by the text
+"Email", when nothing called just that can be acted on. Then visible ones win,
+then actionable ones, then exact matches. Still ambiguous means an
 error listing the candidates with refs, never a guess.
 
 On the Mac a selector is matched in one read of the window: up to 8,000

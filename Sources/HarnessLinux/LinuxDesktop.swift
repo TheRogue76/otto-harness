@@ -172,9 +172,9 @@ public enum LinuxDesktop {
         }
         let raw = if let tree { tree } else { try await self.tree(of: place, limit: 8000) }
         let registrar = registrar(place)
-        var hits = ElementSearch.search(raw, for: selector, clip: place.frame, limit: 60)
+        var hits = ElementSearch.candidates(raw, for: selector, clip: place.frame)
         if !namesOneInView(selector, hits: hits) {
-            hits = ElementSearch.search(try await self.tree(of: place, limit: 8000, outOfView: true), for: selector, clip: place.frame, limit: 60)
+            hits = ElementSearch.candidates(try await self.tree(of: place, limit: 8000, outOfView: true), for: selector, clip: place.frame)
         }
         return try ElementSearch.single(hits, selector: selector, purpose: purpose) { hit in
             let label = hit.raw.label ?? hit.raw.value ?? ""

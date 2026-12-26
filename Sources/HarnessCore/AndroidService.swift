@@ -219,7 +219,7 @@ public enum AndroidService {
         if let ref = selector?.ref { return try node(ref, in: tree, screen: screen) }
         if let selector, !selector.isEmpty {
             let registrar = registrar(screen)
-            let hits = ElementSearch.search(tree, for: selector, clip: screen.frame, limit: 60)
+            let hits = ElementSearch.candidates(tree, for: selector, clip: screen.frame)
             return try ElementSearch.single(hits, selector: selector) { hit in
                 let label = hit.raw.label ?? hit.raw.value ?? ""
                 return "\(registrar(hit.raw)) \(hit.raw.role.dropFirst(2).lowercased()) \"\(label.prefix(40))\""

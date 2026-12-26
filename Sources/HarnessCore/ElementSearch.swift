@@ -157,6 +157,37 @@ public enum ElementSearch {
         return hits
     }
 
+    /// Most elements `candidates` gives that aren't exact matches.
+    private static let candidateLimit = 60
+
+    /// The hits `single` picks from: the first in the tree, and every exact match behind those.
+    package static func candidates(_ root: RawNode, for selector: ElementSelector, clip: CGRect) -> [Hit] {
+        let first = search(root, for: selector, clip: clip, limit: candidateLimit)
+        guard first.count == candidateLimit, let text = selector.text?.lowercased() else { return first }
+        return first + search(root, for: selector, clip: clip, limit: .max).dropFirst(candidateLimit).filter { isExact($0.raw, text) }
+    }
+
+    /// What an element is called: its label, or its value when it has none.
+    private static func name(of node: RawNode) -> String? {
+        (node.label.flatMap { $0.isEmpty ? nil : $0 } ?? node.value)?.lowercased()
+    }
+
+    /// Whether an element is called `text`, in small letters.
+    private static func isExact(_ node: RawNode, _ text: String) -> Bool { name(of: node) == text }
+
+    /// Roles of controls that hold a value, which a window often names by a text beside them.
+    private static let valueRoles: Set<String> = [
+        "AXTextField", "AXTextArea", "AXComboBox", "AXPopUpButton", "AXCheckBox", "AXRadioButton", "AXSlider", "AXIncrementor",
+    ]
+
+    /// Whether `hit` gives way to the elements called `text`: it is called something longer. A
+    /// control that holds a value stays while none of those can be acted on, as with the field
+    /// "Email address" beside the text "Email".
+    private static func givesWay(_ hit: Hit, to text: String, whenActionable: Bool) -> Bool {
+        guard let name = name(of: hit.raw), name != text, name.contains(text) else { return false }
+        return whenActionable || !valueRoles.contains(hit.raw.role)
+    }
+
     /// What the caller of `single` does with the element it picks.
     package enum Purpose: Sendable {
         /// Acts on it, so an element that can be acted on comes first.
@@ -168,10 +199,11 @@ public enum ElementSearch {
     /// Picks the one element a selector means. Reading takes exact matches first (those whose
     /// label is the text or, with no label, whose value is), in view or not; then of those left,
     /// the ones in view; then those whose label is the text; then those whose label, value or
-    /// identifier is. Acting takes the ones in view, unless nothing in view is an exact match or
-    /// can be acted on while something out of view is an exact match, when it takes the exact
-    /// matches instead; then the ones that can be acted on; then those whose label is the text;
-    /// then those whose label, value or identifier is. A step that would leave none is skipped.
+    /// identifier is. Acting leaves out first what is called something longer while anything, in
+    /// view or not, is an exact match; then takes the ones in view, unless nothing in view is an
+    /// exact match or can be acted on while something out of view is an exact match, when it takes
+    /// the exact matches instead; then the ones that can be acted on; then those whose label is the
+    /// text; then those whose label, value or identifier is. A step that would leave none is skipped.
     /// Throws with the candidates when it's ambiguous.
     package static func single(
         _ hits: [Hit], selector: ElementSelector, purpose: Purpose = .acting, describe: (Hit) -> String
@@ -185,11 +217,7 @@ public enum ElementSearch {
             if !kept.isEmpty { pool = kept }
         }
         let text = selector.text?.lowercased()
-        let exact: (Hit) -> Bool = { hit in
-            guard let text else { return false }
-            let label = hit.raw.label.flatMap { $0.isEmpty ? nil : $0 }
-            return (label ?? hit.raw.value)?.lowercased() == text
-        }
+        let exact: (Hit) -> Bool = { hit in text.map { isExact(hit.raw, $0) } ?? false }
         let actionable: (Hit) -> Bool = {
             TreeShaper.interactiveRoles.contains($0.raw.role) || !TreeShaper.meaningfulActions($0.raw.actions).isEmpty
         }
@@ -197,7 +225,12 @@ public enum ElementSearch {
         case .reading:
             narrow(exact)
         case .acting:
-            let inView = hits.filter { $0.visible != nil }
+            let exacts = hits.filter(exact)
+            if let text, !exacts.isEmpty {
+                let canAct = exacts.contains(where: actionable)
+                narrow { !givesWay($0, to: text, whenActionable: canAct) }
+            }
+            let inView = pool.filter { $0.visible != nil }
             if !inView.contains(where: { exact($0) || actionable($0) }), hits.contains(where: { $0.visible == nil && exact($0) }) {
                 narrow(exact)
             }
