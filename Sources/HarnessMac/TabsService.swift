@@ -31,7 +31,8 @@ public enum TabsService {
             node.children = []
             return node
         }
-        return TabsMethod.Result(window: window.info, tabs: tabs, url: ElementSearch.page(in: raw)?.url)
+        let profile = ElementSearch.profile(inTitle: window.info.title, of: app.name)
+        return TabsMethod.Result(window: window.info, tabs: tabs, url: ElementSearch.page(in: raw)?.url, profile: profile)
     }
 
     /// Where a browser shows what it just opened: the window `id`, by default its focused one, and

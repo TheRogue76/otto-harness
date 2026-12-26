@@ -57,6 +57,47 @@ struct BrowserTabsTests {
     }
 }
 
+struct BrowsersOwnPageTests {
+    @Test func theAddressBarsSuggestionsAreNotThePage() {
+        let suggestions = RawNode(key: "s", role: "AXWebArea", url: "chrome://omnibox-popup.top-chrome/", children: [RawNode(role: "AXStaticText", value: "example")])
+        let page = RawNode(key: "page", role: "AXWebArea", url: "https://example.com/")
+        let window = RawNode(role: "AXWindow", children: [suggestions, RawNode(role: "AXGroup", children: [page])])
+        #expect(ElementSearch.page(in: window)?.key == AnyHashable("page"))
+        #expect(ElementSearch.page(in: RawNode(role: "AXWindow", children: [suggestions])) == nil)
+        #expect(!ElementSearch.isBrowsersOwn(address: "chrome://settings/") && !ElementSearch.isBrowsersOwn(address: nil))
+        #expect(ElementSearch.isBrowsersOwn(address: "chrome://tab-search.top-chrome/"))
+    }
+}
+
+struct BrowserProfileTests {
+    @Test func theProfileStandsAfterTheBrowsersName() {
+        func profile(_ title: String) -> String? { ElementSearch.profile(inTitle: title, of: "Google Chrome") }
+        #expect(profile("Inbox - Google Chrome - Work") == "Work")
+        #expect(profile("Inbox - Google Chrome – Person 1") == "Person 1")
+        #expect(profile("On - Google Chrome - tips - Google Chrome - Work") == "Work")
+        #expect(profile("Inbox - Google Chrome") == nil && profile("Inbox - Work") == nil && profile("Google Chrome") == nil)
+    }
+}
+
+struct SearchPathTests {
+    @Test func aGroupNamedLikeTheWindowIsNoPlace() {
+        let back = RawNode(key: "back", role: "AXButton", title: "Back")
+        let apple = RawNode(key: "apple", role: "AXButton", title: "Apple")
+        let fruit = RawNode(role: "AXGroup", title: "Fruit", children: [apple])
+        let all = RawNode(role: "AXGroup", title: "Plan - Browser", children: [back, fruit])
+        let window = RawNode(role: "AXWindow", title: "Plan - Browser", children: [all])
+        func path(_ text: String) -> [String]? {
+            ElementSearch.search(window, for: ElementSelector(text: text), clip: clip, limit: 5).first?.path
+        }
+        #expect(path("Back") == [])
+        #expect(path("Apple") == ["group \"Fruit\""])
+        let unnamed = RawNode(role: "AXWindow", children: [RawNode(role: "AXGroup", children: [fruit])])
+        #expect(ElementSearch.search(unnamed, for: ElementSelector(text: "Apple"), clip: clip, limit: 5).first?.path == ["group \"Fruit\""])
+    }
+
+    private var clip: CGRect { CGRect(x: 0, y: 0, width: 100, height: 100) }
+}
+
 @Suite struct OnScreenOrderTests {
     private func hit(_ name: String, _ frame: CGRect?) -> ElementSearch.Hit {
         ElementSearch.Hit(raw: RawNode(role: "AXStaticText", value: name), path: [], visible: frame)
