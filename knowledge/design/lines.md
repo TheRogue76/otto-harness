@@ -186,6 +186,33 @@ parse every example. The description of `do` has to stay under 4,096
 characters, where Claude Code cuts one; a test checks that. A line's
 detail goes in what `help` adds, not in the list.
 
+# What flows and the command line added
+
+[Step 5](/design/command-line.md) made these lines the steps of a flow and the
+arguments of `otto do`. What their checks needed and no line said yet:
+
+- **`expect <el>`** with nothing after it: the element is there.
+- **`expect <el> holds "text"`**: its label or value holds a text, where the
+  text alone is the whole of it. `expect heading "Page 1" "Page 1"` tells the
+  heading "Page 1" from "Page 10".
+- **A role alone** (`expect link`, `expect row count 3`): any element of it. Only
+  `expect` and `read every` take one, since a bare word is a text to `wait` and
+  a label to `press`.
+- **`ocr "text"`** in place of an element, in `expect`, with `gone` too, and in
+  the pointer's lines: the text is found in the window's pixels when the line
+  runs, where `find ocr` gives a point for a later one.
+- **`read every <el>`** reads each element that matches, scrolling the window
+  for more: a list's items by what they are, for a list whose items share the
+  screen with other things and can't be told by their commonest kind.
+- **`expect items <n>`, `expect first item "…"`, `expect last item "…"`** check
+  what the last read of a list in the session gave, all of it and not only
+  what the reply had room for. A read is a line of its own, so a list is read
+  once however much is checked, and `max`, `until` and `more` mean what they
+  do for `read`. They don't try again: the read is done.
+- **`record frames <file> [every=<seconds>] [folder=<path>]`** needs no app.
+
+`wait <text>` has no form for a role alone: `wait article` waits for the text.
+
 # Choosing, and answering a file dialog
 
 - **`select <el> <option>`** and `set` on any control are the helper's work
@@ -202,12 +229,12 @@ detail goes in what `help` adds, not in the list.
 
 Waiting for Apple Events: `open` and `go`.
 
-What the parameters of the 24 tools did and no line does, dropped on
-purpose: `exact`, `links`, `role` alone, a snapshot's `since` and limits,
+What the options of 2.x's command line did and no line does is in
+[the command line](/design/command-line.md). What the parameters of the 24
+tools did and no line does, dropped on purpose: `exact`, `links`, a snapshot's `since` and limits,
 `visible` on a read, `count`, a screenshot's `labels`, `grid` and size,
 `diff=false`, a menu's `depth`, choosing a menu item without bringing the app
 forward (but for `--background-only`, where it never is), choosing from the
 menu bar extras without the extra's name, pasting with the real keyboard, a
-quit's timeout, `collect`'s `key`, background apps in `apps`, and `doctor`. `ocr` for the pointer is
-`find ocr` and a click at the point it gives. `wait ocr`, `type real` and
+quit's timeout, `collect`'s `key`, background apps in `apps`, and `doctor`. `wait ocr`, `type real` and
 `menu real extras` came with [step 3](/design/three-tools.md).

@@ -17,16 +17,17 @@ sources:
 
 `docs/reference/api.md`, "Otto's API at a glance", is one page for a person
 who wants to know what Otto can be asked to do without reading two
-references: a diagram of the ways in (the MCP server, the CLI, flows)
-through the helper to what it drives, the three MCP tools, a second diagram
+references: a diagram of the ways in (the MCP server, the command line, flows)
+through the helper to what it drives, the three verbs, a second diagram
 with every line in the card of its group and coloured by what it touches, a
-table of every line with a note, and the commands only the CLI has. It was
+table of every line with a note, and the commands beside the three verbs. It was
 added in December 2026 on one condition: it has to change when the API
 changes. Until 3.0 its verbs were the 24 MCP tools and their actions; since
 [step 3](/design/three-tools.md) they are the lines of `do`.
 
-`scripts/gen_reference.py` writes it beside `cli.md` and `mcp.md`, and
-`--check`, which CI runs on macOS, covers it like the other two.
+`scripts/gen_reference.py` writes it beside `cli.md`, `mcp.md` and `lines.md`,
+the one reference of the lines for the server, the command line and flows, and
+`--check`, which CI runs on macOS, covers it like the others.
 
 # What is read and what is judged
 
@@ -35,32 +36,29 @@ Read from the build, so it can't be wrong:
 - the MCP tools, from `otto mcp`'s `tools/list`;
 - the lines, from what the line `help` answers through `do`, which needs no
   helper: their names from `help` alone, and of each one its forms, what else
-  there is to know and its examples from `help <command>`. `mcp.md` is
+  there is to know and its examples from `help <command>`. `lines.md` is
   written from the same;
-- the CLI's commands and subcommands, from `--help`, as the CLI reference
-  already reads them.
+- the commands and subcommands, from `--help`, as their reference reads
+  them.
 
 Judged, in tables at the top of the script: the group a verb belongs to (one
 of eight, each a purpose), what it touches (the tier), and a one-line note.
-`LINES` holds the lines, `TOOLS` the three tools, `CLI_LINES` which line a
-command of another name is, and `CLI_ONLY` the commands with no line.
+`LINES` holds the lines, `VERBS` the three verbs, which are tools and commands
+alike, and `COMMANDS` the commands beside them.
 
 The script stops before writing anything, with a list of what to add or
 remove, when the two disagree:
 
-- a tool, line or CLI-only command that no table classifies, or a table
+- a tool, line or command that no table classifies, or a table
   entry for one that is gone;
 - a tool a table says only reads while the server doesn't mark it read only
   (`readOnlyHint`), or the other way round;
-- a command said to be a line there is none of;
+- a verb that is a tool and not a command;
 - an answer of `help` that isn't written as the script reads it.
 
 So a pull request that adds a line can't pass CI until someone has decided
 what it touches. A form of a line, or an action of `window` or `device`,
-isn't checked: the note says where one touches more or less than its line. A
-CLI command counts as covered by the line of the same name or the one
-`CLI_LINES` gives it, and a subcommand by a form of that line, which is how
-`record frames` comes out as CLI only.
+isn't checked: the note says where one touches more or less than its line.
 
 # The tiers, and the calls that needed thought
 
@@ -81,8 +79,8 @@ CLI command counts as covered by the line of the same name or the one
   for `activate` though the rest change only the window: a line gets the
   furthest tier of what it does, and its note says which.
 - `menu` is "takes", since it brings the app forward by default.
-- `flow run`, `steps` and the tool `do` are "acts" with the note that they
-  touch whatever their steps or lines touch.
+- `flow run` and `do` are "acts" with the note that they touch whatever their
+  lines touch.
 - The notes describe a Mac. On Linux clicks and keys are real input, which
   the list under the table says with a link to the Linux guide.
 
