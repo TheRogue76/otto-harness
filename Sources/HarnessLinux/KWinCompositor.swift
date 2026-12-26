@@ -31,7 +31,7 @@ struct KWinCompositor: Compositor {
                 id: w.internalId.toString(), pid: w.pid, title: w.caption, appId: w.desktopFileName || w.resourceClass,
                 x: w.clientGeometry.x, y: w.clientGeometry.y, width: w.clientGeometry.width, height: w.clientGeometry.height,
                 frame: [w.frameGeometry.x, w.frameGeometry.y, w.frameGeometry.width, w.frameGeometry.height],
-                focused: w.active, minimized: w.minimized, output: w.output ? w.output.name : null,
+                focused: w.active, minimized: w.minimized, fullscreen: w.fullScreen, output: w.output ? w.output.name : null,
             })),
         });
         """
@@ -59,7 +59,8 @@ struct KWinCompositor: Compositor {
                 appID: window["appId"] as? String,
                 frame: client,
                 focused: window["focused"] as? Bool ?? false, visible: !(window["minimized"] as? Bool ?? false),
-                output: window["output"] as? String, key: key, outer: outer, minimized: window["minimized"] as? Bool ?? false
+                output: window["output"] as? String, key: key, outer: outer, minimized: window["minimized"] as? Bool ?? false,
+                fullscreen: window["fullscreen"] as? Bool
             )
         }
     }
@@ -122,8 +123,8 @@ struct KWinCompositor: Compositor {
             if (window) {
                 const area = workspace.clientArea(KWin.PlacementArea, window);
                 const frame = window.frameGeometry;
-                const anchorX = \(Int(point.x)) > 0 ? \(Int(point.x)) : area.x + area.width;
-                const anchorY = \(Int(point.y));
+                const anchorX = \(Int(bounded: point.x)) > 0 ? \(Int(bounded: point.x)) : area.x + area.width;
+                const anchorY = \(Int(bounded: point.y));
                 const x = Math.min(Math.max(anchorX - frame.width / 2, area.x + 8), area.x + area.width - frame.width - 8);
                 const y = anchorY > area.y + area.height / 2 ? area.y + area.height - frame.height - 6 : area.y + 6;
                 window.frameGeometry = {x: x, y: y, width: frame.width, height: frame.height};
@@ -134,7 +135,8 @@ struct KWinCompositor: Compositor {
     }
 
     /// The script that keeps focus off the marker app's windows: loaded once, it stays in KWin
-    /// and gives focus straight back to the window that had it whenever one of them takes it.
+    /// and gives focus straight back to the window that had it whenever one of them takes it, unless
+    /// that window was minimized.
     static func focusGuard(appID: String) -> String {
         let quoted = appID.replacingOccurrences(of: "\"", with: "")
         return """
@@ -143,7 +145,7 @@ struct KWinCompositor: Compositor {
             workspace.windowActivated.connect(w => {
                 if (!w) { return; }
                 if (isMarker(w)) {
-                    if (last && last !== w && workspace.windowList().includes(last)) { workspace.activeWindow = last; }
+                    if (last && last !== w && !last.minimized && workspace.windowList().includes(last)) { workspace.activeWindow = last; }
                 } else {
                     last = w;
                 }
@@ -173,12 +175,12 @@ struct KWinCompositor: Compositor {
                 marker.skipSwitcher = true;
                 marker.skipPager = true;
                 marker.desktops = target.desktops;
-                marker.frameGeometry = {x: \(Int(frame.minX.rounded())), y: \(Int(frame.minY.rounded())), width: \(Int(frame.width.rounded())), height: \(Int(frame.height.rounded()))};
+                marker.frameGeometry = {x: \(Int(bounded: frame.minX.rounded())), y: \(Int(bounded: frame.minY.rounded())), width: \(Int(bounded: frame.width.rounded())), height: \(Int(bounded: frame.height.rounded()))};
                 const order = workspace.stackingOrder;
                 const above = order.slice(order.indexOf(target) + 1).filter(w => w !== marker);
                 workspace.raiseWindow(marker);
                 for (const window of above) { workspace.raiseWindow(window); }
-                if (focused && workspace.activeWindow === marker) { workspace.activeWindow = focused; }
+                if (focused && !focused.minimized && workspace.activeWindow === marker) { workspace.activeWindow = focused; }
             }
             reply(Boolean(marker && target));
             """
@@ -201,7 +203,7 @@ struct KWinCompositor: Compositor {
                 panel.onAllDesktops = true;
                 panel.keepAbove = true;
                 panel.frameGeometry = {x: area.x + area.width - frame.width - 24, y: area.y + area.height - frame.height - 24, width: frame.width, height: frame.height};
-                if (focused && workspace.activeWindow === panel) { workspace.activeWindow = focused; }
+                if (focused && !focused.minimized && workspace.activeWindow === panel) { workspace.activeWindow = focused; }
             }
             reply(Boolean(panel));
             """

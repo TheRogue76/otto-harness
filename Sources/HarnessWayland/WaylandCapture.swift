@@ -116,7 +116,9 @@ public final class WaylandCapture: Sendable {
         try connection.send(manager, 0, [.newID(frame), .int(0), .object(output.object)])
         try await connection.roundtrip(timeout: timeout)
         let described = state.withLock { $0 }
-        guard let format = described.format, described.width > 0, described.height > 0 else {
+        let largest = 65_536
+        guard let format = described.format, (1...largest).contains(described.width), (1...largest).contains(described.height),
+              described.stride >= described.width, described.stride <= Int(Int32.max) / described.height else {
             throw WaylandError.malformed("the compositor offered no shared-memory buffer format for capture")
         }
         let buffer = try SharedBuffer(size: described.stride * described.height)

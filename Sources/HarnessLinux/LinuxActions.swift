@@ -32,7 +32,10 @@ extension LinuxDesktop {
         }
         let element = Element(bus: place.app.bus, item: item, connection: place.connection, name: name)
         let changes = await watch(place, quick: params.quick, live: context.live != nil)
+        let isSecure = isSecure(item.path, in: place.items)
         let performed: String
+        var valueCheck: ValueCheck?
+        var setOutcome: SetValue.Outcome?
         switch params.action {
         case .press:
             try await press(element, node: target, in: place)
@@ -53,7 +56,7 @@ extension LinuxDesktop {
             if let found = selectionTarget(for: item, in: place.items) {
                 let selected = found.item.path == item.path ? name : describe(found.item, in: before, place: place, shaper: shaper)
                 let done = try await element.connection.call(
-                    element.bus, found.container.path, Element.selection, "SelectChild", [.int32(Int32(found.index))], timeout: ATSPI.timeout
+                    element.bus, found.container.path, Element.selection, "SelectChild", [.int32(Int32(clamping: found.index))], timeout: ATSPI.timeout
                 ).first?.bool
                 guard done == true else { throw RPCError(code: RPCErrorCode.failed, message: "\(selected) couldn't be selected.") }
                 performed = "selected \(selected)"
@@ -63,7 +66,15 @@ extension LinuxDesktop {
             }
         case .setValue:
             let value = try ActionService.required(params.value, "set-value needs a value")
-            performed = try await element.setValue(value, current: target)
+            let before = isSecure ? nil : await element.heldValue()
+            let sent = try await element.setValue(value, before: before ?? target.value)
+            if !isSecure {
+                let check = ValueCheck(asked: sent.asked, sent: sent.sent, before: before)
+                setOutcome = await check.watch { await element.heldValue() }
+                if case .refused(let held)? = setOutcome { throw SetValue.failure(name: name, role: target.role, held: held) }
+                valueCheck = check
+            }
+            performed = SetValue.performed(name: name, value: value, isSecure: isSecure, outcome: setOutcome)
         case .increment, .decrement:
             let steps = max(params.count, 1) * (params.action == .increment ? 1 : -1)
             performed = try await element.step(by: steps)
@@ -77,26 +88,56 @@ extension LinuxDesktop {
         case .type:
             let text = try ActionService.required(params.value, "type needs text")
             try await element.insert(text)
-            performed = "typed “\(text.count > 40 ? String(text.prefix(40)) + "…" : text)” into \(name)"
+            performed = TypedText.performed(text, into: name, isSecure: isSecure)
         case .key, .paste:
             return try await realKeys(params, context: context)
         }
         var notices = place.notices
-        if params.action == .setValue || params.action == .type, target.subrole == "AXSecureTextField" {
+        if params.action == .setValue || params.action == .type, isSecure {
             notices.append(Notice(kind: "secure", message: "That's a password field; what was typed isn't shown."))
         }
         var result = ActionResult(app: place.ref, window: place.info, element: node, performed: performed, via: "at-spi", notices: notices)
-        let typed = params.action == .type ? params.value : nil
+        if let setOutcome, setOutcome != .unread { ActionEffect.judge(&result, step: .element(params.action), checked: false, outcome: setOutcome) }
+        let typed = params.action == .type && !isSecure ? params.value : nil
         if [.press, .select].contains(params.action), let placed = place.placed, let frame = target.frame, frame.width > 0, frame.height > 0 {
             result.screenPoint = Point(x: placed.frame.minX + frame.midX, y: placed.frame.minY + frame.midY)
         }
+        var isCompared = false
         if params.diff {
             let after = await settle(
                 &result, before: before, place: place, changes: changes, live: context.live, patient: params.action == .press
             )
+            isCompared = after != nil
+            if let valueCheck, let first = setOutcome, first != .unread, let value = params.value, let now = await element.heldValue() {
+                let last = valueCheck.outcome(held: now)
+                if case .refused(let held) = last { result.notices.append(SetValue.reverted(to: held)) }
+                result.performed = SetValue.performed(name: name, value: value, isSecure: isSecure, outcome: last)
+                setOutcome = last
+            }
             if let notice = typedTextNotice(typed, pasted: false, into: target, name: name, after: after) { result.notices.append(notice) }
         }
+        judge(&result, step: .element(params.action), compared: isCompared, outcome: setOutcome)
         return result
+    }
+
+    /// Sets a result's effect and suggestion once its wait has ended. `compared` says whether the
+    /// window was read again and compared; without that, only a window that opened or closed or a
+    /// focus that moved to another window can confirm it.
+    static func judge(_ result: inout ActionResult, step: ActionEffect.Step, compared: Bool, outcome: SetValue.Outcome? = nil) {
+        let sawWindows = result.focus != nil || result.notices.contains { ["windowOpened", "windowClosed"].contains($0.kind) }
+        ActionEffect.judge(&result, step: step, checked: compared || sawWindows, outcome: outcome)
+    }
+
+    /// Whether the element at `path` is a password field or inside one.
+    static func isSecure(_ path: String, in items: [ATSPIItem]) -> Bool {
+        let byPath = Dictionary(items.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
+        var current = byPath[path]
+        for _ in 0..<500 {
+            guard let item = current, !AppWindows.isWindow(item) else { return false }
+            if item.role == ATSPIRoles.password { return true }
+            current = byPath[item.parent]
+        }
+        return false
     }
 
     /// Presses an element, or when it has no actions of its own, the one pressable element inside
@@ -303,7 +344,7 @@ extension LinuxDesktop {
         var node = shaper.makeNode(raw, visible: nil)
         node.children = []
         node.omitted = 0
-        return FocusMove(element: node, selectedText: await selectedText(of: item, place: place))
+        return FocusMove(element: node, selectedText: isSecure(path, in: items) ? nil : await selectedText(of: item, place: place))
     }
 
     /// The text selected in an element with the `Text` interface; nil when nothing is selected or
@@ -316,7 +357,7 @@ extension LinuxDesktop {
         guard let count = await call("GetNSelections", [])?.first?.int, count > 0,
               let bounds = await call("GetSelection", [.int32(0)]), bounds.count == 2,
               let start = bounds[0].int, let end = bounds[1].int, end > start,
-              let text = await call("GetText", [.int32(Int32(start)), .int32(Int32(end))])?.first?.string, !text.isEmpty else { return nil }
+              let text = await call("GetText", [.int32(Int32(clamping: start)), .int32(Int32(clamping: end))])?.first?.string, !text.isEmpty else { return nil }
         return text
     }
 
@@ -424,7 +465,7 @@ extension LinuxDesktop {
             if item.interfaces.contains(Self.component), (try? await call(Self.component, "GrabFocus").first?.bool) == true { return }
             if item.interfaces.contains(Self.text) {
                 let end = (try? await property(Self.text, "CharacterCount").int) ?? 0
-                if (try? await call(Self.text, "SetCaretOffset", [.int32(Int32(end))]).first?.bool) == true { return }
+                if (try? await call(Self.text, "SetCaretOffset", [.int32(Int32(clamping: end))]).first?.bool) == true { return }
             }
             throw RPCError(code: RPCErrorCode.failed, message: "\(name)'s app doesn't let it take focus on request.")
         }
@@ -439,23 +480,49 @@ extension LinuxDesktop {
             }
         }
 
-        func setValue(_ value: String, current: RawNode) async throws -> String {
+        /// The value an element should hold after a set, and the value it was given when that
+        /// isn't the same.
+        struct SentValue {
+            var asked: String
+            var sent: String?
+        }
+
+        /// What the element holds now, in the form its node's value has: `1` or `0` for one with a
+        /// checked state, the text of one whose text can be set, else its number. Nil when it
+        /// can't be read.
+        func heldValue() async -> String? {
+            if ATSPIRoles.checkable.contains(item.role) {
+                let words = try? await call(ATSPI.accessible, "GetState").first?.elements
+                return words.map { ATSPITree.checkedValue(ATSPIStates(words: $0.compactMap(\.int))) }
+            }
+            if item.interfaces.contains(Self.editableText) {
+                guard item.interfaces.contains(Self.text) else { return nil }
+                return try? await call(Self.text, "GetText", [.int32(0), .int32(-1)]).first?.string
+            }
+            guard item.interfaces.contains(Self.value) else { return nil }
+            return (try? await property(Self.value, "CurrentValue").double).map(ATSPITree.decimal)
+        }
+
+        /// Sets the element's value; one with a checked state is pressed when `before`, what it
+        /// holds, isn't what was asked.
+        func setValue(_ value: String, before: String?) async throws -> SentValue {
             if ATSPIRoles.checkable.contains(item.role) {
                 let on = ["1", "on", "true", "yes", "checked"].contains(value.lowercased())
-                if (current.value == "1") != on { try await doAction("AXPress") }
-                return "set \(name) to \(on ? "on" : "off")"
+                if (before == "1") != on { try await doAction("AXPress") }
+                return SentValue(asked: on ? "1" : "0")
             }
             if item.interfaces.contains(Self.editableText) {
                 let done = try await call(Self.editableText, "SetTextContents", [.string(value)]).first?.bool
                 guard done != false else { throw RPCError(code: RPCErrorCode.failed, message: "\(name) refused the text.") }
-                return "set \(name) to “\(value)”"
+                return SentValue(asked: value)
             }
             if item.interfaces.contains(Self.value) {
-                guard let number = Double(value) else {
+                guard let number = Self.number(value) else {
                     throw RPCError(code: RPCErrorCode.invalidParams, message: "\(name) takes a number.")
                 }
-                try await setProperty(Self.value, "CurrentValue", .double(try await clamped(number)))
-                return "set \(name) to \(value)"
+                let sent = try await clamped(number)
+                try await setProperty(Self.value, "CurrentValue", .double(sent))
+                return SentValue(asked: value, sent: sent == number ? nil : ATSPITree.decimal(sent))
             }
             throw RPCError(code: RPCErrorCode.failed, message: "\(name)'s value can't be set; press it or type into it instead.")
         }
@@ -471,14 +538,25 @@ extension LinuxDesktop {
             let step = (increment ?? 0) > 0 ? increment! : 1
             let target = try await clamped(current + Double(steps) * step)
             try await setProperty(Self.value, "CurrentValue", .double(target))
-            let shown = target.rounded() == target ? String(Int(target)) : String(target)
+            let shown = ATSPITree.decimal(target)
             return "\(steps > 0 ? "incremented" : "decremented") \(name) to \(shown)"
+        }
+
+        /// The number `text` writes; nil for anything else, an infinite one or NaN.
+        static func number(_ text: String) -> Double? {
+            Double(text).flatMap { $0.isFinite ? $0 : nil }
         }
 
         func clamped(_ number: Double) async throws -> Double {
             let low = try? await property(Self.value, "MinimumValue").double
             let high = try? await property(Self.value, "MaximumValue").double
-            return min(max(number, low ?? -.infinity), high ?? .infinity)
+            return Self.kept(number, from: low, to: high)
+        }
+
+        /// `number` within the limits an element gives, leaving out a limit that is missing or NaN.
+        static func kept(_ number: Double, from low: Double?, to high: Double?) -> Double {
+            let raised = low.map { $0.isNaN ? number : max(number, $0) } ?? number
+            return high.map { $0.isNaN ? raised : min(raised, $0) } ?? raised
         }
 
         /// Inserts text at the caret, or at the end when there's no caret.
@@ -489,7 +567,7 @@ extension LinuxDesktop {
             var position = (try? await property(Self.text, "CaretOffset").int) ?? -1
             if position < 0 { position = (try? await property(Self.text, "CharacterCount").int) ?? 0 }
             let done = try await call(
-                Self.editableText, "InsertText", [.int32(Int32(position)), .string(text), .int32(Int32(text.count))]
+                Self.editableText, "InsertText", [.int32(Int32(clamping: position)), .string(text), .int32(Int32(clamping: text.count))]
             ).first?.bool
             guard done != false else { throw RPCError(code: RPCErrorCode.failed, message: "\(name) refused the text.") }
         }
@@ -514,7 +592,7 @@ extension LinuxDesktop {
             } else if let raw = try? await tree(of: place, limit: 8000) {
                 let shaper = TreeShaper(window: place.frame, maxNodes: 1, maxDepth: 0, ref: registrar(place))
                 if params.element.ref != nil {
-                    found = (try? await resolve(params.element, in: place, tree: raw)).map { shaper.makeNode($0, visible: $0.frame) }
+                    found = (try? await resolve(params.element, in: place, tree: raw, purpose: .reading)).map { shaper.makeNode($0, visible: $0.frame) }
                 } else if let hit = ElementSearch.search(raw, for: params.element, clip: place.frame, limit: 1).first {
                     found = shaper.makeNode(hit.raw, visible: hit.visible)
                 }

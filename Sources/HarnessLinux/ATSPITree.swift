@@ -72,6 +72,8 @@ enum ATSPIRoles {
     /// can be slow to list while a popover animates, so they aren't asked for.
     static let containers: Set<UInt32> = [2, 9, 14, 16, 19, 20, 22, 23, 24, 30, 36, 39, 46, 49, 53, 68, 69, 75, 85, 99]
 
+    /// The role of a password field.
+    static let password: UInt32 = 40
     /// Roles whose checked state is their value.
     static let checkable: Set<UInt32> = [7, 8, 44, 45, 62, 130, 37]
     /// Roles whose text is their value rather than their name.
@@ -196,6 +198,17 @@ enum ATSPITree {
         return paths.filter { byPath[$0].map { !$0.states.contains(.showing) } ?? false }.count
     }
 
+    /// The value of an element with a checked state: `1` when it's on, else `0`.
+    static func checkedValue(_ states: ATSPIStates) -> String {
+        states.contains(.checked) || states.contains(.pressed) ? "1" : "0"
+    }
+
+    /// A number as elements' values show it: a whole one that fits in 64 bits without a fraction,
+    /// any other, also an infinite one or NaN, as Swift writes it.
+    static func decimal(_ number: Double) -> String {
+        Int64(exactly: number).map { String($0) } ?? String(number)
+    }
+
     /// The raw node for one element.
     static func makeNode(_ item: ATSPIItem, bus: String, extras: Extras) -> RawNode? {
         guard let (role, subrole) = ATSPIRoles.ax(item.role, states: item.states) else { return nil }
@@ -204,14 +217,14 @@ enum ATSPITree {
         let value: String?
         var title = name
         if ATSPIRoles.checkable.contains(item.role) {
-            value = item.states.contains(.checked) || item.states.contains(.pressed) ? "1" : "0"
+            value = checkedValue(item.states)
         } else if ATSPIRoles.editable.contains(item.role), role != "AXStaticText" {
             value = subrole == "AXSecureTextField" ? nil : text
         } else if ATSPIRoles.textual.contains(item.role) {
             value = text ?? name
             title = nil
         } else if let number = extras.value {
-            value = number.rounded() == number ? String(Int(number)) : String(number)
+            value = decimal(number)
         } else {
             value = nil
         }

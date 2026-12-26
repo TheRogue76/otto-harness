@@ -22,7 +22,7 @@ public struct LinuxScreenImaging: ScreenImaging {
         if let frame = request.crop {
             let left = (Double(frame.minX) * captured).rounded(.down), top = (Double(frame.minY) * captured).rounded(.down)
             let right = (Double(frame.maxX) * captured).rounded(.up), bottom = (Double(frame.maxY) * captured).rounded(.up)
-            if let cropped = image.cropped(x: Int(left), y: Int(top), width: Int(right - left), height: Int(bottom - top)) {
+            if let cropped = image.cropped(x: Int(bounded: left), y: Int(bounded: top), width: Int(bounded: right - left), height: Int(bounded: bottom - top)) {
                 image = cropped
                 crop = Rect(
                     x: max(0, left) / captured, y: max(0, top) / captured,

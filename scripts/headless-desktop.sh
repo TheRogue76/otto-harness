@@ -18,8 +18,21 @@
 # and PipeWire, which GNOME's remote desktop needs, when it's installed), or kwin_wayland (KDE's
 # compositor, with XDG_CURRENT_DESKTOP=KDE so KDE's portals answer, PipeWire, which its remote
 # desktop needs, and its checks of privileged clients off, as nobody's there to approve them).
+# When the command fails, the logs of the harness's helper are copied to a new folder in
+# ${TMPDIR:-/tmp}, which is named on standard error with the last 40 lines of each.
 # The compositor's log is copied to $HEADLESS_DESKTOP_LOG when that's set, and PipeWire's next to it.
 set -euo pipefail
+
+keep_helper_logs() {
+    local kept="" log
+    for log in "$runtime"/state/*/helper-*.log; do
+        [ -s "$log" ] || continue
+        [ -n "$kept" ] || kept="$(mktemp -d "${TMPDIR:-/tmp}/harness-helper-log.XXXXXX")" || return 0
+        cp "$log" "$kept/" || return 0
+        echo "the command failed; the helper's log is in $kept/$(basename "$log"), and ends:" >&2
+        tail -n 40 "$log" >&2
+    done
+}
 
 if [ -z "${HEADLESS_DESKTOP_INNER:-}" ]; then
     runtime="$(mktemp -d /tmp/harness-desktop.XXXXXX)"
@@ -36,6 +49,7 @@ if [ -z "${HEADLESS_DESKTOP_INNER:-}" ]; then
     for pid in $(pgrep -u "$(id -u)"); do
         if { tr '\0' '\n' < "/proc/$pid/environ"; } 2>/dev/null | grep -qx "XDG_RUNTIME_DIR=$runtime"; then kill "$pid" 2>/dev/null || true; fi
     done
+    if [ "$status" -ne 0 ]; then keep_helper_logs; fi
     exit "$status"
 fi
 

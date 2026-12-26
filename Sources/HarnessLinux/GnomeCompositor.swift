@@ -109,7 +109,7 @@ struct GnomeCompositor: Compositor {
     }
 
     func activate(_ window: CompositorWindow) async throws {
-        guard try await call("Activate", [.uint64(UInt64(window.id))]).first?.bool == true else {
+        guard try await call("Activate", [.uint64(UInt64(clamping: window.id))]).first?.bool == true else {
             throw RPCError(code: RPCErrorCode.failed, message: "GNOME didn't bring the window to the front.")
         }
         try await Task.sleep(for: .milliseconds(120))
@@ -135,8 +135,8 @@ struct GnomeCompositor: Compositor {
         case .close: (action, x, y, width, height) = ("close", 0, 0, 0, 0)
         }
         let done = try await call("Arrange", [
-            .uint64(UInt64(window.id)), .string(action),
-            .int32(Int32(x.rounded())), .int32(Int32(y.rounded())), .int32(Int32(width.rounded())), .int32(Int32(height.rounded())),
+            .uint64(UInt64(clamping: window.id)), .string(action),
+            .int32(Int32(bounded: x.rounded())), .int32(Int32(bounded: y.rounded())), .int32(Int32(bounded: width.rounded())), .int32(Int32(bounded: height.rounded())),
         ]).first?.bool
         guard done == true else { throw RPCError(code: RPCErrorCode.failed, message: "GNOME no longer has that window.") }
     }
@@ -148,7 +148,7 @@ struct GnomeCompositor: Compositor {
         let session = try await SessionBus.shared.connection()
         if let version = try? await session.property(Self.busName, Self.objectPath, Self.interface, "Version").int, version >= 7,
            await LinuxPermissions.screenshotsAllowed(session) {
-            guard let path = try await call("CaptureWindow", [.uint64(UInt64(window.id))]).first?.string, !path.isEmpty else {
+            guard let path = try await call("CaptureWindow", [.uint64(UInt64(clamping: window.id))]).first?.string, !path.isEmpty else {
                 throw RPCError(code: RPCErrorCode.failed, message: "GNOME has nothing to show of that window; it may be minimized.")
             }
             defer { try? FileManager.default.removeItem(atPath: path) }
@@ -175,8 +175,8 @@ struct GnomeCompositor: Compositor {
         let image = try PNG.decode(data)
         let scale = stageWidth > 0 ? Double(image.width) / stageWidth : 1
         guard let cropped = image.cropped(
-            x: Int((window.frame.minX * scale).rounded()), y: Int((window.frame.minY * scale).rounded()),
-            width: Int((window.frame.width * scale).rounded()), height: Int((window.frame.height * scale).rounded())
+            x: Int(bounded: (window.frame.minX * scale).rounded()), y: Int(bounded: (window.frame.minY * scale).rounded()),
+            width: Int(bounded: (window.frame.width * scale).rounded()), height: Int(bounded: (window.frame.height * scale).rounded())
         ) else {
             throw RPCError(code: RPCErrorCode.failed, message: "The window is off the screen, so there's nothing to capture.")
         }
@@ -188,25 +188,25 @@ struct GnomeCompositor: Compositor {
         if anchor == .zero, let layout = try? await json("Layout") as? [String: Any] {
             anchor = CGPoint(x: (layout["width"] as? NSNumber)?.doubleValue ?? 0, y: 0)
         }
-        _ = try await call("PlaceNear", [.uint64(UInt64(window.id)), .int32(Int32(anchor.x)), .int32(Int32(anchor.y))])
+        _ = try await call("PlaceNear", [.uint64(UInt64(clamping: window.id)), .int32(Int32(bounded: anchor.x)), .int32(Int32(bounded: anchor.y))])
     }
 
     var drawsMarkers: Bool { true }
 
     func outline(_ window: CompositorWindow, caption: String) async throws {
-        _ = try await call("Outline", [.uint64(UInt64(window.id)), .string(caption)])
+        _ = try await call("Outline", [.uint64(UInt64(clamping: window.id)), .string(caption)])
     }
 
     func placeInCorner(_ window: CompositorWindow, focused: CompositorWindow?) async throws {
         let layout = try await json("Layout") as? [String: Any] ?? [:]
-        let width = (layout["width"] as? NSNumber)?.int32Value ?? 0, height = (layout["height"] as? NSNumber)?.int32Value ?? 0
-        _ = try await call("PlaceNear", [.uint64(UInt64(window.id)), .int32(width - 1), .int32(height - 1)])
-        _ = try? await call("KeepAbove", [.uint64(UInt64(window.id))])
+        func edge(_ key: String) -> Int32 { Int32(bounded: ((layout[key] as? NSNumber)?.doubleValue ?? 0) - 1) }
+        _ = try await call("PlaceNear", [.uint64(UInt64(clamping: window.id)), .int32(edge("width")), .int32(edge("height"))])
+        _ = try? await call("KeepAbove", [.uint64(UInt64(clamping: window.id))])
         try await refocus(focused, from: window)
     }
 
     func ripple(_ window: CompositorWindow, at point: CGPoint) async throws {
-        _ = try await call("Ripple", [.uint64(UInt64(window.id)), .int32(Int32(point.x.rounded())), .int32(Int32(point.y.rounded()))])
+        _ = try await call("Ripple", [.uint64(UInt64(clamping: window.id)), .int32(Int32(bounded: point.x.rounded())), .int32(Int32(bounded: point.y.rounded()))])
     }
 
     func input() async throws -> any RealInput {

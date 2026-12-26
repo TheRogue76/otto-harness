@@ -36,6 +36,13 @@ private enum SlowEchoMethod: RPCMethod {
     typealias Result = EchoMethod.Result
 }
 
+/// Answers with a number JSON can't carry.
+private enum EndlessMethod: RPCMethod {
+    static let name = "test.endless"
+    struct Params: Codable, Sendable {}
+    struct Result: Codable, Sendable { var x: Double }
+}
+
 private func startServer(gate: FakeGate) throws -> SocketServer {
     let path = "/tmp/mh-test-\(UUID().uuidString.prefix(8)).sock"
     let server = SocketServer(path: path, router: testRouter(gate: gate)) { _ in
@@ -54,6 +61,7 @@ private func testRouter(gate: FakeGate) -> Router {
         try await Task.sleep(for: .seconds(params.seconds))
         return EchoMethod.Result(text: params.text, caller: context.caller.displayName)
     }
+    router.register(EndlessMethod.self) { _, _ in EndlessMethod.Result(x: .infinity) }
     router.register(HelloMethod.self) { _, context in
         HelloMethod.Result(
             helperVersion: HarnessVersion.string, protocolVersion: HarnessVersion.protocolVersion,
@@ -131,6 +139,35 @@ struct ServerTests {
         }
         #expect(timedOut)
         #expect(next == "next")
+    }
+
+    @Test func aResultThatCannotBeEncodedIsAnErrorAndTheConnectionGoesOn() async throws {
+        let server = try startServer(gate: FakeGate(approve: true))
+        defer { server.stop() }
+
+        let path = server.path
+        let (refusal, next) = try await offPool { () -> (RPCError?, String) in
+            let connection = try HarnessConnection.connect(socketPath: path)
+            var refusal: RPCError?
+            do {
+                _ = try connection.call(EndlessMethod.self, .init(), timeout: 5)
+            } catch let error as RPCError {
+                refusal = error
+            }
+            return (refusal, try connection.call(EchoMethod.self, .init(text: "next"), timeout: 5).text)
+        }
+        #expect(refusal?.code == RPCErrorCode.internalError)
+        #expect(next == "next")
+    }
+
+    @Test func aResponseThatCannotBeEncodedBecomesAnErrorForItsRequest() throws {
+        let data = try #require(SocketServer.encoded(RPCResponse(id: 7, result: .object(["x": .number(.infinity)]))))
+        let sent = try HarnessJSON.decoder.decode(RPCResponse.self, from: data)
+        #expect(sent.id == 7 && sent.result == nil && sent.error?.code == RPCErrorCode.internalError)
+        let message = try #require(sent.error?.message)
+        #expect(message.hasPrefix("Couldn't encode the result: ") && message.hasSuffix(".") && !message.hasSuffix(".."))
+        let plain = RPCResponse(id: 8, result: .string("fine"))
+        #expect(try HarnessJSON.decoder.decode(RPCResponse.self, from: #require(SocketServer.encoded(plain))) == plain)
     }
 
     @Test func ungatedMethodsSkipPairing() async throws {

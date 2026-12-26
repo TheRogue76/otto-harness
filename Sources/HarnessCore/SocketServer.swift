@@ -74,9 +74,10 @@ public final class SocketServer: Sendable {
 
     private func beginAccepting(on fd: Int32) {
         listenFD.withLock { $0 = fd }
-        let thread = Thread { [self] in acceptLoop() }
-        thread.name = "harness.accept"
-        thread.start()
+        Thread { [self] in
+            Thread.current.name = "otto.accept"
+            acceptLoop()
+        }.start()
         log.info("listening on \(path)")
     }
 
@@ -109,9 +110,10 @@ public final class SocketServer: Sendable {
                 if errno == EINTR { continue }
                 return
             }
-            let thread = Thread { [self] in serve(LineSocket(fd: client)) }
-            thread.name = "harness.connection"
-            thread.start()
+            Thread { [self] in
+                Thread.current.name = "otto.connection"
+                serve(LineSocket(fd: client))
+            }.start()
         }
     }
 
@@ -143,9 +145,24 @@ public final class SocketServer: Sendable {
                     code: RPCErrorCode.parseError, message: "could not parse request: \(error)"
                 ))
             }
-            guard let data = try? HarnessJSON.encoder.encode(response),
+            guard let data = Self.encoded(response),
                   (try? connection.writeLine(data)) != nil else { return }
             state.releaseNotifications()
+        }
+    }
+
+    /// The response as JSON, or an error for the same request when it holds something JSON can't
+    /// carry, such as an infinite number; nil when that can't be encoded either.
+    static func encoded(_ response: RPCResponse) -> Data? {
+        do {
+            return try HarnessJSON.encoder.encode(response)
+        } catch {
+            var reason = String(describing: error)
+            if case EncodingError.invalidValue(_, let context) = error { reason = context.debugDescription }
+            while reason.hasSuffix(".") { reason.removeLast() }
+            return try? HarnessJSON.encoder.encode(RPCResponse(id: response.id, error: RPCError(
+                code: RPCErrorCode.internalError, message: "Couldn't encode the result: \(reason)."
+            )))
         }
     }
 

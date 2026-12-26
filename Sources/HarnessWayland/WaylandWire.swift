@@ -50,7 +50,7 @@ enum WaylandWire {
             switch argument {
             case .int(let value): append(UInt32(bitPattern: value), to: &body)
             case .uint(let value), .object(let value), .newID(let value): append(value, to: &body)
-            case .fixed(let value): append(UInt32(bitPattern: Int32((value * 256).rounded())), to: &body)
+            case .fixed(let value): append(UInt32(bitPattern: Int32(bounded: (value * 256).rounded())), to: &body)
             case .string(let text):
                 guard let text else {
                     append(0, to: &body)

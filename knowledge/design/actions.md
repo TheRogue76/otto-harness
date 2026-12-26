@@ -288,8 +288,9 @@ What the action itself was for is checked first; see the next section.
 
 Accessibility calls report success for things that didn't happen, so three
 actions are checked before their effect is judged. A check that fails is an
-error (1003), not a quiet `noChange`. The Mac helper does this; simulators,
-Android and Linux are as before.
+error (1003), not a quiet `noChange`. The Mac and Linux helpers do this;
+simulators and Android are as before. What follows is the Mac's; what differs
+on Linux is at the end of this section.
 
 - **`set-value` reads the value back.** Chrome 157 answers success to a set
   on a checkbox, a slider, a `<select>` and a combobox built from divs, and
@@ -363,8 +364,50 @@ with it, and the journal keeps the message up to there.
 `steps` and flows show the effect of each step: `✓` when it was seen, `→`
 when the step was delivered with nothing seen, saying whether nothing
 changed or it can't be told, and `✗` for a failure. Only `✗` fails a flow.
-For a helper that gives no effect (Android, Linux) a result that lists a
-change counts as seen and one that doesn't as can't be told.
+For a helper that gives no effect (Android) a result that lists a change
+counts as seen and one that doesn't as can't be told.
+
+## On Linux
+
+The outcomes, notices and marks are the same, from the same shared code. What
+is particular to Linux:
+
+- **`set-value`** of a checkbox or switch is a press, so a refused one was
+  pressed already. A number for a slider is kept within the limits the app
+  gives before it is sent, so one out of range is *changed*, and one at the
+  limit already is *refused*. `inf`, `nan` and `1e400` aren't numbers.
+- **A ref can outlive its window in three ways**, all refused before anything
+  is sent. GTK keeps a closed dialog's contents under a nameless 0 by 0 window
+  that claims to show, and its buttons still answered a press. Firefox 161
+  keeps the pages of its other tabs in the window, only not showing, and a
+  press there ran the page's handler. Chrome drops them, but its bridge's
+  cache kept one after another client had read it, and `focus` then clicked
+  the real mouse where the element used to be. So the parents must lead up to
+  a window that has a size and shows, and the outermost web page on the way
+  must show; what is only scrolled out of view still counts. `read`, `wait`
+  and `collect` take such refs. Not caught: the pages of a GTK stack or a Qt
+  tab widget that aren't showing, which stay in the window like any other.
+- **`window activate`** is checked against the window the compositor says has
+  the focus, every 50 ms for half a second, by the compositor's own ID. When
+  the app's own dialog has it (its role or its modal state says so) the window
+  counts as in front, with `dialogInFront`; KWin and GNOME do that, Sway gives
+  the focus to the window that was asked for.
+- **Full screen** can't be read back on GNOME, so there it is `unverifiable`.
+- **`minimize` right after another action was undone** on Sway and KWin:
+  Otto's marker or panel takes the focus as it appears and gives it back, and
+  giving it to a window minimized in the meantime restores it. It now looks
+  first. On GNOME the Shell extension does the same and still needs it.
+- **Text typed or pasted with the keyboard goes to whatever has the focus**,
+  whichever element was named, so that element decides whether the text may
+  be repeated. GTK 4 doesn't report the focus of its text entries, so often it
+  can't be told: then the text is shown only when a plain field was named and
+  the app shows no password field at all, and is left out otherwise. A
+  password prompt inside a terminal is plain text to Otto.
+- **Numbers from outside are never trusted to fit an integer.** Swift ends the
+  process on `Int(x)` when `x` is infinite, NaN or too large, and a GTK slider
+  holding 1e300 took the helper down. `init(bounded:)` in HarnessProtocol
+  keeps a number within `Int32` and makes NaN 0; it is used for whatever comes
+  from an app, the compositor, the bus or a request.
 
 # Focus and the user
 
