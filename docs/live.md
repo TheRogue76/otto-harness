@@ -68,11 +68,14 @@ run `otto launch <app>`.
 ```
 $ otto live --describe
 You operate one app window by writing commands, one per line, and nothing else. Each line gets one line back.
-look              list what is in the window, each element as: ref role "label" state
-look <ref>        list only what is inside one element
-press <el>        press a button, link, tab or other control
+look              list the window, each element as: ref role "label" state
+look <el>         list only what is inside one element
+find <text>       elements whose label or value holds the text, in view or not
 …
 ```
+
+The line `help <command>` gives a command's options with an example, so the list can stay
+short.
 
 Add one sentence of your own saying how the model should finish, since that is between
 your loop and the model: the example uses `done <answer>`.
@@ -153,10 +156,10 @@ servers through your shell, and won't find `otto` by its name alone.
 | Tool | What it does |
 |---|---|
 | `look` | Lists what is in an app's window. With no app, lists the running apps and how many windows each has. |
-| `do` | Runs lines like the ones above in an app's window, any number in one call, and answers with each line's reply. One extra line, `launch`, starts the app when it isn't running. |
+| `do` | Runs lines like the ones above in an app's window, any number in one call, and answers with each line's reply. |
 | `see` | A picture of the window or of one element, as an image. `--no-pictures` leaves this tool out, for a model that can't take images. |
 
-Its tool definitions come to about a thousand tokens where the full server's come to ten
+Its tool definitions come to between one and two thousand tokens where the full server's come to ten
 thousand. A change that lands after a call has answered opens the next call's answer as
 `~ after your last call: …`. A model behind `do` tends to write several lines in one
 call, which makes this as fast as a loop of your own.

@@ -412,6 +412,11 @@ connection, medians of 7 in milliseconds:[^step1-mac]
 
 # Step 2: `otto live`
 
+What follows is the 13 lines this step and the next ones built. The
+lines added since, the other ways to name an element and today's
+`--describe` are in [the lines cover what the tools
+do](/design/lines.md).
+
 A hidden subcommand, `otto live -a <app> [-w <window>]`, that keeps one
 connection to the helper, reads commands from its input one per line
 and writes its replies one per line, each flushed as it's written. It

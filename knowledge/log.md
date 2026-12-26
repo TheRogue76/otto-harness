@@ -2,6 +2,8 @@
 
 ## 2026-12-26
 
+* **New**: [The lines cover what the tools do](/design/lines.md): step 2a of 3.0, a line in `otto live` and the slim profile's `do` for what the 24 MCP tools do, with no change in the helper: elements named by role and label or by identifier, when `read` scrolls a list, `help` and the descriptions made from one table, and what has no line yet.
+* **Update**: [The API map](/design/api-map.md) and [Otto live](/design/live.md): how the script reads and classifies the lines now, and where the newer lines are described.
 * **Update**: [Actions](/design/actions.md): the Linux half of step 1 of 3.0: the same outcomes and effects from the Linux helper, the three ways a ref outlives its window there, `window activate` against the compositor's focus, text typed at an unknown focus, and numbers from outside that don't fit an integer. [Platform quirks](/research/implementation-notes.md): thread names on Linux.
 * **Update**: [Actions](/design/actions.md), [Interface contract](/design/interface-contract.md) and [Flows](/design/flows.md): step 1 of 3.0 on the Mac, an action's own result is checked before its effect is judged: `set-value` reads the value back and sets web number fields with text, a ref in a hidden tab or a closed sheet is refused, a value that was only reformatted is told from one that can't be related to what was asked, one the app puts back gets a `valueReverted` notice, passwords stay out of replies, `window activate` is checked on every route, and `steps` and flows mark a step whose effect wasn't seen with `→`.
 * **Update**: Personal details and quotations removed from the notes; decisions are now written without them, and AGENTS.md says so under "How to write".

@@ -79,7 +79,7 @@ public struct LaunchLine: Equatable, Sendable {
         if !result.alreadyRunning {
             parts = [newInstance ? "launched another copy, pid \(result.app.pid)" : "launched"] + [title].compactMap(\.self)
         } else if !open.isEmpty {
-            parts = ["already running; asked it to open " + (open.count == 1 ? "it" : "them")]
+            parts = ["asked the running app to open " + (open.count == 1 ? "it" : "them")]
         } else if hadWindow {
             parts = ["already running"]
         } else {
