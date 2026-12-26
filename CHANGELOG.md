@@ -94,12 +94,14 @@ On Linux:
 - The helper no longer crashes when the program that calls it has a command line longer than
   4,096 bytes.
 - In Chrome `press` failed on everything, and showing a tab closed it.
-- In browsers under Sway, real clicks landed 10 to 20 points off.
+- Real clicks, pictures of one element and labels were off by 10 to 40 points in browsers, GTK 3
+  apps with a header bar, and Qt apps on GNOME.
 - `minimize` right after another action stays minimized on Sway and KDE.
 - Lists are read from their top, elements scrolled out of view are found, and reads wait for the
   window as they do on the Mac.
-- On GNOME, the Shell extension has a new version, which the packages bring; extensions.gnome.org
-  has it once it has been reviewed. Log out and back in after the update.
+- On GNOME, the Shell extension has a new version, which places clicks and pictures more surely.
+  The packages bring it; extensions.gnome.org has it once it has been reviewed. Log out and back in
+  after the update. Until then everything works with the old one.
 
 ## 2.4.0
 
