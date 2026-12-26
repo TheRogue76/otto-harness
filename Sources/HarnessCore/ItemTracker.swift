@@ -28,10 +28,10 @@ package struct ItemTracker: Sendable {
 
     /// The unique identities taken so far.
     private var unique: Set<String> = []
-    /// The items known by their text that were taken so far, in the list's order.
+    /// The items known by their text that were taken so far, in the order they were.
     private var taken: [Item] = []
-    /// Where in `taken` the items of the last read are.
-    private var window = 0..<0
+    /// Where in `taken` the items of the last read are, in the order they were read.
+    private var window: [Int] = []
 
     /// Most items on either side that are compared one with every other.
     private static let comparisonLimit = 1500
@@ -48,29 +48,22 @@ package struct ItemTracker: Sendable {
 
     /// Takes the first `count` items of a read, leaving the ones after them to a later one.
     package mutating func take(_ read: [Identity], first count: Int) {
-        let placements = placements(of: read).prefix(count)
-        var next = placements.lazy.compactMap(\.position).first ?? window.upperBound
-        var first: Int?
-        var inserted = 0
-        for (identity, placement) in zip(read, placements) {
+        var shown: [Int] = []
+        for (identity, placement) in zip(read, placements(of: read).prefix(count)) {
             switch (identity, placement) {
             case (.unique(let name), _):
                 unique.insert(name)
             case (.text, .again), (.text, .known(nil)):
                 continue
             case (.text(let text, let key), .known(let position?)):
-                let position = position + inserted
                 taken[position] = Item(text: text, key: key)
-                first = first ?? position
-                next = position + 1
+                shown.append(position)
             case (.text(let text, let key), .new):
-                taken.insert(Item(text: text, key: key), at: next)
-                first = first ?? next
-                next += 1
-                inserted += 1
+                shown.append(taken.count)
+                taken.append(Item(text: text, key: key))
             }
         }
-        if let first { window = first..<next }
+        if !shown.isEmpty { window = shown }
     }
 
     /// What an item of a read is.
@@ -80,11 +73,6 @@ package struct ItemTracker: Sendable {
         case known(Int?)
         /// The same element as one before it in the same read.
         case again
-
-        var position: Int? {
-            guard case .known(let position) = self else { return nil }
-            return position
-        }
     }
 
     private func placements(of read: [Identity]) -> [Placement] {
@@ -118,23 +106,63 @@ package struct ItemTracker: Sendable {
     }
 
     /// Where in `taken` each of `items` is; nil for the ones that aren't there. They are compared
-    /// with the last read's items first, then with what was taken before and after those.
+    /// with the last read's items first, then with what was taken before and after those; in a
+    /// list that has put its items in another order, by their elements first.
     private func positions(of items: [Item]) -> [Int?] {
         guard !taken.isEmpty, !items.isEmpty else { return Array(repeating: nil, count: items.count) }
-        var found = Self.align(Array(taken[window]), with: items).map { $0.map { $0 + window.lowerBound } }
-        guard let first = found.firstIndex(where: { $0 != nil }), let last = found.lastIndex(where: { $0 != nil }) else {
-            let earlier = Self.align(taken, with: items)
+        if isReordered(items) { return positionsByElement(of: items) }
+        var found = align(window, with: items[...])
+        guard let first = found.firstIndex(where: { $0 != nil }), let last = found.lastIndex(where: { $0 != nil }),
+              let start = found[first], let end = found[last] else {
+            let earlier = align(Array(taken.indices), with: items[...])
             let known = earlier.compactMap(\.self).count
             return known > 1 && known * 2 >= items.count ? earlier : found
         }
-        if first > 0, let end = found[first] {
-            for (index, position) in Self.align(Array(taken[..<end]), with: Array(items[..<first])).enumerated() { found[index] = position }
+        let shown = Set(window)
+        if first > 0 {
+            found.replaceSubrange(..<first, with: align((0..<start).filter { !shown.contains($0) }, with: items[..<first]))
         }
-        if last < items.count - 1, let end = found[last] {
-            for (index, position) in Self.align(Array(taken[(end + 1)...]), with: Array(items[(last + 1)...])).enumerated() {
-                found[last + 1 + index] = position.map { $0 + end + 1 }
-            }
+        if last < items.count - 1 {
+            let later = (end + 1..<max(taken.count, end + 1)).filter { !shown.contains($0) }
+            found.replaceSubrange((last + 1)..., with: align(later, with: items[(last + 1)...]))
         }
+        return found
+    }
+
+    /// `align` of the items at `positions` in `taken` with `items`, as positions in `taken`.
+    private func align(_ positions: [Int], with items: ArraySlice<Item>) -> [Int?] {
+        Self.align(positions.map { taken[$0] }, with: Array(items)).map { $0.map { positions[$0] } }
+    }
+
+    /// Whether the items the last read has in common with this one, by element and text, come in
+    /// another order now. Only texts that occur once in each are looked at, and a list that shows
+    /// other texts in as many of its elements is using them again and not sorting its items.
+    private func isReordered(_ items: [Item]) -> Bool {
+        let before = window.map { taken[$0] }
+        func once(_ items: [Item]) -> [String: Item] {
+            Dictionary(grouping: items, by: \.text).compactMapValues { $0.count == 1 ? $0[0] : nil }
+        }
+        let (onceBefore, onceNow) = (once(before), once(items))
+        let places = Dictionary(before.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+        let common = items.compactMap { item -> Int? in
+            guard item.key != nil, onceNow[item.text] == item, onceBefore[item.text] == item else { return nil }
+            return places[item]
+        }
+        guard zip(common, common.dropFirst()).contains(where: { $0 > $1 }) else { return false }
+        let texts = Dictionary(before.compactMap { item in item.key.map { ($0, item.text) } }, uniquingKeysWith: { first, _ in first })
+        let reused = items.filter { item in item.key.flatMap { texts[$0] }.map { $0 != item.text } ?? false }.count
+        return common.count > reused
+    }
+
+    /// Where in `taken` each of `items` is in a list that changed its order: the same element with
+    /// the same text wherever it was, and the rest compared in order with what is left of the
+    /// last read.
+    private func positionsByElement(of items: [Item]) -> [Int?] {
+        let places = Dictionary(taken.enumerated().map { ($1, $0) }, uniquingKeysWith: { _, last in last })
+        var found = items.map { $0.key == nil ? nil : places[$0] }
+        let used = Set(found.compactMap(\.self))
+        let rest = items.indices.filter { found[$0] == nil }
+        for (index, position) in zip(rest, align(window.filter { !used.contains($0) }, with: rest.map { items[$0] }[...])) { found[index] = position }
         return found
     }
 

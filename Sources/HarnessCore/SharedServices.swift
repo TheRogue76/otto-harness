@@ -164,13 +164,15 @@ public enum CollectService {
     }
 
     /// Takes the list to its top for a call that doesn't carry on from the last one, and says
-    /// where reading starts. `up` scrolls the list up from the item it is given.
+    /// where reading starts. `up` scrolls the list up from the item it is given, and `down`, which
+    /// scrolls as the collection itself does, goes back to the items when the way up passed them
+    /// for what is above; without it that ends where no item shows.
     package static func start(
         _ params: CollectMethod.Params, with collector: Collector, read: () async throws -> RawNode,
-        up: (RawNode) async throws -> Collector.Up, aborted: () async -> Bool
+        up: (RawNode) async throws -> Collector.Up, down: ((RawNode) async throws -> Bool)? = nil, aborted: () async -> Bool
     ) async throws -> Start {
         guard params.continue != true else { return .continued }
-        return try await collector.goToTop(read: read, up: up, aborted: aborted) ? .top : .stood
+        return try await collector.goToTop(read: read, up: up, down: down, aborted: aborted) ? .top : .stood
     }
 
     /// The notice that a list wasn't read from its top but from `first`.

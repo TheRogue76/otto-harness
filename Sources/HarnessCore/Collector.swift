@@ -99,28 +99,58 @@ package struct Collector {
         case cannot
     }
 
-    /// Scrolls the list up until it shows the same items after a scroll as before it, or `up`,
-    /// which is given its first item, knows it is at its top. False when it can't be scrolled up
-    /// or half of the time runs out first.
+    /// Scrolls the list up while more of its items come into view above the first, or until `up`,
+    /// which is given its first item, knows it is at its top. Where other things are above the
+    /// items and a scroll goes past them, `down` scrolls back a page at a time, given the first
+    /// item there was, until they show again. False when the list can't be scrolled up, when half
+    /// of the time runs out first, or when the items don't come back.
     package func goToTop(
-        read: () async throws -> RawNode, up: (RawNode) async throws -> Up, aborted: () async -> Bool = { false }, now: () -> Date = Date.init
+        read: () async throws -> RawNode, up: (RawNode) async throws -> Up, down: ((RawNode) async throws -> Bool)? = nil,
+        aborted: () async -> Bool = { false }, pause: () async -> Void = { try? await Task.sleep(for: .milliseconds(400)) },
+        now: () -> Date = Date.init
     ) async throws -> Bool {
         let started = now()
         let limit = started.addingTimeInterval(Swift.max(0, deadline.timeIntervalSince(started)) / 2)
-        var shown = entries(in: try await read())
+        /// The items in view, read again for up to `patience` seconds, capped at 2, while there are none.
+        func look() async throws -> [(found: Found, identity: ItemTracker.Identity)] {
+            let giveUp = now().addingTimeInterval(Swift.min(patience, 2))
+            var shown = entries(in: try await read())
+            while shown.isEmpty, now() < giveUp {
+                await pause()
+                shown = entries(in: try await read())
+            }
+            return shown
+        }
+        var shown = try await look()
         while let first = shown.first {
             if await aborted() { throw Self.stopped }
-            switch try await up(first.found.raw) {
-            case .atTop: return true
-            case .cannot: return false
-            case .asked: break
+            let went = try await up(first.found.raw)
+            if case .cannot = went { return false }
+            var after = try await look()
+            if after.isEmpty {
+                for _ in 0..<Self.pagesBack where after.isEmpty && now() < limit {
+                    if await aborted() { throw Self.stopped }
+                    guard let down, try await down(first.found.raw) else { return false }
+                    after = try await look()
+                }
+                return !after.isEmpty
             }
-            let after = entries(in: try await read())
-            if after.map(\.identity) == shown.map(\.identity) { return true }
+            if case .atTop = went { return true }
+            if Self.nothingCameAbove(before: shown.map(\.identity), after: after.map(\.identity)) { return true }
             guard now() < limit else { return false }
             shown = after
         }
         return true
+    }
+
+    /// Most pages `goToTop` scrolls back down.
+    private static let pagesBack = 40
+
+    /// Whether a scroll up brought no item into view above the first: both reads start with the
+    /// same items, as many as the shorter one has.
+    private static func nothingCameAbove(before: [ItemTracker.Identity], after: [ItemTracker.Identity]) -> Bool {
+        let shared = Swift.min(before.count, after.count)
+        return before.prefix(shared) == after.prefix(shared)
     }
 
     private static var stopped: RPCError {

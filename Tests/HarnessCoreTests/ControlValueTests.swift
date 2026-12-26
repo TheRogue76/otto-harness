@@ -8,9 +8,11 @@ private final class Steps {
     var value: Double
     let size: Double
     let limits: ClosedRange<Double>
+    let wraps: Bool
     var steps = 0
 
-    init(_ value: Double, by size: Double, in limits: ClosedRange<Double>) {
+    init(_ value: Double, by size: Double, in limits: ClosedRange<Double>, wraps: Bool = false) {
+        self.wraps = wraps
         self.value = value
         self.size = size
         self.limits = limits
@@ -18,7 +20,10 @@ private final class Steps {
 
     func step(_ direction: ValueStepper.Direction) {
         steps += 1
-        value = min(max(value + (direction == .up ? size : -size), limits.lowerBound), limits.upperBound)
+        value += direction == .up ? size : -size
+        guard !limits.contains(value) else { return }
+        let isAbove = value > limits.upperBound
+        value = isAbove == wraps ? limits.lowerBound : limits.upperBound
     }
 }
 
@@ -48,6 +53,28 @@ struct ValueStepperTests {
         #expect(try await run(Steps(1, by: 1, in: 1...9), to: 400) == 9)
         #expect(try await run(Steps(9, by: 1, in: 1...9), to: 400) == 9)
         #expect(try await run(Steps(5, by: 1, in: 1...9), to: -1e300) == 1)
+    }
+
+    @Test func aValueThatWrapsRoundGoesBackToTheNearestItHad() async throws {
+        for (from, goal, end) in [(2.0, 99.0, 5.0), (5, 99, 5), (4, -7, 1), (1, 6, 5)] {
+            let steps = Steps(from, by: 1, in: 1...5, wraps: true)
+            #expect(try await run(steps, to: goal) == end, "\(from) to \(goal)")
+        }
+    }
+
+    @Test func theDeadlineIsCheckedBeforeEveryStep() async throws {
+        let steps = Steps(0, by: 1, in: 0...1000)
+        _ = try await ValueStepper(goal: 900, deadline: Date().addingTimeInterval(0.1)).run(read: { steps.value }, step: {
+            try await Task.sleep(for: .milliseconds(30))
+            steps.step($0)
+        }, settled: { _ in steps.value })
+        #expect(steps.steps < 12)
+    }
+
+    @Test func zeroIsReachedThroughRounding() async throws {
+        #expect(SetValue.isClose(1e-17, 0) && !SetValue.isClose(0.001, 0))
+        let steps = Steps(0.3, by: 0.1, in: -1...1)
+        #expect(SetValue.isClose(try await run(steps, to: 0) ?? 1, 0) && steps.steps == 3)
     }
 
     @Test func itStopsWhenTheValueCannotBeReadOrTimeIsUp() async throws {

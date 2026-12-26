@@ -158,18 +158,18 @@ public enum AndroidService {
             if let within = params.within { return try node(within, in: current, screen: screen) }
             return current
         }
+        let down: (RawNode) async throws -> Bool = { _ in
+            guard let list = tree.flatMap(mainScroller(in:)) else { return false }
+            try await scrollPage(list, direction: -1, screen: screen)
+            return true
+        }
         let start = try await CollectService.start(params, with: collector, read: read, up: { _ in
             guard let list = tree.flatMap(mainScroller(in:)) else { return .atTop }
             try await scrollPage(list, direction: 1, screen: screen)
             return .asked
-        }, aborted: context.shouldAbort)
+        }, down: down, aborted: context.shouldAbort)
         let outcome = try await collector.run(
-            read: read,
-            scroll: { _ in
-                guard let list = tree.flatMap(mainScroller(in:)) else { return false }
-                try await scrollPage(list, direction: -1, screen: screen)
-                return true
-            },
+            read: read, scroll: down,
             aborted: context.shouldAbort
         )
         await CollectMemory.shared.remember(memory, seen: collector.seen)

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>List below a form</title>
+<style>
+  body { font: 16px system-ui; margin: 0; }
+  #form { height: 4000px; padding: 24px; box-sizing: border-box; }
+  #list { position: relative; }
+  article { position: absolute; left: 24px; right: 24px; height: 90px; border-bottom: 1px solid #ccc; }
+</style>
+</head>
+<body>
+<div id="form"><h1>List below a form</h1><p>What is above the list is taller than the window.</p></div>
+<div id="list" role="feed" aria-label="Orders"></div>
+<script>
+  const total = 40, height = 100, list = document.getElementById('list');
+  list.style.height = total * height + 'px';
+  function render() {
+    const top = list.getBoundingClientRect().top;
+    const first = Math.max(0, Math.floor(-top / height));
+    const last = Math.min(total, Math.ceil((innerHeight - top) / height));
+    list.replaceChildren(...Array.from({ length: Math.max(0, last - first) }, (_, index) => {
+      const item = document.createElement('article');
+      item.style.top = (first + index) * height + 'px';
+      item.textContent = 'Order ' + (first + index + 1);
+      return item;
+    }));
+  }
+  addEventListener('scroll', render);
+  addEventListener('resize', render);
+  render();
+  scrollTo(0, 6000);
+</script>
+</body>
+</html>

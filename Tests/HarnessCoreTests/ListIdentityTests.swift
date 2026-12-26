@@ -90,6 +90,33 @@ struct ListIdentityTests {
         #expect(all == expected)
     }
 
+    private func texts(_ reads: [[(String, Int)]]) async throws -> [String] {
+        var next = 0
+        var collector = collector()
+        let page: () -> RawNode = {
+            let items = reads[min(next, reads.count - 1)]
+            next += 1
+            return RawNode(role: "AXList", children: items.map { text, key in
+                RawNode(key: key, role: "AXGroup", children: [RawNode(role: "AXStaticText", value: text)])
+            })
+        }
+        return try await collector.run(read: page, scroll: { _ in true }, pause: { _ in }).items.map(\.text)
+    }
+
+    @Test func aListPutInAnotherOrderGivesNothingTwice() async throws {
+        let (a, b, c, d) = (("A", 1), ("B", 2), ("C", 3), ("D", 4))
+        #expect(try await texts([[a, b, c, d], [d, a, b, c]]) == ["A", "B", "C", "D"])
+        #expect(try await texts([[a, b, c, d], [d, c, b, a, ("E", 5)]]) == ["A", "B", "C", "D", "E"])
+        #expect(try await texts([[a, b, c, d], [("E", 5), d, a, b, c], [c, ("E", 5), b, ("F", 6), a, d]]) == ["A", "B", "C", "D", "E", "F"])
+        #expect(try await texts([[a, ("M", 7), b, ("M", 8)], [b, ("M", 8), ("M", 7), a, ("M", 9)]]) == ["A", "M", "B", "M", "M"])
+    }
+
+    @Test func elementsUsedAgainForOtherItemsAreNotAnotherOrder() async throws {
+        let before = [("Ad", 0), ("Post 1", 1), ("Post 2", 2), ("Post 3", 3)]
+        #expect(try await texts([before, [("Post 3", 3), ("Ad", 0), ("Post 4", 1), ("Post 5", 2)]])
+            == ["Ad", "Post 1", "Post 2", "Post 3", "Ad", "Post 4", "Post 5"])
+    }
+
     @Test func rowsOfTwoTablesWithTheSamePositionsAreAllGiven() async throws {
         func table(_ name: String) -> RawNode {
             RawNode(key: name, role: "AXTable", children: (0..<2).map { (index: Int) in
@@ -129,7 +156,91 @@ struct FiniteFrameTests {
     }
 }
 
+/// A page of `height` lines with a list below `above` lines of something else, showing only the
+/// items in view, as a phone's screen does.
+private final class FormWithList {
+    let above: Int
+    let items: Int
+    let height: Int
+    var position: Int
+    /// Reads that give nothing, as one taken while the screen still moves can.
+    var blanks = 0
+
+    init(above: Int, items: Int, height: Int = 8, position: Int) {
+        self.above = above
+        self.items = items
+        self.height = height
+        self.position = position
+    }
+
+    func read() -> RawNode {
+        if blanks > 0 {
+            blanks -= 1
+            return RawNode(role: "AXGroup")
+        }
+        let shown = (position..<position + height).filter { $0 >= above && $0 < above + items }.map { $0 - above + 1 }
+        return RawNode(role: "AXList", children: shown.map { RawNode(role: "AXGroup", children: [RawNode(role: "AXStaticText", value: "Item \($0)")]) })
+    }
+
+    func page(_ direction: Int) -> Bool {
+        position = max(0, min(above + items - height, position + direction * (height - 2)))
+        return true
+    }
+}
+
 struct ListTopTests {
+    private func collectForm(_ form: FormWithList) async throws -> (start: CollectService.Start, items: [String]) {
+        var collector = Collector(
+            selector: ElementSelector(role: "group"), key: nil, max: 500, until: nil, deadline: Date().addingTimeInterval(20), seen: .init()
+        )
+        collector.patience = 0.05
+        collector.keepsElements = false
+        let params = CollectMethod.Params(target: Target(app: "Fixture"), item: ElementSelector(role: "group"))
+        let start = try await CollectService.start(params, with: collector, read: { form.read() }, up: { _ in
+            guard form.position > 0 else { return .atTop }
+            _ = form.page(-1)
+            return .asked
+        }, down: { _ in form.page(1) }, aborted: { false })
+        let outcome = try await collector.run(read: { form.read() }, scroll: { _ in form.page(1) }, pause: { _ in })
+        return (start, outcome.items.map(\.text))
+    }
+
+    @Test(arguments: [0, 1, 3, 7, 8, 13, 30, 57], [30, 33, 36, 40, 52, 62])
+    func theTopIsThatOfTheItemsAndNotOfWhatIsAboveThem(above: Int, position: Int) async throws {
+        let form = FormWithList(above: above, items: 40, position: min(position, above + 32))
+        let shown = form.read().children.count
+        guard shown > 0 else { return }
+        let collected = try await collectForm(form)
+        #expect(collected.start == .top)
+        #expect(collected.items == (1...40).map { "Item \($0)" })
+    }
+
+    @Test func aScreenThatIsBlankForAMomentIsNotPastTheItems() async throws {
+        let form = FormWithList(above: 20, items: 40, position: 40)
+        form.blanks = 1
+        #expect(try await collectForm(form).items.count == 40)
+    }
+
+    @Test func aScrollStraightPastTheItemsComesBackToTheFirst() async throws {
+        let form = FormWithList(above: 60, items: 20, position: 70)
+        var collector = collector()
+        collector.patience = 0
+        let isTop = try await collector.goToTop(read: { form.read() }, up: { _ in
+            form.position = 0
+            return .atTop
+        }, down: { _ in form.page(1) })
+        #expect(isTop && form.read().children.first.map { Collector.describe($0).text } == "Item 1")
+        form.position = 70
+        #expect(try await !collector.goToTop(read: { form.read() }, up: { _ in
+            form.position = 0
+            return .asked
+        }))
+    }
+
+    @Test func whereNothingMatchesItIsStillAnError() async throws {
+        await #expect(throws: RPCError.self) { try await collectForm(FormWithList(above: 60, items: 20, position: 0)) }
+    }
+
     private func collector() -> Collector {
         Collector(selector: ElementSelector(role: "group"), key: nil, max: 5, until: nil, deadline: .distantFuture, seen: .init())
     }

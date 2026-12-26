@@ -30,21 +30,23 @@ extension CollectService {
             return result
         }
         collector.countsRows = false
-        let read: () async throws -> RawNode = { AXReader(maxNodes: 8000, maxDepth: 80, timeBudget: 4, valueLimit: 20_000).read(container) }
+        var shown: [RawNode] = []
+        let read: () async throws -> RawNode = {
+            let root = AXReader(maxNodes: 8000, maxDepth: 80, timeBudget: 4, valueLimit: 20_000).read(container)
+            shown = Collector.items(in: root, matching: params.item)
+            return root
+        }
+        let down: (RawNode) async throws -> Bool = { last in
+            window.isSimulator
+                ? await scrollSimulator(from: last, window: window)
+                : await scrollMac(from: last, container: container, window: window, app: app)
+        }
         let start = try await Self.start(params, with: collector, read: read, up: { first in
             window.isSimulator
                 ? await scrollSimulatorUp(from: first, window: window)
-                : await scrollMacUp(from: first, container: container, window: window, app: app)
-        }, aborted: context.shouldAbort)
-        let outcome = try await collector.run(
-            read: read,
-            scroll: { last in
-                window.isSimulator
-                    ? await scrollSimulator(from: last, window: window)
-                    : await scrollMac(from: last, container: container, window: window, app: app)
-            },
-            aborted: context.shouldAbort
-        )
+                : await scrollMacUp(items: shown.isEmpty ? [first] : shown, container: container, window: window, app: app)
+        }, down: down, aborted: context.shouldAbort)
+        let outcome = try await collector.run(read: read, scroll: down, aborted: context.shouldAbort)
         await CollectMemory.shared.remember(memory, seen: collector.seen)
         let shaper = TreeShaper(space: window.space, maxNodes: 1, maxDepth: 0, ref: Snapshotter.registrar(for: app))
         var notices = await Notices.collect(for: window.info) + [treeNotice].compactMap { $0 }
@@ -70,45 +72,73 @@ extension CollectService {
         return nil
     }
 
-    /// Scrolls a Mac window's list up from its first item: to its top through its scroll bar, or
-    /// in a web page by bringing the item into view, or, when that moves nothing, by a background
-    /// wheel scroll of many times the list's height.
-    static func scrollMacUp(from first: RawNode, container: AXUIElement, window: WindowService.Window, app: AppRef) async -> Collector.Up {
-        if let element = first.element, let (area, isInPage) = scrollArea(around: element), !isInPage {
+    /// Which of the items at `holders`, what each is scrolled by in reading order, are scrolled by
+    /// what scrolls the last one, which is what going on from the last item scrolls.
+    static func scrolledWithLast<Holder>(_ holders: [Holder?], isSame: (Holder, Holder) -> Bool) -> [Int] {
+        guard let last = holders.last, let last else { return Array(holders.indices) }
+        return holders.indices.filter { index in holders[index].map { isSame($0, last) } ?? false }
+    }
+
+    /// Scrolls a Mac window's list up from the items in view: the list that the last of them is
+    /// in, which is the one scrolled on from there, to its top through its scroll bar, or in a web
+    /// page by bringing its first item into view, or, when that moves nothing, by a background
+    /// wheel scroll of many times the list's height. It isn't known to be at its top while items
+    /// in another scroll area than the last one's aren't at theirs.
+    static func scrollMacUp(items: [RawNode], container: AXUIElement, window: WindowService.Window, app: AppRef) async -> Collector.Up {
+        let elements = items.compactMap(\.element)
+        guard let last = elements.last else { return .cannot }
+        if let (area, isInPage) = scrollArea(around: last), !isInPage {
+            var others: [AXUIElement] = []
+            for other in elements.compactMap({ scrollArea(around: $0)?.area }) where !CFEqual(other, area) && !others.contains(where: { CFEqual($0, other) }) {
+                others.append(other)
+            }
+            let areOthersAtTop = others.allSatisfy { other in
+                AX.element(other, "AXVerticalScrollBar").flatMap { AX.attribute($0, "AXValue") as? Double }.map { $0 <= 0.0005 } ?? true
+            }
             guard let bar = AX.element(area, "AXVerticalScrollBar"), let position = AX.attribute(bar, "AXValue") as? Double else {
                 let fits = AX.contentHeight(area).flatMap { height in AX.frame(area).map { height <= $0.height + 1 } }
-                if fits == true { return .atTop }
-                return await wheelUp(container: container, window: window, app: app) ? .asked : .cannot
+                if fits == true { return areOthersAtTop ? .atTop : .cannot }
+                return await wheelUp(over: area, container: container, window: window, app: app) ? .asked : .cannot
             }
-            if position <= 0.0005 { return .atTop }
+            if position <= 0.0005 { return areOthersAtTop ? .atTop : .cannot }
             if AX.set(bar, "AXValue", NSNumber(value: 0)) == .success {
                 try? await Task.sleep(for: .milliseconds(300))
-                if let now = AX.attribute(bar, "AXValue") as? Double, now <= 0.0005 { return .atTop }
+                if let now = AX.attribute(bar, "AXValue") as? Double, now <= 0.0005 { return areOthersAtTop ? .atTop : .cannot }
             }
-            return await wheelUp(container: container, window: window, app: app) ? .asked : .cannot
+            return await wheelUp(over: area, container: container, window: window, app: app) ? .asked : .cannot
         }
-        if let element = first.element, let before = AX.frame(element), AX.scrollIntoView(element) == .success {
+        let holders = elements.map { AX.element($0, "AXParent") }
+        let own = scrolledWithLast(holders, isSame: { CFEqual($0, $1) })
+        let first = elements[own.count > 1 ? own[0] : 0]
+        if let before = AX.frame(first), AX.scrollIntoView(first) == .success {
             for _ in 0..<10 {
                 try? await Task.sleep(for: .milliseconds(50))
-                guard let after = AX.frame(element) else { return .asked }
+                guard let after = AX.frame(first) else { return .asked }
                 if abs(after.minY - before.minY) > 1 {
                     try? await Task.sleep(for: .milliseconds(200))
                     return .asked
                 }
             }
         }
-        return await wheelUp(container: container, window: window, app: app) ? .asked : .cannot
+        return await wheelUp(over: holders[elements.count - 1], container: container, window: window, app: app) ? .asked : .cannot
+    }
+
+    /// The point to turn the wheel over a list: in the middle of what shows of `list`, or of
+    /// `container` when less than 40 points of that do.
+    private static func wheelPoint(over list: AXUIElement?, container: AXUIElement, window: WindowService.Window) -> (point: CGPoint, height: CGFloat)? {
+        let frames = [list, container].compactMap { $0.flatMap(AX.frame)?.intersection(window.space.frame) }.filter { !$0.isNull && $0.height > 40 }
+        guard let shown = frames.first else { return nil }
+        let point = CGPoint(x: shown.midX, y: shown.midY)
+        return BackgroundInput.routes(at: point, in: window) ? (point, shown.height) : nil
     }
 
     /// Turns the wheel up over the list in the background, far enough for hundreds of items; false
     /// when the window doesn't take that.
-    private static func wheelUp(container: AXUIElement, window: WindowService.Window, app: AppRef) async -> Bool {
-        guard let area = AX.frame(container)?.intersection(window.space.frame), !area.isNull, area.height > 1 else { return false }
-        let center = CGPoint(x: area.midX, y: area.midY)
-        guard BackgroundInput.routes(at: center, in: window) else { return false }
+    private static func wheelUp(over list: AXUIElement?, container: AXUIElement, window: WindowService.Window, app: AppRef) async -> Bool {
+        guard let (point, height) = wheelPoint(over: list, container: container, window: window) else { return false }
         let origin = CGPoint(x: window.space.frame.minX, y: window.space.frame.minY)
         guard await BackgroundClick.scroll(
-            pid: app.pid, window: window.info.id, at: center, windowOrigin: origin, dx: 0, dy: max(area.height, 400) * 20, events: 12
+            pid: app.pid, window: window.info.id, at: point, windowOrigin: origin, dx: 0, dy: max(height, 400) * 20, events: 12
         ) else { return false }
         try? await Task.sleep(for: .milliseconds(500))
         return true
@@ -133,11 +163,10 @@ extension CollectService {
             guard let after = AX.frame(element) else { return true }
             if abs(after.minY - before.minY) > 1 { return true }
         }
-        guard let area = AX.frame(container)?.intersection(window.space.frame), !area.isNull, area.height > 40 else { return false }
-        let center = CGPoint(x: area.midX, y: area.midY)
-        guard BackgroundInput.routes(at: center, in: window) else { return false }
+        let own = last.element.flatMap { element in scrollArea(around: element).flatMap { $0.isInPage ? AX.element(element, "AXParent") : $0.area } }
+        guard let (point, height) = wheelPoint(over: own, container: container, window: window) else { return false }
         let origin = CGPoint(x: window.space.frame.minX, y: window.space.frame.minY)
-        guard await BackgroundClick.scroll(pid: app.pid, window: window.info.id, at: center, windowOrigin: origin, dx: 0, dy: -area.height * 0.8) else {
+        guard await BackgroundClick.scroll(pid: app.pid, window: window.info.id, at: point, windowOrigin: origin, dx: 0, dy: -height * 0.8) else {
             return false
         }
         try? await Task.sleep(for: .milliseconds(500))
