@@ -1,8 +1,8 @@
 import Foundation
 import HarnessProtocol
 
-/// The MCP server's tools: `look`, `do` and `see`, run as the lines of one session, kept for the
-/// app and window of the last call.
+/// The three verbs, `look`, `do` and `see`, as the MCP server's tools and the command line's
+/// commands, run as the lines of one session, kept for the app and window of the last call.
 public final class MCPTools {
     /// Whether `see` is offered and `do`'s description has the lines about pictures.
     let pictures: Bool
@@ -10,7 +10,10 @@ public final class MCPTools {
     private let open: () throws -> HarnessConnection
     private let note: (String) -> Void
     private var session: ToolSession?
-    private let record = PictureRecord()
+    private let record: PictureRecord
+    /// What the helper is told the caller is: `mcp` or `cli`.
+    private let kind: String
+    private let options: LineSession.Options
     /// The process of each app launched by its path, by that path.
     private var launched: [String: Int32] = [:]
     /// Whether the caller has cancelled the call being answered.
@@ -20,14 +23,21 @@ public final class MCPTools {
     /// to answer a prompt, so that a tool of the system's that hangs doesn't hang the server.
     static let patience: TimeInterval = 180
 
-    /// The tools, reaching the helper through connections `open` makes.
-    init(pictures: Bool, open: @escaping () throws -> HarnessConnection, note: @escaping (String) -> Void) {
+    /// The tools for a caller of `kind`, reaching the helper through connections `open` makes, and
+    /// remembering how pictures lie on their windows in `record`.
+    init(
+        pictures: Bool, kind: String = "mcp", options: LineSession.Options = LineSession.Options(), record: PictureRecord = PictureRecord(),
+        open: @escaping () throws -> HarnessConnection, note: @escaping (String) -> Void
+    ) {
         let patient = {
             let connection = try open()
             connection.patience = Self.patience
             return connection
         }
         self.pictures = pictures
+        self.kind = kind
+        self.options = options
+        self.record = record
         link = HelperLink(open: patient)
         self.open = patient
         self.note = note
@@ -69,7 +79,7 @@ public final class MCPTools {
             tool(
                 "do", "Operate an app", grammar(pictures: pictures),
                 [
-                    "app": property(app + " Only clipboard, build, record stop, device list and help work without one."), "window": window,
+                    "app": property(app + " Only clipboard, build, record stop, record frames, device list and help work without one."), "window": window,
                     "lines": .object([
                         "type": .array([.string("string"), .string("array")]), "items": .object(["type": .string("string")]),
                         "description": .string("The commands, one per line; or a list of them, one command each."),
@@ -120,18 +130,15 @@ public final class MCPTools {
         return launch
     }
 
-    /// An answer's `pieces` with every `~` line before its first reply saying it landed after the
-    /// last answer: an action of this call has its reply before its `~` lines.
+    /// An answer's `pieces` with every one that came later before its first reply saying it landed
+    /// after the last answer: an action of this call has its reply before what came later.
     static func markingLater(_ pieces: [AnswerPiece]) -> [AnswerPiece] {
-        let first = pieces.firstIndex { piece in
-            switch piece {
-            case .picture: true
-            case .line(let line): !line.hasPrefix("~ ")
-            }
-        } ?? pieces.count
+        let first = pieces.firstIndex { $0.status != .later } ?? pieces.count
         return pieces.enumerated().map { index, piece in
-            guard index < first, case .line(let line) = piece else { return piece }
-            return .line(afterLastCall + line.dropFirst(2))
+            guard index < first else { return piece }
+            var marked = piece
+            marked.text = afterLastCall + piece.text.dropFirst(2)
+            return marked
         }
     }
 
@@ -159,14 +166,22 @@ public final class MCPTools {
 
     /// Runs one tool call and gives its result; it runs no more lines once `isCancelled` says so.
     func call(_ tool: String, _ arguments: MCPArguments, isCancelled: @escaping () -> Bool = { false }) -> JSONValue {
+        let (pieces, failed) = answered(tool, arguments, isCancelled: isCancelled)
+        return Self.result(Self.content(pieces), isError: failed)
+    }
+
+    /// Runs one call and gives what it answers, and whether it failed; what is wrong with the call
+    /// itself is one failure.
+    func answered(
+        _ tool: String, _ arguments: MCPArguments, isCancelled: @escaping () -> Bool = { false }
+    ) -> (pieces: [AnswerPiece], failed: Bool) {
         self.isCancelled = isCancelled
         defer { self.isCancelled = { false } }
         return Lines.$offersPictures.withValue(pictures) {
             do {
-                let (pieces, failed) = try answer(tool, arguments)
-                return Self.result(Self.content(pieces), isError: failed)
+                return try answer(tool, arguments)
             } catch {
-                return Self.result([Self.text(Lines.line(.failure, Lines.failure(of: error)))], isError: true)
+                return ([.failure(Lines.failure(of: error), of: nil, error: error, isUnreadable: error is LineProblem)], true)
             }
         }
     }
@@ -206,7 +221,7 @@ public final class MCPTools {
         let (find, inside) = (arguments.text("find"), arguments.text("inside"))
         guard let app = arguments.text("app") else {
             guard window == nil, find == nil, inside == nil else { throw LineProblem("window, find and inside are of an app's window: give app too.") }
-            return ([.line(try appsAndWindows())], false)
+            return ([try appsAndWindows()], false)
         }
         if let find {
             guard inside == nil else { throw LineProblem("Give find or inside, not both: find searches the whole window.") }
@@ -215,7 +230,7 @@ public final class MCPTools {
         if let inside { return run(["look " + Self.elementWord(inside)], app: app, window: window) }
         var (pieces, failed) = run(["look"], app: app, window: window)
         if !failed, let listed = session?.listedWindow, let others = try? otherWindows(of: app, besides: listed.id) {
-            pieces.append(.line(others))
+            pieces.append(others)
         }
         return (pieces, failed)
     }
@@ -237,7 +252,7 @@ public final class MCPTools {
         var answers: [AnswerPiece] = []
         for line in lines {
             guard case .command(.help(let word)) = Lines.parse(line, pictures: pictures) else { return nil }
-            answers.append(.line(Lines.line(.reply, Lines.help(word, pictures: pictures))))
+            answers.append(.reply(Lines.help(word, pictures: pictures), to: line))
         }
         return (answers, false)
     }
@@ -247,7 +262,8 @@ public final class MCPTools {
     private func unreadable(_ lines: [String]) -> (pieces: [AnswerPiece], failed: Bool)? {
         for (index, line) in lines.enumerated() {
             if case .problem(let problem) = Lines.parse(line, pictures: pictures), let answers = helpAlone(Array(lines[..<index])) {
-                return (answers.pieces + [.line(Lines.line(.failure, problem))] + Self.notRun(lines.count - index - 1), true)
+                let failure = AnswerPiece.failure(problem, of: line, error: LineProblem(problem), isUnreadable: true)
+                return (answers.pieces + [failure] + AnswerPiece.notRun(lines[(index + 1)...]), true)
             }
         }
         return nil
@@ -273,8 +289,8 @@ public final class MCPTools {
             failed = try run(lines, app: app, window: window, into: &pieces, done: &done)
         } catch {
             let advice = (error as? RPCError).map(Self.isNotRunning) == true ? Self.launchAdvice : nil
-            pieces.append(.line(Lines.line(.failure, Lines.failure(of: error, adding: advice))))
-            pieces += Self.notRun(lines.count - done - 1)
+            pieces.append(.failure(Lines.failure(of: error, adding: advice), of: lines[done], error: error))
+            pieces += AnswerPiece.notRun(lines[(done + 1)...])
         }
         return (Self.markingLater(pieces), failed)
     }
@@ -293,10 +309,13 @@ public final class MCPTools {
             if let launch = Self.launch(lines[done]) {
                 if window != nil, let current = session { leave(current, into: &pieces) }
                 do {
-                    pieces.append(.line(Lines.line(.reply, try start(launch, app: app, window: window))))
+                    let launched = try start(launch, app: app, window: window)
+                    var reply = AnswerPiece.reply(launched.reply, to: lines[done])
+                    reply.result = launched.result
+                    pieces.append(reply)
                 } catch {
-                    pieces.append(.line(Lines.line(.failure, Lines.failure(of: error))))
-                    pieces += Self.notRun(lines.count - done - 1)
+                    pieces.append(.failure(Lines.failure(of: error), of: lines[done], error: error))
+                    pieces += AnswerPiece.notRun(lines[(done + 1)...])
                     return true
                 }
                 done += 1
@@ -304,7 +323,7 @@ public final class MCPTools {
             }
             let end = lines[done...].firstIndex { Self.launch($0) != nil } ?? lines.count
             if try perform(lines, upTo: end, app: app, window: window, into: &pieces, done: &done) {
-                pieces += Self.notRun(lines.count - end)
+                pieces += AnswerPiece.notRun(lines[end...])
                 return true
             }
         }
@@ -316,21 +335,21 @@ public final class MCPTools {
     private func leave(_ current: ToolSession, into pieces: inout [AnswerPiece]) {
         session = nil
         pieces += current.finish().map { piece in
-            guard case .line(let line) = piece, line.hasPrefix(Lines.Mark.failure.rawValue) else { return piece }
-            return .line(Lines.Mark.later.rawValue + line.dropFirst())
+            guard piece.status == .failed else { return piece }
+            return AnswerPiece(text: Lines.Mark.later.rawValue + piece.text.dropFirst(), status: .later)
         }
     }
 
     /// Runs a `launch` line on the connection the tools share, once: when the connection closes
     /// after the request that launches was sent, it may have been carried out.
-    private func start(_ launch: LaunchLine, app: String, window: String?) throws -> String {
+    private func start(_ launch: LaunchLine, app: String, window: String?) throws -> LaunchLine.Launched {
         var sent = false
         do {
-            let (reply, process) = try link.with(isRepeatable: { !sent }) {
-                try launch.run(app: app, running: target(app), window: window, on: $0) { sent = true }
+            let came = try link.with(isRepeatable: { !sent }) {
+                try launch.run(app: app, running: target(app), window: window, directory: options.directory, on: $0) { sent = true }
             }
-            if Self.isPath(app), let process { launched[app] = process.pid }
-            return reply
+            if Self.isPath(app), let process = came.app { launched[app] = process.pid }
+            return came
         } catch where sent && HelperLink.isClosed(error) {
             throw LineProblem("Lost the connection to the helper while launching, so it may or may not have launched; look before writing it again.")
         }
@@ -371,7 +390,7 @@ public final class MCPTools {
         var retried = false
         while true {
             let current = try session ?? ToolSession(
-                app: app, target: target(app), window: window, windowID: id, pictures: pictures, record: record, open: open, note: note,
+                app: app, target: target(app), window: window, windowID: id, kind: kind, options: options, record: record, open: open, note: note,
                 isCancelled: { [unowned self] in isCancelled() }
             )
             session = current
@@ -388,7 +407,7 @@ public final class MCPTools {
                 retried = true
                 continue
             }
-            pieces += written + Self.notRun(end - done - lost.line - 1)
+            pieces += written + AnswerPiece.notRun(lines[(done + lost.line + 1)..<end])
             done = end
             return true
         }
@@ -400,17 +419,20 @@ public final class MCPTools {
         return command.onlyReads
     }
 
-    /// `count` lines saying a line wasn't run.
-    static func notRun(_ count: Int) -> [AnswerPiece] {
-        Array(repeating: .line(Lines.line(.failure, Lines.notRun)), count: max(count, 0))
+    /// The running apps, one a line.
+    private func appsAndWindows() throws -> AnswerPiece {
+        let running = try link.with { connection in
+            RunningApps(
+                apps: try connection.call(AppsMethod.self, .init()).apps, windows: try connection.call(WindowsMethod.self, .init()).windows
+            )
+        }
+        return AnswerPiece(text: Self.appsAndWindows(running.apps, running.windows), status: .ran, line: "look", result: running)
     }
 
-    /// The running apps, one a line.
-    private func appsAndWindows() throws -> String {
-        let (apps, windows) = try link.with { connection in
-            (try connection.call(AppsMethod.self, .init()).apps, try connection.call(WindowsMethod.self, .init()).windows)
-        }
-        return Self.appsAndWindows(apps, windows)
+    /// The running apps and their windows, as JSON gives them.
+    private struct RunningApps: Encodable {
+        var apps: [AppsMethod.App]
+        var windows: [WindowInfo]
     }
 
     /// The most lines `look` with no app gives with the apps that have no window in them.
@@ -432,9 +454,9 @@ public final class MCPTools {
     }
 
     /// The line after a listing naming `app`'s other windows than `listed`; nil when it has none.
-    private func otherWindows(of app: String, besides listed: UInt32) throws -> String? {
-        let windows = try link.with { try $0.call(WindowsMethod.self, .init(app: target(app))).windows }
-        return Self.otherWindows(windows.filter { $0.id != listed })
+    private func otherWindows(of app: String, besides listed: UInt32) throws -> AnswerPiece? {
+        let windows = try link.with { try $0.call(WindowsMethod.self, .init(app: target(app))).windows }.filter { $0.id != listed }
+        return Self.otherWindows(windows).map { AnswerPiece(text: $0, status: .ran, line: "windows", result: WindowsMethod.Result(windows: windows)) }
     }
 
     /// The most other windows the line after a listing names.
@@ -462,24 +484,15 @@ public final class MCPTools {
         var content: [JSONValue] = []
         var lines: [String] = []
         for piece in pieces {
-            switch piece {
-            case .line(let line):
-                lines.append(line)
-            case .picture(let result, let line):
-                content.append(text((lines + [line]).joined(separator: "\n")))
-                content.append(.object(["type": .string("image"), "data": .string(result.pngBase64), "mimeType": .string("image/png")]))
-                lines = []
-            }
+            lines.append(piece.text)
+            guard let picture = piece.picture else { continue }
+            content.append(text(lines.joined(separator: "\n")))
+            content.append(.object(["type": .string("image"), "data": .string(picture.pngBase64), "mimeType": .string("image/png")]))
+            lines = []
         }
         if !lines.isEmpty { content.append(text(lines.joined(separator: "\n"))) }
         return content
     }
-}
-
-/// A piece of a tool call's answer: a line a session wrote, or a picture with its reply line.
-enum AnswerPiece {
-    case line(String)
-    case picture(ScreenshotMethod.Result, String)
 }
 
 /// What a session has written and no answer has given yet.
@@ -508,20 +521,17 @@ final class ToolSession {
     /// allows an agent that isn't paired yet. `record` holds how pictures lie on their windows, and
     /// outlives the session.
     init(
-        app: String, target: String, window: String?, windowID: UInt32?, pictures: Bool, record: PictureRecord,
+        app: String, target: String, window: String?, windowID: UInt32?, kind: String, options: LineSession.Options, record: PictureRecord,
         open: () throws -> HarnessConnection, note: (String) -> Void, isCancelled: @escaping () -> Bool
     ) throws {
         (self.app, self.target, self.window, self.windowID) = (app, target, window, windowID)
         let connection = try open()
-        _ = try connection.helloAnnouncingPairing(kind: "mcp", note: note)
+        _ = try connection.helloAnnouncingPairing(kind: kind, note: note)
         let written = self.written
         session = LineSession(
-            connection: connection, target: Target(app: target, window: windowID),
-            offersPictures: pictures, record: record, adding: { MCPTools.isNotRunning($0) ? MCPTools.launchAdvice : nil }, isCancelled: isCancelled,
-            give: { result, line in written.pieces.append(.picture(result, line)) }
-        ) { line in
-            written.pieces.append(.line(line))
-        }
+            connection: connection, target: Target(app: target, window: windowID), options: options, record: record,
+            adding: { MCPTools.isNotRunning($0) ? MCPTools.launchAdvice : nil }, isCancelled: isCancelled
+        ) { written.pieces.append($0) }
     }
 
     /// Runs `lines` and gives what the session did with them and everything it wrote, starting

@@ -16,7 +16,7 @@ public final class MCPServer {
         pictures: Bool = true, open: @escaping () throws -> HarnessConnection = { try HarnessConnection.open() },
         note: @escaping (String) -> Void = MCPTools.standardError
     ) {
-        tools = MCPTools(pictures: pictures, open: open, note: note)
+        tools = MCPTools(pictures: pictures, options: .init(offersPictures: pictures), open: open, note: note)
     }
 
     /// Handles one JSON-RPC message; returns the encoded reply, or nil for notifications and for a

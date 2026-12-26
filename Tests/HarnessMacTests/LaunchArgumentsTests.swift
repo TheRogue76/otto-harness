@@ -131,19 +131,19 @@ struct LaunchArgumentsTests {
             name: Dark French TextEdit
             app: TextEdit
             setup:
-              - launch: { app: TextEdit, appearance: dark, language: fr, allow_idle_when_covered: true }
+              - launch appearance=dark language=fr idle
             steps:
-              - wait: { role: window }
+              - expect window
             """)
-        guard case let .launch(params, _) = flow.setup.first?.action else {
+        guard case .line(_, .launch(let line))? = flow.setup.first?.action else {
             Issue.record("expected a launch step")
             return
         }
-        #expect(params.appearance == "dark")
-        #expect(params.language == "fr")
-        #expect(params.allowIdleWhenCovered == true)
+        #expect(line.appearance == "dark")
+        #expect(line.language == "fr")
+        #expect(line.allowIdle)
         #expect(throws: FlowError.self) {
-            try FlowParser.parse("name: x\napp: TextEdit\nsteps:\n  - launch: { app: TextEdit, appearance: sepia }\n")
+            try FlowParser.parse("name: x\napp: TextEdit\nsteps:\n  - launch appearance=sepia\n")
         }
     }
 }

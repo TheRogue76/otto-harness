@@ -466,10 +466,10 @@ private func session(calls: [[String]], _ requests: Requests = Requests(), patie
                 connection.patience = patience
                 var run = Run()
                 let started = Date()
-                let session = LineSession(connection: connection, target: Target(app: "Fixture")) { _, line in
-                    run.pictures += 1
-                    run.lines.append(line)
-                } write: { run.lines.append($0) }
+                let session = LineSession(connection: connection, target: Target(app: "Fixture")) { piece in
+                    run.pictures += piece.picture == nil ? 0 : 1
+                    run.lines.append(piece.text)
+                }
                 for lines in calls { run.succeeded = !session.perform(lines).failed }
                 session.finish()
                 run.seconds = Date().timeIntervalSince(started)

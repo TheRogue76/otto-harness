@@ -63,9 +63,9 @@ struct BackgroundOnlyTests {
     }
 
     @Test func flowsCanWorkInTheBackgroundOnly() throws {
-        let flow = try FlowParser.parse("app: X\npolicy:\n  background_only: true\nsteps:\n  - press: Save\n")
+        let flow = try FlowParser.parse("app: X\npolicy:\n  background_only: true\nsteps:\n  - press \"Save\"\n")
         #expect(flow.restrictions.backgroundOnly == true)
-        #expect(throws: FlowError.self) { try FlowParser.parse("app: X\npolicy:\n  background: true\nsteps:\n  - press: Save\n") }
+        #expect(throws: FlowError.self) { try FlowParser.parse("app: X\npolicy:\n  background: true\nsteps:\n  - press \"Save\"\n") }
     }
 
     @Test func doctorSaysSo() {

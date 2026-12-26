@@ -155,13 +155,56 @@ private let named = Lines.Target.identifier("save-button")
     @Test func expectProblems() {
         #expect(problem("expect")?.hasPrefix("expect needs an element first") == true)
         #expect(problem("expect Name on")?.hasPrefix("expect needs an element first") == true)
-        #expect(problem(#"expect "Name""#)?.hasPrefix("expect needs how the element should be after it: a state (on, off, enabled") == true)
+        #expect(problem(#"expect "Name" holds"#)?.hasPrefix("expect takes a state (on, off, enabled") == true)
+        #expect(problem(#"expect "Name" "Ada" now"#)?.hasPrefix("expect needs a closing double quote after the text") == true)
+        #expect(problem("expect items lots") == "expect items takes how many items the last read gave, like expect items 40")
+        #expect(problem("expect first item Milk")?.hasPrefix("expect first item takes a text the item holds in double quotes") == true)
         #expect(problem(#"expect "Name" Ada"#)?.hasPrefix("expect takes a state (on, off, enabled") == true)
-        #expect(problem(#"expect "Name" "Ada"#) == "expect needs a closing double quote after the text")
+        #expect(problem(#"expect "Name" "Ada"#) == "expect needs a closing double quote after the text, and nothing after that but within <seconds>")
         #expect(problem(#"expect "Name"#) == "expect needs a closing double quote after the label")
     }
 
+    @Test func expectWhatIsThereAndWhatAListHeld() {
+        #expect(command(#"expect button "Save""#) == .expect(save, Expected()))
+        #expect(command("expect #save-button within 9") == .expect(named, Expected(), timeout: 9))
+        #expect(command("expect link") == .expect(.kind("link"), Expected()))
+        #expect(command("expect Row count 3 within 2") == .expect(.kind("Row"), Expected(count: 3), timeout: 2))
+        #expect(command(#"expect text "408""#) == .expect(.named(role: "text", label: "408"), Expected()))
+        #expect(command(#"expect #save-button holds "Clicked at" within 1"#) == .expect(named, Expected(holds: "Clicked at"), timeout: 1))
+        #expect(command(#"expect ocr "Count 1""#) == .expect(.drawn("Count 1"), Expected()))
+        #expect(command(#"expect ocr "landmark" gone"#) == .expect(.drawn("landmark"), Expected(gone: true)))
+        #expect(command("expect items 40") == .expectItems(.count(40)))
+        #expect(command(#"expect first item "Milk | 2""#) == .expectItems(.first("Milk | 2")))
+        #expect(command(#"expect Last item "Eggs""#) == .expectItems(.last("Eggs")))
+        #expect(Lines.Target.kind("article").selector == ElementSelector(role: "article") && Lines.Target.drawn("a").selector == ElementSelector(text: "a", ocr: true))
+    }
+
+    @Test func whatAnExpectationSaysIsWrong() {
+        let status = UINode(ref: "k1", role: "AXStaticText", label: "Status", value: "\u{200E}Clicked at 12,30", hit: Point(x: 1, y: 1))
+        #expect(Expected(holds: "clicked AT").problem(with: [status]) == nil)
+        #expect(Expected(holds: "Dropped").problem(with: [status])?.contains("doesn't hold “Dropped”") == true)
+        #expect(Expected(value: "Clicked at 12,30").problem(with: [status]) == nil)
+        let heading = UINode(ref: "k2", role: "AXHeading", label: "Page 1", value: "1")
+        #expect(Expected(value: "Page 1").problem(with: [heading]) == nil && Expected(value: "1").problem(with: [heading]) != nil)
+        #expect(Expected().problem(with: []) == "nothing matches" && Expected().problem(with: [status]) == nil)
+        #expect(ItemsExpectation.count(2).problem(with: ["a"]) == "the last read gave 1 item, not 2")
+        #expect(ItemsExpectation.last("B").problem(with: ["a", "b"]) == nil)
+        #expect(ItemsExpectation.first("b").problem(with: ["a", "b"]) == "the first item was “a”, which doesn't hold “b”")
+        #expect(ItemsExpectation.first("b").problem(with: []) == "the first item was nothing, which doesn't hold “b”")
+    }
+
+    @Test func readEveryElementThatMatches() {
+        #expect(command("read every article max 60") == .readEvery(.kind("article"), max: 60))
+        #expect(command(#"read every button "Item " more until "Item 9""#) == .readEvery(.named(role: "button", label: "Item "), until: "Item 9", more: true))
+        #expect(command("read every day") == .read(.label("every day")))
+        #expect(Lines.ItemList(every: .named(role: "button", label: "Item ")).item("button") == ElementSelector(text: "Item ", role: "button"))
+        let any = Lines.ItemList(every: .label("Item "))
+        #expect(any.item(any.roles[0]) == ElementSelector(text: "Item "))
+    }
+
     @Test func pasteAndPointer() {
+        #expect(command(#"click right ocr "Total" "#) == .click(.rightClick, .element(.drawn("Total")), real: false))
+
         #expect(command(#"paste "a\nb""#) == .act(.paste, element: nil, text: "a\nb"))
         #expect(problem("paste") == "paste needs the text to paste, like paste hello")
         #expect(command("hover 12,40 3") == .hold(.hover, .point(Point(x: 12, y: 40)), seconds: 3))
@@ -318,8 +361,11 @@ private let named = Lines.Target.identifier("save-button")
         #expect(command(#"record start "~/a b.mov" max=60"#) == .recordStart("~/a b.mov", seconds: 60))
         #expect(command("record stop") == .recordStop(nil))
         #expect(command("record stop rec-1") == .recordStop("rec-1"))
-        for bad in ["record", "record stop max=3", "record start a b", "record pause"] {
-            #expect(problem(bad)?.hasPrefix("write record start [<file>] [max=<seconds>], or record stop [<id>]") == true, "\(bad)")
+        #expect(command(#"record frames "~/a b.mov" every=2.5 folder=~/stills"#) == .recordFrames("~/a b.mov", every: 2.5, folder: "~/stills"))
+        #expect(command("record frames a.mov") == .recordFrames("a.mov"))
+        #expect(problem("record stop max=3") == "record stop has no option max=")
+        for bad in ["record", "record frames", "record start a b", "record pause"] {
+            #expect(problem(bad)?.hasPrefix("write record start [<file>] [max=<seconds>], record stop [<id>], or record frames <file>") == true, "\(bad)")
         }
     }
 
@@ -528,10 +574,10 @@ private let window = WindowInfo(
 @Suite struct LineCountTests {
     @Test func aCountIsSearchedForPastTheUsualLimit() {
         let nodes = (1...25).map { UINode(ref: "e\($0)", role: "AXRow") }
-        #expect(FlowRunner.searchLimit(for: Expected(count: 25)) == 26 && FlowRunner.searchLimit(for: Expected(enabled: true)) == 20)
-        #expect(FlowRunner.check(nodes, Expected(count: 25)) == nil)
-        #expect(FlowRunner.check(Array(nodes.prefix(21)), Expected(count: 20)) == "found 21 or more matching, expected 20")
-        #expect(FlowRunner.check(Array(nodes.prefix(4)), Expected(count: 20)) == "found 4 matching, expected 20")
+        #expect(Expected(count: 25).searchLimit == 26 && Expected(enabled: true).searchLimit == 20)
+        #expect(Expected(count: 25).problem(with: nodes) == nil)
+        #expect(Expected(count: 20).problem(with: Array(nodes.prefix(21))) == "found 21 or more matching, expected 20")
+        #expect(Expected(count: 20).problem(with: Array(nodes.prefix(4))) == "found 4 matching, expected 20")
     }
 }
 
@@ -549,7 +595,7 @@ private let window = WindowInfo(
         record.keep(half, of: shown(7), asked: "fix", isWhole: true)
         record.keep(.window, of: shown(8), asked: "fix", isWhole: true)
         for name in ["fix", "Fixture", "1"] {
-            #expect(record.last(of: Target(app: name))?.window.id == 8)
+            #expect(record.last(of: Target(app: name))?.window == 8)
             #expect(record.last(of: Target(app: name, window: 7))?.measure == half)
         }
         #expect(record.last(of: Target(app: "fix", window: 9)) == nil && record.last(of: Target(app: "Other")) == nil)

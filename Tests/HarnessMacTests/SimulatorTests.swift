@@ -1,6 +1,6 @@
 import CoreGraphics
 import Foundation
-import HarnessClient
+@testable import HarnessClient
 import HarnessProtocol
 import Testing
 @testable import HarnessCore
@@ -242,47 +242,32 @@ private let listing = """
             app: "sim:${device}"
             vars: { device: booted }
             setup:
-              - build: { project: App.xcodeproj, scheme: App, launch: true }
+              - build App project=App.xcodeproj run
             steps:
-              - sim: { action: button, button: home }
-              - sim: { action: launch, bundle_id: com.example.app, args: [-reset], env: { MODE: test } }
-              - long-press: { id: hold, hold: 1.5 }
-              - swipe: { id: card, left: 200 }
+              - device button home
+              - device launch com.example.app arg=-reset env=MODE=test
             """)
         #expect(flow.app == "sim:booted")
-        guard case let .build(request, install, launch, alias) = flow.setup[0].action else {
-            Issue.record("not a build")
+        guard case .line(_, .build(let build))? = flow.setup.first?.action, case .line(_, .device(let launch))? = flow.steps.last?.action else {
+            Issue.record("not a build and a device line")
             return
         }
-        #expect(request.project == "App.xcodeproj" && request.scheme == "App" && install && launch && alias == nil && !request.mac)
-        guard case let .simulator(button) = flow.steps[0].action else {
-            Issue.record("not a sim step")
+        let request = build.request(for: Target(app: "sim:booted"), directory: "/flows")
+        #expect(request.project == "/flows/App.xcodeproj" && request.scheme == "App" && request.device == "booted" && build.run && !request.mac)
+        guard case .simulator(let params) = try launch.request(for: Target(app: "sim:booted")) else {
+            Issue.record("not a simulator's request")
             return
         }
-        #expect(button.action == .button && button.button == .home && button.device == nil)
-        guard case let .simulator(launchStep) = flow.steps[1].action else {
-            Issue.record("not a sim step")
-            return
-        }
-        #expect(launchStep.arguments == ["-reset"] && launchStep.environment == ["MODE": "test"])
-        guard case let .pointer(press) = flow.steps[2].action else {
-            Issue.record("not a pointer step")
-            return
-        }
-        #expect(press.action == .longPress && press.hold == 1.5)
-        guard case let .pointer(swipe) = flow.steps[3].action else {
-            Issue.record("not a pointer step")
-            return
-        }
-        #expect(swipe.action == .swipe && swipe.dx == -200 && swipe.dy == 0)
+        #expect(params.arguments == ["-reset"] && params.environment == ["MODE": "test"] && params.device == "booted")
     }
 
-    @Test func rejectsUnknownSimulatorActionsAndButtons() {
-        #expect(throws: FlowError.self) { try FlowParser.parse("name: x\nsteps:\n  - sim: { action: shake }\n") }
-        #expect(throws: FlowError.self) { try FlowParser.parse("name: x\nsteps:\n  - sim: { action: button, button: volume-up }\n") }
+    @Test func rejectsWhatASimulatorHasnt() {
+        #expect(throws: FlowError.self) { try FlowParser.parse("app: sim:booted\nsteps:\n  - device shake\n") }
+        #expect(throws: FlowError.self) { try FlowParser.parse("app: sim:booted\nsteps:\n  - device button volume-up\n") }
+        #expect(throws: FlowError.self) { try FlowParser.parse("app: Notes\nsteps:\n  - device button home\n") }
     }
 
-    @Test func exportsSimulatorCallsAsSimSteps() throws {
+    @Test func exportsSimulatorCallsAsDeviceLines() throws {
         var entry = JournalEntry(
             time: Date(), session: "s", agent: "Claude Code", agentKey: "k", method: SimulatorMethod.name, app: "sim:booted",
             window: nil, via: nil, error: nil, milliseconds: 10
@@ -290,7 +275,7 @@ private let listing = """
         entry.action = "launch"
         entry.params = try JSONValue(encoding: SimulatorMethod.Params(action: .launch, device: "booted", bundleIdentifier: "com.example.app"))
         let yaml = FlowExporter.yaml(name: "Replay", entries: [entry])
-        #expect(yaml.contains("sim: { action: launch, device: \"booted\", bundle_id: \"com.example.app\" }"))
+        #expect(yaml.contains("app: \"sim:booted\"") && yaml.contains("  - device launch com.example.app\n"))
     }
 }
 

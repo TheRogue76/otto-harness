@@ -304,8 +304,6 @@ private func count(_ requests: Requests, _ method: String) -> Int {
         var click = ActionResult(app: app, window: nil, element: nil, performed: "clicked the canvas", via: "background click", settledMilliseconds: 130)
         click.following = true
         ActionEffect.judgeEarly(&click)
-        let printed = Render.action(click)
-        #expect(printed.contains("seen after 130 ms") && printed.hasSuffix(ActionEffect.sentAdvice))
         #expect(Lines.reply(click) == "sent; nothing has shown yet")
         let step = FlowResult.Step(
             phase: "steps", index: 1, summary: "click the canvas", status: .passed, milliseconds: 130, effect: FlowRunner.effect(of: click)
@@ -651,7 +649,7 @@ private let stood = " (read from where the list stood, not from its top: scroll 
 
     @Test func expectWaitsForTheState() async throws {
         let done = try await run("expect switch \"Wi-Fi\" on\nexpect #wifi off within 0.1\nlook")
-        #expect(done.lines == [#"= e4 switch "Wi-Fi" on"#, #"! e4 switch "Wi-Fi" on is checked (waited 0.1 s)"#, notRun])
+        #expect(done.lines == [#"= e4 switch "Wi-Fi" on"#, #"! e4 switch "Wi-Fi" on is on (waited 0.1 s)"#, notRun])
         #expect(done.failed == true)
         #expect(done.requests.params(FindMethod.self).count >= 3)
         let gone = try await run("expect \"Nothing\" gone\nexpect e5 enabled\nexpect \"Nothing\" visible within 0.1")

@@ -60,8 +60,8 @@ extension Lines {
                 CommandHelp(form: "read <el>", meaning: "all the text of an element, a list or table to its end; until <text> or max <n> reads part of one, and more goes on from there"),
                 CommandHelp(form: "read page", meaning: "the text of the web page"),
             ],
-            detail: "On a list or table, until <text> stops after the first item that holds the text and max <n> after n items; either reads from the top and says so when it couldn't. A plain read scrolls a list when the app shows that it holds more, which a web page that loads more as it scrolls doesn't: give max 500 there. read <el> more carries on after the last item the last read of it gave, with until or max if you like. read page takes all three too, for the longest list on the page.",
-            examples: [#"read "Orders" until "March 3" max 200"#, #"read "Orders" more"#]
+            detail: "On a list or table, until <text> stops after the first item that holds the text and max <n> after n items; either reads from the top and says so when it couldn't. A plain read scrolls a list when the app shows that it holds more, which a web page that loads more as it scrolls doesn't: give max 500 there. read <el> more carries on after the last item the last read of it gave, with until or max if you like. read page takes all three too, for the longest list on the page. read every <el> reads each element that matches, scrolling the window for more of them; <el> may then be a role alone, like row or article.",
+            examples: [#"read "Orders" until "March 3" max 200"#, #"read "Orders" more"#, #"read every button "Item ""#]
         ),
         Verb(
             word: "wait",
@@ -71,9 +71,9 @@ extension Lines {
         ),
         Verb(
             word: "expect",
-            forms: [CommandHelp(form: "expect <el> <state>", meaning: #"fail unless it is on, off, enabled, disabled, focused, selected, visible, gone, or shows "text""#)],
-            detail: "It keeps checking for 5 seconds, or within <seconds> at the end. Also not focused, not selected, not visible, and count <n> for how many elements match. The text is the whole value, or the label of an element with none.",
-            examples: [#"expect "Total" "42" within 10"#]
+            forms: [CommandHelp(form: "expect <el> <state>", meaning: #"fail unless it is on, off, enabled, disabled, focused, selected, visible, gone, or shows "text"; with no state, unless it is there"#)],
+            detail: #"It keeps checking for 5 seconds, or within <seconds> at the end. Also not focused, not selected, not visible, and count <n> for how many elements match. The text is the whole value, or the label of an element with none; holds "text" asks for a part of either. <el> may be a role alone, like link, or ocr "text" for a text in the window's pixels. expect items <n>, expect first item "text" and expect last item "text" check the list the last read gave."#,
+            examples: [#"expect "Total" "42" within 10"#, #"expect #status holds "Saved""#, #"expect last item "Order 40""#]
         ),
         Verb(
             word: "press",
@@ -141,7 +141,7 @@ extension Lines {
                 ),
                 CommandHelp(form: "click <x>,<y>", meaning: "click a point as it is in the last picture; the lines below take one too", pictures: true),
             ],
-            detail: "It clicks in the background where the window takes that; click real uses the user's own mouse. cmd, shift, opt or ctrl before the element is held down, and the words combine.",
+            detail: "It clicks in the background where the window takes that; click real uses the user's own mouse. cmd, shift, opt or ctrl before the element is held down, and the words combine. ocr \"text\" in place of the element clicks a text in the window's pixels.",
             examples: [#"click real right "Report""#, #"click cmd "Row 2""#]
         ),
         Verb(
@@ -254,7 +254,7 @@ extension Lines {
                 CommandHelp(form: "build [<scheme>] [run]", meaning: "build an Xcode project, and run it"),
                 CommandHelp(form: "build status <id>", meaning: "how that build is doing"),
             ],
-            detail: "It builds for the simulator when the app is sim:<device>, else for what the scheme runs on; mac builds for this Mac. Options: project=<path>, workspace=<path>, configuration=Release, directory=<path> to look for a project in. It answers at once with the build's ID.",
+            detail: "It builds for the simulator when the app is sim:<device>, else for what the scheme runs on; mac builds for this Mac. Options: project=<path>, workspace=<path>, configuration=Release, directory=<path> to look for a project in. It answers at once with the build's ID; the command line and flows wait for the build to end instead.",
             examples: ["build MyApp run directory=~/Code/MyApp"]
         ),
         Verb(
@@ -262,9 +262,10 @@ extension Lines {
             forms: [
                 CommandHelp(form: "record start [<file>]", meaning: "film the app's windows"),
                 CommandHelp(form: "record stop", meaning: "end the film, and say where it is"),
+                CommandHelp(form: "record frames <file>", meaning: "save stills of a film"),
             ],
-            detail: "record start [<file>] [max=<seconds>] answers with the recording's ID and its file, a .mov of Otto's own when none is named; it stops by itself after 600 seconds or max. record stop [<id>] ends that one, or all of yours.",
-            examples: ["record start ~/Desktop/demo.mov max=60"]
+            detail: "record start [<file>] [max=<seconds>] answers with the recording's ID and its file, a .mov of Otto's own when none is named; it stops by itself after 600 seconds or max. record stop [<id>] ends that one, or all of yours. record frames <file> [every=<seconds>] [folder=<path>] saves a PNG for each second, or as often as every says, in a folder beside the film.",
+            examples: ["record start ~/Desktop/demo.mov max=60", "record frames ~/Desktop/demo.mov every=5"]
         ),
         Verb(
             word: "help",

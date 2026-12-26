@@ -1,7 +1,7 @@
 import ApplicationServices
 import CoreGraphics
 import Foundation
-import HarnessClient
+@testable import HarnessClient
 import HarnessProtocol
 import Testing
 @testable import HarnessCore
@@ -260,7 +260,7 @@ struct StageManagerTests {
             minimized: false, focused: false, main: false, subrole: nil, hasSheet: false
         )
         window.otherSpace = true
-        let line = Render.windows(WindowsMethod.Result(windows: [window]))
+        let line = Lines.windows([window])
         #expect(line.hasSuffix("on another Space"))
         #expect(!line.contains("off screen"))
         #expect(WindowService.otherSpaceMessage(window).contains("launch activate"))

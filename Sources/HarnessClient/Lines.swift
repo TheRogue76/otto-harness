@@ -11,6 +11,10 @@ public enum Lines {
         case label(String)
         case named(role: String, label: String)
         case identifier(String, role: String? = nil)
+        /// Any element of a role, for the lines that take more than one.
+        case kind(String)
+        /// A text drawn in the window's pixels, for the lines that need no element.
+        case drawn(String)
 
         /// The selector the helper takes for it.
         public var selector: ElementSelector {
@@ -19,6 +23,8 @@ public enum Lines {
             case .label(let label): ElementSelector(text: Lines.wholeLabel(label))
             case .named(let role, let label): ElementSelector(text: Lines.wholeLabel(label), role: Lines.searchRole(role))
             case .identifier(let identifier, let role): ElementSelector(role: role.flatMap(Lines.searchRole), identifier: identifier)
+            case .kind(let role): ElementSelector(role: Lines.searchRole(role))
+            case .drawn(let text): ElementSelector(text: text, ocr: true)
             }
         }
 
@@ -29,11 +35,13 @@ public enum Lines {
             case .label(let label): Render.quote(label, limit: .max, escaped: true)
             case .named(let role, let label): "\(role) " + Render.quote(label, limit: .max, escaped: true)
             case .identifier(let identifier, let role): (role.map { $0 + " " } ?? "") + Render.identifierWord(identifier)
+            case .kind(let role): role
+            case .drawn(let text): "ocr " + Render.quote(text, limit: .max, escaped: true)
             }
         }
     }
 
-    /// Where a pointer command acts: an element, or a point in the window, in its own points.
+    /// Where a pointer command acts: an element, a text drawn in the window, or a point.
     public enum PointerTarget: Equatable, Sendable {
         case element(Target)
         case point(Point)
@@ -66,6 +74,8 @@ public enum Lines {
         case read(Target, until: String? = nil, max: Int? = nil, more: Bool = false)
         /// Reads the web page, or a list in it as `read` does with `until`, `max` and `more`.
         case readPage(until: String? = nil, max: Int? = nil, more: Bool = false)
+        /// Reads every element that matches, scrolling the window for more of them.
+        case readEvery(Target, until: String? = nil, max: Int? = nil, more: Bool = false)
         /// Waits for an element or a text to show in the window, or to go.
         case waitFor(Target, gone: Bool = false, timeout: Double = 10)
         /// Waits for a text to show in the window's pixels.
@@ -76,6 +86,8 @@ public enum Lines {
         case pause(Double)
         /// Fails unless the element is as expected within `timeout` seconds.
         case expect(Target, Expectation, timeout: Double = 5)
+        /// Fails unless the items of the last list read are as expected.
+        case expectItems(ItemsExpectation)
         /// Presses, selects, sets, focuses, scrolls to, types, pastes or sends a key: those that
         /// act on an element name it, `setValue`, `type`, `paste` and `key` carry text.
         case act(ElementAction, element: Target?, text: String?)
@@ -137,24 +149,26 @@ public enum Lines {
         case recordStart(String?, seconds: Double = 600)
         /// Stops one recording, or every one of the caller's.
         case recordStop(String?)
+        /// Saves a still of a movie every so many seconds, in this folder or beside the movie.
+        case recordFrames(String, every: Double = 1, folder: String? = nil)
         /// Lists the commands, or explains one.
         case help(String?)
 
         /// Whether the command only reads, so running it again changes nothing.
         public var onlyReads: Bool {
             switch self {
-            case .look, .find, .findDrawn, .see, .read, .readPage, .waitFor, .waitForDrawn, .waitUntilSettled, .pause, .expect, .menus, .windows, .tabs,
+            case .look, .find, .findDrawn, .see, .read, .readPage, .readEvery, .waitFor, .waitForDrawn, .waitUntilSettled, .pause, .expect, .expectItems, .menus, .windows, .tabs,
                  .clipboard, .buildStatus, .help: true
             case .device(let line): line.action == .list
             case .act, .choose, .chooseFile, .real, .pressKey, .click, .hold, .scroll, .swipe, .drag, .menu, .window, .tab, .closeTab, .reload, .launch, .quit,
-                 .build, .recordStart, .recordStop: false
+                 .build, .recordStart, .recordStop, .recordFrames: false
             }
         }
 
         /// Whether the command works in an app, or on the device named as one.
         var needsApp: Bool {
             switch self {
-            case .clipboard, .build, .buildStatus, .recordStop, .help, .pause: false
+            case .clipboard, .build, .buildStatus, .recordStop, .recordFrames, .help, .pause: false
             case .device(let line): line.action != .list
             default: true
             }
@@ -203,7 +217,7 @@ public enum Lines {
 
     /// How a picture's pixels lie on the window: pixels per window point across and down, and the
     /// window's point at the picture's top-left corner.
-    public struct PictureMeasure: Equatable, Sendable {
+    public struct PictureMeasure: Codable, Equatable, Sendable {
         public var horizontal: Double
         public var vertical: Double
         public var corner: Point
@@ -414,7 +428,7 @@ public enum Lines {
         switch target {
         case .ref(let ref): ref
         case .label, .named: "the label's closing quote"
-        case .identifier: target.written
+        case .identifier, .kind, .drawn: target.written
         }
     }
 
@@ -472,6 +486,23 @@ public enum Lines {
         let named = rest.drop { $0 == " " || $0 == "\t" }
         guard !word.isEmpty, rest.first?.isWhitespace == true, named.first == "\"" || named.first == "#" else { return nil }
         return Render.printedRoles.contains(word.lowercased()) ? (String(word), named) : nil
+    }
+
+    /// The text in the window's pixels that `text` starts with, written `ocr "Total"`, and what
+    /// follows it.
+    static func drawnText(_ text: Substring) -> (Target, Substring)? {
+        let word = text.prefix { !$0.isWhitespace }
+        let rest = text.dropFirst(word.count).drop { $0 == " " || $0 == "\t" }
+        guard word.lowercased() == "ocr", rest.first == "\"" else { return nil }
+        return quotedLabel(rest).map { (.drawn($0), $1) }
+    }
+
+    /// The role alone that `text` starts with, as `link` or `row`, and what follows it.
+    static func kind(_ text: Substring) -> (Target, Substring)? {
+        let word = text.prefix { !$0.isWhitespace }
+        let role = word.lowercased()
+        guard Render.printedRoles.contains(role), searchRole(role) != nil else { return nil }
+        return (.kind(String(word)), text.dropFirst(word.count))
     }
 
     /// The part of `label` to search for when it was copied from a listing, which cuts a long
@@ -676,10 +707,11 @@ public enum Lines {
         return (hold, place)
     }
 
-    /// The pointer target `text` starts with, and what follows it: a point `x,y`, or an element in
-    /// any form a listing prints; nil when it starts with neither.
+    /// The pointer target `text` starts with, and what follows it: a point `x,y`, a text drawn in
+    /// the window, or an element in any form a listing prints; nil when it starts with none.
     static func pointerTarget(_ text: Substring) -> (PointerTarget, Substring)? {
         if let (point, after) = point(text) { return (.point(point), after) }
+        if let (drawn, after) = drawnText(text) { return (.element(drawn), after) }
         return elementPrefix(text).map { (.element($0), $1) }
     }
 

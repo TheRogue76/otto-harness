@@ -6,7 +6,17 @@ import HarnessProtocol
 struct FlowCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "flow",
-        abstract: "Run and check UI flows: YAML files of steps with expectations.",
+        abstract: "Run and check UI flows: YAML files whose steps are lines, as `do` takes them.",
+        discussion: """
+            A flow has an app, and lists of steps under setup, steps and teardown:
+
+              app: Calculator
+              steps:
+                - press "7"
+                - expect text "7"
+
+            docs/flows.md says what else one can have.
+            """,
         subcommands: [FlowRun.self, FlowCheck.self, FlowExport.self]
     )
 }

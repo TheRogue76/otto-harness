@@ -1,13 +1,6 @@
 import Foundation
 import HarnessProtocol
 
-/// Makes helper calls: the connection in practice, a fake in tests.
-public protocol HarnessCalling: AnyObject {
-    func call<M: RPCMethod>(_ method: M.Type, _ params: M.Params, timeout: TimeInterval?) throws -> M.Result
-}
-
-extension HarnessConnection: HarnessCalling {}
-
 /// How one flow run went.
 public struct FlowResult: Codable, Sendable {
     public struct Step: Codable, Sendable, Equatable {
@@ -77,27 +70,27 @@ public final class FlowRunner {
     let artifactsRoot: String
     let recording: Recording
     let progress: (String) -> Void
-    let sleep: (Double) -> Void
     var artifactsDirectory: String?
     /// Apps this run launched (they weren't running before), lowercased as the flow named them.
     var launched: Set<String> = []
     /// Names given with `launch … as:`, mapped to the launched copy's pid.
     var aliases: [String: String] = [:]
-    /// Whether a failed step saves a screenshot, the UI tree and the step log.
-    public var savesFailures = true
-    /// What each action step of the last run reported, in order.
-    public private(set) var actionResults: [ActionResult] = []
+    /// The session the flow's lines run in, one at a time.
+    private var session: LineSession?
+    /// What the session wrote for the line being run.
+    private var pieces: [AnswerPiece] = []
+    /// What the picture of the line being run is called.
+    private var pictureName = "see"
 
     /// `artifactsRoot` is where each run's folder goes; private flows always use the user's Library.
     public init(
-        caller: HarnessCalling, artifactsRoot: String, recording: Recording = .off, progress: @escaping (String) -> Void = { _ in },
-        sleep: @escaping (Double) -> Void = { Thread.sleep(forTimeInterval: $0) }
+        caller: HarnessCalling, artifactsRoot: String, recording: Recording = .off, progress: @escaping (String) -> Void = { _ in }
     ) {
         self.caller = caller
         self.artifactsRoot = artifactsRoot
         self.recording = recording
         self.progress = progress
-        self.sleep = sleep
+        (caller as? HarnessConnection)?.patience = MCPTools.patience
     }
 
     public static var privateArtifactsRoot: String {
@@ -115,7 +108,7 @@ public final class FlowRunner {
         artifactsDirectory = nil
         launched = []
         aliases = [:]
-        actionResults = []
+        session = lineSession(for: flow)
         var result = FlowResult(name: flow.name, path: flow.path, passed: true, milliseconds: 0, steps: [])
         if !flow.restrictions.isEmpty {
             do {
@@ -173,11 +166,9 @@ public final class FlowRunner {
                 outcome.status = .skipped
                 outcome.message = reason
             } else if step.mustBeRefused {
-                try expectRefusal(step, flow: flow)
+                try expectRefusal(step, flow: flow, phase: phase, index: index)
             } else {
-                let reported = actionResults.count
-                try execute(step, flow: flow)
-                if actionResults.count > reported { outcome.effect = actionResults.last.map(Self.effect) }
+                outcome.effect = try execute(step, flow: flow, phase: phase, index: index).map(Self.effect)
             }
         } catch {
             outcome.status = .failed
@@ -224,244 +215,123 @@ public final class FlowRunner {
     }
 
     /// Why a step won't run: it's for another platform, its `only_if` element is missing, or it
-    /// quits an app the user had open.
+    /// quits only an app this flow launched and this one was running before.
     func skipReason(_ step: FlowStep, flow: Flow) throws -> String? {
         if let platforms = step.platforms, !platforms.contains(Self.platform) {
             return "runs only on \(platforms.sorted().joined(separator: " and "))"
         }
-        if case let .quit(app, _, ifLaunched) = step.action, ifLaunched, !launched.contains(app.lowercased()) {
-            return "\(app) was already running before this flow"
-        }
+        let app = step.app ?? flow.app ?? ""
+        if step.onlyIfLaunched, !launched.contains(app.lowercased()) { return "\(app) was already running before this flow" }
         guard let condition = step.onlyIf else { return nil }
-        let target = Target(app: resolve(step.app ?? flow.app ?? ""), window: step.window)
+        let selector = condition.selector
         let found = try? caller.call(
             FindMethod.self,
-            .init(target: target, text: condition.text, role: condition.role, identifier: condition.identifier, exact: condition.exact, limit: 1, ocr: condition.ocr),
+            .init(
+                target: try target(of: step, flow: flow), text: selector.text, role: selector.role, identifier: selector.identifier, limit: 1, ocr: selector.ocr
+            ),
             timeout: 30
         )
-        return (found?.matches.isEmpty ?? true) ? "\(FlowParser.describe(condition)) isn't there" : nil
+        return (found?.matches.isEmpty ?? true) ? "\(condition.written) isn't there" : nil
     }
 
     /// Runs a step that the policy must refuse; anything else fails the flow.
-    func expectRefusal(_ step: FlowStep, flow: Flow) throws {
+    func expectRefusal(_ step: FlowStep, flow: Flow, phase: String, index: Int) throws {
         do {
-            try execute(step, flow: flow)
+            _ = try execute(step, flow: flow, phase: phase, index: index)
         } catch let error as RPCError where error.code == RPCErrorCode.blockedByPolicy {
             return
         }
         throw FlowError("the policy didn't refuse it")
     }
 
-    func execute(_ step: FlowStep, flow: Flow) throws {
-        let target = Target(app: resolve(step.app ?? flow.app ?? ""), window: step.window)
+    /// The folder a flow is in, where its shell commands run and its paths start.
+    private static func folder(of flow: Flow) -> String {
+        flow.path.map { URL(fileURLWithPath: $0).standardizedFileURL.deletingLastPathComponent().path } ?? FileManager.default.currentDirectoryPath
+    }
+
+    /// The session for the lines of `flow`: a point is one of the window's own, since a flow has
+    /// seen no picture, a picture is saved among the artifacts, and a build is waited for.
+    private func lineSession(for flow: Flow) -> LineSession {
+        var options = LineSession.Options()
+        options.pictureSize = 1_600
+        options.savePicture = { [unowned self] picture in
+            let name = "\(Self.fileName(pictureName)).png"
+            try save(Data(base64Encoded: picture.pngBase64) ?? Data(), as: name, flow: flow)
+            return "\(try artifacts(for: flow))/\(name)"
+        }
+        options.pointsAreWindows = true
+        options.waitsForBuilds = true
+        options.listPatience = 180
+        options.listLimit = .max
+        options.directory = Self.folder(of: flow)
+        options.namedApp = { [unowned self] in aliases[$0.lowercased()] }
+        return LineSession(connection: caller, target: Target(app: resolve(flow.app ?? "")), options: options) { [unowned self] in pieces.append($0) }
+    }
+
+    /// The app and window a step is for.
+    private func target(of step: FlowStep, flow: Flow) throws -> Target {
+        let app = resolve(step.app ?? flow.app ?? "")
+        guard let window = step.window else { return Target(app: app) }
+        if let id = UInt32(window) { return Target(app: app, window: id) }
+        let windows = try caller.call(WindowsMethod.self, .init(app: app), timeout: 30).windows
+        return Target(app: app, window: try WindowTitles.id(of: window, in: windows, app: app))
+    }
+
+    /// Runs a step, throwing why it failed; for one that acts, what its action reported.
+    func execute(_ step: FlowStep, flow: Flow, phase: String, index: Int) throws -> ActionResult? {
         switch step.action {
-        case let .launch(launch, alias):
-            let directory = flow.path.map { ($0 as NSString).deletingLastPathComponent } ?? FileManager.default.currentDirectoryPath
-            var params = launch
-            params.open = launch.open.map { LaunchMethod.openItem($0, relativeTo: directory) }
-            let app = params.app
-            let result = try caller.call(LaunchMethod.self, params, timeout: 60)
-            if let alias {
-                aliases[alias.lowercased()] = String(result.app.pid)
-                if !result.alreadyRunning { launched.insert(alias.lowercased()) }
-            }
-            if !result.alreadyRunning { launched.insert(app.lowercased()) }
-        case let .quit(app, force, _):
-            let result = try caller.call(QuitMethod.self, .init(app: resolve(app), force: force), timeout: 30)
-            guard result.quit else { throw FlowError(result.message) }
-        case let .act(action, selector, value, count, real):
-            actionResults.append(try caller.call(
-                ActMethod.self,
-                .init(
-                    target: target, element: selector, action: action, value: value, count: count, real: real
-                ),
-                timeout: 60
-            ))
-        case let .menu(path, extras, real):
-            let params = MenuSelectMethod.Params(
-                app: target.app, path: path, extras: extras ? true : nil, real: real ? true : nil
-            )
-            actionResults.append(try caller.call(MenuSelectMethod.self, params, timeout: 60))
-        case let .window(action, x, y, width, height):
-            actionResults.append(try caller.call(
-                WindowActionMethod.self, .init(target: target, action: action, x: x, y: y, width: width, height: height), timeout: 30
-            ))
-        case let .pointer(pointer):
-            actionResults.append(try caller.call(
-                PointerMethod.self,
-                .init(
-                    target: target, action: pointer.action, element: pointer.selector, point: pointer.point, to: pointer.to,
-                    toPoint: pointer.toPoint, toTarget: target.drop(app: pointer.toApp.map(resolve), window: pointer.toWindow),
-                    modifiers: pointer.modifiers, dx: pointer.dx, dy: pointer.dy,
-                    hold: pointer.hold ?? 0.3, duration: pointer.duration ?? (pointer.action == .swipe ? 0.3 : 0.6),
-                    real: pointer.real ? true : nil
-                ),
-                timeout: 60
-            ))
-        case let .wait(selector, gone, timeout):
-            let result = try caller.call(WaitMethod.self, .init(target: target, element: selector, gone: gone, timeout: timeout), timeout: timeout + 30)
-            guard result.satisfied else {
-                let read = Render.lastRead(result.lastRead, limit: 5).map { "; \($0)" } ?? ""
-                throw FlowError("\(FlowParser.describe(selector)) \(gone ? "didn't go away" : "didn't appear") within \(Self.seconds(timeout))\(read)")
-            }
-        case let .expect(selector, expectation, timeout):
-            try expect(selector, expectation, target: target, timeout: timeout)
-        case let .collect(step):
-            try collect(step, target: target)
-        case let .screenshot(name):
-            let shot = try caller.call(ScreenshotMethod.self, .init(target: target), timeout: 30)
-            try save(Data(base64Encoded: shot.pngBase64) ?? Data(), as: "\(Self.fileName(name)).png", flow: flow)
-        case let .shell(command):
+        case .shell(let command):
             try shell(command, flow: flow)
-        case let .sleep(seconds):
-            sleep(seconds)
-        case var .simulator(params):
-            if params.device == nil { params.device = target.simulatorDevice ?? "booted" }
-            if let path = params.path { params.path = absolute(path, flow: flow) }
-            let timeout: TimeInterval = params.action == .boot ? 900 : 360
-            _ = try caller.call(SimulatorMethod.self, params, timeout: timeout)
-        case let .build(request, install, launch, alias):
-            try build(request, install: install, launch: launch, alias: alias, device: target.simulatorDevice, flow: flow)
-        case var .android(params):
-            if params.device == nil { params.device = target.androidDevice ?? "booted" }
-            if let path = params.path { params.path = absolute(path, flow: flow) }
-            _ = try caller.call(AndroidMethod.self, params, timeout: params.action == .boot || params.action == .install ? 400 : 150)
-        }
-    }
-
-    /// Runs a `collect` step and checks the count and the first and last items it asks for.
-    func collect(_ step: CollectStep, target: Target) throws {
-        let result = try caller.call(
-            CollectMethod.self,
-            .init(
-                target: target, item: step.item, within: step.within, key: step.key, max: step.max, until: step.until,
-                maxSeconds: step.maxSeconds, continue: step.continuing ? true : nil
-            ),
-            timeout: step.maxSeconds + 60
-        )
-        let texts = result.items.map(\.text)
-        func flat(_ text: String?) -> String { (text ?? "nothing").replacingOccurrences(of: "\n", with: " ").prefix(60) + "" }
-        if let count = step.count, texts.count != count {
-            throw FlowError("collected \(texts.count) items, not \(count) (stopped: \(result.stopped))")
-        }
-        if let first = step.first, texts.first?.localizedCaseInsensitiveContains(first) != true {
-            throw FlowError("the first item was “\(flat(texts.first))”, not one with “\(first)”")
-        }
-        if let last = step.last, texts.last?.localizedCaseInsensitiveContains(last) != true {
-            throw FlowError("the last item was “\(flat(texts.last))”, not one with “\(last)”")
-        }
-    }
-
-    /// A path from a flow, absolute against the flow's folder.
-    func absolute(_ path: String, flow: Flow) -> String {
-        let expanded = (path as NSString).expandingTildeInPath
-        guard !(expanded as NSString).isAbsolutePath else { return expanded }
-        let directory = flow.path.map { ($0 as NSString).deletingLastPathComponent } ?? FileManager.default.currentDirectoryPath
-        return URL(fileURLWithPath: (directory as NSString).appendingPathComponent(expanded)).standardizedFileURL.path
-    }
-
-    func build(_ request: AppBuilder.Request, install: Bool, launch: Bool, alias: String?, device: String?, flow: Flow) throws {
-        var request = request
-        request.project = request.project.map { absolute($0, flow: flow) }
-        request.workspace = request.workspace.map { absolute($0, flow: flow) }
-        request.directory = flow.path.map { ($0 as NSString).deletingLastPathComponent } ?? request.directory
-        if request.device == nil, !request.mac { request.device = device }
-        let outcome = try AppBuilder.build(request)
-        guard outcome.succeeded, let app = outcome.appPath else {
-            throw FlowError("the build failed: \(outcome.errors.prefix(3).joined(separator: "; ")) (log: \(outcome.logPath))")
-        }
-        if outcome.platform.isMac {
-            guard launch else { return }
-            let started = try AppBuilder.runOnMac(outcome, caller: caller).launch.app
-            launched.formUnion([started.name.lowercased()] + [started.bundleIdentifier?.lowercased()].compactMap { $0 })
-            if let alias {
-                aliases[alias.lowercased()] = String(started.pid)
-                launched.insert(alias.lowercased())
+            return nil
+        case .line(_, .launch(let line)):
+            try launch(line, step, flow: flow)
+            return nil
+        case .line(let written, let command):
+            guard let session else { return nil }
+            session.target = command.needsApp ? try target(of: step, flow: flow) : Target(app: resolve(step.app ?? flow.app ?? ""))
+            pieces = []
+            pictureName = step.name ?? "see-\(phase)-\(index)"
+            let performed = session.perform([written])
+            if let failure = pieces.first(where: { $0.status == .failed }) {
+                self.session = performed.lost == nil ? session : lineSession(for: flow)
+                throw failure.error ?? RPCError(code: RPCErrorCode.failed, message: failure.text)
             }
+            let result = pieces.last { $0.status == .ran }?.result
+            if let built = result as? AppBuilder.Report { try note(built, as: step.name) }
+            return result as? ActionResult
+        }
+    }
+
+    /// Launches a step's app, or opens files with it, remembering whether this started it and what
+    /// the copy is called.
+    private func launch(_ line: LaunchLine, _ step: FlowStep, flow: Flow) throws {
+        let app = step.app ?? flow.app ?? ""
+        do {
+            let came = try line.run(app: app, running: resolve(app), window: step.window, directory: Self.folder(of: flow), on: caller)
+            if came.hasStarted { launched.insert(app.lowercased()) }
+            guard let name = step.name?.lowercased(), let process = came.app else { return }
+            aliases[name] = String(process.pid)
+            if came.hasStarted { launched.insert(name) }
+        } catch let problem as LineProblem {
+            throw FlowError(problem.message)
+        }
+    }
+
+    /// Remembers the Mac app a build launched, and what the copy is called.
+    private func note(_ built: AppBuilder.Report, as name: String?) throws {
+        guard let app = built.macLaunch?.app else {
+            guard name == nil else { throw FlowError("`as` names a Mac app, and this build was for the iOS Simulator; its app is reached with app: sim:<device>") }
             return
         }
-        if alias != nil {
-            throw FlowError("`as` names a Mac app, and this build was for the iOS Simulator; reach its app with app: sim:<device>")
-        }
-        guard install || launch else { return }
-        let target = outcome.device?.udid ?? device ?? "booted"
-        _ = try caller.call(SimulatorMethod.self, .init(action: .install, device: target, path: app), timeout: 360)
-        if launch, let bundle = outcome.bundleIdentifier {
-            _ = try caller.call(SimulatorMethod.self, .init(action: .launch, device: target, bundleIdentifier: bundle), timeout: 180)
-        }
-    }
-
-    func expect(_ selector: ElementSelector, _ expectation: Expectation, target: Target, timeout: Double) throws {
-        let deadline = Date().addingTimeInterval(timeout)
-        var problem = "nothing checked"
-        repeat {
-            let found = try caller.call(
-                FindMethod.self,
-                .init(target: target, text: selector.text, role: selector.role, identifier: selector.identifier, exact: selector.exact, limit: Self.searchLimit(for: expectation), ocr: selector.ocr),
-                timeout: 30
-            )
-            guard let reason = Self.check(found.matches.map(\.node), expectation) else { return }
-            problem = reason
-            guard Date() < deadline else { break }
-            sleep(0.25)
-        } while Date() < deadline
-        throw FlowError("\(problem) (waited \(Self.seconds(timeout)))")
-    }
-
-    /// How many elements to search for to tell whether `expectation` is met: one more than the
-    /// count it asks for, and 20 at least.
-    static func searchLimit(for expectation: Expectation) -> Int {
-        max(20, (expectation.count ?? 0) + 1)
-    }
-
-    /// Why `nodes` (the elements a selector matched) don't meet `expectation`, or nil when they do,
-    /// naming an element as `line` writes it.
-    public static func check(_ nodes: [UINode], _ expectation: Expectation, line: (UINode) -> String = Render.node) -> String? {
-        if expectation.gone {
-            return nodes.isEmpty ? nil : "still there: \(line(nodes[0]))"
-        }
-        guard !nodes.isEmpty else { return "nothing matches" }
-        if let count = expectation.count, nodes.count != count {
-            let more = nodes.count >= searchLimit(for: expectation) ? " or more" : ""
-            return "found \(nodes.count)\(more) matching, expected \(count)"
-        }
-        let failures = nodes.map { mismatch($0, expectation, line: line) }
-        if failures.contains(where: { $0 == nil }) { return nil }
-        return failures.compactMap { $0 }.first
-    }
-
-    static func mismatch(_ node: UINode, _ expectation: Expectation, line: (UINode) -> String = Render.node) -> String? {
-        if let value = expectation.value, normalized(node.value ?? node.label ?? "") != normalized(value) {
-            return "found “\(normalized(node.value ?? node.label ?? ""))”, expected “\(value)” (\(line(node)))"
-        }
-        if let enabled = expectation.enabled, (node.enabled ?? true) != enabled {
-            return "\(line(node)) is \(enabled ? "disabled" : "enabled")"
-        }
-        if let focused = expectation.focused, (node.focused ?? false) != focused {
-            return "\(line(node)) is \(focused ? "not focused" : "focused")"
-        }
-        if let selected = expectation.selected, (node.selected ?? false) != selected {
-            return "\(line(node)) is \(selected ? "not selected" : "selected")"
-        }
-        if let checked = expectation.checked, ["1", "on", "true"].contains((node.value ?? "").lowercased()) != checked {
-            return "\(line(node)) is \(checked ? "unchecked" : "checked")"
-        }
-        if let visible = expectation.visible, (node.hit != nil) != visible {
-            return "\(line(node)) is \(visible ? "scrolled or clipped out of view" : "visible")"
-        }
-        return nil
-    }
-
-    /// Text without invisible formatting characters (Calculator wraps its display in them) or outer spaces.
-    static func normalized(_ text: String) -> String {
-        String(String.UnicodeScalarView(text.unicodeScalars.filter { $0.properties.generalCategory != .format }))
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        launched.formUnion([app.name, app.bundleIdentifier].compactMap { $0?.lowercased() })
+        guard let name = name?.lowercased() else { return }
+        aliases[name] = String(app.pid)
+        launched.insert(name)
     }
 
     func shell(_ command: String, flow: Flow) throws {
-        let folder = flow.path.map { ($0 as NSString).deletingLastPathComponent } ?? FileManager.default.currentDirectoryPath
         do {
-            try CommandRunner.run("/bin/bash", ["-c", "cd \"$0\" || exit; \(command)", folder.isEmpty ? "." : folder], timeout: 600)
+            try CommandRunner.run("/bin/bash", ["-c", "cd \"$0\" || exit; \(command)", Self.folder(of: flow)], timeout: 600)
         } catch let failure as CommandRunner.Failure {
             throw FlowError("failed: \(failure.description.suffix(400))")
         }
@@ -490,8 +360,8 @@ public final class FlowRunner {
 
     /// Saves a screenshot and the window's UI tree after the first failure, when the step names an app.
     func saveFailure(_ step: FlowStep, flow: Flow) {
-        guard savesFailures, let app = step.app ?? flow.app else { return }
-        let target = Target(app: resolve(app), window: step.window)
+        guard step.app ?? flow.app != nil else { return }
+        let target = (try? self.target(of: step, flow: flow)) ?? Target(app: resolve(step.app ?? flow.app ?? ""))
         if let shot = try? caller.call(ScreenshotMethod.self, .init(target: target), timeout: 30),
            let data = Data(base64Encoded: shot.pngBase64) {
             try? save(data, as: "failure.png", flow: flow)
@@ -530,10 +400,6 @@ public final class FlowRunner {
         case let error as HarnessClientError: error.description
         default: String(describing: error)
         }
-    }
-
-    static func seconds(_ value: Double) -> String {
-        value == value.rounded() ? "\(value.short) s" : "\(value.fixed(1)) s"
     }
 
     /// The effect a step shows for its result: the result's own, or for a helper that judges none,

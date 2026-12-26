@@ -56,11 +56,9 @@ struct SnapshotDiffTests {
         #expect(changes.first?.before?.value == "0")
         #expect(changes.first?.node.value == "2")
         #expect(narrowed.root.children.isEmpty)
-        #expect(Render.snapshot(narrowed).contains("Changes since your last snapshot of this window:"))
 
         let unchanged = SnapshotNarrowing.narrow(result(tree(count: "0", greeting: "Hi")), since: true, previous: (before, nil), query: nil)
         #expect(unchanged.changes == [])
-        #expect(Render.snapshot(unchanged).contains("No changes since your last snapshot"))
     }
 
     @Test func sinceWithoutAnEarlierSnapshotGivesTheWholeTree() {

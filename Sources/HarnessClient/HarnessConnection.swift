@@ -38,7 +38,7 @@ public final class HarnessConnection {
     var patience: TimeInterval?
     /// Whether notifications that arrive while a response is awaited are kept for
     /// `nextNotification` and `takeQueuedNotifications`; otherwise they are dropped.
-    var keepsNotifications = false
+    public var keepsNotifications = false
     /// The id of the request sent last.
     public private(set) var lastRequestID: Int?
     /// The helper's version and its protocol's, once it has said hello.
