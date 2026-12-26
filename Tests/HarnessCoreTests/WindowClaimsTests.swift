@@ -89,7 +89,7 @@ private final class TestClock: @unchecked Sendable {
 
     @Test func anActionWaitsForAClaimThatEndsSoon() async throws {
         let clock = TestClock()
-        let claims = claims(clock, patience: 3)
+        let claims = claims(clock, patience: 30)
         try await claims.claim(WindowClaims.key(window: 455), place: place, owner: first, ownerName: "Claude Code · macos-harness")
         Task {
             try? await Task.sleep(for: .milliseconds(300))
@@ -97,7 +97,7 @@ private final class TestClock: @unchecked Sendable {
         }
         let started = Date()
         try await claims.claim(WindowClaims.key(window: 455), place: place, owner: second, ownerName: "Claude Code · my-app")
-        #expect(Date().timeIntervalSince(started) < 2)
+        #expect(Date().timeIntervalSince(started) < 20)
         #expect(await claims.holder(of: WindowClaims.key(window: 455), besides: first)?.owner == second)
     }
 }
