@@ -22,6 +22,7 @@ extension LinuxDesktop {
             var known: (place: Place, tree: RawNode, node: RawNode)?
             if mayChoose, let selector = params.element {
                 let place = try await place(params.target)
+                if !context.backgroundOnly { try await claim(place, context: context) }
                 let tree = try await tree(of: place, limit: 4000)
                 let node = try await resolve(selector, in: place, tree: tree)
                 if await isChoice(node, in: place) { return PointerTarget.choice(registrar(place)(node)) }
@@ -29,7 +30,7 @@ extension LinuxDesktop {
                 known = (place, tree, node)
             }
             let (compositor, place) = try await placedWindow(params.target, needs: params.action.rawValue, known: known?.place)
-            try await claim(place, context: context)
+            if known == nil { try await claim(place, context: context) }
             let before = if let known { known.tree } else { try await tree(of: place, limit: 4000) }
             let aim = if let known { try aim(at: known.node) } else { try await self.aim(params.element, or: params.point, in: place, tree: before) }
             let drop = params.action == .drag ? try await self.aim(params.to, or: params.toPoint, in: place, tree: before) : nil

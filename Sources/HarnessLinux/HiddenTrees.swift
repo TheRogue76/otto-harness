@@ -39,8 +39,14 @@ enum HiddenTrees {
     /// Whether a running process is Chromium or Electron.
     static func isChromium(pid: Int32) -> Bool {
         guard let path = try? FileManager.default.destinationOfSymbolicLink(atPath: "/proc/\(pid)/exe") else { return false }
-        return isChromium(executable: path)
+        if let known = engines.withLock({ $0[path] }) { return known }
+        let found = isChromium(executable: path)
+        engines.withLock { $0[path] = found }
+        return found
     }
+
+    /// Whether each program looked at is Chromium or Electron, by its path.
+    private static let engines = Mutex<[String: Bool]>([:])
 
     /// The arguments a launch adds for an app, and the notice that says so.
     static func launchArguments(for executable: String, given: [String]) -> ([String], Notice?) {
