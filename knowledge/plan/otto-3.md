@@ -66,6 +66,14 @@ Each of these is the owner's.
   variables, the old MCP server name, the moving of files from the old
   folders, the old skill name, the old names of the Linux units and
   extension, and the old cask's path to the new one.
+- **The Mac app's bundle ID stays** `io.github.therogue76.macos-harness`,
+  so nobody grants Accessibility and Screen Recording again or pairs
+  their agents again: "No, keep it… the app bundle we don't need to
+  change. It's just that existing clients, for some reason, we're still
+  responding to macOS Harness. I kind of want to get rid of that.
+  That's the only thing I want changed."[^call] So nothing else that
+  carries the name is renamed either: the Swift targets, the test
+  app's bundle ID and the names of the test areas stay as they are.
 
 ## Replies
 
@@ -174,14 +182,6 @@ named browser profile.
 
 # Still open
 
-- Whether the Mac app's bundle ID, `io.github.therogue76.macos-harness`,
-  changes too. 2.0 kept it so that nobody had to grant Accessibility
-  and Screen Recording again or pair their agents again. Asked of the
-  owner on 26 December; not answered yet.
-- How far the old name goes inside the repository, where no user meets
-  it: the Swift targets (`macos-harness`, `MacosHarnessHelper`), the
-  test app's bundle ID, and the names of the test areas
-  (`macos-harness tests`, `~/macos-harness-sandbox`).
 - Whether the faults the head-to-head found in 2.4.0, the first being
   that Claude Code cuts Otto's instructions at 4,096 characters where
   they are 4,873, go out earlier in a 2.4.1.

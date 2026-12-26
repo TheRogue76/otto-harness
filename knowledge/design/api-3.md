@@ -254,9 +254,13 @@ coming from macos-harness is removed.
 - in the tap, the rename entry that carries `macos-harness` cask users
   across.
 
-Someone still on 1.x installs 3.0 fresh. Whether the Mac app's bundle
-ID changes, and how far the name goes inside the repository, are open
-in [the decisions](/plan/otto-3.md).
+Someone still on 1.x installs 3.0 fresh.
+
+What does not change, also his decision: the Mac app's bundle ID,
+`io.github.therogue76.macos-harness`, so that no user grants
+permissions or pairs agents again; and the places the name lives where
+no client meets it, the Swift targets, the test app's bundle ID and
+the names of the test areas.
 
 # Where the feedback lands
 
