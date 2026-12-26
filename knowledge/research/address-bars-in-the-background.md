@@ -75,9 +75,11 @@ While `go` and `open` were built:[^step7]
 | `AXFocused` set on the bar of a window without the keys | Chrome comes to the front | no effect on the front |
 | `AXMain` and `AXFocused` set on that window first | it has the keys, without the front | the same |
 
-- Both browsers complete a value that is set to a longer address they know, as
-  when it is typed. A space after it prevents that, unless the address in the
-  history goes on with a space as well.
+- Safari completes too, without showing it in the bar's value: the field held
+  `…/on` as it was set, and confirming it at once loaded `…/one` from the
+  history. A space after the address prevents it there as in Chrome.
+- The space doesn't help in Chrome when the address in the history itself goes
+  on with a space. Two spaces do.
 - Chrome searches the web for `https://name.invalid` and for
   `http://999.1.1.1`, scheme or not.
 
