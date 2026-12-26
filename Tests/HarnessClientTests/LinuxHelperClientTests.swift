@@ -9,7 +9,7 @@ struct LinuxHelperLocatorTests {
         defer { try? FileManager.default.removeItem(at: folder) }
         let bin = folder.appendingPathComponent("bin")
         try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
-        let cli = bin.appendingPathComponent("macos-harness")
+        let cli = bin.appendingPathComponent("otto")
         #expect(HelperLocator.locateLinux(environment: [:], executable: cli, socketExists: { _ in false }) == nil)
 
         let helper = bin.appendingPathComponent("otto-helper")
@@ -20,15 +20,13 @@ struct LinuxHelperLocatorTests {
         #expect(found.variant == .release)
         #expect(found.socketPath == HarnessPaths.socketPath(for: .release, environment: environment))
 
-        let dev = try #require(HelperLocator.locateLinux(environment: environment, executable: bin.appendingPathComponent("macos-harness-dev")))
+        let dev = try #require(HelperLocator.locateLinux(environment: environment, executable: bin.appendingPathComponent("otto-dev")))
         #expect(dev.variant == .dev)
         #expect(HelperLocator.locateLinux(environment: ["OTTO_VARIANT": "dev"], executable: cli)?.variant == .dev)
-        #expect(HelperLocator.locateLinux(environment: ["MACOS_HARNESS_VARIANT": "dev"], executable: cli)?.variant == .dev)
 
         let other = folder.appendingPathComponent("other-helper")
         _ = FileManager.default.createFile(atPath: other.path, contents: Data(), attributes: [.posixPermissions: 0o755])
         #expect(HelperLocator.locateLinux(environment: ["OTTO_APP": other.path], executable: cli)?.appURL == other)
-        #expect(HelperLocator.locateLinux(environment: ["MACOS_HARNESS_APP": other.path], executable: cli)?.appURL == other)
     }
 }
 
@@ -36,7 +34,7 @@ struct LinuxDoctorRenderTests {
     private func report(prompt: String?) -> DoctorMethod.Result {
         var report = DoctorMethod.Result(
             helperVersion: HarnessVersion.string, protocolVersion: HarnessVersion.protocolVersion,
-            bundleIdentifier: "io.github.therogue76.macos-harness", bundlePath: "/usr/libexec/macos-harness/otto-helper",
+            bundleIdentifier: "io.github.therogue76.macos-harness", bundlePath: "/usr/libexec/otto-harness/otto-helper",
             helperPID: 42, macOSVersion: "Linux 7.0", permissions: .init(accessibility: false, screenRecording: false),
             secureInputEnabled: false,
             caller: CallerInfo(displayName: "Claude Code", identityKey: "Claude Code|unsigned|claude", paired: true, chain: [])

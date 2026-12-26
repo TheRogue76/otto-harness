@@ -3,19 +3,20 @@ import Foundation
 import Testing
 
 struct StartAtLoginTests {
-    @Test func movesTheEntryFromTheAppIDBefore2() throws {
+    @Test func turnsOnAndOff() throws {
         let config = FileManager.default.temporaryDirectory.appendingPathComponent("start-at-login-\(UUID().uuidString)").path
         defer { try? FileManager.default.removeItem(atPath: config) }
         let environment = ["XDG_CONFIG_HOME": config]
-        let legacy = "io.github.therogue76.MacosHarness", current = "io.github.therogue76.Otto"
-        try StartAtLogin.move(from: legacy, to: current, appName: "Otto", executable: "/usr/bin/otto-helper", environment: environment)
-        #expect(!StartAtLogin.isOn(appID: current, environment: environment))
+        let appID = "io.github.therogue76.Otto"
+        #expect(!StartAtLogin.isOn(appID: appID, environment: environment))
 
-        try StartAtLogin.set(true, appID: legacy, appName: "macOS Harness", executable: "/old/macos-harness-helper", environment: environment)
-        try StartAtLogin.move(from: legacy, to: current, appName: "Otto", executable: "/usr/bin/otto-helper", environment: environment)
-        #expect(!StartAtLogin.isOn(appID: legacy, environment: environment))
-        let entry = try String(contentsOfFile: "\(config)/autostart/\(current).desktop", encoding: .utf8)
+        try StartAtLogin.set(true, appID: appID, appName: "Otto", executable: "/usr/bin/otto-helper", environment: environment)
+        #expect(StartAtLogin.isOn(appID: appID, environment: environment))
+        let entry = try String(contentsOfFile: "\(config)/autostart/\(appID).desktop", encoding: .utf8)
         #expect(entry.contains("Exec=/usr/bin/otto-helper") && entry.contains("Name=Otto"))
+
+        try StartAtLogin.set(false, appID: appID, appName: "Otto", executable: "/usr/bin/otto-helper", environment: environment)
+        #expect(!StartAtLogin.isOn(appID: appID, environment: environment))
     }
 
     @Test func glyphTakesTheColourAndTheAttentionDot() {

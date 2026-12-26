@@ -276,8 +276,8 @@ OVERVIEW: Show what the system lets Otto do, ask for what's missing, or take it 
 
 grant walks through the system's own dialogs one at a time, saying before each what it will ask:
 Accessibility and Screen Recording on macOS; on GNOME the harness's Shell extension, screenshots
-and the mouse and keyboard. reset removes only what macOS Harness was given, so you can start over;
-it asks first.
+and the mouse and keyboard. reset removes only what Otto was given, so you can start over; it asks
+first.
 
 USAGE: otto permissions [<action>] [<item>] [--yes] [--json]
 

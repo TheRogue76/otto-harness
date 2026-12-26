@@ -12,8 +12,8 @@ struct PermissionsCommand: ParsableCommand {
         discussion: """
             grant walks through the system's own dialogs one at a time, saying before each what it \
             will ask: Accessibility and Screen Recording on macOS; on GNOME the harness's Shell \
-            extension, screenshots and the mouse and keyboard. reset removes only what macOS \
-            Harness was given, so you can start over; it asks first.
+            extension, screenshots and the mouse and keyboard. reset removes only what Otto \
+            was given, so you can start over; it asks first.
             """
     )
 

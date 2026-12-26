@@ -19,8 +19,8 @@ enum LoginItem {
         }
     }
 
-    /// Registers the login item again when it was registered from another path, such as the app
-    /// under its name before 2.0 or before the user moved it, so login opens the app where it is.
+    /// Registers the login item again when it was registered from another path, before the
+    /// user moved the app, so login opens the app where it is.
     static func follow() throws {
         guard isEnabled, UserDefaults.standard.string(forKey: pathKey) != Bundle.main.bundlePath else { return }
         try SMAppService.mainApp.unregister()

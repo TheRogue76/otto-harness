@@ -75,7 +75,6 @@ struct SetupPlan {
     var done: String
 
     static let serverName = HarnessProduct.mcpServerName
-    static let legacyServerName = HarnessProduct.legacyMCPServerName
 
     /// The closing message for a host that starts the server with its next session.
     static func startNote(_ host: String) -> String {
@@ -115,30 +114,15 @@ struct SetupPlan {
             return plan
         }
         plan.status = registration.pendingStatus(in: "Gemini CLI", rerun: "\(command) setup gemini")
-        plan.migrate(registration, in: "Gemini CLI", with: gemini, remove: { ["mcp", "remove", "-s", "user", $0] }, add: ["mcp", "add", "-s", "user", serverName, cli, "mcp"])
+        plan.register(registration, with: gemini, remove: ["mcp", "remove", "-s", "user", serverName], add: ["mcp", "add", "-s", "user", serverName, cli, "mcp"])
         return plan
     }
 
-    /// Says in the closing message that the old server was replaced, when it is.
-    mutating func replaced(_ registration: MCPRegistration, in host: String) {
-        if let notice = registration.replacedNotice(in: host) {
-            done = "\(notice) \(done)"
-        }
-    }
-
-    /// Adds the steps for a host with `mcp remove` and `mcp add` commands of its own: removing
-    /// the old server when it runs this CLI, then registering `serverName` unless it already runs
-    /// the right CLI.
-    mutating func migrate(
-        _ registration: MCPRegistration, in host: String, with program: String, remove: (String) -> [String], add: [String]
-    ) {
-        replaced(registration, in: host)
-        if registration.replacesLegacy {
-            steps.append(Self.command(program, remove(Self.legacyServerName)))
-        }
-        guard registration.registers else { return }
+    /// Adds the steps for a host with `mcp remove` and `mcp add` commands of its own, which
+    /// register `serverName` in place of another CLI's.
+    mutating func register(_ registration: MCPRegistration, with program: String, remove: [String], add: [String]) {
         if registration.current != nil {
-            steps.append(Self.command(program, remove(Self.serverName)))
+            steps.append(Self.command(program, remove))
         }
         steps.append(Self.command(program, add))
     }
@@ -193,14 +177,9 @@ struct SetupPlan {
         }
         let key = host == .cursor ? "mcpServers" : "mcp"
         plan.status = registration.pendingStatus(in: name, rerun: "\(command) setup \(host == .cursor ? "cursor" : "opencode")")
-        plan.replaced(registration, in: name)
-        let changes = [
-            registration.registers ? "set \(key).\(serverName) to run `\(cli) mcp`" : nil,
-            registration.replacesLegacy ? "remove \(key).\(legacyServerName)" : nil,
-        ].compactMap { $0 }.joined(separator: " and ")
         let kept = config == nil ? "" : " (the old file is kept as \((file.backupPath as NSString).lastPathComponent))"
-        plan.steps.append(Step(description: "\(config == nil ? "create" : "update") \(shown): \(changes)\(kept)") {
-            try file.write(MCPConfigFile.migrating(cli, in: config ?? [:], for: host))
+        plan.steps.append(Step(description: "\(config == nil ? "create" : "update") \(shown): set \(key).\(serverName) to run `\(cli) mcp`\(kept)") {
+            try file.write(MCPConfigFile.registering(cli, in: config ?? [:], for: host, name: serverName))
         })
         return plan
     }
@@ -224,9 +203,9 @@ struct SetupPlan {
             return plan
         }
         plan.status = registration.pendingStatus(in: "Claude Code", rerun: "\(command) setup claude")
-        plan.migrate(
-            registration, in: "Claude Code", with: claude,
-            remove: { ["mcp", "remove", "--scope", "user", $0] }, add: ["mcp", "add", "--scope", "user", serverName, "--", cli, "mcp"]
+        plan.register(
+            registration, with: claude,
+            remove: ["mcp", "remove", "--scope", "user", serverName], add: ["mcp", "add", "--scope", "user", serverName, "--", cli, "mcp"]
         )
         return plan
     }
@@ -249,7 +228,7 @@ struct SetupPlan {
             return plan
         }
         plan.status = registration.pendingStatus(in: "Codex", rerun: "\(command) setup codex")
-        plan.migrate(registration, in: "Codex", with: codex, remove: { ["mcp", "remove", $0] }, add: ["mcp", "add", serverName, "--", cli, "mcp"])
+        plan.register(registration, with: codex, remove: ["mcp", "remove", serverName], add: ["mcp", "add", serverName, "--", cli, "mcp"])
         return plan
     }
 
@@ -269,28 +248,15 @@ struct SetupPlan {
             return plan
         }
         let installed = try? String(contentsOfFile: target, encoding: .utf8)
-        let legacy = PiSkill.legacyFolder(home: home)
-        if installed == skill, legacy == nil {
+        if installed == skill {
             plan.status = "pi: skill installed (\(target))"
             return plan
         }
-        if let legacy {
-            plan.status = "pi: skill installed as \(HarnessProduct.legacySkillName) (\(legacy)); run `\(command) setup pi` to rename it \(HarnessProduct.skillName)"
-            plan.done = "\(PiSkill.replacedNotice) \(plan.done)"
-        } else {
-            plan.status = installed == nil ? "pi: not set up; run `\(command) setup pi`" : "pi: skill out of date; run `\(command) setup pi`"
-        }
-        if installed != skill {
-            plan.steps.append(Step(description: "\(installed == nil ? "write" : "update") \(target)") {
-                try FileManager.default.createDirectory(atPath: destination, withIntermediateDirectories: true)
-                try skill.write(toFile: target, atomically: true, encoding: .utf8)
-            })
-        }
-        if let legacy {
-            plan.steps.append(Step(description: "remove \(legacy)/SKILL.md, the skill under its name before 2.0") {
-                try PiSkill.removeLegacy(legacy)
-            })
-        }
+        plan.status = installed == nil ? "pi: not set up; run `\(command) setup pi`" : "pi: skill out of date; run `\(command) setup pi`"
+        plan.steps.append(Step(description: "\(installed == nil ? "write" : "update") \(target)") {
+            try FileManager.default.createDirectory(atPath: destination, withIntermediateDirectories: true)
+            try skill.write(toFile: target, atomically: true, encoding: .utf8)
+        })
         return plan
     }
 

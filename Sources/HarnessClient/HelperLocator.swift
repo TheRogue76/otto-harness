@@ -16,7 +16,7 @@ public struct HelperLocation: Sendable, Equatable {
 
 public enum HelperLocator {
     /// Finds the helper the CLI belongs to. On macOS: the .app named by `OTTO_APP`, then
-    /// the .app this executable lives in, then the usual install locations, dev build first, under the app's name now and before 2.0. On
+    /// the .app this executable lives in, then the usual install locations, dev build first. On
     /// Linux: the helper binary named by `OTTO_APP`, then `otto-helper` next to
     /// this executable or in `../libexec/<packageName>`, or else just the socket when it exists
     /// (systemd starts the helper on the first connection).
@@ -33,10 +33,8 @@ public enum HelperLocator {
         }
         let home = HarnessPaths.homeDirectory
         for variant in [HarnessVariant.dev, .release] {
-            for name in [variant.appName, variant.legacyAppName] {
-                candidates.append(URL(fileURLWithPath: "\(home)/Applications/\(name).app"))
-                candidates.append(URL(fileURLWithPath: "/Applications/\(name).app"))
-            }
+            candidates.append(URL(fileURLWithPath: "\(home)/Applications/\(variant.appName).app"))
+            candidates.append(URL(fileURLWithPath: "/Applications/\(variant.appName).app"))
         }
         for url in candidates {
             if let identifier = Bundle(url: url)?.bundleIdentifier,

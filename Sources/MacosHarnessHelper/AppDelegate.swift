@@ -25,7 +25,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var journal = Journal(directory: HarnessPaths.journalDirectory(for: variant))
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        HarnessPaths.migrateLegacyFolders()
         ScreenImagingProvider.use(MacScreenImaging())
         let router = Router(gate: pairing, observer: HelperObserver(activity: activity, policy: policy, journal: journal)) { app in
             await MainActor.run { try? AppResolver.resolve(app).pid }

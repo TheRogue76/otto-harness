@@ -38,7 +38,7 @@ public struct CallerIdentity: Sendable, Equatable {
         chain.first { $0.pid == agentPID }
     }
 
-    /// The command that connected, e.g. `macos-harness apps`.
+    /// The command that connected, e.g. `otto apps`.
     public var command: String {
         guard let first = chain.first else { return "" }
         let arguments = first.arguments.dropFirst().prefix(4).joined(separator: " ")
