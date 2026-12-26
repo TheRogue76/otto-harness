@@ -73,9 +73,11 @@ need "the window of m10-mine.txt" "$mine"
 need "the window of m10-theirs.txt" "$theirs"
 field=$($H do -a TextEdit -w "$mine" 'expect textarea' | grep -oE '^= [a-z]+[0-9]+' | cut -c3-)
 need "the text of m10-mine.txt" "$field"
+$H do -a TextEdit -w "$theirs" 'window activate' >/dev/null 2>&1
+sleep 31
 $H spike claim-demo "$theirs" >/dev/null
-$H do -a TextEdit -w "$mine" 'key cmd+a' > "$OUT/key.txt" 2>&1
-check "a key aimed at this session's window, which would land in theirs, is refused" grep -q 'would go to TextEdit' "$OUT/key.txt"
+$H do -a TextEdit 'key cmd+a' > "$OUT/key.txt" 2>&1
+check "a key for the app, which would land in their focused window, is refused" grep -q 'demo-project is working in' "$OUT/key.txt"
 check "a menu command acting on their focused window is refused" bash -c "! $H do -a TextEdit 'menu Edit > Select All'"
 check "setting a field of this session's own window works" $H do -a TextEdit -w "$mine" "set $field Mine ok"
 check "…and their document is untouched" $H do -a TextEdit -w "$theirs" 'expect textarea "Theirs"'
@@ -83,15 +85,17 @@ check "…and their document is untouched" $H do -a TextEdit -w "$theirs" 'expec
 echo "== Taking turns with the mouse and keyboard"
 $H spike turn-demo >/dev/null
 started=$(now)
-$H do -a "$FIXTURE" 'click #increment-button' > "$OUT/turn.txt" 2>&1
+$H do -a "$FIXTURE" 'click real #increment-button' > "$OUT/turn.txt" 2>&1
 waited=$(python3 -c "print($(now) - $started)")
-check "a click waits its turn behind another session" grep -q 'Waited .* for Demo Agent · demo-project' "$OUT/turn.txt"
+check "a real click waits its turn behind another session" grep -q 'Waited .* for Demo Agent · demo-project' "$OUT/turn.txt"
 check "…for most of that session's 10 s" between 6 25 "$waited"
 check "…and then clicks" grep -q '^= ' "$OUT/turn.txt"
 check "the front goes back to the app that had it" bash -c "apps=\$($H look) && ! grep -q '^$FIXTURE.*in front' <<< \"\$apps\""
 
 echo "== A context menu stays open and keeps the turn"
-$H do -a TextEdit -w "$mine" "click right $field" > "$OUT/menu.txt" 2>&1
+run_mine() { $H do -a TextEdit -w "$mine" "$@"; }
+run_mine "set $field Word" "focus $field" 'key cmd+a' >/dev/null 2>&1
+run_mine "click right $field" > "$OUT/menu.txt" 2>&1
 copy=$(grep -oE '[a-z]+[0-9]+ menuItem "Copy"' "$OUT/menu.txt" | head -1 | cut -d' ' -f1)
 check "right-click lists the context menu as refs" test -n "$copy"
 sleep 5
