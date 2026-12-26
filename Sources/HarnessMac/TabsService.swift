@@ -19,6 +19,7 @@ public enum TabsService {
             if same { break }
         }
         guard !found.isEmpty else {
+            if let only = await onlyTab(of: window, app: app, in: raw) { return only }
             throw RPCError(
                 code: RPCErrorCode.notFound,
                 message: "\(app.name)'s window \(window.info.id) “\(window.info.title)” shows no tabs to accessibility."
@@ -33,6 +34,17 @@ public enum TabsService {
         }
         let profile = ElementSearch.profile(inTitle: window.info.title, of: app.name)
         return TabsMethod.Result(window: window.info, tabs: tabs, url: ElementSearch.page(in: raw)?.url, profile: profile)
+    }
+
+    /// The tab of a window of Safari's that has only one, which shows no bar of tabs then, so that the
+    /// tab goes by the window's ref; nil for a window without an address bar, which has no tabs.
+    private static func onlyTab(of window: WindowService.Window, app: AppRef, in raw: RawNode) async -> TabsMethod.Result? {
+        guard await BrowserKind.of(app) == .safari, await BrowserControls(window.element, of: app) != nil else { return nil }
+        let page = ElementSearch.page(in: raw)
+        let ref = Snapshotter.registrar(for: app)(raw)
+        var tab = UINode(ref: ref, role: "AXRadioButton", subrole: "AXTabButton", label: page?.label ?? window.info.title)
+        tab.selected = true
+        return TabsMethod.Result(window: window.info, tabs: [tab], url: page?.url, profile: ElementSearch.profile(inTitle: window.info.title, of: app.name))
     }
 
     /// Where a browser shows what it just opened: the window `id`, by default its focused one, and

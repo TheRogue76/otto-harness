@@ -21,6 +21,7 @@ enum SkyLight {
     private typealias GetProcessPID = @convention(c) (UnsafeRawPointer, UnsafeMutablePointer<pid_t>) -> Int32
     private typealias GetProcessForPID = @convention(c) (pid_t, UnsafeMutableRawPointer) -> Int32
     private typealias GetActiveSpace = @convention(c) (UInt32) -> UInt64
+    private typealias CopyDisplaySpaces = @convention(c) (UInt32) -> Unmanaged<CFArray>?
     private typealias CopySpacesForWindows = @convention(c) (UInt32, Int32, CFArray) -> Unmanaged<CFArray>?
 
     private static func symbol<T>(_ name: String, as type: T.Type) -> T? {
@@ -168,6 +169,15 @@ enum SkyLight {
         guard let connection = symbol("CGSMainConnectionID", as: MainConnectionID.self),
               let space = symbol("CGSGetActiveSpace", as: GetActiveSpace.self) else { return nil }
         return space(connection())
+    }
+
+    /// The Spaces that are showing, one for each display that has its own; the user's alone when the
+    /// displays can't be asked.
+    static func showingSpaces() -> Set<UInt64> {
+        guard let connection = symbol("CGSMainConnectionID", as: MainConnectionID.self),
+              let copy = symbol("CGSCopyManagedDisplaySpaces", as: CopyDisplaySpaces.self),
+              let displays = copy(connection())?.takeRetainedValue() as? [[String: Any]] else { return Set([activeSpace()].compactMap(\.self)) }
+        return Set(displays.compactMap { (($0["Current Space"] as? [String: Any])?["ManagedSpaceID"] as? NSNumber)?.uint64Value })
     }
 
     /// The Spaces a window is on: none for a window that's ordered out (closed but kept); nil when

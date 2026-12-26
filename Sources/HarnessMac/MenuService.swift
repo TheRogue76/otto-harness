@@ -52,13 +52,95 @@ public enum MenuService {
                 message: "\(app.name) has no menu bar. If it's a menu bar app, read its menu bar extras instead (menus extras)."
             )
         }
-        let current = try items(at: params.path, from: AX.children(menuBar), in: app.name)
-        let frontmost = await AppControl.frontmostPID()
-        let notices = frontmost == app.pid ? [] : [Notice(
-            kind: "notFrontmost",
-            message: "\(app.name) isn't frontmost, so items that act on its key window show as disabled until it is."
-        )]
-        return MenuMethod.Result(app: app, items: current.map { item($0, depth: max(params.depth, 1)) }, notices: notices)
+        let menu = place(params.path, in: app)
+        try await untilLookedOver(MenuAge.shared.behind(in: menu), from: AX.children(menuBar), in: app, context: context)
+        let reading = MenuAge.shared.began(menu)
+        let items = try items(at: params.path, from: AX.children(menuBar), in: app.name).map { item($0, depth: max(params.depth, 1)) }
+        MenuAge.shared.ended(reading)
+        let isInFront = await AppControl.frontmostPID() == app.pid
+        return MenuMethod.Result(app: app, items: items, notices: [behindNotice(items, appName: app.name, isInFront: isInFront)].compactMap(\.self))
+    }
+
+    /// That items are listed as disabled in an app that isn't in front, which can be the only reason;
+    /// nil when none is, or the app is in front.
+    static func behindNotice(_ items: [MenuMethod.Item], appName: String, isInFront: Bool) -> Notice? {
+        func hasDisabled(_ items: [MenuMethod.Item]) -> Bool { items.contains { (!$0.enabled && !$0.isSeparator) || hasDisabled($0.children) } }
+        guard !isInFront, hasDisabled(items) else { return nil }
+        return Notice(kind: "disabledBehind", message: "\(appName) isn't in front, so some may be disabled only until menu brings it there.")
+    }
+
+    /// What `MenuAge` knows the menu or the item at `path` as.
+    static func place(_ path: [String], in app: AppRef) -> MenuAge.Place {
+        MenuAge.Place(app: app.pid, path: path.map(normalize))
+    }
+
+    private static func state(of item: AXUIElement) -> MenuAge.ItemState {
+        MenuAge.ItemState(isEnabled: (AX.attribute(item, "AXEnabled") as? Bool) ?? true, mark: AX.string(item, "AXMenuItemMarkChar"))
+    }
+
+    /// Waits until the app has looked over the menu that `chosen` items are in, which shows when one
+    /// is no longer as it was then, and at the latest when the app's last look is too old for it.
+    private static func untilLookedOver(_ chosen: [MenuAge.Behind], from items: [AXUIElement], in app: AppRef, context: ActionContext) async throws {
+        guard let first = chosen.first else { return }
+        while ContinuousClock.now < first.until {
+            let isAsBefore = chosen.allSatisfy { behind in
+                (try? item(at: behind.item.path, from: items, in: app.name)).map(state) == behind.state
+            }
+            guard isAsBefore else { return MenuAge.shared.refreshed(first.item.menu) }
+            try await context.throwIfStopped()
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+    }
+
+    /// The menu item at the end of `path`, enabled and as it is now, not as the app last showed it to
+    /// accessibility (see `MenuAge`). One that is missing or disabled is looked for again until the
+    /// app has looked its menu over since: since the last action's window was still, and since the app
+    /// `cameForward` when it just did.
+    static func ready(
+        _ path: [String], from items: [AXUIElement], in app: AppRef, cameForward: Bool, context: ActionContext
+    ) async throws -> AXUIElement {
+        let place = place(path, in: app)
+        try await untilLookedOver(MenuAge.shared.behind(in: place.menu).filter { $0.item == place }, from: items, in: app, context: context)
+        var isNew = false
+        var until = ContinuousClock.now
+        func find() async throws -> AXUIElement {
+            let reading = MenuAge.shared.began(place.menu)
+            isNew = reading.isNew
+            let found = Result { () throws -> (AXUIElement, MenuAge.ItemState) in
+                let item = try item(at: path, from: items, in: app.name)
+                return (item, state(of: item))
+            }
+            until = MenuAge.shared.ended(reading)
+            let (item, state) = try found.get()
+            MenuAge.shared.found(place, in: state)
+            guard state.isEnabled else {
+                let isInFront = await AppControl.frontmostPID() == app.pid
+                throw RPCError(code: RPCErrorCode.disabled, message: disabledMessage(path, appName: app.name, frontmost: isInFront))
+            }
+            return item
+        }
+        var mayComeForward = cameForward
+        return try await Settle.lookingAgain(in: Target(app: String(app.pid)), context: context) {
+            var failure: any Error
+            do { return try await find() } catch { failure = error }
+            guard Settle.canStillCome(failure), !isNew || mayComeForward else { throw failure }
+            mayComeForward = false
+            let last = until
+            repeat {
+                try await context.throwIfStopped()
+                try? await Task.sleep(for: .milliseconds(20))
+                do { return try await find() } catch { failure = error }
+            } while ContinuousClock.now < last
+            throw failure
+        }
+    }
+
+    /// Chooses `item`, found at `path`.
+    static func choose(_ item: AXUIElement, at path: [String], in app: AppRef) -> AXError {
+        let before = state(of: item)
+        let error = AX.perform(item, "AXPress")
+        MenuAge.shared.chose(place(path, in: app), in: before)
+        return error
     }
 
     /// The items of the menu at `path`, descending from `items` (a menu bar's or an open menu's);

@@ -222,6 +222,22 @@ none (3.0):
 The bar is known by a toolbar around it and no page, as on the Mac, in the
 browsers known by the name of their program.
 
+# Tabs in Safari
+
+- **Closing.** A tab of Safari's shows no Close button to accessibility, but has
+  an action that does the same: `Name:close tab … Selector:_closeButtonClicked:`.
+  Its name is in the user's language, so it is known by the selector. It closes
+  that tab whichever shows and without the front or the window's keys, which
+  File > Close Tab would need, so Otto uses it (`TabClosing`). The tab counts as
+  closed when it is no longer among the bar's tabs and the others are.
+- **A page that asks first** ("Are you sure you want to leave this page?") is
+  shown by Safari, which comes forward with a dialog. The front is given back,
+  the dialog is reported with its buttons and left open. While it is open the
+  page and what holds it answer accessibility only after 1.5 s each, so the
+  dialog in front is looked for before anything in the window.
+- **One tab.** Safari has no bar of tabs then. `tabs` gives the one, under the
+  window's ref, when the window has an address bar.
+
 # What a session is told of a browser's window
 
 Each is said when it is true, once per situation, to the session it is about.

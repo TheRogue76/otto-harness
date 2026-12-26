@@ -211,7 +211,7 @@ extension ActionService {
         if params.action == .key, params.element == nil, params.target.simulatorDevice == nil {
             let app = try await MainActor.run { try AppResolver.resolve(params.target.app) }
             if (try? WindowService.resolve(params.target, app: app)) == nil {
-                return try await keyWithoutWindow(params, app: app)
+                return try await keyWithoutWindow(params, app: app, context: context)
             }
         }
         if params.action == .chooseFile { return try await chooseFile(params, context: context) }
@@ -819,10 +819,15 @@ extension ActionService {
         return CGPoint(x: visible.midX, y: visible.midY)
     }
 
-    static func keyWithoutWindow(_ params: ActMethod.Params, app: AppRef) async throws -> ActionResult {
+    /// Sends a key to an app that has no window, and says which it opened.
+    static func keyWithoutWindow(_ params: ActMethod.Params, app: AppRef, context: ActionContext) async throws -> ActionResult {
         let combo = try KeyCombo.parse(try required(params.value, "key needs a combination, e.g. cmd+s"), layout: await KeyLayout.current())
+        let listed: [WindowService.Window] = (try? WindowService.windows(of: app)) ?? []
         post(combo, to: app.pid)
-        return ActionResult(app: app, window: nil, element: nil, performed: "sent \(combo.display) to \(app.name)", via: "background keys")
+        var result = ActionResult(app: app, window: nil, element: nil, performed: "sent \(combo.display) to \(app.name)", via: "background keys")
+        await Settle.finishWithoutWindow(&result, app: app, besides: Set(listed.map(\.info.id)), early: context.early)
+        ActionEffect.judge(&result, step: .element(.key), checked: true)
+        return result
     }
 
     /// The best "do it" action an element offers.
@@ -1480,6 +1485,34 @@ extension Settle {
             prepend(change, to: &result)
         }
         if let focusFrom { result.focus = movedFocus(from: focusFrom, shown: after, window: window, app: app) }
+    }
+
+    /// How long an app without a window is given to open one before the reply says that nothing has
+    /// shown yet.
+    static let openingPatience: TimeInterval = 0.4
+
+    /// What `finish` does for an action in an app that had no window: waits for the window it opens,
+    /// for `lateLimit` at most, and names it. The windows `known` were there before, when the action
+    /// named one that is gone.
+    static func finishWithoutWindow(_ result: inout ActionResult, app: AppRef, besides known: Set<UInt32> = [], early: EarlyReply?) async {
+        let started = Date()
+        early?.wait.begin(in: app, window: nil)
+        var opened: [WindowInfo] = []
+        while opened.isEmpty, Date().timeIntervalSince(started) < lateLimit, early?.wait.isCut != true {
+            opened = ((try? WindowService.windows(of: app)) ?? []).map(\.info).filter { !isMinor($0) && !known.contains($0.id) }
+            if !opened.isEmpty { break }
+            if let early, !early.hasReplied, Date().timeIntervalSince(started) >= openingPatience { early.reply(unlessConfirmed(result)) }
+            try? await Task.sleep(for: .milliseconds(30))
+        }
+        result.window = opened.first ?? result.window
+        result.notices += opened.map { Notice(kind: "windowOpened", message: "Opened window \($0.id) “\($0.title)”.") }
+        if let early {
+            early.reply(unlessConfirmed(result))
+            early.wait.spread(to: opened.map(\.id))
+            if !opened.isEmpty { _ = await untilStill(Target(app: String(app.pid)), limit: .seconds(2), wait: early.wait) }
+            early.wait.markSettled()
+        }
+        result.settledMilliseconds = max(1, Int(Date().timeIntervalSince(started) * 1000))
     }
 
     /// A result as it is given before the window has settled: what isn't confirmed was sent, and may

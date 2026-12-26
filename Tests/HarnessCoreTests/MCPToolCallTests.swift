@@ -707,9 +707,10 @@ private let stood = " (read from where the list stood, not from its top: scroll 
         let done = try await run("tabs\ntab Inbox\ntab t9\nclose-tab \"inb\"\nclose-tab t9")
         #expect(done.lines == [
             #"= t8 tab "Inbox" | t9 tab "Other" selected | showing https://example.com"#, "= ok", "= ok", "= ok",
-            "! t9 shows no Close button; tab t9 and then key \(Lines.shortcutKey)+w closes it",
+            #"= closed tab "Other"; “Inbox” shows now."#,
         ])
         #expect(done.requests.params(ActMethod.self).map(\.element?.ref) == ["t8", "t9", "b8"])
+        #expect(done.requests.params(CloseTabMethod.self).map(\.tab) == ["t9"])
         #expect(count(done.requests, TabsMethod.name) == 5)
         let none = try await run("tab Archive\nlook")
         #expect(none.lines == [#"! no tab matches "Archive"; there are t8 tab "Inbox"; t9 tab "Other" selected"#, notRun])
@@ -777,8 +778,17 @@ private let stood = " (read from where the list stood, not from its top: scroll 
         let named = try await run("close-tab #anything")
         #expect(named.lines.first?.hasPrefix("! e5 isn't a tab of this window") == true)
         let muted = try await run("close-tab t9")
-        #expect(muted.lines.first?.hasPrefix("! t9 shows no Close button") == true)
+        #expect(count(muted.requests, CloseTabMethod.name) == 1)
         for done in [button, named, muted] { #expect(count(done.requests, ActMethod.name) == 0) }
+    }
+
+    @Test func theOnlyTabOfAWindowShowsAlreadyAndIsNotClosed() async throws {
+        let done = try await run("tab Other\nclose-tab t9\nlook", app: "Single")
+        #expect(done.lines == [
+            #"= t9 tab "Other" selected; it is the window's only tab"#,
+            #"! t9 tab "Other" selected is the window's only tab, and the window would close with it: window close does that"#, notRun,
+        ])
+        #expect(count(done.requests, ActMethod.name) == 0 && count(done.requests, CloseTabMethod.name) == 0)
     }
 
     @Test func aRefIsLookedForInItsOwnWindow() async throws {

@@ -221,8 +221,10 @@ public enum WindowService {
     }
 
     /// The app's windows on a Space (desktop) that isn't showing, which accessibility doesn't
-    /// list: titled windows the window server has off screen that are on some Space.
+    /// list: titled windows the window server has off screen that are on some Space, none of them
+    /// showing. One off screen on a Space that shows is what is left of a window that closed.
     public static func onOtherSpaces(of app: AppRef, besides listed: Set<UInt32>) -> [WindowInfo] {
+        let showing = SkyLight.showingSpaces()
         let all = (CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]) ?? []
         return all.compactMap { entry -> WindowInfo? in
             guard (entry[kCGWindowOwnerPID as String] as? pid_t) == app.pid,
@@ -232,7 +234,7 @@ public enum WindowService {
                   let title = entry[kCGWindowName as String] as? String, !title.isEmpty,
                   let bounds = entry[kCGWindowBounds as String] as? [String: CGFloat],
                   (bounds["Width"] ?? 0) >= 100, (bounds["Height"] ?? 0) >= 60,
-                  SkyLight.spaces(ofWindow: id).map({ !$0.isEmpty }) ?? false else { return nil }
+                  isElsewhere(SkyLight.spaces(ofWindow: id) ?? [], showing: showing) else { return nil }
             var info = WindowInfo(
                 id: id, app: app, title: title,
                 frame: Rect(x: bounds["X"] ?? 0, y: bounds["Y"] ?? 0, width: bounds["Width"] ?? 0, height: bounds["Height"] ?? 0),
@@ -241,6 +243,11 @@ public enum WindowService {
             info.otherSpace = true
             return info
         }
+    }
+
+    /// Whether a window on `spaces` is on Spaces that aren't among those `showing`.
+    static func isElsewhere(_ spaces: [UInt64], showing: Set<UInt64>) -> Bool {
+        !spaces.isEmpty && showing.isDisjoint(with: spaces)
     }
 
     /// The titles of `windows` by window ID, with the app's windows on Spaces that aren't showing

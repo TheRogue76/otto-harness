@@ -245,7 +245,7 @@ extension BrowserNavigation {
         /// Shows the tab `ref`, unless it shows already.
         private func show(_ ref: String) async throws {
             let tab = try Snapshotter.element(for: ref, app: app)
-            func isShowing() -> Bool { AX.value(tab) == "1" || (AX.attribute(tab, "AXSelected") as? Bool) == true }
+            func isShowing() -> Bool { AX.role(tab) == "AXWindow" || AX.value(tab) == "1" || (AX.attribute(tab, "AXSelected") as? Bool) == true }
             guard !isShowing() else { return }
             AX.perform(tab, "AXPress")
             let isShown = await waitUntil(within: .seconds(1), isShowing)

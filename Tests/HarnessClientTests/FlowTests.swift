@@ -546,6 +546,13 @@ struct FlowExportTests {
         #expect(FlowExporter.yaml(name: "x", entries: [launch]).contains("\n  - launch https://example.com/a /tmp/a.txt  # what followed the ?"))
     }
 
+    @Test func aClosedTabIsExportedByItsTitle() throws {
+        var closed = entry(CloseTabMethod.name, app: "Browser", params: .object(["tab": .string("t1")]))
+        closed.element = .init(ref: "t1", role: "AXRadioButton", label: "The \"list\"", identifier: nil)
+        let steps = try FlowParser.parse(FlowExporter.yaml(name: "x", entries: [closed])).steps
+        #expect(commands(steps) == [.closeTab(.label("The \"list\""))])
+    }
+
     @Test func pointerLinesKeepWhereTheyEnded() throws {
         func drag(_ fields: [String: JSONValue]) -> JournalEntry {
             let start: [String: JSONValue] = ["action": .string("drag"), "element": .object(["text": .string("a.txt"), "exact": .bool(false)]), "hold": .number(0.3)]

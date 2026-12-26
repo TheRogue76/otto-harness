@@ -41,7 +41,7 @@ struct PolicyTests {
     @Test func readOnlyAppsRefuseActionsButNotReading() {
         let act = PolicyEnforcer.refusal(access: .readOnly, appName: "Mail", method: ActMethod.name)
         #expect(act?.code == RPCErrorCode.blockedByPolicy)
-        for method in [PointerMethod.name, MenuSelectMethod.name, WindowActionMethod.name, QuitMethod.name, NavigateMethod.name] {
+        for method in [PointerMethod.name, MenuSelectMethod.name, WindowActionMethod.name, QuitMethod.name, NavigateMethod.name, CloseTabMethod.name] {
             #expect(PolicyEnforcer.refusal(access: .readOnly, appName: "Mail", method: method) != nil)
         }
         for method in [SnapshotMethod.name, FindMethod.name, ScreenshotMethod.name, MenuMethod.name, WaitMethod.name, LaunchMethod.name] {

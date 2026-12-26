@@ -343,7 +343,11 @@ extension LineSession {
 
     /// The ref of a tab, looked up among the window's tabs by its title, or checked to be one of
     /// them; nil when that failed, after writing why.
-    func tabRef(_ tab: Lines.Target) -> String? {
+    func tabRef(_ tab: Lines.Target) -> String? { foundTab(tab)?.tab.ref }
+
+    /// The tab that `tab` names among the window's, and whether it is the only one; nil when that
+    /// failed, after writing why.
+    private func foundTab(_ tab: Lines.Target) -> (tab: UINode, isOnly: Bool)? {
         var ref: String?
         switch tab {
         case .ref, .identifier:
@@ -355,24 +359,34 @@ extension LineSession {
         do {
             let chosen = if let ref { try Lines.tab(ref, in: found.tabs) } else { try Lines.tab(titled: tab.selector.text ?? "", exactly: tab.selector.exact, in: found.tabs) }
             remember(chosen.ref)
-            return chosen.ref
+            return (chosen, found.tabs.count == 1)
         } catch {
             refuse(error)
             return nil
         }
     }
 
+    /// Shows a tab; the only one of its window shows already.
+    func showTab(_ tab: Lines.Target) {
+        guard let (tab, isOnly) = foundTab(tab) else { return }
+        guard !isOnly else { return succeed("\(Lines.tab(tab)); it is the window's only tab") }
+        press(tab.ref)
+    }
+
     /// Presses the element `ref` names.
-    func press(_ ref: String) {
+    private func press(_ ref: String) {
         act(ActMethod.self, .init(target: target, element: ElementSelector(ref: ref), action: .press))
     }
 
-    /// Presses the Close button inside a tab.
+    /// Closes a tab: by the Close button inside it, or by the action a tab without one may offer. The
+    /// last one of a window is left, since the window would close with it.
     func closeTab(_ tab: Lines.Target) {
-        guard let ref = tabRef(tab) else { return }
+        guard let (tab, isOnly) = foundTab(tab) else { return }
+        guard !isOnly else { return fail("\(Lines.tab(tab)) is the window's only tab, and the window would close with it: window close does that") }
+        let ref = tab.ref
         guard let inside = send(SnapshotMethod.self, .init(target: target, root: ref, maxNodes: 50, maxDepth: 10)) else { return }
         guard let button = Lines.closeButton(in: inside.root) else {
-            return fail("\(ref) shows no Close button; tab \(ref) and then key \(Lines.shortcutKey)+w closes it")
+            return act(CloseTabMethod.self, .init(target: target, tab: ref), worded: Lines.closedTab)
         }
         press(button.ref)
     }

@@ -254,6 +254,13 @@ extension Lines {
         }
     }
 
+    /// The reply to `close-tab` for a tab closed without a button: which one, then the notices, such as
+    /// which tab shows instead.
+    static func closedTab(_ result: ActionResult) -> String {
+        let closed = "closed tab \(Render.quote(result.element?.label ?? "untitled", limit: 80, escaped: true))"
+        return ([closed] + messages(result.notices)).joined(separator: "; ")
+    }
+
     /// The reply to `clipboard`: its text, or what it holds instead.
     static func clipboard(_ result: ClipboardMethod.Result) -> String {
         if result.items == 0 { return "(empty)" }

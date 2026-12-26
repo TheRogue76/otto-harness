@@ -154,9 +154,11 @@ count as its picture from then on.
 - **`tab` and `close-tab`** look the title up in `tabs` and act on the
   ref. A plain search by text in a browser window prefers the page. A
   ref or an identifier has to be one of those tabs. Closing presses only
-  a button known as Close by its label, subrole or identifier; a tab
-  without one, as in Safari or a browser in another language, is refused
-  with the shortcut to use.
+  a button known as Close by its label, subrole or identifier, or uses
+  the action a tab without one has, as in
+  [Safari](/design/chromium-and-canvas.md); a tab with neither is
+  refused with the shortcut to use. A window's only tab is never closed,
+  since the window would close with it; the refusal names `window close`.
 - **Lines that read** show the window after the action before them: since
   step 4 the helper has every read wait for it
   ([when an action answers](/design/actions.md)).

@@ -353,7 +353,7 @@ Each request does one of four things about windows still settling
 
 | Requests | What they do |
 | --- | --- |
-| `act`, `pointer`, `menu-select`, `navigate` | End the wait of the same agent's action before them, on the same connection or in the same app and window on any other |
+| `act`, `pointer`, `menu-select`, `navigate`, `closeTab` | End the wait of the same agent's action before them, on the same connection or in the same app and window on any other |
 | `snapshot`, `find`, `read`, `collect`, `menu`, `tabs`, `windows`, `clipboard`, `wait`, and `window`, `launch`, `quit` | Wait until what they name has settled, whoever acted there |
 | `screenshot`, `record stop`, `wait` with nothing named | The same, and for the pixels too |
 | The rest | Nothing |
@@ -409,6 +409,17 @@ named the same way and that still runs.
 
 Nothing has been done to the app when it looks again: finding is a step of
 its own (`locate`).
+
+A **menu item** has a clock of its own: an app refreshes what it says of a menu
+once a second at most, so an item chosen twice, or one that is disabled just
+after the app came forward, is waited for until the app has looked again
+([how old menus are](/research/menu-validation.md)).
+
+## An app without a window
+
+`menu` and `key` work in an app that has no window. The window the action opens
+is waited for, for 0.9 s at most, and named in the reply (`windowOpened`)
+(`Settle.finishWithoutWindow`).
 
 ## The front, with real input
 

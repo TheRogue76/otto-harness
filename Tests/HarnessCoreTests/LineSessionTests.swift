@@ -251,7 +251,7 @@ private func registerMore(_ router: Router, _ requests: Requests) {
     }
     router.register(TabsMethod.self) { params, _ in
         requests.record(TabsMethod.name, params)
-        let tabs = [("t8", "Inbox"), ("t9", "Other")].map { UINode(ref: $0.0, role: "AXRadioButton", subrole: "AXTabButton", label: $0.1, selected: $0.0 == "t9") }
+        let tabs = [("t8", "Inbox"), ("t9", "Other")].filter { params.target.app != "Single" || $0.0 == "t9" }.map { UINode(ref: $0.0, role: "AXRadioButton", subrole: "AXTabButton", label: $0.1, selected: $0.0 == "t9") }
         return TabsMethod.Result(window: window, tabs: tabs, url: "https://example.com")
     }
     router.register(NavigateMethod.self) { params, _ in
@@ -261,6 +261,13 @@ private func registerMore(_ router: Router, _ requests: Requests) {
         let state: LoadedPage.State = params.url.contains("slow") ? .loading : params.url.contains("zip") ? (params.newTab == true ? .closed : .stayed) : .loaded
         let url = state == .stayed ? "https://example.com/list" : params.url.replacingOccurrences(of: "old", with: "new")
         result.page = LoadedPage(state: state, asked: params.url, url: url, title: state == .loaded ? "The “page”" : nil, isNewTab: params.newTab == true && state != .closed)
+        return result
+    }
+    router.register(CloseTabMethod.self) { params, _ in
+        requests.record(CloseTabMethod.name, params)
+        var result = result()
+        result.element = UINode(ref: params.tab, role: "AXRadioButton", subrole: "AXTabButton", label: "Other")
+        result.notices = [Notice(kind: "tabShows", message: "“Inbox” shows now.")]
         return result
     }
     router.register(MenuMethod.self) { params, _ in

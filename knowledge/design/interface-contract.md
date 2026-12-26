@@ -245,6 +245,7 @@ Of a window that was read:
 |---|---|
 | `systemDialog` | A system dialog is in front |
 | `notFrontmost` | The app isn't frontmost |
+| `disabledBehind` | `menus` listed disabled items of an app that isn't in front, which can be the only reason |
 | `sheet` | A sheet is open on the window |
 | `minimized` | The window is minimized |
 | `otherSpace` | The window is on a Space (desktop) that isn't showing: reading and background input work, real input doesn't |

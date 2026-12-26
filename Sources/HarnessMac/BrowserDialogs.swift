@@ -18,14 +18,17 @@ struct BrowserDialogs {
 
     init(over window: WindowService.Window, of app: AppRef) {
         (self.window, self.app) = (window, app)
-        known = Set(Self.elements(over: window, of: app).map { ElementKey($0) })
+        let inFront = Self.inFront(of: window, app: app)
+        known = Set((inFront.isEmpty ? [Self.message(in: window.element)].compactMap(\.self) : inFront).map { ElementKey($0) })
     }
 
-    /// The first dialog that is over the window now, or only one that has come since.
+    /// The first dialog that is over the window now, or only one that has come since. What stands in
+    /// place of the page is looked for last, since a page that waits for an answer to a dialog in
+    /// front of it answers nothing for seconds.
     func first(onlyNew: Bool) -> Dialog? {
-        Self.elements(over: window, of: app).first { !onlyNew || !known.contains(ElementKey($0)) }.map {
-            Dialog(element: ElementKey($0), words: Self.words(of: $0))
-        }
+        func isWanted(_ element: AXUIElement) -> Bool { !onlyNew || !known.contains(ElementKey(element)) }
+        let found = Self.inFront(of: window, app: app).first(where: isWanted) ?? Self.message(in: window.element).flatMap { isWanted($0) ? $0 : nil }
+        return found.map { Dialog(element: ElementKey($0), words: Self.words(of: $0)) }
     }
 
     /// What a dialog says, with its buttons. Safari gives what a page's script said as a text area.
@@ -56,17 +59,16 @@ struct BrowserDialogs {
         return nil
     }
 
-    /// The sheets of the window, a message in place of its page, and the app's dialogs that lie over
-    /// it. While Chrome shows one it calls all its windows dialogs, but only its real ones have no
-    /// button to minimize them.
-    private static func elements(over window: WindowService.Window, of app: AppRef) -> [AXUIElement] {
+    /// The sheets of the window and the app's dialogs that lie over it. While Chrome shows one it calls
+    /// all its windows dialogs, but only its real ones have no button to minimize them.
+    private static func inFront(of window: WindowService.Window, app: AppRef) -> [AXUIElement] {
         let sheets = AX.children(window.element).filter { AX.role($0) == "AXSheet" }
         let windows: [WindowService.Window] = (try? WindowService.windows(of: app)) ?? []
         let frame = window.info.frame
         let dialogs = windows.filter { other in
             other.info.id != window.info.id && isDialog(other) && isOver(other.info.frame, frame)
         }
-        return sheets + [message(in: window.element)].compactMap(\.self) + dialogs.map(\.element)
+        return sheets + dialogs.map(\.element)
     }
 
     /// Whether a window is a dialog and no window of the browser's own: one that says so, or as Chrome

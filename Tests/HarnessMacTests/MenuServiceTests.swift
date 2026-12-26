@@ -1,3 +1,4 @@
+import HarnessProtocol
 import Testing
 @testable import HarnessCore
 @testable import HarnessMac
@@ -19,6 +20,17 @@ struct MenuServiceTests {
     @Test func extrasThatShowNothingPointToARealClick() {
         #expect(MenuExtras.realHint(false).contains("menu real extras"))
         #expect(MenuExtras.realHint(true).isEmpty)
+    }
+
+    @Test func disabledItemsSayWhenItMayOnlyBeTheBackground() {
+        func item(_ title: String, enabled: Bool, children: [MenuMethod.Item] = []) -> MenuMethod.Item {
+            MenuMethod.Item(title: title, enabled: enabled, shortcut: nil, mark: nil, isSeparator: title.isEmpty, hasSubmenu: !children.isEmpty, children: children)
+        }
+        let listed = [item("Bold", enabled: false), item("Show Fonts", enabled: true)]
+        #expect(MenuService.behindNotice(listed, appName: "TextEdit", isInFront: false)?.message.hasPrefix("TextEdit isn't in front") == true)
+        #expect(MenuService.behindNotice(listed, appName: "TextEdit", isInFront: true) == nil)
+        #expect(MenuService.behindNotice([item("New", enabled: true), item("", enabled: false)], appName: "TextEdit", isInFront: false) == nil)
+        #expect(MenuService.behindNotice([item("Font", enabled: true, children: listed)], appName: "TextEdit", isInFront: false) != nil)
     }
 
     @Test func windowCommandsMapToWindowActions() {

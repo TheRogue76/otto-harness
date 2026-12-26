@@ -72,24 +72,19 @@ public enum AppControl {
             )
         }
         let path = params.path.joined(separator: " › ")
-        let item = try await Settle.lookingAgain(in: Target(app: params.app), context: context) {
-            let item = try MenuService.item(at: params.path, from: items, in: app.name)
-            guard (AX.attribute(item, "AXEnabled") as? Bool) ?? true else {
-                let frontmost = await frontmostPID() == app.pid
-                throw RPCError(code: RPCErrorCode.disabled, message: MenuService.disabledMessage(params.path, appName: app.name, frontmost: frontmost))
-            }
-            return item
-        }
+        let item = try await MenuService.ready(params.path, from: items, in: app, cameForward: tookFocus, context: context)
         var changes: ChangeWatch?
         if let window {
             changes = await ActionService.watchChanges(for: context.early, window: window, app: app)
         }
         let focusBefore = Settle.FocusBefore(app: app)
-        try ActionService.check(AX.perform(item, "AXPress"), doing: "choose \(path)", notices: &notices)
+        try ActionService.check(MenuService.choose(item, at: params.path, in: app), doing: "choose \(path)", notices: &notices)
 
         var result = ActionResult(app: app, window: window?.info, element: nil, performed: "chose \(path) in \(app.name)", via: "AX", notices: notices)
         if let before, let window {
             await Settle.finish(&result, before: before, window: window, app: app, changes: changes, early: context.early, focusBefore: focusBefore)
+        } else if looking {
+            await Settle.finishWithoutWindow(&result, app: app, early: context.early)
         }
         if tookFocus, let typed = UserActivity.typedSince(focusTaken, appName: app.name) {
             result.notices.append(typed)

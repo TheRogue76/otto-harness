@@ -106,6 +106,7 @@ public enum FlowExporter {
             let numbers = ["x", "y", "width", "height"].compactMap { params?[$0]?.numberValue?.short }
             return ["window \(action)" + (numbers.isEmpty ? "" : " " + numbers.joined(separator: ","))]
         case NavigateMethod.name: return address(entry).map { [$0] } ?? []
+        case CloseTabMethod.name: return entry.element?.label.map { ["close-tab \(Render.quote($0, limit: .max, escaped: true))"] } ?? []
         case WaitMethod.name:
             guard let target = target(entry, params?["element"]) else { return [] }
             let gone = params?["gone"]?.boolValue == true ? "gone " : ""
