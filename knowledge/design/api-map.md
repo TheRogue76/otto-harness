@@ -8,7 +8,7 @@ generated: { by: claude-code/claude-fable-5-2, at: 2026-12-25T22:40:00Z }
 stale_after: 2027-06-25T00:00:00Z
 sources:
   - id: renders
-    resource: "The two diagrams drawn on the owner's MacBook Pro on 25 December 2026 with the Mermaid inside VS Code's built-in Markdown preview (12.2.0) and the one inside another VS Code extension (11.16.0), each with its own defaults, in the default and dark themes, in a column 860 px wide"
+    resource: "The two diagrams drawn on the development Mac on 25 December 2026 with the Mermaid inside VS Code's built-in Markdown preview (12.2.0) and the one inside another VS Code extension (11.16.0), each with its own defaults, in the default and dark themes, in a column 860 px wide"
     title: "Renders of the API map's diagrams with Mermaid 11.16.0 and 12.2.0"
     author: claude-code/claude-fable-5-2
 ---
@@ -21,8 +21,8 @@ references: a diagram of the ways in (the CLI, the MCP server, the slim MCP
 profile, `otto live`, flows) through the helper to what it drives, a second
 diagram with every verb in the card of its group and coloured by what it
 touches, a table of every MCP tool and action with a note, the commands only
-the CLI has, and the experimental ways in. The owner asked for it in
-December 2026, with one condition: it has to change when the API changes.
+the CLI has, and the experimental ways in. It was added in
+December 2026 on one condition: it has to change when the API changes.
 
 `scripts/gen_reference.py` writes it beside `cli.md` and `mcp.md`, and
 `--check`, which CI runs on macOS, covers it like the other two.
@@ -41,10 +41,10 @@ Read from the build, so it can't be wrong:
   argument in angle brackets or by two spaces.
 
 Judged, in tables at the top of the script: the group a verb belongs to (one
-of eight, the purposes the owner saw in the first sketch), what it touches
-(the tier), and a one-line note. `API` holds the MCP tools and actions,
-`CLI_ONLY` the commands with no tool, `LIVE_LINES` the MCP verb each live
-line runs as, `SLIM_TOOLS` the slim profile's three.
+of eight, each a purpose), what it touches (the tier), and a one-line note.
+`API` holds the MCP tools and actions, `CLI_ONLY` the commands with no tool,
+`LIVE_LINES` the MCP verb each live line runs as, `SLIM_TOOLS` the slim
+profile's three.
 
 The script stops before writing anything, with a list of what to add or
 remove, when the two disagree:

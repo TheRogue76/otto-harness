@@ -201,7 +201,7 @@ in about 0.8 s, with no window needed.
     window holds the elements (half of the screen's first 8 elements on it)
     took such a screen for a stale window and opened a new one on every
     call: six windows in five calls on the fixture's long page. The release
-    journal shows the same on the owner's apps: one simulator went through
+    journal shows the same in real use: one simulator went through
     16 windows in 669 calls, a new one for each call on such a screen, back
     to the old window after navigating away.[^windows]
 17. **With two windows showing a simulator, the older one lists the

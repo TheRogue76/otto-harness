@@ -237,10 +237,9 @@ the API facts behind it, checked on macOS 27 with the installed layouts
   nothing; pass `kUCKeyTranslateNoDeadKeysMask` to get its accent instead
   (German ^ and ´).
 - **The keyboard type moves keys.** `UCKeyTranslate` takes the physical
-  keyboard type (`LMGetKbdType()`; this Mac's built-in keyboard reports 92,
-  ISO), and ISO keyboards swap what keys 10 and 50 type. The table is
-  cached per input source and keyboard type; tests pass 40 (ANSI) so they
-  don't depend on the Mac.
+  keyboard type (`LMGetKbdType()`), and ISO keyboards swap what keys 10
+  and 50 type. The table is cached per input source and keyboard type;
+  tests pass 40 (ANSI) so they don't depend on the Mac.
 - **Text Input Sources calls belong on the main thread.** The header says
   the API isn't thread safe and UI apps must call it there, so
   `KeyLayout.current()` and `installed(_:keyboardType:)` are `@MainActor`
@@ -891,35 +890,35 @@ the API facts behind it, checked on macOS 27 with the installed layouts
   arrive during it, as `quick` does, would hold the reply for another
   read, and the loop reports whatever it missed.
 - **App Nap makes every action on a covered native app about half again
-  as slow, from about 35 s after the app's launch.** Measured by the
-  owner's Mac session on 22 December 2026 (M3 Pro, macOS 27.2, a7a844d),
-  pressing a fixture button the usual way, with `quick` and with `live`
-  in turn for 36 rounds: for the first 11 rounds the usual wait settled
-  in 405 ms, `quick` in 201 and live replied at 210 (early read 116,
-  `done` 421); from the twelfth on, 601, 304 and 371 (235, 761), all
-  three together. Launched with App Nap off
-  (`open -g -a "Harness Fixture" --args -NSAppSleepDisabled YES`, which
-  lasts for that launch only), 30 rounds over 73 s stayed at 401 to 408,
-  205 and 210 to 212 throughout. So when timing on the Mac, launch the
-  app that way and take the things being compared in turn: timed one
-  after another, whichever came last looks slower. Otto starts Chromium
-  apps so that they keep working when covered, and since
-  [otto live's step 9](/design/live.md) starts native apps with that
-  argument too; an app the user opened themself still naps, and an
-  agent driving it covered pays this on every action. On a battery at
-  10% the nap didn't show at all in the same measurement that showed
-  it every time on mains, so time App Nap with the Mac plugged in.
+  as slow, from about 35 s after the app's launch.** Measured by the Mac
+  session on 22 December 2026 (M3 Pro, macOS 27.2, a7a844d), pressing a
+  fixture button the usual way, with `quick` and with `live` in turn for
+  36 rounds: for the first 11 rounds the usual wait settled in 405 ms,
+  `quick` in 201 and live replied at 210 (early read 116, `done` 421);
+  from the twelfth on, 601, 304 and 371 (235, 761), all three together.
+  Launched with App Nap off (`open -g -a "Harness Fixture" --args
+  -NSAppSleepDisabled YES`, which lasts for that launch only), 30 rounds
+  over 73 s stayed at 401 to 408, 205 and 210 to 212 throughout. So when
+  timing on the Mac, launch the app that way and take the things being
+  compared in turn: timed one after another, whichever came last looks
+  slower. Otto starts Chromium apps so that they keep working when
+  covered, and since [otto live's step 9](/design/live.md) starts native
+  apps with that argument too; an app the user opened themself still
+  naps, and an agent driving it covered pays this on every action. On a
+  battery at 10% the nap didn't show at all in the same measurement that
+  showed it every time on mains, so time App Nap with the Mac plugged
+  in.
 - **An app given `-NSAppSleepDisabled YES` must be one that reads its
-  arguments as settings.** An app built on Cocoa does, for that run
-  only and without touching its saved preferences. Firefox and the
-  JetBrains IDEs take the bare word YES for a file or an address to
-  open; a Java app's launcher loads Cocoa and hands every argument to
-  the Java program; an app that loads AppKit with a strict argument
-  parser of its own (the terminals and editors written in Rust) quits
-  on an option it doesn't know. Which apps get it, and the second start
-  without it for one that quits, are in
-  [the design](/design/live.md); `otool -L` on the main executable is
-  how the owner's Mac session sorted the apps installed there.
+  arguments as settings.** An app built on Cocoa does, for that run only
+  and without touching its saved preferences. Firefox and the JetBrains
+  IDEs take the bare word YES for a file or an address to open; a Java
+  app's launcher loads Cocoa and hands every argument to the Java
+  program; an app that loads AppKit with a strict argument parser of its
+  own (the terminals and editors written in Rust) quits on an option it
+  doesn't know. Which apps get it, and the second start without it for
+  one that quits, are in [the design](/design/live.md); `otool -L` on
+  the main executable is how the Mac session sorted a sample of Mac
+  apps.
 - **On a Cocoa app's command line an argument that starts with a dash
   takes the next argument as its value, whatever that is.** So
   `--menu-extra -NSAppSleepDisabled YES` gives `--menu-extra` the value
@@ -1039,12 +1038,12 @@ the API facts behind it, checked on macOS 27 with the installed layouts
   entry's `Exec` and the unit's `ExecStart` to the prefix, since KWin
   matches the desktop entry's `Exec` against the helper before allowing
   `ScreenShot2`.
-- **The headless desktop keeps the real HOME** except under
-  `gnome-shell`: it only points the XDG folders and `$XDG_RUNTIME_DIR` at
-  private ones. A test that installs into `~/.local` needs
+- **The headless desktop keeps the real HOME** except under `gnome-shell`:
+  it only points the XDG folders and `$XDG_RUNTIME_DIR` at private ones. A
+  test that installs into `~/.local` needs
   `HEADLESS_DESKTOP_PRIVATE_HOME=1` (on 2026-11-05 an installer test wrote
-  into the owner's `~/.local` and removed it again). `systemctl --user` there reaches no user manager,
-  since `$XDG_RUNTIME_DIR` is private.
+  into the real `~/.local` and removed it again). `systemctl --user` there
+  reaches no user manager, since `$XDG_RUNTIME_DIR` is private.
 - **Packages enable the socket for everyone** with `systemctl --global
   enable otto.socket` (from each user's next login) and disable it before
   removal; the tarball enables it for the user only, or globally under a

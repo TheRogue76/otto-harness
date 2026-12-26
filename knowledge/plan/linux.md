@@ -6,9 +6,9 @@ tags: [linux, wayland, plan, memory-safety, ci, packaging]
 status: draft
 generated: { by: claude-code/claude-opus-5-5, at: 2026-10-25T15:45:00Z }
 sources:
-  - id: interview
-    resource: Interview with the owner in a Claude Code session on the Linux desktop, 2026-10-25
-    title: Linux kickoff interview
+  - id: owner
+    resource: The owner's decisions, 2026-10-25
+    title: The owner's decisions on Linux support
   - id: audit
     resource: /research/linux-port-audit.md
     title: Linux port audit
@@ -18,11 +18,11 @@ sources:
 
 Linux support adds Linux to macos-harness without breaking macOS: every CLI command
 and MCP tool works on Linux, or says clearly why it can't on that
-compositor.[^interview] Swift stays the repo's first language; C libraries
+compositor.[^owner] Swift stays the repo's first language; C libraries
 are reached through thin system-library targets, and the only non-Swift
 code is a small GNOME Shell extension.
 
-# Decisions from the interview
+# Decisions
 
 | Topic | Decision |
 |---|---|
@@ -38,7 +38,7 @@ code is a small GNOME Shell extension.
 | Packaging | Homebrew on Linux, .deb and .rpm on GitHub Releases, tarball with an install script |
 | Targets | x86_64 and arm64; Ubuntu, Fedora and Arch |
 | Naming | Decide later; plan as if a rename can happen (one product-name constant, aliases kept) |
-| Branches | One `linux/<step>` branch and PR per step, against `main`. Nothing merges without the owner's say-so and green CI. (Work began on a `2.0` integration branch with stacked PRs; it was merged into `main` on 2026-10-25 without a version bump and retired.) |
+| Branches | One `linux/<step>` branch and PR per step, against `main`. Nothing merges without the owner's approval and green CI. (Work began on a `2.0` integration branch with stacked PRs; it was merged into `main` on 2026-10-25 without a version bump and retired.) |
 
 # Architecture
 
@@ -394,7 +394,7 @@ Progress:
   and keyboard devices, no screencast). GNOME asks once; the restore token
   is kept in the harness's state folder (`gnome-remote-desktop-token`) and
   later sessions start without asking, as a TCC grant does. The session
-  closes after 30 s unused. Verified on the owner's GNOME 50 desktop: a
+  closes after 30 s unused. Verified on a GNOME 50 desktop: a
   click on the fixture's button, then typed text, `ctrl+a` and more text,
   the second run without a prompt. Real input reaches no app in a
   headless GNOME Shell, so that path can't be tested headless.

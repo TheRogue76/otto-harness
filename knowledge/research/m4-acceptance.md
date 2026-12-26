@@ -23,7 +23,7 @@ sources:
 | Clean install | `brew install --cask therogue76/tap/macos-harness`: app in `/Applications`, `macos-harness` linked into `/opt/homebrew/bin`, quarantined download accepted by Gatekeeper, helper started on first `doctor` |
 | Setup | `macos-harness setup claude`, `codex` and `pi` registered the MCP server (Claude Code user scope, Codex) and installed the skill (pi) |
 | Claude Code (MCP) | Calculator 12 × 34 = **408** in about 90 s on the normal model, 12 requests, every harness action under a second |
-| Codex (MCP) | Not run on the release build: the `codex` command had disappeared from the PATH by test time. It worked through `omlx launch` an hour earlier |
+| Codex (MCP) | Not run on the release build. It worked through `omlx launch` earlier |
 | pi (CLI + skill) | Not run on the release build yet |
 
 The roadmap's done criterion asks for all three agents; Codex and pi remain
@@ -46,24 +46,24 @@ and through `omlx launch` with a test prompt during this run.
 3. **Universal builds warn about a deployment target of macOS 27.** The
    warning is spurious; `vtool -show-build` confirms `minos 15.0` for both
    architectures.
-4. **Homebrew belonged to another macOS account on this Mac**, so this
-   account couldn't install anything until the owner ran `sudo chown -R`.
-   Not a harness problem, but users with several accounts will hit it.
+4. **Homebrew was installed under a different account**, so nothing could
+   be installed until `sudo chown -R` was run on it. Not a harness
+   problem, but users with several accounts will hit it.
 5. **`brew style` silently turns on Homebrew's developer mode**, a
    persistent setting. It was switched off again right away. Don't run
-   Homebrew developer commands on the owner's machine.
+   Homebrew developer commands on the development Mac.
 6. **The desktop app's Claude Code session doesn't sign in the `claude`
    CLI.** A `claude -p` started from the session inherited the desktop app's
-   `ANTHROPIC_BASE_URL` and failed with an expired OAuth session. After the
-   owner ran `claude auth login`, the test ran with the desktop variables
-   removed (`env -u ANTHROPIC_BASE_URL -u CLAUDECODE …`).
+   `ANTHROPIC_BASE_URL` and failed with an expired OAuth session. After
+   `claude auth login`, the test ran with the desktop variables removed
+   (`env -u ANTHROPIC_BASE_URL -u CLAUDECODE …`).
 7. **Local models via oMLX work but are slow.** `omlx launch <tool> --model
    <model> <args>` forwards the remaining arguments; a literal `--` is
    forwarded too and drops Codex and pi into interactive mode. Claude Code's
    settings model beats omlx's tier variables, so `ANTHROPIC_MODEL` had to
    pin it. On Qwen3.8-27B (4-bit) Claude Code needed 1–2 minutes per step
-   and hit a 15-minute limit one press short of the answer; the owner
-   preferred the normal model for this test.
+   and hit a 15-minute limit one press short of the answer, so the test used
+   the normal model.
 8. **Change reports let agents catch their own slips.** Claude Code pressed
    "9" instead of "4", read `× 39` in the change report, pressed Delete and
    then "4", without a new snapshot.

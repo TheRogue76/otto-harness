@@ -7,19 +7,19 @@ status: stable
 generated: { by: claude-code/claude-opus-5-5, at: 2026-10-06T19:10:00Z }
 sources:
   - id: canvas
-    resource: https://claude.ai/artifact/T5s7eKZMinLTAL7W6URLzb
+    resource: a private design canvas
     title: macOS Harness UI directions (design canvas, private)
     author: claude-code/claude-opus-5-5
   - id: choice
-    resource: Design review with human:parsa.nasirimehr, 2026-10-06
+    resource: The owner's decision, 2026-10-06
     title: Owner's pick of direction B, light and dark
     author: human:parsa.nasirimehr
   - id: refresh
-    resource: https://claude.ai/artifact/Hst8iTnxfeTkxeDDssCPAG
+    resource: a private design canvas, October 2026
     title: macOS Harness UI refresh (design canvas, private)
     author: claude-code/claude-opus-5-5
   - id: refreshChoice
-    resource: Design review with human:parsa.nasirimehr, 2026-10-10
+    resource: The owner's decision, 2026-10-10
     title: Owner's pick of direction 1, Control Tower refined
     author: human:parsa.nasirimehr
   - id: settingsIssue
@@ -34,7 +34,7 @@ Three directions were drawn: A Quiet Native, B Control Tower and C Co-pilot
 Island.[^canvas] The owner chose **B**, in both light and dark.[^choice] The
 helper follows the system appearance.
 
-In October 2026 the owner asked for a refresh after three complaints: the
+The design was refreshed in October 2026 to fix three faults: the
 gear wasn't centered, the window outline didn't line up with the window, and
 it was drawn over whatever the user was looking at when the agent's window
 was behind it or on another Space. A second canvas drew four directions
@@ -110,7 +110,7 @@ review with the owner yet.
 
 # Linux
 
-The owner asked for the macOS experience as closely as Linux allows. The
+The owner's decision: the macOS experience as closely as Linux allows. The
 helper stays headless and serves the tray icon itself over D-Bus
 (`TrayIcon`: StatusNotifierItem for the icon, DBusMenu for its menu); the
 windows (the panel, pairing card, settings and setup) come from a separate

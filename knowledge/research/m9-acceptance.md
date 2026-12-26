@@ -17,8 +17,8 @@ sources:
 # Results
 
 All on an emulator named `macos_harness_tests`, made for the run from a
-system image already installed and deleted after it; the owner's
-`Pixel_9_Pro_XL` emulator was never started.[^run]
+system image already installed and deleted after it; no other
+emulator was started.[^run]
 
 | Check | How | Result |
 |---|---|---|

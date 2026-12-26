@@ -8,7 +8,7 @@ generated: { by: claude-code/claude-opus-5-5, at: 2026-10-06T15:48:51Z }
 sources:
   - id: requirements
     resource: /project/requirements.md
-    title: Requirements from the kickoff interview
+    title: Requirements
   - id: architecture
     resource: /plan/architecture.md
     title: Architecture
@@ -185,14 +185,14 @@ Figma).
 Decided with the owner on 2026-10-07:
 
 - Acceptance apps: VS Code (a folder in `~/macos-harness-sandbox`), Chrome as
-  a separate instance with a throwaway profile (the owner's Chrome and
-  sign-ins untouched), Slack read-only, and Spotify.
+  a separate instance with a throwaway profile (the user's own Chrome
+  untouched), Slack read-only, and Spotify.
 - Chromium and Electron apps get their hidden accessibility tree switched
   on automatically the first time an agent reads them, with a notice.
 - Password managers are only blocked through the policy file, as the
   requirements say; nothing is hard-coded.
-- Claude (the desktop app driving this work) and 1Password are left out of
-  testing.
+- Claude (the desktop app driving this work) and password managers are left
+  out of testing.
 
 Delivered: hidden trees switched on (or a notice with the launch flag that
 does it), `launch --new-instance` with flow aliases for a throwaway
@@ -323,7 +323,7 @@ After M10 every milestone but the dropped VM mode was built, and 0.9.0
 added background clicks, batches, snapshot diffs and action effects. What
 1.0 still needs is less about features than about promises: interfaces that
 won't break within 1.x, platforms that are actually tested, and the few
-gaps left against the kickoff's use cases.
+gaps left against the first requirements' use cases.
 
 Agreed with the owner on 2026-10-14, in three steps, each a GitHub
 milestone:
@@ -368,49 +368,47 @@ milestone:
    release instead; its Home failures
    ([#35](https://github.com/TheRogue76/macos-harness/issues/35)) moved to
    1.0.
-3. **1.0: a release candidate.** The Homebrew upgrade note and, once
-   eligible, the main cask repository
+3. **1.0: a release candidate.** The Homebrew upgrade note and, once eligible,
+   the main cask repository
    ([#28](https://github.com/TheRogue76/macos-harness/issues/28)); then
    `1.0.0-rc.1` on clean machines, a week or two of dogfooding and outside
    feedback before 1.0.0
    ([#29](https://github.com/TheRogue76/macos-harness/issues/29)).
-   `1.0.0-rc.1` was published on 16 October 2026; dogfooding found
-   background clicks crashing Chrome's renderer
+   `1.0.0-rc.1` was published on 16 October 2026; dogfooding found background
+   clicks crashing Chrome's renderer
    ([#37](https://github.com/TheRogue76/macos-harness/issues/37)), fixed in
-   `1.0.0-rc.2` on 17 October 2026. An agent reading web timelines then
-   asked for full text, link targets, background-only scrolling, other
-   Spaces, a list collector and unattended guidance; the owner took them
+   `1.0.0-rc.2` on 17 October 2026. Feedback from an agent reading long web
+   pages then asked for full text, link targets, background-only scrolling,
+   other Spaces, a list collector and unattended guidance; the owner took them
    into 1.0: fixes and the guide first
    ([#38](https://github.com/TheRogue76/macos-harness/issues/38),
    [#40](https://github.com/TheRogue76/macos-harness/issues/40),
-   [#42](https://github.com/TheRogue76/macos-harness/issues/42)), then
-   `read` ([#44](https://github.com/TheRogue76/macos-harness/issues/44)),
-   link targets ([#46](https://github.com/TheRogue76/macos-harness/issues/46)),
-   `collect` ([#47](https://github.com/TheRogue76/macos-harness/issues/47)),
-   a spike on other Spaces
-   ([#48](https://github.com/TheRogue76/macos-harness/issues/48)) and
-   refusing real input
-   ([#49](https://github.com/TheRogue76/macos-harness/issues/49)). The spike
-   showed windows on other Spaces can be reached, which
+   [#42](https://github.com/TheRogue76/macos-harness/issues/42)), then `read`
+   ([#44](https://github.com/TheRogue76/macos-harness/issues/44)), link
+   targets ([#46](https://github.com/TheRogue76/macos-harness/issues/46)),
+   `collect` ([#47](https://github.com/TheRogue76/macos-harness/issues/47)), a
+   spike on other Spaces
+   ([#48](https://github.com/TheRogue76/macos-harness/issues/48)) and refusing
+   real input ([#49](https://github.com/TheRogue76/macos-harness/issues/49)).
+   The spike showed windows on other Spaces can be reached, which
    [#50](https://github.com/TheRogue76/macos-harness/issues/50) built; all of
    it went out as `1.0.0-rc.3` on 17 October 2026. Dogfooding then found
    `setup` hanging on `claude mcp add`
    ([#52](https://github.com/TheRogue76/macos-harness/issues/52)) and
    window-style menu bar extras that ignore an accessibility press
    ([#53](https://github.com/TheRogue76/macos-harness/issues/53)), fixed in
-   `1.0.0-rc.4` on 21 October 2026.
-   **Released as 1.0.0 on 25 October 2026**, the code of `1.0.0-rc.4`,
-   after the owner's dogfooding found no more bugs. Keeping background
-   input working when a window changes desktop mid-run
+   `1.0.0-rc.4` on 21 October 2026. **Released as 1.0.0 on 25 October 2026**,
+   the code of `1.0.0-rc.4`, after dogfooding found no more bugs. Keeping
+   background input working when a window changes desktop mid-run
    ([#51](https://github.com/TheRogue76/macos-harness/issues/51)) moved to
-   1.0.1, so 1.0 ships only what the release candidates tested, as did
-   Gboard taking Android taps while its keyboard shows
-   ([#54](https://github.com/TheRogue76/macos-harness/issues/54)), found
-   while validating it.
+   1.0.1, so 1.0 ships only what the release candidates tested, as did Gboard
+   taking Android taps while its keyboard shows
+   ([#54](https://github.com/TheRogue76/macos-harness/issues/54)), found while
+   validating it.
 
-Decided by the owner on 2026-10-14: Intel support stays (#13), since the
-owner may look at Linux later and doesn't want to narrow the platforms
-now; per-app reset is out of 1.0 and may be dropped altogether
+Decided by the owner on 2026-10-14: Intel support stays (#13), since
+Linux may come later and the platforms shouldn't be narrowed now;
+per-app reset is out of 1.0 and may be dropped altogether
 ([#24](https://github.com/TheRogue76/macos-harness/issues/24), left open
 without a milestone).
 
@@ -452,12 +450,12 @@ functional and packaged for the first time; see [Otto](/plan/otto.md).
 
 # Linux support (XL) — planned 2026-10-25
 
-Linux support for GNOME, KDE Plasma and wlroots on Wayland, without breaking
-macOS. It was planned as 2.0; the owner will pick the version at release,
-likely 1.1 then, but 1.1.0 went to a Mac release first, so a later 1.x. Decisions, architecture and milestones L0–L8 are in the
-[Linux plan](/plan/linux.md); the starting point is the
-[Linux port audit](/research/linux-port-audit.md). Work lands on `main` as
-one PR per step, merged only when the owner says so and CI is green.
+Linux support for GNOME, KDE Plasma and wlroots on Wayland, without breaking macOS. It was
+planned as 2.0; the owner will pick the version at release, likely 1.1 then, but 1.1.0 went
+to a Mac release first, so a later 1.x. Decisions, architecture and milestones L0–L8 are in
+the [Linux plan](/plan/linux.md); the starting point is the [Linux port
+audit](/research/linux-port-audit.md). Work lands on `main` as one PR per step, merged only
+with the owner's approval and green CI.
 
 # 3.0 (one small API) — planned 2026-12-26
 
@@ -481,4 +479,4 @@ as the work is done.
 | The background route uses private SkyLight calls that a macOS update can change | Resolve them at run time and fall back to the real mouse; a test for the missing-symbol case (#17) |
 | Test areas in Notes or Calendar sync to iCloud | Prefer "On My Mac" accounts; always tear down |
 
-[^requirements]: Requirements from the kickoff interview
+[^requirements]: Requirements

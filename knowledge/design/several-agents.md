@@ -95,7 +95,7 @@ so acting in a Mac window claims it for the session:
   then fails with error 1006 (`windowClaimed`), saying who works in which
   window, how long ago its last step was and when the claim lapses.
 - **Seeing claims.** `windows` marks a window another session holds
-  `in use by Claude Code · scrubs` (`claimedBy` in JSON); a session never
+  `in use by Claude Code · my-app` (`claimedBy` in JSON); a session never
   sees its own claims there.
 - **Devices.** Acting on a simulator or Android device claims the device
   (by UDID or serial; a device that isn't running yet by its name), the
@@ -131,7 +131,7 @@ commands block each other.
 
 - **Name.** A session is named by its agent process's working directory:
   its last component (`macos-harness`, or a worktree's name such as
-  `musing-golick-ead708`), nothing for `/` or the home folder, and a number
+  `example-worktree`), nothing for `/` or the home folder, and a number
   when two sessions of one agent share a folder (`macos-harness 2`). Names
   last while the process runs. `doctor` shows `Claude Code · macos-harness`.
 - **Sessions in the panel.** One card per instance. While only one session
@@ -160,7 +160,7 @@ to the panel for review.
 # Seeing who waits
 
 - **Driving panel.** When a session is about to wait for the mouse and
-  keyboard it reads "Claude Code is waiting", with "For Codex · scrubs to
+  keyboard it reads "Claude Code is waiting", with "For Codex · my-app to
   finish with the mouse and keyboard" and the line of other waiting
   sessions; otherwise "is driving", with the line when there is one. The
   title has the agent's name and the detail line the session's folder, so

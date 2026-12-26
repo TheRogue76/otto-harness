@@ -1,7 +1,7 @@
 ---
 type: Analysis
 title: "Apple Events: what they add for browsers, and why they aren't a fast path"
-description: "Two spikes in the dev helper on 25 December 2026: with one entitlement and one consent click per browser Otto can open, navigate, reload and close Chrome's tabs, though Chrome brings itself to the front on a navigation; per call an Apple Event takes 6 to 8 ms against 0.1 to 0.3 ms for an accessibility read, so they add reach, not speed, and only 38 of 131 installed apps answer them at all."
+description: "Two spikes in the dev helper on 25 December 2026: with one entitlement and one consent click per browser Otto can open, navigate, reload and close Chrome's tabs, though Chrome brings itself to the front on a navigation; per call an Apple Event takes 6 to 8 ms against 0.1 to 0.3 ms for an accessibility read, so they add reach, not speed, and only about three in ten of the Mac apps surveyed answer them at all."
 tags: [apple-events, automation, tcc, entitlement, chrome, safari, tabs, performance, spike]
 status: stable
 generated: { by: claude-code/claude-fable-5-2, at: 2026-12-26T00:22:00Z }
@@ -9,11 +9,11 @@ verified: { by: claude-code/claude-fable-5-2, at: 2026-12-26T00:22:00Z }
 stale_after: 2027-06-26T00:00:00Z
 sources:
   - id: spike1
-    resource: "`otto-dev spike apple-events check|tabs|go|open|close|reload <pid>` in a dev helper built from 17043d6 plus the patch kept as `~/otto-live-rig/api-shapes/ae-spike.patch`, signed with the entitlement, against a throwaway Chrome 159 addressed by pid, on the owner's MacBook Pro (M3 Pro, macOS 27.2), 25 December 2026; outputs `ae-*` in `~/otto-live-rig/api-shapes/apple-events`"
+    resource: "`otto-dev spike apple-events check|tabs|go|open|close|reload <pid>` in a dev helper built from 17043d6 plus a patch kept outside the repository, signed with the entitlement, against a throwaway Chrome 159 addressed by pid, on the development Mac (M3 Pro, macOS 27.2), 25 December 2026; outputs kept outside the repository on the development Mac"
     title: "Spike 1: a browser's tabs through Apple Events"
     author: claude-code/claude-opus-5-6
   - id: spike2
-    resource: "The same helper with timing commands added, 200 to 2,000 calls of each kind against the same Chrome and against the test app, `sample` of the helper and of Chrome during a burst, a survey of the 131 apps in the Applications folders for a scripting dictionary (the script `ae2-apps.py` is kept, its output is not, since it lists the owner's apps), 25 December 2026; outputs `ae2-*` in the same folder"
+    resource: "The same helper with timing commands added, 200 to 2,000 calls of each kind against the same Chrome and against the test app, `sample` of the helper and of Chrome during a burst, a survey of about 130 apps in the Applications folders for a scripting dictionary, 25 December 2026; outputs kept in the same place"
     title: "Spike 2: what an Apple Event costs and which apps answer"
     author: claude-code/claude-opus-5-6
 ---
@@ -27,10 +27,9 @@ takes a value but doesn't navigate (seen again on 2.4.0 with Chrome
 and only a paste and Return in the key window does). Apple Events, what
 AppleScript sends, have verbs for all of it.
 
-The owner's two questions: how much trouble is the entitlement, and
-later, having watched the first spike run, what makes Apple Events so
-fast, why only browsers have them, and whether they can help with other
-apps.
+The questions: how much trouble is the entitlement, what do Apple
+Events cost, why is it browsers that have these verbs, and can they
+help with other apps.
 
 # What it takes
 
@@ -77,8 +76,8 @@ afterwards as it does after real input.
 A window's bounds from Apple Events match Otto's exactly, so windows
 can be paired by bounds and title. Their IDs are a different numbering.
 
-The owner's call, with this in hand: worth having anyway, since the
-alternative is not being able to do it at all.
+The owner's decision: worth having anyway, since the alternative is
+not being able to do it at all.
 
 # What an Apple Event costs
 
@@ -113,13 +112,13 @@ proportion: it is a small part of a real session.
 
 # Which apps answer
 
-Of 131 apps in the Applications folders, 38 declare a scripting
-dictionary: 30 of Apple's 76, 5 of 42 other native apps, 3 of 4
-Chromium browsers, none of 7 Electron apps.[^spike2] Chrome's verbs are
-Chromium's own code, there since August 2010; nothing about them is
-Apple's doing or special to browsers. An app without a dictionary still
-answers the four events every app gets (open, reopen, open documents,
-quit).
+Of about 130 apps in the Applications folders, about 40 declare a
+scripting dictionary: two in five of Apple's, one in eight of the other
+native apps, most Chromium browsers and no Electron app.[^spike2]
+Chrome's verbs are Chromium's own code, there since August 2010; nothing
+about them is Apple's doing or special to browsers. An app without a
+dictionary still answers the four events every app gets (open, reopen,
+open documents, quit).
 
 So Apple Events are worth using where an app has verbs accessibility
 lacks, which today means a browser's tabs and addresses. They are not a

@@ -1,20 +1,20 @@
 ---
 type: Requirements
-title: Requirements from the kickoff interview
+title: Requirements
 description: The owner's answers on scope, safety, interface, audience and workflow, and what each one means for the design.
 tags: [requirements, scope, safety, decisions]
 status: stable
 generated: { by: claude-code/claude-opus-5-5, at: 2026-10-06T15:48:51Z }
 sources:
-  - id: interview
-    resource: Requirements interview in a Claude Code session with human:parsa.nasirimehr, 2026-10-06
-    title: Kickoff requirements interview
+  - id: owner
+    resource: The owner's decisions, 2026-10-06
+    title: The owner's decisions, 6 October 2026
     author: human:parsa.nasirimehr
 ---
 
 # Answers and their consequences
 
-All answers come from the kickoff interview.[^interview]
+All answers are the owner's.[^owner]
 
 | Topic | Answer | What it means |
 |---|---|---|
@@ -31,8 +31,8 @@ All answers come from the kickoff interview.[^interview]
 | Access | Pair each agent once | First call from a new agent asks the user; trusted after that. The chosen UI also offers "This session only" ([UI design](/design/ui-control-tower.md)) |
 | Audience | Open source, public | Developer ID signing, notarization, Homebrew, public docs |
 | Oldest macOS | 15 | ScreenCaptureKit screenshots and `SCRecordingOutput` are always available |
-| Intel Macs | Supported (owner, 2026-10-14) | Releases stay universal. Since 14 October 2026 CI builds and unit-tests on macOS 15 and 26 for Apple silicon and on Intel macOS 15, and runs the fixture flows on macOS 15 and 26 and Intel macOS 26 ([#13](https://github.com/TheRogue76/macos-harness/issues/13)); the owner may look at Linux later, so platforms aren't narrowed |
-| Per-app reset | Not in 1.0, maybe never (owner, 2026-10-14) | Resetting an app's preferences or container deletes data; the owner is hesitant about it at all |
+| Intel Macs | Supported (owner, 2026-10-14) | Releases stay universal. Since 14 October 2026 CI builds and unit-tests on macOS 15 and 26 for Apple silicon and on Intel macOS 15, and runs the fixture flows on macOS 15 and 26 and Intel macOS 26 ([#13](https://github.com/TheRogue76/macos-harness/issues/13)); Linux may come later, so platforms aren't narrowed |
+| Per-app reset | Not in 1.0, maybe never (owner, 2026-10-14) | Resetting an app's preferences or container deletes data, so it isn't offered |
 | Per-app knowledge | No | OKF stays project documentation; no app playbooks at runtime |
 | Test apps | No-personal-data apps; Notes, Reminders, Calendar and Finder in test areas only; Safari without sign-ins; Mail, Messages and FaceTime read and navigate only, never send | Fixture setup/teardown and a strict test policy |
 | Replay | YAML flow files, plus exporting a recorded agent session as a flow | Every action is journaled with a semantic selector |
@@ -42,4 +42,4 @@ All answers come from the kickoff interview.[^interview]
 | Owner | Personal GitHub, personal Developer ID | Signing identity already on the [dev machine](/environment/dev-machine.md) |
 | Workflow | Check in per milestone | Each milestone ends with a demo and review before the next starts |
 
-[^interview]: Kickoff requirements interview
+[^owner]: The owner's decisions, 6 October 2026

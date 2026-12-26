@@ -8,7 +8,7 @@ generated: { by: claude-code/claude-opus-5-5, at: 2026-10-06T15:48:51Z }
 sources:
   - id: requirements
     resource: /project/requirements.md
-    title: Requirements from the kickoff interview
+    title: Requirements
   - id: permissions
     resource: /research/macos-permissions.md
     title: macOS permissions for UI automation
@@ -170,6 +170,6 @@ matches, which permissions are granted (with a button to open the right
 System Settings pane; the user flips the switch), pairing state, and whether
 Secure Input is on.
 
-[^requirements]: Requirements from the kickoff interview
+[^requirements]: Requirements
 [^permissions]: macOS permissions for UI automation
 [^hosts]: Agent hosts and how they call tools

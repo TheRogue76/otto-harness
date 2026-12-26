@@ -23,8 +23,8 @@ e5 button "Increment" id=increment-button @69,131
 e6 button "Locked" id=locked-button disabled @60,172
 e11 switch off id=enabled-toggle @377,286
 e16 slider "0.5" id=volume-slider actions: increment, decrement @291,415
-e11 button "Stockholm, 13°" actions: Trash, Delete @136,447
-e1 window "Nacka" (+34 more)
+e11 button "London, 13°" actions: Trash, Delete @136,447
+e1 window "Cupertino" (+34 more)
 ```
 
 - `eN` is the ref. Roles are shortened (`AXStaticText` → `text`; subroles win

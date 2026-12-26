@@ -12,7 +12,7 @@ sources:
     resource: at-spi2-core's xml/Cache.xml and xml/Component.xml (2.60)
 ---
 
-Measured on the owner's Ubuntu 26.04.1 desktop (GNOME 50 on Wayland,
+Measured on an Ubuntu 26.04.1 desktop (GNOME 50 on Wayland,
 at-spi2-core 2.60.4) on 2026-10-25, with two throwaway C programs.
 
 # What was compared
@@ -34,7 +34,7 @@ at-spi2-core 2.60.4) on 2026-10-25, with two throwaway C programs.
 | Ptyxis (GTK 4) | 146 | 29 ms | 1 to 5 ms | 2 ms |
 | gjs app | 175 | 15 ms | 5 ms | not measured |
 | GNOME Shell | 2,473 | 467 ms | 14 to 25 ms | 48 ms |
-| rustdesk (hung) | 11 | 16,129 ms | 3 ms | not measured |
+| An app that hung | 11 | 16,129 ms | 3 ms | not measured |
 
 - Both read the same nodes; GetItems returns the whole tree, not only the
   visible part.

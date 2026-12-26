@@ -36,7 +36,7 @@ Xcode 27.0) in 5.5 min after a 5.5 min boot, once two runner-only problems
 were fixed: Device Hub listed without a process ID, and a slow first text
 entry (S7 findings 10–12).
 
-Not checked: Codex and pi (still not installed on this Mac).
+Not checked: Codex and pi.
 
 # Findings
 
@@ -47,9 +47,8 @@ Not checked: Codex and pi (still not installed on this Mac).
    boot` boots with Device Hub closed. Quitting Device Hub shuts down its
    simulators, so the harness never does that while one runs. See
    [S7](/research/s7-simulator-window.md).
-2. **Quitting Device Hub during S7 shut down the owner's own booted
-   simulator** (iPhone 18 Pro Max, with an app open). That's how the rule
-   above was found; the owner was told.
+2. **Quitting Device Hub during S7 shut down a simulator the work didn't
+   own.** That's how the rule above was found.
 3. **Typing through AX values is the reliable path.** Key events only
    reach the simulator after a real click on its screen, so `type` sets the
    value through AX and `key` uses the on-screen keyboard when it can.

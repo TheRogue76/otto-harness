@@ -129,7 +129,7 @@ run `brew trust therogue76/tap` first.
 
 - **Read just the page.** `read --page` (`page: true` over MCP) reads only a browser
   window's web content, without the browser's own controls. Highlighted words, such as
-  Gmail's search matches, now stay inside their sentence, and `find` lists a page's matches
+  search matches, now stay inside their sentence, and `find` lists a page's matches
   in on-screen order ([#180](https://github.com/TheRogue76/otto-harness/issues/180)).
 - **Browser windows.** `launch --open` with a URL in a running browser says which window
   and tab it opened in, and `launch -w` opens it in the window you name. `-w` (and MCP
@@ -247,7 +247,7 @@ screenshots you can click by, and steps that pause. Upgrade with `brew update
 
 ## 1.2.0
 
-Fixes from an agent's feedback on driving Chrome and Google Calendar, and
+Fixes from an agent's feedback on driving Chrome and a web calendar, and
 menu bar extras on a full macOS 27 menu bar. Upgrade with `brew update &&
 brew upgrade --cask therogue76/tap/macos-harness`.
 
