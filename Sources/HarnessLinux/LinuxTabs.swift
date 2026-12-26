@@ -30,12 +30,28 @@ extension LinuxDesktop {
             node.children = []
             return node
         }
-        return TabsMethod.Result(window: place.info, tabs: tabs, url: await address(of: ElementSearch.page(in: raw), in: place))
+        return TabsMethod.Result(
+            window: place.info, tabs: tabs, url: await pageAddress(in: raw, of: place),
+            profile: ElementSearch.profile(inTitle: place.info.title, of: place.ref.name)
+        )
     }
 
     /// What tells one read of a window's tabs from another: their titles, and which one shows.
     private static func state(of tabs: [RawNode]) -> [String] {
         tabs.map { "\(ElementSearch.isSelected(tab: $0)) \($0.label ?? "")" }
+    }
+
+    /// The address of the page showing in a browser window's tree, not that of one the browser draws
+    /// itself, such as the address bar's suggestions.
+    private static func pageAddress(in root: RawNode, of place: Place) async -> String? {
+        var level = [root]
+        while !level.isEmpty {
+            for page in level where page.role == "AXWebArea" {
+                if let address = await address(of: page, in: place), !ElementSearch.isBrowsersOwn(address: address) { return address }
+            }
+            level = level.filter { $0.role != "AXWebArea" }.flatMap(\.children)
+        }
+        return nil
     }
 
     /// The address of a web page, which Firefox names `DocURL` and Chromium `URI`.
