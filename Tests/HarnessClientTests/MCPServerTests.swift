@@ -44,7 +44,7 @@ private func texts(_ server: MCPServer) throws -> [String] {
 @Suite struct MCPServerTests {
     @Test func thereAreThreeTools() throws {
         let listed = try tools(MCPServer())
-        #expect(names(listed) == ["look", "do", "see"])
+        #expect(names(listed) == ["look", "do", "see"] && MCPTools.names == "look, do and see")
         #expect(listed.map(required) == [[], ["lines"], ["app"]])
         #expect(listed.map { Set(properties($0).keys) } == [["app", "window", "find", "inside"], ["app", "window", "lines"], ["app", "window", "on"]])
         #expect(description(listed[1]).contains("\nclick <x>,<y>     click a point as it is in the last picture; "))
