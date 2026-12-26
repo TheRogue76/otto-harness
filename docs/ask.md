@@ -23,7 +23,7 @@ app with `-a`, unless the request names it.
 | Move around | “next tab”, “new tab”, “go back”, “reload”, “go to example.com”, “zoom in” |
 | Use windows and apps | “open Safari”, “switch to Notes”, “quit Mail”, “full screen”, “minimize”, “open the Downloads folder” |
 
-“Please”, “can you” and “hey Otto” make no difference. A request it doesn't know, or one that only
+“Please”, “can you”, “hey Otto”, “um” and “okay, so” make no difference. A request it doesn't know, or one that only
 points at something (“click that”), does nothing and exits with 64. When nothing in the window has
 the name you gave, the reply says so.
 

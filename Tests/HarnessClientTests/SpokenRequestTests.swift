@@ -8,7 +8,8 @@ private let shortcut = Lines.shortcutKey
 @Suite struct SpokenRequestTests {
     @Test(arguments: [
         ("scroll down", "scroll down"), ("Scroll down.", "scroll down"), ("hey Otto, could you please scroll up a bit?", "scroll up 120"),
-        ("scroll down two pages", "scroll down 1200"), ("page down", "scroll down 600"), ("scroll to the top", "scroll up 100000"),
+        ("scroll down two pages", "scroll down 1200"), ("page down", "scroll down 600"), ("Um, okay, so scroll down.", "scroll down"), ("okay Otto, can you go ahead and scroll up for me", "scroll up"),
+        ("So, um, press OK", #"press "OK""#), ("type so well now", #"type "so well now""#), ("scroll to the top", "scroll up 100000"),
         ("go to the bottom of the page", "scroll down 100000"), ("next tab", "tab next"), ("go to the previous tab", "tab previous"), ("Undo that", "key \(shortcut)+z"),
         ("full screen", "window fullscreen"), ("reload the page please", "reload"),
         ("press Save", #"press "Save""#), ("Click on the Sign In button.", #"press "Sign In""#), (#"press "the button""#, #"press "the button""#),
