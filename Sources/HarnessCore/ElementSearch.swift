@@ -51,11 +51,13 @@ public enum ElementSearch {
             || axName.caseInsensitiveCompare(node.subrole ?? "") == .orderedSame
     }
 
-    /// What a text is looked for in, in lower case: the element's label and value, or its identifier
-    /// when it has neither, which is then all a listing calls it by.
+    /// What a text is looked for in, in lower case: the element's label and value, and its identifier
+    /// when nothing on it says what it is called: it has no label, and isn't a text that shows its
+    /// value.
     static func texts(_ node: RawNode) -> [String] {
         let shown = [node.label, node.value].compactMap { $0?.lowercased() }.filter { !$0.isEmpty }
-        return shown.isEmpty ? [node.identifier].compactMap { $0?.lowercased() } : shown
+        let isNamed = node.label?.isEmpty == false || (node.role == "AXStaticText" && !shown.isEmpty)
+        return isNamed ? shown : shown + [node.identifier].compactMap { $0?.lowercased() }
     }
 
     public static func matches(_ node: RawNode, _ selector: ElementSelector) -> Bool {

@@ -201,5 +201,7 @@ struct IdentifierTextTests {
         #expect(!ElementSearch.matches(RawNode(role: "AXButton", title: "Square", identifier: "Root"), ElementSelector(text: "Root")))
         #expect(ElementSearch.matches(cubed, ElementSelector(identifier: "Cube")))
         #expect(ElementSearch.matches(RawNode(role: "AXButton", identifier: "zoom-in"), ElementSelector(text: "zoom")))
+        #expect(ElementSearch.matches(RawNode(role: "AXTextField", value: "Ada", identifier: "name-field"), ElementSelector(text: "Name")))
+        #expect(!ElementSearch.matches(RawNode(role: "AXStaticText", value: "2", identifier: "count-value"), ElementSelector(text: "count")))
     }
 }
