@@ -24,6 +24,7 @@ struct AddressBarTests {
         #expect(AddressBar.notLoaded("example.com", minimized: true)?.message.contains("window restore") == true)
         let notice = AddressBar.notLoaded("example.com", minimized: false)
         #expect(notice?.kind == ActionEffect.addressKind && notice?.message.contains("isn't loaded until key return") == true)
+        #expect(notice?.message.contains("go https://example.com ") == true && notice?.message.contains("open https://example.com ") == true)
     }
 
     @Test func anEmptyBarHasNothingToLoad() {

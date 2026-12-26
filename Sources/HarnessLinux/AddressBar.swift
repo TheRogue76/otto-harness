@@ -20,7 +20,8 @@ enum AddressBar {
         return holders.contains { $0.role == toolbar }
     }
 
-    private static let toolbar: UInt32 = 63
+    /// The role of a toolbar.
+    static let toolbar: UInt32 = 63
 
     /// The notice that what the bar holds, once `asked` was put in it, only stands there, and what
     /// loads it; nil for an empty bar.

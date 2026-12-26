@@ -291,7 +291,7 @@ the names of the test areas.
 | Shorter output | the listing, and replies of one line |
 | `collect` saying which roles a list holds | `read`'s reply for a list |
 | Choose a file | `choose-file` |
-| Go to an address, open a tab at one | `go` and `open`, through Apple Events |
+| Go to an address, open a tab at one | `go` and `open`, through the address bar |
 | "Quit Chrome and relaunch" false alarm; an address typed into the bar never loads; the four notices; `launch` respecting claims; `tabs` showing the profile | fixes in the helper, in step 6 |
 
 # The faults the head-to-head found
@@ -344,11 +344,9 @@ the Linux helper's half on the same pull request and checks it there.
    the four notices, `launch` with a file or address respecting window
    claims and not raising, plain `launch` opening a window for a
    running app that has none, `tabs` showing the profile.
-7. **Apple Events.** The entitlement and the usage sentence in both
-   builds, consent on first use, `go` and `open` for Chrome-family
-   browsers and Safari, the front given back; and the checks the
-   [spikes](/research/apple-events.md) left: a notarized build, Safari,
-   a denied prompt.
+7. **Going to an address.** `go` and `open` for Chrome-family browsers
+   and Safari, through the address bar in the background
+   ([design](/design/browser-addresses.md)).
 8. **The old name goes**: the links, the variables, the server name,
    the folder migration, the skill name, the Linux names, the tap's
    rename entry.

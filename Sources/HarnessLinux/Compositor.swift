@@ -318,9 +318,9 @@ enum Compositors {
     }
 
     /// Whether `title`, which an app gives one of its windows, is that of `window`, also with a
-    /// browser's profile after it, which the compositor isn't told.
+    /// browser's profile, or that it is a private one, after it, which the compositor isn't told.
     static func isTitle(_ title: String, of window: CompositorWindow) -> Bool {
-        title == window.title || !window.title.isEmpty && title.hasPrefix(window.title + " - ")
+        title == window.title || !window.title.isEmpty && [" - ", " ("].contains { title.hasPrefix(window.title + $0) }
     }
 
     /// The compositor window an AT-SPI window is: the app's only window, the one with its title as
@@ -602,7 +602,9 @@ final class WlrootsInput: RealInput, @unchecked Sendable {
     }
 
     func type(_ text: String) async throws {
-        try await withKeyboard(keys: text.map(XKBKeymap.keysym(for:))) { try $0.type(text) }
+        for piece in XKBKeymap.pieces(of: text) {
+            try await withKeyboard(keys: piece.map(XKBKeymap.keysym(for:))) { try $0.type(piece) }
+        }
     }
 
     func tap(_ key: String, modifiers: UInt32) async throws {

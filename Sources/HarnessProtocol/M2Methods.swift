@@ -133,6 +133,8 @@ public struct ActionResult: Codable, Sendable {
     /// doesn't already say so: it went outside the acted-on window's tree, or to another window
     /// of the app.
     public var focus: FocusMove?
+    /// The page in the browser's tab, for an address that was loaded.
+    public var page: LoadedPage?
 
     /// The window a drag ended in, when it isn't the one it started in. Refs in `changes` belong
     /// to that window's app.

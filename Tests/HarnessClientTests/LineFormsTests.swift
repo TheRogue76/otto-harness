@@ -397,11 +397,28 @@ private let named = Lines.Target.identifier("save-button")
         }
     }
 
+    @Test func goAndOpen() {
+        #expect(command("go example.com") == .go("https://example.com", in: nil))
+        #expect(command(#"go "file:///tmp/My page.html" in "Order list""#) == .go("file:///tmp/My%20page.html", in: .label("Order list")))
+        #expect(command("go https://example.com/a?in=b in t3") == .go("https://example.com/a?in=b", in: .ref("t3")))
+        #expect(command("go <https://example.com> IN tab \"A\"") == .go("https://example.com", in: .named(role: "tab", label: "A")))
+        #expect(command("open localhost:8080/x") == .open("http://localhost:8080/x"))
+        #expect(problem("go javascript:alert(1)")?.hasPrefix("go: javascript: isn't opened") == true)
+        #expect(problem("open data:text/html,x")?.hasPrefix("open: data: isn't opened") == true)
+        #expect(problem("go") == "go needs a web address, like go https://example.com")
+        #expect(problem("open") == "open needs a web address, like open https://example.com")
+        #expect(problem("go cats")?.contains("isn't an address") == true)
+        #expect(problem("go example.com and more")?.hasPrefix("go takes one address, and after it only in") == true)
+        #expect(problem("open example.com in t3")?.hasPrefix("open takes one address and nothing after it") == true)
+        #expect(problem("go example.com in")?.hasPrefix("go … in needs an element") == true)
+        #expect(problem(#"go "example.com"#)?.contains("closing double quote") == true)
+    }
+
     @Test func whatOnlyReads() {
         let reading = ["look", "find x", "see", "read page", "read e1", "wait x", "wait", "expect e1 on", "menus", "windows", "tabs", "clipboard", "help", "device list", "build status b"]
         let acting = [
             "press e1", "press tab", "set e1 x", "focus e1", "paste x", "click e1", "hover e1", "swipe e1 up", "drag e1 to e2", "menu File", "window close", "tab x",
-            "close-tab x", "reload", "launch", "quit", "device boot", "build", "record start", "record stop",
+            "close-tab x", "reload", "go example.com", "open example.com", "launch", "quit", "device boot", "build", "record start", "record stop",
         ]
         #expect(reading.allSatisfy { command($0)?.onlyReads == true })
         #expect(acting.allSatisfy { command($0)?.onlyReads == false })

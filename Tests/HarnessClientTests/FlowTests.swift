@@ -524,6 +524,28 @@ struct FlowExportTests {
         #expect(commands(try FlowParser.parse(yaml).steps) == paths.map { .menu($0) })
     }
 
+    @Test func addressesAreExportedWithAWordOnWhatWasCut() {
+        func entry(_ url: String, action: String = "go", tab: String? = nil) -> JournalEntry {
+            var entry = JournalEntry(time: Date(), session: "s", agent: "a", agentKey: "k", method: NavigateMethod.name, app: "Browser", action: action, milliseconds: 1)
+            entry.params = .object(["url": .string(url)])
+            entry.element = tab.map { .init(ref: "t1", role: "AXRadioButton", label: $0, identifier: nil) }
+            return entry
+        }
+        let yaml = FlowExporter.yaml(name: "x", entries: [
+            entry("https://example.com/a"), entry("https://example.com/a?…", action: "open"), entry("https://example.com/b#…", tab: "The \"list\""),
+        ])
+        #expect(yaml.contains("\n  - go https://example.com/a\n"))
+        #expect(yaml.contains("\n  - open https://example.com/a  # what followed the ? in the address isn't recorded"))
+        #expect(yaml.contains("\n  - go https://example.com/b in \"The \\\"list\\\"\"  # what followed the # in"))
+        #expect(!yaml.contains("couldn't be turned"))
+        let quoted = FlowExporter.yaml(name: "x", entries: [entry("https://example.com/", tab: "Ada's list: open")])
+        #expect(quoted.contains("\n  - 'go https://example.com/ in \"Ada''s list: open\"'\n"))
+        var launch = entry("")
+        launch.method = LaunchMethod.name
+        launch.params = .object(["app": .string("Browser"), "open": .array([.string("https://example.com/a?…"), .string("/tmp/a.txt")])])
+        #expect(FlowExporter.yaml(name: "x", entries: [launch]).contains("\n  - launch https://example.com/a /tmp/a.txt  # what followed the ?"))
+    }
+
     @Test func pointerLinesKeepWhereTheyEnded() throws {
         func drag(_ fields: [String: JSONValue]) -> JournalEntry {
             let start: [String: JSONValue] = ["action": .string("drag"), "element": .object(["text": .string("a.txt"), "exact": .bool(false)]), "hold": .number(0.3)]

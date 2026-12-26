@@ -100,7 +100,7 @@ enum AddressBar {
             : "the page isn't loaded until key return."
         return Notice(
             kind: ActionEffect.addressKind,
-            message: "The text only stands in the address bar; \(how) launch \(address(in: held)) opens it in a tab."
+            message: "The text only stands in the address bar; \(how) go \(address(in: held)) sets and loads it in one line, and open \(address(in: held)) does in a new tab."
         )
     }
 

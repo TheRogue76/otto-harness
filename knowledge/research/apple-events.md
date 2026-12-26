@@ -16,6 +16,10 @@ sources:
     resource: "The same helper with timing commands added, 200 to 2,000 calls of each kind against the same Chrome and against the test app, `sample` of the helper and of Chrome during a burst, a survey of about 130 apps in the Applications folders for a scripting dictionary, 25 December 2026; outputs kept in the same place"
     title: "Spike 2: what an Apple Event costs and which apps answer"
     author: claude-code/claude-opus-5-6
+  - id: step7
+    resource: "The local branch `api3/7-apple-events`, its dev helper against a throwaway Chrome 159, 26 December 2026; outputs kept outside the repository on the development Mac"
+    title: "`go` and `open` through Apple Events"
+    author: claude-code/claude-opus-5-6
 ---
 
 # Why it was looked at
@@ -77,8 +81,9 @@ afterwards as it does after real input.
 A window's bounds from Apple Events match Otto's exactly, so windows
 can be paired by bounds and title. Their IDs are a different numbering.
 
-The owner's decision: worth having anyway, since the alternative is
-not being able to do it at all.
+It was taken for that all the same while there seemed to be no other way. The
+address bar turned out to be one, and Otto doesn't send Apple Events; see
+[what became of it](#what-became-of-it).
 
 # What an Apple Event costs
 
@@ -137,13 +142,31 @@ Two smaller findings:
   took the event. Sending one for real to another developer's app
   without consent was not tried.
 
-# Still to check before building on it
+# What became of it
 
-- How long Chrome stays in front when the front is given back at once.
-- A notarized build with the entitlement, end to end.
-- Safari: which of the verbs it has, and whether it comes forward.
-- What a caller sees when the user denies the prompt or leaves it
-  unanswered.
+`go` and `open` were built on this in step 7 of 3.0 and worked in Chrome.
+Before the merge the same was built on the address bar, which needs neither
+the entitlement nor the question for each browser, leaves the front alone and
+is faster, so that is what Otto has
+([the comparison](/design/browser-addresses.md)). Measured on the way, against
+a throwaway Chrome 159:[^step7]
 
+- Chrome comes to the front once per load, inside the event that causes it.
+  Given back at once, it has the front for 9 ms in the middle of 20 loads
+  and 17 ms at worst (29 ms in another run). A key typed in that moment
+  goes to Chrome.
+- Asking `AEDeterminePermissionToAutomateTarget` with asking turned off held
+  for every new build signed by the same identity.
+- An event sent with `kAEDoNotPromptForUserConsent` never brings up the
+  question, so all but the first can be sent that way.
+- A page that doesn't load has the site's name or the address as its title.
+- Safari's scripting definition has a tab's address, which can be set, a
+  window's tab showing, and new tabs. It has no word for a tab that is
+  loading, and its tabs have a place but no ID.
+
+Never tried: Safari itself, what a caller sees when the user says no or
+nothing, and a notarized build with the entitlement.
+
+[^step7]: `go` and `open` through Apple Events
 [^spike1]: Spike 1: a browser's tabs through Apple Events
 [^spike2]: Spike 2: what an Apple Event costs and which apps answer

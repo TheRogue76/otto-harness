@@ -78,6 +78,17 @@ something meanwhile. `clipboard` lets an agent read what's on it, but never text
 manager marked as concealed, and the journal records only that it was read. macOS asks you
 the first time Otto reads the clipboard; `doctor` shows whether it may.
 
+## Browser tabs
+
+`go` and `open` put an address in the browser's own address bar and load it, in the
+background: your app stays in front and your keys stay with it. If you're working in the
+browser, they wait for a pause, and they don't replace a tab you have switched to meanwhile.
+On Linux `go` in Chrome is the exception: it brings the window forward and types with the
+real keyboard, so an agent you keep to the background can't use it.
+`javascript:` and `data:` addresses are refused, so these lines never run code in a page, and
+so are addresses with a password in them. The journal keeps an address without its query and
+fragment, which can hold tokens; that goes for `launch` as well.
+
 ## The policy file
 
 Block apps, or make them read-only, in `~/.config/otto/policy.yaml` (gear menu ›

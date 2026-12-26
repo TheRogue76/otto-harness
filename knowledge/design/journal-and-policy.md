@@ -102,6 +102,14 @@ change details or the `performed` text, which can quote it, nor the
 values of `launch` arguments and environment variables (only their count
 and names). Key combinations, menu paths and search text are kept.
 
+An address given to `go`, `open` or `launch` is recorded without its query and
+its fragment, which can hold tokens, and without a name and password:
+`https://example.com/a?…` and `https://example.com/a#…`, where `…` stands for
+what was cut. Addresses in the error message of such a request, which can
+quote what a page says, are cut the same way. `flow export` writes `go` and
+`open` with the address that is left and a comment where something is missing,
+and `go … in "<tab>"` with the title the tab had.
+
 Files are readable only by the user (folder 0700, files 0600). Sessions
 older than 30 days are deleted when the helper starts.
 

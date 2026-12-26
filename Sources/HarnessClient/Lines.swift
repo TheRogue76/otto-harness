@@ -137,6 +137,10 @@ public enum Lines {
         case closeTab(Target)
         /// Loads the page again.
         case reload
+        /// Loads an address in the tab showing, or in the one named.
+        case go(String, in: Target?)
+        /// Opens a tab at an address.
+        case open(String)
         /// Starts the app, or opens files and addresses with it.
         case launch(LaunchLine)
         /// Quits the app, or kills it.
@@ -165,7 +169,7 @@ public enum Lines {
             case .look, .find, .findDrawn, .see, .read, .readPage, .readEvery, .waitFor, .waitForDrawn, .waitUntilSettled, .pause, .expect, .expectItems, .menus, .windows, .tabs,
                  .clipboard, .buildStatus, .help: true
             case .device(let line): line.action == .list
-            case .act, .choose, .chooseFile, .real, .pressKey, .click, .hold, .scroll, .swipe, .drag, .menu, .window, .tab, .closeTab, .reload, .launch, .quit,
+            case .act, .choose, .chooseFile, .real, .pressKey, .click, .hold, .scroll, .swipe, .drag, .menu, .window, .tab, .closeTab, .reload, .go, .open, .launch, .quit,
                  .build, .recordStart, .recordStop, .recordFrames: false
             }
         }
@@ -353,6 +357,8 @@ public enum Lines {
         case "tab": return element(trimmed, for: "tab").map { .command(.tab($0)) }
         case "close-tab": return element(trimmed, for: "close-tab").map { .command(.closeTab($0)) }
         case "reload": return alone("reload", trimmed, .reload)
+        case "go": return go(argument ?? "")
+        case "open": return open(argument ?? "")
         case "launch": return parsed { .launch(try LaunchLine(trimmed)) }
         case "quit":
             guard ["", "force"].contains(trimmed.lowercased()) else {

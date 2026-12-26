@@ -160,6 +160,10 @@ count as its picture from then on.
 - **Lines that read** show the window after the action before them: since
   step 4 the helper has every read wait for it
   ([when an action answers](/design/actions.md)).
+- **`go` and `open`** send a browser to an address through its address bar,
+  which has a [note of its own](/design/browser-addresses.md). An address ends
+  at the first space, so one with a space in it goes in double quotes; `in`
+  after it takes a tab as `tab` does.
 - **`launch`** stays outside the session, since a
   session can't start in a named window of an app that isn't running. Whether
   a running app is left as it is, asked for a window, or waited for because it
@@ -235,8 +239,6 @@ arguments of `otto do`. What their checks needed and no line said yet:
   characters.
 
 # What has no line
-
-Waiting for Apple Events: `open` and `go`.
 
 What the options of 2.x's command line did and no line does is in
 [the command line](/design/command-line.md). What the parameters of the 24

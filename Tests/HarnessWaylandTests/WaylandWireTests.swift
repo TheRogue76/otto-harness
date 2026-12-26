@@ -171,15 +171,37 @@ struct XKBKeymapTests {
         #expect(XKBKeymap.keysym(for: "\t") == "Tab")
     }
 
-    @Test func givesEachKeyItsOwnKeycodeAfterTheModifiers() {
-        let keymap = XKBKeymap(keys: ["U0061", "Return", "U0061"])
-        #expect(keymap.codes["Shift_L"] == 9)
-        #expect(keymap.codes["Super_L"] == 12)
-        #expect(keymap.codes["U0061"] == 13)
-        #expect(keymap.codes["Return"] == 14)
-        #expect(keymap.codes.count == 6)
-        #expect(keymap.text.contains("key <K13> { [ U0061 ] };"))
-        #expect(keymap.text.contains("modifier_map Control { <K10> };"))
+    @Test func givesEachKeyItsOwnKeycode() {
+        let keymap = XKBKeymap(keys: ["U0061", "Return", "U0061", "U0020"])
+        #expect(keymap.codes["Shift_L"] == 50)
+        #expect(keymap.codes["Super_L"] == 133)
+        #expect(keymap.codes["U0061"] == 10)
+        #expect(keymap.codes["Return"] == 36)
+        #expect(keymap.codes["U0020"] == 65)
+        #expect(keymap.codes.count == 7)
+        #expect(keymap.text.contains("key <K10> { [ U0061 ] };"))
+        #expect(keymap.text.contains("modifier_map Control { <K37> };"))
         #expect(keymap.text.contains(#"xkb_types "harness" { include "complete" };"#))
+    }
+
+    @Test func noCharacterIsOnAKeyThatDoesSomethingElse() {
+        let characters = (0x21...0x7E).compactMap(Unicode.Scalar.init).map { String(Character($0)) }.joined()
+        let pieces = XKBKeymap.pieces(of: characters)
+        #expect(pieces.joined() == characters)
+        #expect(pieces.count == 2)
+        let others: Set<UInt32> = [9, 22, 23, 36, 37, 50, 62, 64, 65, 66]
+        for piece in pieces {
+            let keymap = XKBKeymap(keys: piece.map(XKBKeymap.keysym(for:)))
+            for character in piece {
+                let code = keymap.codes[XKBKeymap.keysym(for: character)]
+                #expect(code.map { !others.contains($0) && $0 < 62 } == true)
+            }
+        }
+    }
+
+    @Test func aTextOfFewCharactersIsOnePiece() {
+        #expect(XKBKeymap.pieces(of: "") == [])
+        let long = String(repeating: "http://127.0.0.1/one?q=x%20y&z=1#frag \n", count: 20)
+        #expect(XKBKeymap.pieces(of: long) == [long])
     }
 }

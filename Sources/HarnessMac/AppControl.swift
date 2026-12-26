@@ -289,7 +289,7 @@ public enum AppControl {
             if copies.count > 1 {
                 throw RPCError(
                     code: RPCErrorCode.failed,
-                    message: "Several copies of \(running.name) are running (pids \(copies.map(String.init).joined(separator: ", "))), and macOS picks which one opens files and URLs, so nothing was opened. Open it from inside the window you want: in a browser, set puts an address in the address bar and key return loads it."
+                    message: "Several copies of \(running.name) are running (pids \(copies.map(String.init).joined(separator: ", "))), and macOS picks which one opens files and URLs, so nothing was opened. For a web address, name the window you want in the call and write go <url> or open <url>."
                 )
             }
         }

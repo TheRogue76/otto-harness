@@ -377,17 +377,21 @@ public enum Notices {
     static func systemDialog(pid: pid_t) -> String? {
         let app = AX.application(pid)
         AX.setTimeout(app, seconds: 0.5)
-        guard let window = AX.elements(app, "AXWindows").first else { return nil }
+        return AX.elements(app, "AXWindows").first.flatMap(words)
+    }
+
+    /// The text and buttons of a dialog or sheet, as `systemDialog` gives them; nil when it has none.
+    static func words(of dialog: AXUIElement) -> String? {
         var texts: [String] = []
         var buttons: [String] = []
         func walk(_ element: AXUIElement, _ depth: Int) {
             let role = AX.role(element)
             if role == "AXStaticText", let value = AX.value(element), !value.isEmpty { texts.append(value) }
             if role == "AXButton", let label = AX.label(element) { buttons.append("[\(label)]") }
-            guard depth < 6 else { return }
+            guard depth < 12 else { return }
             AX.children(element).forEach { walk($0, depth + 1) }
         }
-        walk(window, 0)
+        walk(dialog, 0)
         guard !texts.isEmpty || !buttons.isEmpty else { return nil }
         return "\"\(texts.joined(separator: " "))\" \(buttons.joined(separator: " "))"
     }

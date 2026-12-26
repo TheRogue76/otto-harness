@@ -133,6 +133,12 @@ LINES = {
     "tab": ("Manage a window", "acts", "Which tab the browser window shows."),
     "close-tab": ("Manage a window", "acts", "Closes the tab."),
     "reload": ("Manage a window", "takes", "The app's key window, as `key` does."),
+    "go": (
+        "Manage a window", "acts",
+        "The page in the tab, through the window's address bar, in the background; the browser's own key window for "
+        "a moment, given back.",
+    ),
+    "open": ("Manage a window", "acts", "A new tab in the window, which then shows, in the background as `go`."),
     "record": (
         "Film and automate", "acts",
         "Records that app's windows, and no other app's, to a movie file; `record frames` only saves stills of one.",

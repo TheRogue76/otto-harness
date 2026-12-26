@@ -64,6 +64,8 @@ tabs              list a browser window's tabs
 tab <el>          show a tab, named by its title or ref
 close-tab <el>    close a tab
 reload            load the page again
+go <url> [in <tab>] load a web address in the browser's tab that shows, or in another, which then shows
+open <url>        open a tab at a web address in the browser's window
 launch [<file or url> …] start the app when it isn't running, or open files or web addresses with it
 quit              quit the app
 clipboard         the clipboard's text

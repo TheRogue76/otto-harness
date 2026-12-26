@@ -39,6 +39,10 @@ cursor, one keyboard focus, one frontmost app.
   apps, or the user's, behind; not while a menu is open in the target app,
   after a hover or right-click, when something else took the front, or
   while the user is typing.
+- **`go` and `open`** take a turn as well: they borrow a browser's keys for a
+  moment, and two sessions in two windows of one browser would load into each
+  other's ([going to an address](/design/browser-addresses.md)). On Linux only
+  `go` in Chrome does, which uses the real keyboard.
 - **`window activate`** waits its turn the same way; `launch` doesn't, since
   starting an app can take long.
 

@@ -155,6 +155,14 @@ enum HelperHandlers {
                 return try await Aftermath.of { try await ActionService.act(params, context: done) }
             }
         }
+        router.register(NavigateMethod.self) { params, context in
+            try await EarlyReply.run(context: context) { early in
+                var acting = actionContext(context)
+                acting.early = early
+                let done = acting
+                return try await Aftermath.of { try await BrowserNavigation.navigate(params, context: done) }
+            }
+        }
         router.register(CollectMethod.self) { params, context in try await CollectService.collect(params, context: actionContext(context)) }
         router.register(ClipboardMethod.self) { _, _ in try await MainActor.run { try Clipboard.read() } }
         router.register(PointerMethod.self) { params, context in

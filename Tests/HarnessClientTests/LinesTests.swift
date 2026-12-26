@@ -163,7 +163,7 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
 
     @Test func anUnknownWordListsTheCommands() {
         let message = problem("I will now press the button")
-        #expect(message == "\"I\" isn't a command; the commands are look, find, see, read, wait, expect, press, select, set, focus, type, key, paste, choose-file, scroll-to, click, hover, long-press, scroll, swipe, drag, menu, menus, windows, window, tabs, tab, close-tab, reload, launch, quit, clipboard, device, build, record and help")
+        #expect(message == "\"I\" isn't a command; the commands are look, find, see, read, wait, expect, press, select, set, focus, type, key, paste, choose-file, scroll-to, click, hover, long-press, scroll, swipe, drag, menu, menus, windows, window, tabs, tab, close-tab, reload, go, open, launch, quit, clipboard, device, build, record and help")
         #expect(problem("hoover e3")?.hasPrefix("\"hoover\" isn't a command") == true)
     }
 

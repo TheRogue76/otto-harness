@@ -223,6 +223,18 @@ extension Lines {
             examples: ["reload"]
         ),
         Verb(
+            word: "go",
+            forms: [CommandHelp(form: "go <url> [in <tab>]", meaning: "load a web address in the browser's tab that shows, or in another, which then shows")],
+            detail: "It works in Safari and in Chrome and the browsers made from the same source, in the background, through the window's address bar; launch <url> opens an address with any app that takes one. On Linux it works in Firefox, and in Chrome with the real keyboard, which brings the window to the front; open <url> stays in the background in both. An address is http, https, file or about:blank, and a name like example.com gets https://. The tab is named by its title in double quotes or its ref; without one, a tab that has changed since your last line in the window isn't replaced. The reply gives the page's title, or says that it is still loading; a page that doesn't load fails the line.",
+            examples: ["go example.com", #"go https://example.com/list in "Orders""#]
+        ),
+        Verb(
+            word: "open",
+            forms: [CommandHelp(form: "open <url>", meaning: "open a tab at a web address in the browser's window")],
+            detail: "It is go in a new tab, which then shows: help go says more. On Linux the browser opens it in the window that was used last. To open a file with an app, write launch <file>.",
+            examples: ["open https://example.com"]
+        ),
+        Verb(
             word: "launch",
             forms: [CommandHelp(form: "launch [<file or url> …]", meaning: "start the app when it isn't running, or open files or web addresses with it")],
             detail: "An app that runs without a window opens one. A web address opens in a tab, never in a window where another agent works. Options, after any files and addresses: new starts another copy; activate brings it to the front; idle lets it be slowed when covered; appearance=light or dark, language=fr, locale=fr_FR, arg=<argument> and env=<name>=<value>, each as often as needed, and timeout=<seconds> to wait for a window. They apply only to a copy this line starts. Put a value with spaces in double quotes.",

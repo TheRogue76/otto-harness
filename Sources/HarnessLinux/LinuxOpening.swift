@@ -21,47 +21,108 @@ struct LinuxOpening {
     /// used last, which must be the one `named` when a window is, another app where it likes.
     /// `windows` are the app's own now.
     func open(_ items: [String], in named: UInt32?, windows: [WindowInfo], timeout: Double) async throws -> LaunchMethod.Result {
-        let copies = LaunchTarget.copies(of: app, among: try await ATSPI.apps(on: ATSPIBus.shared.connection()))
-        let listed = copies.map(String.init).joined(separator: ", ")
-        guard let browser = try LinuxBrowser.running(ref.pid, name: ref.name) else {
+        guard let browser = try await browser() else {
             guard named == nil else {
                 throw RPCError(
                     code: RPCErrorCode.invalidParams,
                     message: "\(ref.name) picks the window it opens files in itself, so one can't be named. Leave the window out, or open it from inside the window you want."
                 )
             }
+            let copies = try await copies()
             guard copies.count < 2 else {
                 throw RPCError(
                     code: RPCErrorCode.failed,
-                    message: "Several copies of \(ref.name) are running (pids \(listed)), and which one opens files can't be chosen, so nothing was opened. Open it from inside the window you want."
+                    message: "Several copies of \(ref.name) are running (pids \(Self.listed(copies))), and which one opens files can't be chosen, so nothing was opened. Open it from inside the window you want."
                 )
             }
             return try await inApp(items, timeout: timeout)
         }
-        guard copies.count < 2 || pid_t(query) != nil else {
+        let aim = try await aim(at: named, in: browser)
+        if let own = try await handOver(items, to: browser) { return own }
+        let landing = try await landing(of: aim)
+        var result = LaunchMethod.Result(app: ref, windows: (try? await LinuxApps.windows(of: ref)) ?? windows, alreadyRunning: true, milliseconds: 0)
+        result.notices = [await opened(in: landing.window)] + [landing.others].compactMap(\.self)
+        if let window = landing.window { await remember(window) }
+        await landing.front?.takeBackWhenTaken()
+        return result
+    }
+
+    /// The app as the browser it is, with the profile it has open; nil when it is none. Throws when
+    /// the name it was named by fits several copies of it.
+    func browser() async throws -> LinuxBrowser? {
+        guard let browser = try LinuxBrowser.running(ref.pid, name: ref.name) else { return nil }
+        let copies = pid_t(query) == nil ? try await copies() : []
+        guard copies.count < 2 else {
             throw RPCError(
                 code: RPCErrorCode.failed,
-                message: "Several copies of \(ref.name) are running (pids \(listed)), and the name fits each, so nothing was opened. Launch again with the pid of the one you mean as the app."
+                message: "Several copies of \(ref.name) are running (pids \(Self.listed(copies))), and the name fits each, so nothing was opened. Name the one you mean by its pid instead."
             )
         }
-        var before = try await openWindows(whenActive: named, in: browser)
+        return browser
+    }
+
+    private func copies() async throws -> [pid_t] {
+        LaunchTarget.copies(of: app, among: try await ATSPI.apps(on: ATSPIBus.shared.connection()))
+    }
+
+    private static func listed(_ copies: [pid_t]) -> String {
+        copies.map(String.init).joined(separator: ", ")
+    }
+
+    /// Where a browser is to open a tab.
+    struct Aim {
+        /// The browser's windows before it opened one.
+        var before: [LaunchWindow]
+        /// The window it will use, which is claimed; nil when that can't be told.
+        var place: LaunchWindow?
+        /// The window of another app that is in front.
+        var front: FrontWindow?
+    }
+
+    /// Chooses and claims the window `browser` opens its next tab in, which must be the one `named`
+    /// when a window is.
+    func aim(at named: UInt32?, in browser: LinuxBrowser) async throws -> Aim {
+        let before = try await openWindows(whenActive: named, in: browser)
         let place = try await claim(LaunchWindow.choose(among: before, named: named, of: ref))
-        if place == nil { before = await countingTabs(before) }
+        return Aim(before: place == nil ? await countingTabs(before) : before, place: place, front: await FrontWindow(besides: ref.pid))
+    }
+
+    /// Has `browser` open `items`; the launch of a copy of its own when the one that ran has quit
+    /// meanwhile.
+    func handOver(_ items: [String], to browser: LinuxBrowser) async throws -> LaunchMethod.Result? {
         try await context.throwIfStopped()
         for command in browser.commands(opening: items) {
             if let own = try await handOver(command) { return own }
         }
-        let after = await afterwards(before)
-        var landed = LaunchWindow.landed(before: before, after: after)
+        return nil
+    }
+
+    /// Where a tab went.
+    struct Landing {
+        /// Nil when it can't be told.
+        var window: LaunchWindow?
+        /// What to say when another session works in that window.
+        var others: Notice?
+        /// The window that had the front, while the browser hasn't taken it.
+        var front: FrontWindow?
+    }
+
+    /// Finds the window that a tab went in after `aim`, looking every `interval` or until `isIn` says
+    /// that it is in the one aimed at, and claims it when it is another.
+    func landing(of aim: Aim, every interval: Duration = .milliseconds(100), isIn: () async -> Bool = { false }) async throws -> Landing {
+        let after = await afterwards(aim.before, every: interval, isIn: isIn)
+        var landed = LaunchWindow.landed(before: aim.before, after: after)
         if landed == nil {
-            landed = if let place { after.first { $0.id == place.id } } else { LaunchWindow.landed(before: before, after: await countingTabs(after)) }
+            landed = if let place = aim.place {
+                after.first { $0.id == place.id }
+            } else {
+                LaunchWindow.landed(before: aim.before, after: await countingTabs(after))
+            }
         }
         var others: Notice?
-        if let landed, landed.id != place?.id { others = try await claim(landedIn: landed) }
-        var result = LaunchMethod.Result(app: ref, windows: (try? await LinuxApps.windows(of: ref)) ?? windows, alreadyRunning: true, milliseconds: 0)
-        result.notices = [await opened(in: landed)] + [others].compactMap(\.self)
-        if let landed { await remember(landed) }
-        return result
+        let isBack = await aim.front?.takeBack() == true
+        if let landed, landed.id != aim.place?.id { others = try await claim(landedIn: landed) }
+        return Landing(window: landed, others: others, front: isBack ? nil : aim.front)
     }
 
     /// Asks the app, which has no window, to open one and waits for it.
@@ -221,14 +282,18 @@ struct LinuxOpening {
         return now
     }
 
-    /// The app's windows once one shows something else than in `before`, or after `showing`.
-    private func afterwards(_ before: [LaunchWindow]) async -> [LaunchWindow] {
+    /// The app's windows once one shows something else than in `before`, `isDone` says so, or after
+    /// `showing`.
+    private func afterwards(
+        _ before: [LaunchWindow], every interval: Duration = .milliseconds(100), isIn isDone: () async -> Bool = { false }
+    ) async -> [LaunchWindow] {
         let deadline = Date().addingTimeInterval(Self.showing)
         var now = before
         while Date() < deadline {
-            try? await Task.sleep(for: .milliseconds(100))
+            try? await Task.sleep(for: interval)
+            let isDone = await isDone()
             now = (try? await openWindows()) ?? now
-            if LaunchWindow.landed(before: before, after: now) != nil { break }
+            if isDone || LaunchWindow.landed(before: before, after: now) != nil { break }
         }
         return now
     }
@@ -338,12 +403,12 @@ struct LaunchWindow: Equatable {
         guard next != nil || !windows.contains(where: { $0.id != named && $0.title == window.title }) else {
             throw RPCError(
                 code: RPCErrorCode.failed,
-                message: "\(app.name) opens tabs in the window that was used last, and several of its windows are called “\(window.title)”, so whether that is window \(named) can't be told and nothing was opened. Launch without a window; the reply says where it opened."
+                message: "\(app.name) opens tabs in the window that was used last, and several of its windows are called “\(window.title)”, so whether that is window \(named) can't be told and nothing was opened. Leave the window out; the reply says where it opened."
             )
         }
         throw RPCError(
             code: RPCErrorCode.failed,
-            message: "\(app.name) opens tabs in the window that was used last, and window \(named) “\(window.title)” isn't it as far as can be told, so nothing was opened. Bring it forward with window activate, then launch again."
+            message: "\(app.name) opens tabs in the window that was used last, and window \(named) “\(window.title)” isn't it as far as can be told, so nothing was opened. Bring it forward with window activate, then try again."
         )
     }
 

@@ -75,6 +75,22 @@ struct JournalTests {
         }
     }
 
+    @Test func anAddressIsRecordedWithoutWhatCanHoldASecret() throws {
+        func entry(_ method: String, _ params: [String: JSONValue], error: String? = nil) throws -> (entry: JournalEntry, line: String) {
+            let request = RPCRequest(id: 1, method: method, params: .object(params.merging(["target": .object(["app": .string("Browser")])]) { $1 }))
+            let response = error.map { RPCResponse(id: 1, error: RPCError(code: RPCErrorCode.failed, message: $0)) } ?? RPCResponse(id: 1, result: .object([:]))
+            let entry = Journal.entry(for: request, response: response, caller: caller, session: "s", milliseconds: 1, at: Date())
+            return (entry, String(decoding: try JournalEntry.lineEncoder.encode(entry), as: UTF8.self))
+        }
+        let address = "https://ada:hunter2@example.com/a?token=hunter2#hunter2"
+        let go = try entry(NavigateMethod.name, ["url": .string(address)], error: "https://example.com/a?token=hunter2 didn't load: “https://example.com/a?token=hunter2”")
+        #expect(go.entry.params?["url"]?.stringValue == "https://example.com/a?…" && go.entry.action == "go" && !go.line.contains("hunter2"))
+        #expect(go.entry.error?.message == "https://example.com/a?… didn't load: “https://example.com/a?…”")
+        #expect(try entry(NavigateMethod.name, ["url": .string("https://example.com/"), "newTab": .bool(true)]).entry.action == "open")
+        let launch = try entry(LaunchMethod.name, ["app": .string("Browser"), "open": .array([.string(address), .string("/tmp/what?.txt")])], error: "no \(address)")
+        #expect(launch.entry.params?["open"]?.arrayValue?.compactMap(\.stringValue) == ["https://example.com/a?…", "/tmp/what?.txt"] && !launch.line.contains("hunter2"))
+    }
+
     @Test func anErrorAboutTheAgentOrTheWindowKeepsItsMessage() {
         let stopped = RPCError(code: RPCErrorCode.stoppedByUser, message: "The user stopped this agent.")
         let entry = Journal.entry(

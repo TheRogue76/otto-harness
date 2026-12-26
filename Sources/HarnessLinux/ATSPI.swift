@@ -88,7 +88,7 @@ struct ATSPIStates: Sendable, Equatable {
 
 /// The AT-SPI states the harness reads.
 enum ATSPIState: UInt64 {
-    case active = 1, checked = 4, collapsed = 5, defunct = 6, editable = 7, enabled = 8, expandable = 9, expanded = 10
+    case active = 1, busy = 3, checked = 4, collapsed = 5, defunct = 6, editable = 7, enabled = 8, expandable = 9, expanded = 10
     case focusable = 11, focused = 12, iconified = 15, modal = 16, multiLine = 17, pressed = 20, selectable = 22
     case selected = 23, sensitive = 24, showing = 25, singleLine = 26, visible = 30, indeterminate = 32
     case readOnly = 43, checkable = 41, hasPopup = 42, vertical = 29, managesDescendants = 31

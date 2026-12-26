@@ -68,6 +68,7 @@ struct LaunchWindowChoiceTests {
     @Test func aWindowWithAProfileInItsTitleIsTheOneWithTheRestOfIt() {
         let windows = [placed("Mail - Browser", focused: true), placed("News - Browser", focused: false)]
         #expect(Compositors.match(windows, pid: 7, title: "News - Browser - Work")?.title == "News - Browser")
+        #expect(Compositors.match(windows, pid: 7, title: "News - Browser (Private)")?.title == "News - Browser")
         #expect(Compositors.match(windows, pid: 7, title: "Other")?.title == "Mail - Browser")
     }
 }

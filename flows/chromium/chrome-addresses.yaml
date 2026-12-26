@@ -1,0 +1,40 @@
+name: Chrome's tabs go to addresses and open at them, and the front stays where it was
+app: test-chrome
+vars:
+  profile: /tmp/macos-harness-chrome-addresses
+  otto: otto-dev
+  pages: "file://${flow_dir}/pages"
+setup:
+  - shell: "case '${profile}' in /tmp/macos-harness-*) rm -rf '${profile}' && mkdir -p '${profile}';; *) exit 1;; esac"
+  - do: >-
+      launch new arg="--user-data-dir=${profile}" arg=--no-first-run
+      arg=--no-default-browser-check arg=--force-renderer-accessibility
+      arg="${pages}/outcomes.html"
+    app: Google Chrome
+    as: test-chrome
+  - wait heading "Outcomes" within 20
+  - do: launch activate
+    app: Harness Fixture
+steps:
+  - go ${pages}/typing.html
+  - expect webarea "macos-harness typing page" visible
+  - open ${pages}/outcomes.html
+  - expect heading "Outcomes" visible
+  - go ${pages}/rebuild.html in "macos-harness typing page"
+  - expect webarea "macos-harness rebuild page" visible
+  - shell: |
+      pid=$(pgrep -o -f -- '--user-data-dir=${profile}')
+      fails() { ! ${otto} do -a "$pid" "$2" > "${profile}/reply" 2>&1 && grep -q "$1" "${profile}/reply"; }
+      fails "didn't load: ERR_FILE_NOT_FOUND" "go ${pages}/no-such-page.html" || exit 1
+      fails "didn't load: ERR_FILE_NOT_FOUND" "go ${pages}/typing" || exit 2
+      fails "isn't opened" "go javascript:alert(1)" || exit 3
+      fails "a name and password" "go https://ada:secret@example.com/" || exit 4
+      test "$(${otto} do -a "$pid" tabs | grep -o ' tab "' | wc -l)" -eq 2 || exit 5
+      lsappinfo info -only name "$(lsappinfo front)" | grep -q 'Harness Fixture'
+teardown:
+  - do: quit
+    if_launched: true
+  - do: quit
+    app: Harness Fixture
+    if_launched: true
+  - shell: "case '${profile}' in /tmp/macos-harness-*) rm -rf '${profile}';; esac"

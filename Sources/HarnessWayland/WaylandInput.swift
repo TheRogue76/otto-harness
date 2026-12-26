@@ -157,7 +157,8 @@ public struct WaylandKeyboard: Sendable {
 }
 
 /// A keymap with one key per keysym it was asked for, the way `wtype` builds one, so any text
-/// types whatever the user's layout is.
+/// types whatever the user's layout is. Characters are only on keys that type one on a real
+/// keyboard, and keys such as Return where they are on it.
 public struct XKBKeymap: Sendable, Equatable {
     /// XKB's real modifier masks.
     public static let shift: UInt32 = 0x1
@@ -169,14 +170,41 @@ public struct XKBKeymap: Sendable, Equatable {
     /// Each keysym name's XKB keycode (evdev code plus 8).
     public let codes: [String: UInt32]
 
+    /// The XKB keycodes of the keys that type a character on a real keyboard, without the space bar.
+    private static let characterCodes: [UInt32] = [2...13, 16...27, 30...41, 43...53].flatMap { $0.map { $0 + 8 } }
+
+    /// The XKB keycodes of the keys that have a place of their own, by keysym name.
+    private static let ownCodes: [String: UInt32] = [
+        "Escape": 9, "BackSpace": 22, "Tab": 23, "Return": 36, "Control_L": 37, "Shift_L": 50, "Alt_L": 64, "U0020": 65, "Super_L": 133,
+    ]
+
+    /// `text` in pieces that each have a keymap of their own, which holds no more different
+    /// characters than there are keys for them.
+    public static func pieces(of text: String) -> [String] {
+        var (pieces, piece, held): ([String], String, Set<String>) = ([], "", [])
+        for character in text {
+            let key = keysym(for: character)
+            if ownCodes[key] == nil, !held.contains(key) {
+                if held.count == characterCodes.count {
+                    pieces.append(piece)
+                    (piece, held) = ("", [])
+                }
+                held.insert(key)
+            }
+            piece.append(character)
+        }
+        return piece.isEmpty ? pieces : pieces + [piece]
+    }
+
     public init(keys: [String]) {
         var seen: Set<String> = []
         let wanted = (["Shift_L", "Control_L", "Alt_L", "Super_L"] + keys).filter { seen.insert($0).inserted }
+        var free = Self.characterCodes[...]
         var codes: [String: UInt32] = [:]
         var keycodes: [String] = []
         var symbols: [String] = []
-        for (index, key) in wanted.prefix(240).enumerated() {
-            let code = UInt32(index + 9)
+        for key in wanted {
+            guard let code = Self.ownCodes[key] ?? free.popFirst() else { continue }
             codes[key] = code
             keycodes.append("    <K\(code)> = \(code);")
             symbols.append("    key <K\(code)> { [ \(key) ] };")

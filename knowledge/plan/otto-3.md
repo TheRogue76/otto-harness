@@ -1,8 +1,8 @@
 ---
 type: Decision
 title: "Otto 3.0: the decisions"
-description: "What the owner decided for 3.0 on 25 and 26 December 2026: the three-tool line API replaces the 24-tool MCP API and otto live with nothing from 2.x carried along, the old name goes, an action answers as soon as its own result is known, the live approval goes, the agents' feedback is taken in scope, browser tabs get Apple Events, and it ships as one major release; with the reasons."
-tags: [3.0, decisions, api, mcp, slim, replies, apple-events, feedback, release]
+description: "What the owner decided for 3.0 on 25 and 26 December 2026: the three-tool line API replaces the 24-tool MCP API and otto live with nothing from 2.x carried along, the old name goes, an action answers as soon as its own result is known, the live approval goes, the agents' feedback is taken in scope, a browser's tabs can be sent to an address and opened at one, and it ships as one major release; with the reasons."
+tags: [3.0, decisions, api, mcp, slim, replies, browsers, feedback, release]
 status: draft
 generated: { by: claude-code/claude-fable-5-2, at: 2026-12-26T01:00:00Z }
 sources:
@@ -22,7 +22,7 @@ action answers as soon as its own result is known and anything that
 reads waits for the window to settle, for every caller, so the modes
 and the approval that came with live mode go. The agents' feedback of
 December is fixed inside the same release, and a browser's tabs can be
-opened and navigated through Apple Events.
+opened and sent to an address.
 
 # Decided
 
@@ -115,14 +115,16 @@ Not taken: blurring numbers in screenshots (it protects nothing while
 policy file), waiting until the user is idle, and opening a window in a
 named browser profile.
 
-## Browser tabs through Apple Events
+## Browser tabs
 
-- **Taken**, for going to an address and opening a tab at one, though
-  Chrome brings itself to the front when it navigates: without them
-  Otto can't do either. They are verbs that take the front, and Otto
-  gives it back.
-- The system's permission prompt comes on first use, not at setup.
-- Chrome-family browsers and Safari, both in this release.
+- **Going to an address in a tab, and opening a tab at one**, are both in
+  3.0, for Chrome-family browsers and Safari.
+- They were decided with Apple Events, with the system's permission prompt
+  on first use.
+
+They are built on the address bar in place of Apple Events, because of what
+was [measured](/design/browser-addresses.md); that choice is the building
+sessions' and is the owner's to confirm.
 
 ## Launch
 
@@ -157,9 +159,12 @@ named browser profile.
   own work 14%, so the trips to the model are what cost, and an
   earlier reply is worth about 3% for a remote model. It costs nothing
   to give, and matters for a fast local one.
-- [Apple Events](/research/apple-events.md): what they add for a
-  browser's tabs, what the entitlement and the consent take, and why
-  they are not a faster path in general.
+- [Apple Events](/research/apple-events.md) and
+  [address bars in the background](/research/address-bars-in-the-background.md):
+  two ways to send a tab to an address. By Apple Event Chrome comes to the
+  front for 9 ms on every load, a key typed then goes to it, and macOS asks
+  for each browser. Through the address bar it stays where it is, no key was
+  lost, nothing is asked, and it takes about half the time.
 - The same head-to-head found that ending every acting reply with a
   listing gains nothing for a model that asks for the look itself and
   makes replies a third to a half longer, so the look stays something
