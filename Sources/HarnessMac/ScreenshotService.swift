@@ -17,7 +17,7 @@ public enum ScreenshotService {
         let (app, window) = try await TargetResolver.resolve(TargetResolver.target(params.target, holding: params.element))
         var notices = await Notices.collect(for: window.info)
         let space = window.space
-        let longest = Int(max(space.size.width, space.size.height).rounded())
+        let longest = Int(bounded: max(space.size.width, space.size.height).rounded())
         var visible: Rect?
         if let ref = params.element {
             let element = try Snapshotter.element(for: ref, app: app)
@@ -203,8 +203,8 @@ public enum ScreenshotService {
         if maxSize > 0, longest > CGFloat(maxSize) {
             scale = nativeScale * CGFloat(maxSize) / longest
         }
-        configuration.width = max(1, Int((frame.width * scale).rounded()))
-        configuration.height = max(1, Int((frame.height * scale).rounded()))
+        configuration.width = max(1, Int(bounded: (frame.width * scale).rounded()))
+        configuration.height = max(1, Int(bounded: (frame.height * scale).rounded()))
         return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
     }
 
@@ -223,8 +223,8 @@ public enum ScreenshotService {
     }
 
     static func resized(_ image: CGImage, by factor: CGFloat) -> CGImage? {
-        let width = max(1, Int((CGFloat(image.width) * factor).rounded()))
-        let height = max(1, Int((CGFloat(image.height) * factor).rounded()))
+        let width = max(1, Int(bounded: (CGFloat(image.width) * factor).rounded()))
+        let height = max(1, Int(bounded: (CGFloat(image.height) * factor).rounded()))
         guard let context = CGContext(
             data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
@@ -312,14 +312,14 @@ public enum ScreenshotService {
         while x - origin.x < visible.width {
             let pixel = (x - origin.x) * scale
             context.strokeLineSegments(between: [CGPoint(x: pixel, y: 0), CGPoint(x: pixel, y: CGFloat(height))])
-            label("\(Int(x))", at: CGPoint(x: pixel + 2, y: 2))
+            label("\(Int(bounded: x))", at: CGPoint(x: pixel + 2, y: 2))
             x += spacing
         }
         var y = (origin.y / spacing).rounded(.up) * spacing
         while y - origin.y < visible.height {
             let pixel = (y - origin.y) * scale
             context.strokeLineSegments(between: [CGPoint(x: 0, y: pixel), CGPoint(x: CGFloat(width), y: pixel)])
-            if y > 0 { label("\(Int(y))", at: CGPoint(x: 2, y: pixel + 2)) }
+            if y > 0 { label("\(Int(bounded: y))", at: CGPoint(x: 2, y: pixel + 2)) }
             y += spacing
         }
         return context.makeImage() ?? image

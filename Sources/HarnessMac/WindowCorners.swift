@@ -21,8 +21,8 @@ public enum WindowCorners {
         guard side >= 8 else { return nil }
         let configuration = SCStreamConfiguration()
         configuration.sourceRect = CGRect(x: 0, y: 0, width: side, height: side)
-        configuration.width = Int(side * scale)
-        configuration.height = Int(side * scale)
+        configuration.width = Int(bounded: side * scale)
+        configuration.height = Int(bounded: side * scale)
         configuration.showsCursor = false
         configuration.ignoreShadowsSingleWindow = true
         guard let image = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration) else {

@@ -73,10 +73,11 @@ public struct TreeShaper {
 
     public func shape(_ root: RawNode) -> Result {
         let counters = Counters()
-        var node = makeNode(root, visible: root.frame.map { $0.intersection(window) } ?? window)
+        let visible = root.frame.map { $0.visiblePart(in: window) } ?? window
+        var node = makeNode(root, visible: visible)
         counters.shown = 1
         counters.counted = 1
-        let clip = Self.clippingRoles.contains(root.role) ? (root.frame ?? window).intersection(window) : window
+        let clip = Self.clippingRoles.contains(root.role) ? visible ?? .null : window
         for child in root.children {
             let (nodes, omitted) = shape(child, clip: clip, depth: 1, inWindow: root.role == "AXWindow", counters: counters)
             node.children += nodes
@@ -201,7 +202,10 @@ public struct TreeShaper {
             && Self.meaningfulActions(raw.actions).isEmpty
     }
 
+    /// `raw` as a node without its children, its frame the part `visible` of it: none when there is
+    /// no such part or it isn't finite.
     package func makeNode(_ raw: RawNode, visible: CGRect?) -> UINode {
+        let visible = visible.flatMap { $0.isSane ? $0 : nil }
         let isText = raw.role == "AXStaticText"
         let value = raw.value == raw.placeholder && !isText ? nil : raw.value
         return UINode(

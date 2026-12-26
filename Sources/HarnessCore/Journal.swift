@@ -85,7 +85,7 @@ public actor Journal {
         var entry = JournalEntry(
             time: time, session: session, agent: caller.displayName, agentKey: caller.key, method: request.method,
             app: simulatorTarget(of: request) ?? result?["app"]?["name"]?.stringValue ?? PolicyEnforcer.targetApp(of: request),
-            window: (result?["window"]?["id"]?.numberValue ?? params?["target"]?["window"]?.numberValue).map { UInt32($0) },
+            window: (result?["window"]?["id"]?.numberValue ?? params?["target"]?["window"]?.numberValue).map { UInt32(bounded: $0) },
             via: result?["via"]?.stringValue, error: response.error, milliseconds: milliseconds
         )
         entry.selector = (params?["element"]).flatMap { try? $0.decode(as: ElementSelector.self) }
@@ -159,7 +159,7 @@ public actor Journal {
     package static func changeCount(in result: JSONValue?) -> Int {
         let listed = result?["changes"]?.arrayValue?.count ?? 0
         let more = result?["moreChanges"]?.numberValue ?? 0
-        return listed + Int(more)
+        return listed + Int(bounded: more)
     }
 
     /// The `sim:` target a request named, which is what a replay needs rather than Device Hub's name.

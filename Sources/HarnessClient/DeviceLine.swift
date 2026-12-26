@@ -123,7 +123,7 @@ public struct DeviceLine: Equatable, Sendable {
 
     private var statusBar: StatusBarOverrides? {
         guard !options.isEmpty else { return nil }
-        func whole(_ name: String) -> Int? { options[name].flatMap(Double.init).map { Int($0) } }
+        func whole(_ name: String) -> Int? { options[name].flatMap(Double.init).map { Int(bounded: $0) } }
         return StatusBarOverrides(
             time: options["time"], batteryLevel: whole("battery"), batteryState: options["battery-state"]?.lowercased(), wifiBars: whole("wifi"),
             cellularBars: whole("cellular"), dataNetwork: options["network"], operatorName: options["carrier"]

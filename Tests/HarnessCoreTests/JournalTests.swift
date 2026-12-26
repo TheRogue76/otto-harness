@@ -27,6 +27,20 @@ private let pressed = RPCResponse(id: 1, result: .object([
 ]))
 
 struct JournalTests {
+    @Test func aNumberThatFitsNoWindowOrCountIsKeptInRange() {
+        for (id, more) in [(1e20, 1e300), (-5, -1e300), (7.9, 2)] {
+            let response = RPCResponse(id: 1, result: .object([
+                "window": .object(["id": .number(id)]), "changes": .array([]), "moreChanges": .number(more), "shownCount": .number(more),
+            ]))
+            let entry = Journal.entry(for: act("press", value: nil), response: response, caller: caller, session: "s", milliseconds: 1, at: Date())
+            #expect(entry.window == UInt32(bounded: id) && entry.changes == Int(bounded: more))
+            for method in [ActMethod.name, SnapshotMethod.name] {
+                let activity = ActivityDescriber.entry(for: RPCRequest(id: 1, method: method, params: nil), response: response, agentKey: "k", agentName: "Codex")
+                #expect(activity?.windowID == UInt32(bounded: id))
+            }
+        }
+    }
+
     @Test func typedTextIsNeverRecorded() throws {
         let entry = Journal.entry(
             for: act("type", value: "my secret phrase"), response: pressed, caller: caller, session: "s", milliseconds: 12, at: Date()

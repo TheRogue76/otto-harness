@@ -257,7 +257,7 @@ public enum FlowParser {
             )
         }
         flow.platforms = try platforms(resolved["platforms"], "platforms")
-        flow.minimumMacOS = try number(resolved["min_macos"], "min_macos").map { Int($0) }
+        flow.minimumMacOS = try number(resolved["min_macos"], "min_macos").map { Int(bounded: $0) }
         flow.skipIfRunning = try strings(resolved["skip_if_running"], "skip_if_running")
         flow.setup = try steps(resolved["setup"], phase: "setup", flowApp: flow.app)
         flow.steps = try steps(resolved["steps"], phase: "steps", flowApp: flow.app)
@@ -383,7 +383,7 @@ public enum FlowParser {
         let value = map[name] as Any
         var step = try action(name, value)
         if let app = try string(map["app"], "app", optional: true) { step.app = app }
-        if name != "window", let window = try number(map["window"], "window") { step.window = UInt32(window) }
+        if name != "window", let window = try number(map["window"], "window") { step.window = UInt32(bounded: window) }
         if let condition = map["only_if"] {
             guard let selector = try selectorIfAny(try mapping(condition, "only_if", allowed: selectorKeys)) else {
                 throw FlowError("`only_if` needs an element: `text`, `role` or `id`")
@@ -456,7 +456,7 @@ public enum FlowParser {
             let (selector, map) = try selected(value, name, extra: extra)
             let action = ElementAction(rawValue: name)!
             var step = FlowStep(
-                action: .act(action, selector, value: nil, count: try number(map["count"], "count").map { Int($0) } ?? 1, real: false),
+                action: .act(action, selector, value: nil, count: try number(map["count"], "count").map { Int(bounded: $0) } ?? 1, real: false),
                 summary: "\(name) \(describe(selector))"
             )
             try target(map, into: &step)
@@ -561,7 +561,7 @@ public enum FlowParser {
             }
             let (to, toPoint) = try place(map["to"], "to")
             let toApp = try string(toMap["app"], "app", optional: true)
-            let toWindow = try number(toMap["window"], "window").map { UInt32($0) }
+            let toWindow = try number(toMap["window"], "window").map { UInt32(bounded: $0) }
             let elsewhere = [toApp, toWindow.map { "window \($0)" }].compactMap { $0 }.joined(separator: " ")
             var step = FlowStep(
                 action: .pointer(PointerStep(
@@ -593,9 +593,9 @@ public enum FlowParser {
             )
             let collect = CollectStep(
                 item: selector, within: try string(map["within"], "within", optional: true), key: try string(map["key"], "key", optional: true),
-                max: try number(map["max"], "max").map { Int($0) } ?? 50, until: try string(map["until"], "until", optional: true),
+                max: try number(map["max"], "max").map { Int(bounded: $0) } ?? 50, until: try string(map["until"], "until", optional: true),
                 maxSeconds: try number(map["max_seconds"], "max_seconds") ?? 45, continuing: try bool(map["continue"], "continue") ?? false,
-                count: try number(map["count"], "count").map { Int($0) }, first: try string(map["first"], "first", optional: true),
+                count: try number(map["count"], "count").map { Int(bounded: $0) }, first: try string(map["first"], "first", optional: true),
                 last: try string(map["last"], "last", optional: true)
             )
             var step = FlowStep(
@@ -610,7 +610,7 @@ public enum FlowParser {
                 value: try string(map["value"], "value", optional: true),
                 enabled: try bool(map["enabled"], "enabled"), focused: try bool(map["focused"], "focused"),
                 selected: try bool(map["selected"], "selected"), checked: try bool(map["checked"], "checked"),
-                visible: try bool(map["visible"], "visible"), count: try number(map["count"], "count").map { Int($0) }, gone: try bool(map["gone"], "gone") ?? false
+                visible: try bool(map["visible"], "visible"), count: try number(map["count"], "count").map { Int(bounded: $0) }, gone: try bool(map["gone"], "gone") ?? false
             )
             var step = FlowStep(
                 action: .expect(selector, expectation, timeout: try number(map["timeout"], "timeout") ?? 5),
@@ -712,7 +712,7 @@ public enum FlowParser {
             }
             return button
         }
-        let overrides = StatusBarOverrides(time: try string(map["time"], "time", optional: true), batteryLevel: try number(map["battery"], "battery").map { Int($0) })
+        let overrides = StatusBarOverrides(time: try string(map["time"], "time", optional: true), batteryLevel: try number(map["battery"], "battery").map { Int(bounded: $0) })
         let params = SimulatorMethod.Params(
             action: action, device: try string(map["device"], "device", optional: true),
             bundleIdentifier: try string(map["bundle_id"], "bundle_id", optional: true), path: try string(map["path"], "path", optional: true),
@@ -746,7 +746,7 @@ public enum FlowParser {
             }
             return button
         }
-        let overrides = StatusBarOverrides(time: try string(map["time"], "time", optional: true), batteryLevel: try number(map["battery"], "battery").map { Int($0) })
+        let overrides = StatusBarOverrides(time: try string(map["time"], "time", optional: true), batteryLevel: try number(map["battery"], "battery").map { Int(bounded: $0) })
         let params = AndroidMethod.Params(
             action: action, device: try string(map["device"], "device", optional: true),
             package: try string(map["package"], "package", optional: true), path: try string(map["path"], "path", optional: true),
@@ -809,7 +809,7 @@ public enum FlowParser {
 
     static func target(_ map: [String: Any], into step: inout FlowStep) throws {
         if let app = try string(map["app"], "app", optional: true) { step.app = app }
-        if let window = try number(map["window"], "window") { step.window = UInt32(window) }
+        if let window = try number(map["window"], "window") { step.window = UInt32(bounded: window) }
     }
 
     static func windowAction(_ name: String) throws -> WindowActionMethod.Action {
@@ -824,7 +824,7 @@ public enum FlowParser {
         case let text as String: text
         case let flag as Bool: flag ? "true" : "false"
         case let number as Int: String(number)
-        case let number as Double: number == number.rounded() ? String(Int(number)) : String(number)
+        case let number as Double: number.short
         default: String(describing: value)
         }
     }
@@ -872,7 +872,7 @@ public enum FlowParser {
 
     static func describePlace(_ selector: ElementSelector?, _ point: Point?) -> String {
         if let selector { return describe(selector) }
-        if let point { return "(\(Int(point.x)), \(Int(point.y)))" }
+        if let point { return "(\(Int(bounded: point.x)), \(Int(bounded: point.y)))" }
         return "?"
     }
 

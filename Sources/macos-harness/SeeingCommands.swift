@@ -298,7 +298,7 @@ struct Screenshot: ParsableCommand {
             let unit = result.window.android != nil ? "screen pixel" : result.window.simulator != nil ? "simulator point" : "point"
             var lines = ["\(url.path)", "\(result.width)x\(result.height) px, scale \(result.scale) px per \(unit), window \(result.window.id) \"\(result.window.title)\""]
             if let crop = result.crop {
-                lines.append("cropped to window-relative (\(Int(crop.x)),\(Int(crop.y)) \(Int(crop.width))x\(Int(crop.height)))")
+                lines.append("cropped to window-relative (\(Int(bounded: crop.x)),\(Int(bounded: crop.y)) \(Int(bounded: crop.width))x\(Int(bounded: crop.height)))")
             }
             if !result.labeledRefs.isEmpty {
                 lines.append("labeled \(result.labeledRefs.count) elements: \(result.labeledRefs.prefix(40).joined(separator: " "))\(result.labeledRefs.count > 40 ? " …" : "")")

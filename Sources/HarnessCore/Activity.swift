@@ -98,7 +98,7 @@ public enum ActivityDescriber {
             if let root = params?["root"]?.stringValue {
                 summary = "expanded \(root) in \(app ?? "an app")"
             } else {
-                let shown = result?["shownCount"]?.numberValue.map { " · \(Int($0)) elements" } ?? ""
+                let shown = result?["shownCount"]?.numberValue.map { " · \(Int(bounded: $0)) elements" } ?? ""
                 summary = "read \(app ?? "an app")\(shown)"
             }
             kind = "reading"
@@ -191,7 +191,7 @@ public enum ActivityDescriber {
         return ActivityEntry(
             date: date, agentKey: agentKey, agentName: agentName, method: request.method,
             summary: failed ? "\(summary) (failed)" : summary, kind: failed ? "failed" : kind, app: app,
-            windowID: window?["id"]?.numberValue.map { UInt32($0) },
+            windowID: window?["id"]?.numberValue.map { UInt32(bounded: $0) },
             windowFrame: window?["frame"].flatMap { try? $0.decode(as: Rect.self) },
             failed: failed,
             isAction: isAction,

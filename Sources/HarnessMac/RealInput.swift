@@ -482,7 +482,7 @@ final class RealInputSession {
     /// macOS hid behind « where the ones it shows are drawn.
     func checkTarget(_ point: CGPoint, doing verb: String = "clicked", menuExtra: Bool = false) throws {
         guard NSScreen.screens.contains(where: { Self.cgFrame(of: $0).contains(point) }) else {
-            throw RPCError(code: RPCErrorCode.failed, message: "(\(Int(point.x)), \(Int(point.y))) isn't on any screen.")
+            throw RPCError(code: RPCErrorCode.failed, message: "(\(Int(bounded: point.x)), \(Int(bounded: point.y))) isn't on any screen.")
         }
         if let info = window?.info { try Self.checkShown(point, in: info, doing: verb) }
         if menuExtra, Self.inMenuBar(point) { return }
@@ -492,7 +492,7 @@ final class RealInputSession {
            let hit, AXUIElementGetPid(hit, &pid) == .success, pid != getpid() {
             if pid == app.pid { return }
             let name = NSRunningApplication(processIdentifier: pid)?.localizedName ?? "another app"
-            throw RPCError(code: RPCErrorCode.failed, message: "(\(Int(point.x)), \(Int(point.y))) is covered by \(name), so nothing was \(verb).")
+            throw RPCError(code: RPCErrorCode.failed, message: "(\(Int(bounded: point.x)), \(Int(bounded: point.y))) is covered by \(name), so nothing was \(verb).")
         }
         let windows = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]) ?? []
         for window in windows {
@@ -503,9 +503,9 @@ final class RealInputSession {
             guard rect.contains(point) else { continue }
             if owner == app.pid { return }
             let name = window[kCGWindowOwnerName as String] as? String ?? "another app"
-            throw RPCError(code: RPCErrorCode.failed, message: "(\(Int(point.x)), \(Int(point.y))) is covered by \(name), so nothing was \(verb).")
+            throw RPCError(code: RPCErrorCode.failed, message: "(\(Int(bounded: point.x)), \(Int(bounded: point.y))) is covered by \(name), so nothing was \(verb).")
         }
-        throw RPCError(code: RPCErrorCode.failed, message: "No window of \(app.name) is under (\(Int(point.x)), \(Int(point.y))).")
+        throw RPCError(code: RPCErrorCode.failed, message: "No window of \(app.name) is under (\(Int(bounded: point.x)), \(Int(bounded: point.y))).")
     }
 
     /// Throws unless `point` is on a screen and the window under it is the drop window, so a drop
@@ -526,7 +526,7 @@ final class RealInputSession {
         guard isHiddenOnOtherDisplay(
             point, window: window.frame.cgRect, screens: NSScreen.screens.map(cgFrame), separateSpaces: NSScreen.screensHaveSeparateSpaces
         ) else { return }
-        let x = Int((point.x - window.frame.x).rounded())
+        let x = Int(bounded: (point.x - window.frame.x).rounded())
         let y = Int((point.y - window.frame.y).rounded())
         throw RPCError(
             code: RPCErrorCode.failed,
@@ -548,7 +548,7 @@ final class RealInputSession {
     static func dropRefusal(
         at point: CGPoint, onScreen: Bool, hit: WindowHit?, destination: WindowInfo, source: WindowInfo?, actor: AppRef
     ) -> String? {
-        let x = Int((point.x - destination.frame.x).rounded())
+        let x = Int(bounded: (point.x - destination.frame.x).rounded())
         let y = Int((point.y - destination.frame.y).rounded())
         let place = "The drop point (\(x), \(y)) in \(destination.name(besides: actor))"
         guard onScreen else { return "\(place) isn't on any screen, so nothing was dragged." }
@@ -681,7 +681,7 @@ final class RealInputSession {
         buttonDown = (.left, start)
         dragStart = start
         try await pause(max(hold, 0.05))
-        let steps = max(12, Int(duration / 0.016))
+        let steps = max(12, Int(bounded: duration / 0.016))
         for step in 1...steps {
             let t = Double(step) / Double(steps)
             let eased = t * t * (3 - 2 * t)
@@ -711,11 +711,11 @@ final class RealInputSession {
         if let drop { try checkDrop(point, on: drop) } else { try checkTarget(point, doing: "scrolled") }
         move(to: point)
         try await pause(0.05)
-        let steps = max(1, Int(max(abs(dx), abs(dy)) / 40))
-        for _ in 0..<steps {
+        let steps = BackgroundClick.wheelSteps(dx: dx, dy: dy)
+        for step in steps {
             let event = CGEvent(
                 scrollWheelEvent2Source: source, units: .pixel, wheelCount: 2,
-                wheel1: Int32(dy / Double(steps)), wheel2: Int32(dx / Double(steps)), wheel3: 0
+                wheel1: step.dy, wheel2: step.dx, wheel3: 0
             )
             event?.location = point
             event?.post(tap: .cghidEventTap)

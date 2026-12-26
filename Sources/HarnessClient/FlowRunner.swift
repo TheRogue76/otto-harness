@@ -534,7 +534,7 @@ public final class FlowRunner {
     }
 
     static func seconds(_ value: Double) -> String {
-        value == value.rounded() ? "\(Int(value)) s" : "\(value.fixed(1)) s"
+        value == value.rounded() ? "\(value.short) s" : "\(value.fixed(1)) s"
     }
 
     /// The effect a step shows for its result: the result's own, or for a helper that judges none,
