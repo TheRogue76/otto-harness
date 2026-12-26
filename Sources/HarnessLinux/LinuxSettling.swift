@@ -111,15 +111,12 @@ extension LinuxDesktop {
             return focus == .effect && look.nodes.map { Look.signature($0.ref, $0.node) } != nodes.map { Look.signature($0.ref, $0.node) }
         }
 
-        /// Whether `look` shows an effect outside the acted-on element other than controls that
-        /// turned disabled. What the element itself holds doesn't say that whatever follows from it
-        /// has come, and an app that checks a text disables its button until it has.
+        /// Whether `look` shows something that follows from the action (see `Settle.hasConsequence`),
+        /// or another window that opened or closed.
         func hasConsequence(in look: Look, focus: FocusMeaning) -> Bool {
             if focus == .effect { return hasEffect(in: look, focus: focus) }
             let own = own.union(look.tree.map { Self.refs(of: acted, in: $0, place: place) } ?? [])
-            return hasOtherWindows(look) || LinuxDesktop.hasConsequence(
-                before: nodes.filter { !own.contains($0.ref) }, after: look.nodes.filter { !own.contains($0.ref) }
-            )
+            return hasOtherWindows(look) || Settle.hasConsequence(before: nodes, after: look.nodes, besides: own)
         }
 
         /// Puts what `look` shows into `result`: what changed in the window, the windows that opened
@@ -139,11 +136,6 @@ extension LinuxDesktop {
             guard let path = AppWindows.movedFocus(before: windows, after: look.windows, acted: place.window.path) else { return nil }
             return await focusMove(to: path, items: look.items, place: place)
         }
-    }
-
-    /// Whether `after` shows an effect since `before` other than elements that turned disabled.
-    static func hasConsequence(before: [(ref: String, node: UINode)], after: [(ref: String, node: UINode)]) -> Bool {
-        Settle.hasConsequence(before: before, after: after)
     }
 
     /// Waits for the window to settle after an action, puts what changed into `result` and returns
@@ -267,20 +259,12 @@ extension LinuxDesktop {
         }
     }
 
-    /// The same, with `read` giving what the window shows. What is disabled is looked for again
-    /// after every change even when the action before has shown an effect, since that may have been
-    /// only the start of a check. When the user stops the agent it ends soon, as that counts as a
-    /// change.
+    /// The same, with `read` giving what the window shows. When the user stops the agent it ends
+    /// soon, as that counts as a change.
     static func lookingAgain<Found>(
         context: ActionContext, read: () async -> [String]?, _ find: () async throws -> Found
     ) async throws -> Found {
-        var unsettled = context.unsettled
-        do {
-            return try await find()
-        } catch let error as RPCError where unsettled != nil && canStillCome(error) {
-            if error.code == RPCErrorCode.disabled { unsettled?.hasShown = false }
-        }
-        return try await Stillness.lookingAgain(after: unsettled, canStillCome: canStillCome) {
+        try await Stillness.lookingAgain(after: context.unsettled, canStillCome: canStillCome) {
             await context.shouldAbort() ? [] : await read()
         } find: {
             if await context.shouldAbort() { throw stoppedBefore }
