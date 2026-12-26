@@ -207,21 +207,6 @@ struct CursorTrailTests {
     }
 }
 
-struct UserTypingTests {
-    private let start = Date(timeIntervalSinceReferenceDate: 1000)
-
-    @Test func aKeyPressedDuringTheStepIsTheUsers() {
-        #expect(RealInput.typedByUser(keyDown: start.addingTimeInterval(0.4), after: start, lastPosted: .distantPast))
-        #expect(RealInput.typedByUser(keyDown: start.addingTimeInterval(0.4), after: start, lastPosted: start.addingTimeInterval(0.1)))
-    }
-
-    @Test func keysFromBeforeTheStepOrPostedByTheHarnessArent() {
-        #expect(!RealInput.typedByUser(keyDown: start.addingTimeInterval(-0.5), after: start, lastPosted: .distantPast))
-        #expect(!RealInput.typedByUser(keyDown: start.addingTimeInterval(0.32), after: start, lastPosted: start.addingTimeInterval(0.3)))
-        #expect(!RealInput.typedByUser(keyDown: start.addingTimeInterval(0.5), after: start, lastPosted: start.addingTimeInterval(0.3)))
-    }
-}
-
 struct SecondDisplayTests {
     private let screens = [CGRect(x: 0, y: 0, width: 1728, height: 1117), CGRect(x: 1728, y: 0, width: 2560, height: 1440)]
 

@@ -120,21 +120,27 @@ enum LinuxLists {
         return .content(height: box.height)
     }
 
-    /// `node` as the notice about a partial list measures it: a list's frame is the part of the
-    /// window it fills, blank below its last row, so it is given its rows' frame, and a grid's rows
-    /// are put beside its headers. A list on a page that reaches past `page`, the part of the window
-    /// the page takes, keeps its frame: that is as high as all of its items, made or not.
-    static func measured(_ node: RawNode, page: CGRect?) -> RawNode {
+    /// `node` with the rows of its grids, which GTK 4 keeps in a list of their own, put beside the
+    /// headers.
+    static func rowsBesideHeaders(_ node: RawNode) -> RawNode {
         var node = node
-        let page = node.role == "AXWebArea" ? node.frame : page
-        node.children = node.children.map { measured($0, page: page) }
+        node.children = node.children.map(rowsBesideHeaders)
         if ["AXTable", "AXOutline"].contains(node.role) {
             node.children = node.children.flatMap { $0.role == "AXList" ? $0.children : [$0] }
         }
-        guard ["AXTable", "AXOutline", "AXList"].contains(node.role), let frame = node.frame, page.map({ $0.contains(frame) }) ?? true else { return node }
-        let frames = node.children.compactMap(\.frame).filter { !$0.isEmpty }
-        node.frame = frames.dropFirst().reduce(frames.first) { $0?.union($1) } ?? frame
         return node
+    }
+
+    /// How high all the items of a list in `node` are together, made or not, by the list's key, for
+    /// those whose frame says so: the ones on a web page that reach past `page`, the part of the
+    /// window the page takes. Any other's frame is only the part of the window it fills.
+    static func contentHeights(in node: RawNode, page: CGRect?) -> [AnyHashable: CGFloat] {
+        let page = node.role == "AXWebArea" ? node.frame : page
+        var heights = node.children.reduce(into: [:]) { $0.merge(contentHeights(in: $1, page: page)) { first, _ in first } }
+        if ["AXTable", "AXOutline", "AXList"].contains(node.role), let key = node.key, let frame = node.frame, let page, !page.contains(frame) {
+            heights[key] = frame.height
+        }
+        return heights
     }
 
     /// The scroll pane `pane` as an element around the list at `path`, with one child when the list
@@ -254,16 +260,15 @@ enum LinuxLists {
 extension LinuxDesktop {
     /// The toolkit an app says it is made with, in small letters.
     static func toolkit(of place: Place) async -> String {
-        let name = try? await place.connection.property(place.app.bus, ATSPI.root, "org.a11y.atspi.Application", "ToolkitName", timeout: ATSPI.timeout)
-        return name?.string?.lowercased() ?? ""
+        await toolkit(on: place.app.bus, place.connection).lowercased()
     }
 
     /// Where an element is in its window now; nil when it's gone.
     static func extents(of path: String, in place: Place) async -> CGRect? {
-        let box = try? await place.connection.call(
-            place.app.bus, path, "org.a11y.atspi.Component", "GetExtents", [.uint32(1)], timeout: ATSPI.timeout
-        ).first?.fields?.compactMap(\.int)
-        return box.flatMap { $0.count == 4 ? CGRect(x: $0[0], y: $0[1], width: $0[2], height: $0[3]) : nil }
+        let isApart = !place.places.apart([path], in: place.items).isEmpty
+        let coordinates = isApart ? WindowPlaces.window : place.places.coordinates
+        return await box(of: path, bus: place.app.bus, coordinates: coordinates, on: place.connection)
+            .map { place.places.place($0, isApart: isApart) }
     }
 
     /// A GTK scroll bar as it stands; nil when it doesn't say.
@@ -301,6 +306,9 @@ extension LinuxDesktop {
         if case .page(let area)? = (raw.key?.base as? ATSPIKey).map({ LinuxLists.scroller(around: $0.path, in: place.items) }) {
             page = await extents(of: area.path, in: place)
         }
-        return ListHint.notice(for: LinuxLists.measured(raw, page: page), around: around) { LinuxLists.known(of: $0, heights: heights) }
+        let contentHeights = LinuxLists.contentHeights(in: raw, page: page)
+        return ListHint.notice(for: LinuxLists.rowsBesideHeaders(raw), around: around, scroller: { LinuxLists.known(of: $0, heights: heights) }) {
+            $0.key.flatMap { contentHeights[$0] }
+        }
     }
 }

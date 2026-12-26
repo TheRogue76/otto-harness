@@ -76,6 +76,17 @@ struct PolicyTests {
         #expect(PolicyEnforcer.dropApp(of: drag(into: "NoSuchVault", action: "click")) == nil)
     }
 
+    @Test func actingFoundOutLateIsRefusedLikeAnyOther() async throws {
+        let path = NSTemporaryDirectory() + "policy-\(UUID().uuidString).yaml"
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        try "read_only: [NoSuchMailer]\n".write(toFile: path, atomically: true, encoding: .utf8)
+        let store = PolicyStore(path: path)
+        #expect(await PolicyEnforcer.refusalToAct(in: "NoSuchMailer", store: store)?.code == RPCErrorCode.blockedByPolicy)
+        #expect(await PolicyEnforcer.refusalToAct(in: "NoSuchViewer", store: store) == nil)
+        let launch = RPCRequest(id: 1, method: LaunchMethod.name, params: .object(["app": .string("NoSuchMailer")]))
+        #expect(await PolicyEnforcer.refusal(for: launch, store: store) == nil)
+    }
+
     @Test func storeRereadsTheFileAndReportsErrors() throws {
         let path = NSTemporaryDirectory() + "policy-\(UUID().uuidString).yaml"
         defer { try? FileManager.default.removeItem(atPath: path) }

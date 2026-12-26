@@ -12,8 +12,8 @@ import Musl
 /// Starting apps the way a desktop does: with no signals blocked or ignored, in their own process
 /// group, with nothing open but `/dev/null` for their standard streams.
 enum Spawn {
-    /// Starts `executable` and returns its pid; a thread collects it when it exits.
-    static func app(_ executable: String, arguments: [String], environment: [String: String]) throws -> pid_t {
+    /// Starts `executable` and returns its process.
+    static func app(_ executable: String, arguments: [String], environment: [String: String]) throws -> SpawnedProcess {
         var attributes = posix_spawnattr_t()
         unsafe posix_spawnattr_init(&attributes)
         defer { unsafe posix_spawnattr_destroy(&attributes) }
@@ -45,12 +45,7 @@ enum Spawn {
         guard status == 0 else {
             throw NSError(domain: NSPOSIXErrorDomain, code: Int(status), userInfo: [NSLocalizedDescriptionKey: unsafe String(cString: strerror(status))])
         }
-        let child = pid
-        Thread.detachNewThread {
-            var result: Int32 = 0
-            while unsafe waitpid(child, &result, 0) < 0, errno == EINTR {}
-        }
-        return pid
+        return SpawnedProcess(pid: pid)
     }
 
     /// Starts a tool with a clean signal mask, its standard input from `stdin` (or `/dev/null`),
@@ -124,21 +119,40 @@ enum Spawn {
     }
 }
 
-/// A process `Spawn.process` started, collected by a thread when it exits.
+/// A process `Spawn` started, collected by a thread when it exits.
 final class SpawnedProcess: Sendable {
     let pid: pid_t
-    private let exited = Mutex(false)
+    private let ended = Mutex<Int32?>(nil)
 
     init(pid: pid_t) {
         self.pid = pid
         Thread.detachNewThread { [self] in
             var result: Int32 = 0
             while unsafe waitpid(pid, &result, 0) < 0, errno == EINTR {}
-            exited.withLock { $0 = true }
+            ended.withLock { $0 = Self.exitCode(ofStatus: result) }
         }
     }
 
-    var isRunning: Bool { exited.withLock { !$0 } }
+    var isRunning: Bool { exitCode == nil }
+
+    /// What the process ended with, as a shell gives it: its own code, or 128 and the number of the
+    /// signal that ended it; nil while it runs.
+    var exitCode: Int32? { ended.withLock { $0 } }
+
+    /// The exit code in a status from `waitpid`.
+    static func exitCode(ofStatus status: Int32) -> Int32 {
+        let signal = status & 0x7f
+        return signal == 0 ? (status >> 8) & 0xff : 128 + signal
+    }
+
+    /// Ends the process and those it started, for one that `Spawn.app` started, and kills them when
+    /// they are still there after 2 s.
+    func end() async {
+        for number in [SIGTERM, SIGKILL] where isRunning {
+            kill(-pid, number)
+            _ = await wait(timeout: .seconds(2))
+        }
+    }
 
     func signal(_ number: Int32) {
         if isRunning { kill(pid, number) }

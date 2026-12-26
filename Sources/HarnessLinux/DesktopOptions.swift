@@ -157,11 +157,7 @@ actor DesktopOptions: OptionControl {
     }
 
     private func frame(of path: String) async -> CGRect? {
-        let reply = try? await element.connection.call(
-            element.bus, path, LinuxDesktop.Element.component, "GetExtents", [.uint32(1)], timeout: ATSPI.timeout
-        )
-        guard let box = reply?.first?.fields?.compactMap(\.int), box.count == 4 else { return nil }
-        return CGRect(x: box[0], y: box[1], width: box[2], height: box[3])
+        await LinuxDesktop.box(of: path, bus: element.bus, on: element.connection)
     }
 
     /// `items` as options, without the ones that have no text; those that have neither a name nor a

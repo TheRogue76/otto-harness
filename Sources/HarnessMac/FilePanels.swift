@@ -160,7 +160,7 @@ enum FilePanels {
 
     /// Makes the window that had the app's keys before have them again, and `raising` puts it back
     /// above the app's others, where the real keyboard needed another in front.
-    private static func giveKeysBack(to window: UInt32, of app: AppRef, raising: Bool) {
+    static func giveKeysBack(to window: UInt32, of app: AppRef, raising: Bool) {
         guard let had = (try? WindowService.windows(of: app))?.first(where: { $0.info.id == window }) else { return }
         if raising { AX.perform(had.element, "AXRaise") }
         AX.set(had.element, "AXMain", kCFBooleanTrue)

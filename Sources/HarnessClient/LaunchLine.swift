@@ -57,10 +57,11 @@ public struct LaunchLine: Equatable, Sendable {
 
     /// Starts `app`, or opens the line's files and addresses with it, in the window `window` names
     /// when it is running, and gives what came of it and the app it is now. `running` is what a
-    /// running copy answers to, when that isn't `app`, such as for one given by its path. A line that asks for nothing more leaves an
-    /// app with a window alone and asks a running one with none to open one. `sending` is called
-    /// before the request that launches, which isn't safe to send twice. A path that isn't whole
-    /// starts from `directory`.
+    /// running copy answers to, when that isn't `app`, such as for one given by its path. For a line
+    /// that asks for nothing more the helper leaves an app with a window alone, asks a running one
+    /// with none to open one, and starts one that is closing afresh. `sending` is called before the
+    /// request that launches, which isn't safe to send twice. A path that isn't whole starts from
+    /// `directory`.
     func run(
         app: String, running: String? = nil, window: String?, directory: String? = nil, on connection: any HarnessCalling, sending: () -> Void = {}
     ) throws -> Launched {
@@ -73,7 +74,6 @@ public struct LaunchLine: Equatable, Sendable {
         do {
             windows = try connection.call(WindowsMethod.self, .init(app: running)).windows
         } catch let error as RPCError where newInstance || MCPTools.isNotRunning(error) {}
-        if isPlain, let window = windows?.first { return Launched(reply: "already running", app: window.app) }
         let opensIn: UInt32? = try open.isEmpty || newInstance ? nil : windows.flatMap { windows in
             try window.map { try UInt32($0) ?? WindowTitles.id(of: $0, in: windows, app: app) }
         }

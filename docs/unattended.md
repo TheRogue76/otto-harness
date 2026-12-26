@@ -62,7 +62,8 @@ settings.
 - **Covered Chrome and Electron windows** are throttled, so their pages and trees can lag
   or stop updating, unless the app was started with
   `--disable-backgrounding-occluded-windows`. `launch` adds it when it starts the app; a
-  browser you opened yourself doesn't have it.
+  browser you opened yourself doesn't have it, and a `coveredPage` notice says when it
+  matters.
 - **Covered Mac apps are slowed by App Nap** from about half a minute after they start:
   everything an agent does in one then takes about half as long again. `launch` starts
   Mac apps with App Nap off for that run, which lasts until the app quits; an app you

@@ -111,15 +111,12 @@ extension LinuxDesktop {
             return focus == .effect && look.nodes.map { Look.signature($0.ref, $0.node) } != nodes.map { Look.signature($0.ref, $0.node) }
         }
 
-        /// Whether `look` shows an effect outside the acted-on element other than controls that
-        /// turned disabled. What the element itself holds doesn't say that whatever follows from it
-        /// has come, and an app that checks a text disables its button until it has.
+        /// Whether `look` shows something that follows from the action (see `Settle.hasConsequence`),
+        /// or another window that opened or closed.
         func hasConsequence(in look: Look, focus: FocusMeaning) -> Bool {
             if focus == .effect { return hasEffect(in: look, focus: focus) }
             let own = own.union(look.tree.map { Self.refs(of: acted, in: $0, place: place) } ?? [])
-            return hasOtherWindows(look) || LinuxDesktop.hasConsequence(
-                before: nodes.filter { !own.contains($0.ref) }, after: look.nodes.filter { !own.contains($0.ref) }
-            )
+            return hasOtherWindows(look) || Settle.hasConsequence(before: nodes, after: look.nodes, besides: own)
         }
 
         /// Puts what `look` shows into `result`: what changed in the window, the windows that opened
@@ -139,11 +136,6 @@ extension LinuxDesktop {
             guard let path = AppWindows.movedFocus(before: windows, after: look.windows, acted: place.window.path) else { return nil }
             return await focusMove(to: path, items: look.items, place: place)
         }
-    }
-
-    /// Whether `after` shows an effect since `before` other than elements that turned disabled.
-    static func hasConsequence(before: [(ref: String, node: UINode)], after: [(ref: String, node: UINode)]) -> Bool {
-        Settle.hasConsequence(before: before, after: after)
     }
 
     /// Waits for the window to settle after an action, puts what changed into `result` and returns
@@ -209,6 +201,7 @@ extension LinuxDesktop {
         }
         await portal.end()
         wait?.markSettled()
+        if let latest { await BrowserWatch.shared.acted(in: place.info.id, showing: showingTab(in: place.window.path, of: place.app, items: latest.items)) }
         guard let latest else { return nil }
         result.settledMilliseconds = milliseconds(since: started)
         await baseline.report(latest, in: &result)
@@ -267,20 +260,12 @@ extension LinuxDesktop {
         }
     }
 
-    /// The same, with `read` giving what the window shows. What is disabled is looked for again
-    /// after every change even when the action before has shown an effect, since that may have been
-    /// only the start of a check. When the user stops the agent it ends soon, as that counts as a
-    /// change.
+    /// The same, with `read` giving what the window shows. When the user stops the agent it ends
+    /// soon, as that counts as a change.
     static func lookingAgain<Found>(
         context: ActionContext, read: () async -> [String]?, _ find: () async throws -> Found
     ) async throws -> Found {
-        var unsettled = context.unsettled
-        do {
-            return try await find()
-        } catch let error as RPCError where unsettled != nil && canStillCome(error) {
-            if error.code == RPCErrorCode.disabled { unsettled?.hasShown = false }
-        }
-        return try await Stillness.lookingAgain(after: unsettled, canStillCome: canStillCome) {
+        try await Stillness.lookingAgain(after: context.unsettled, canStillCome: canStillCome) {
             await context.shouldAbort() ? [] : await read()
         } find: {
             if await context.shouldAbort() { throw stoppedBefore }
@@ -319,7 +304,7 @@ extension LinuxDesktop {
     /// can't be read.
     private static func reading(of target: Target) async -> [String]? {
         do {
-            let place = try await place(target)
+            let place = try await place(target, isTelling: false)
             let windows = AppWindows.shown(place.items, bus: place.app.bus).sorted().map { "window \($0)" }
             return places(of: try await tree(of: place, limit: 8000)) + windows
         } catch let error as RPCError where error.code == RPCErrorCode.notFound {
@@ -346,7 +331,7 @@ extension LinuxDesktop {
     /// the compositor can't give them, or could only after asking the user.
     static func untilPixelsHoldStill(_ target: Target, limit: Duration) async {
         guard let compositor = await Compositors.current(), await LinuxPermissions.canCaptureUnasked(compositor),
-              let placed = try? await place(target).placed else { return }
+              let placed = try? await place(target, isTelling: false).placed else { return }
         _ = await Stillness.reached(every: .milliseconds(150), limit: limit) { try? await compositor.capture(placed).png }
     }
 
@@ -357,10 +342,10 @@ extension LinuxDesktop {
             throw RPCError(code: RPCErrorCode.invalidParams, message: "Say what is to go: a ref, a label in double quotes or an identifier.")
         }
         let started = ContinuousClock.now
-        let window = try await place(params.target).info
+        let window = try await place(params.target, isTelling: false).info
         let isStill = await untilStill(params.target, limit: .seconds(params.timeout))
         if isStill { await untilPixelsHoldStill(params.target, limit: .seconds(1)) }
-        let now = try? await place(params.target).info
+        let now = try? await place(params.target, isTelling: false).info
         return WaitMethod.Result(satisfied: isStill, node: nil, window: now ?? window, milliseconds: milliseconds(since: started))
     }
 }

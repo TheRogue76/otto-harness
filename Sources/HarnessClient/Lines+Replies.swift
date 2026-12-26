@@ -215,9 +215,11 @@ extension Lines {
         "\(tab.ref) tab \(Render.quote(tab.label ?? "untitled", limit: 80, escaped: true))" + (tab.selected == true ? " selected" : "")
     }
 
-    /// The reply to `tabs`: each tab, then the address of the page showing.
+    /// The reply to `tabs`: each tab, then the address of the page showing and the window's profile.
     static func tabs(_ result: TabsMethod.Result) -> String {
-        (result.tabs.map(tab) + [result.url.map { "showing \($0)" }].compactMap(\.self)).joined(separator: " | ")
+        let showing = result.url.map { "showing \($0)" }
+        let profile = result.profile.map { "profile \(Render.quote($0, limit: 80, escaped: true))" }
+        return (result.tabs.map(tab) + [showing, profile].compactMap(\.self)).joined(separator: " | ")
     }
 
     /// The tab of `tabs` that `title` means: the one with exactly that title, else, unless it has to

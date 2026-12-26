@@ -7,7 +7,7 @@ import Synchronization
 /// Chromium, Chrome and Electron apps build their accessibility tree only when asked. On Linux
 /// there's no per-app request, as macOS's `AXManualAccessibility` is: `launch` passes
 /// `--force-renderer-accessibility`, and for an app already running without a tree, the helper
-/// either says how to relaunch it or, when the user allowed it, turns AT-SPI's screen reader
+/// either says how to work without one or, when the user allowed it, turns AT-SPI's screen reader
 /// flag on for a moment, which makes it build one that stays.
 enum HiddenTrees {
     static let flag = "--force-renderer-accessibility"
@@ -39,8 +39,14 @@ enum HiddenTrees {
     /// Whether a running process is Chromium or Electron.
     static func isChromium(pid: Int32) -> Bool {
         guard let path = try? FileManager.default.destinationOfSymbolicLink(atPath: "/proc/\(pid)/exe") else { return false }
-        return isChromium(executable: path)
+        if let known = engines.withLock({ $0[path] }) { return known }
+        let found = isChromium(executable: path)
+        engines.withLock { $0[path] = found }
+        return found
     }
+
+    /// Whether each program looked at is Chromium or Electron, by its path.
+    private static let engines = Mutex<[String: Bool]>([:])
 
     /// The arguments a launch adds for an app, and the notice that says so.
     static func launchArguments(for executable: String, given: [String]) -> ([String], Notice?) {
@@ -48,29 +54,93 @@ enum HiddenTrees {
         return ([flag], Notice(kind: "treeEnabled", message: "Started with \(flag), so its accessibility tree is on."))
     }
 
-    /// Makes sure a Chromium app's window has its tree before it's read, returning the app's items
-    /// read again when the tree came on, and a notice for the agent.
+    /// Whether a process with these arguments was started so that it gives its tree; Chrome puts all
+    /// of its own in one, with spaces between them.
+    static func givesTree(_ arguments: [String]) -> Bool {
+        arguments.contains { argument in
+            argument.split(separator: " ").contains { $0 == flag || $0.hasPrefix(flag + "=") }
+        }
+    }
+
+    /// What a look at a window says of its tree.
+    enum Finding: Equatable {
+        /// It has one, or is of an app that isn't Chromium.
+        case fine
+        /// It has none so far, and there's nothing to say of that.
+        case bare
+        /// It has none: the notice that says so.
+        case missing(Notice)
+        /// It came on now, because it was asked for.
+        case switchedOn(Notice)
+    }
+
+    /// Whether `window` has fewer elements than one of Chromium's with a tree, shown or not.
+    static func isBare(_ window: ATSPIItem, in items: [ATSPIItem]) -> Bool {
+        if items.count < threshold { return true }
+        guard items.contains(where: { AppWindows.isWindow($0) && $0.path != window.path }) else { return false }
+        return ATSPI.below(window.path, in: ATSPI.children(of: items)).count + 1 < threshold
+    }
+
+    /// Looks whether `window` of a Chromium app has its tree before it is read, waiting a moment for
+    /// one that has just appeared: what it found, and the app's items read again when the tree came.
     static func prepare(
         _ app: ATSPIApp, window: ATSPIItem, items: [ATSPIItem], on connection: DBusConnection,
         environment: [String: String] = ProcessInfo.processInfo.environment
-    ) async -> (items: [ATSPIItem]?, notice: Notice?) {
-        guard let pid = app.pid, ATSPITree.select(items, from: window.path, limit: threshold).count < threshold,
-              isChromium(pid: pid) else { return (nil, nil) }
+    ) async -> (items: [ATSPIItem]?, finding: Finding) {
+        let id = LinuxDesktop.windowID(bus: app.bus, path: window.path)
+        guard items.count < threshold || app.pid.map(isChromium(pid:)) == true, isBare(window, in: items) else {
+            watch.withLock { $0.saw(window: id, of: app.bus) }
+            return (nil, .fine)
+        }
+        guard ATSPIRoles.ax(window.role, states: window.states)?.subrole != "AXDialog", let pid = app.pid, isChromium(pid: pid),
+              !givesTree(LinuxProcesses().arguments(of: pid)) else { return (nil, .bare) }
         let name = LinuxDesktop.displayName(app)
-        let first = tried.withLock { $0.insert(pid).inserted }
-        guard HarnessProduct.environmentValue("GLOBAL_ACCESSIBILITY", in: environment) == "1" else {
-            return (nil, Notice(
-                kind: "treeHidden",
-                message: "\(name) builds its accessibility tree only when asked, and on Linux that's at launch: quit it and start it with launch, which adds \(flag). Or let the harness switch it on for apps already running by setting \(allowGlobalVariable)=1 for the helper; GNOME then announces \"Screen reader on\" and \"off\" each time."
-            ))
+        let hasGiven = watch.withLock { $0.hasGiven(app.bus) }
+        let mayAsk = !hasGiven && HarnessProduct.environmentValue("GLOBAL_ACCESSIBILITY", in: environment) == "1"
+        var step = watch.withLock { $0.next(window: id, of: app.bus) }
+        if case .wait(let patience) = step {
+            let asks = mayAsk && tried.withLock { $0.insert(pid).inserted }
+            let came = asks ? await pulse(app, window: window, on: connection) : await grown(window, of: app, within: patience, on: connection)
+            if let came {
+                watch.withLock { $0.saw(window: id, of: app.bus) }
+                return (came, asks ? .switchedOn(Notice(
+                    kind: "treeEnabled",
+                    message: "Switched on \(name)'s accessibility tree by turning AT-SPI's screen reader flag on for a moment (GNOME announces it); it's off again."
+                )) : .fine)
+            }
+            step = watch.withLock { $0.next(window: id, of: app.bus) }
         }
-        guard first, let grown = await pulse(app, window: window, on: connection) else {
-            return (nil, Notice(kind: "treeHidden", message: "\(name)'s accessibility tree didn't come on; quit it and start it with launch, which adds \(flag)."))
+        guard step == .say else { return (nil, .bare) }
+        return (nil, .missing(Notice(
+            kind: "treeHidden", message: missing(of: name, isBrowser: LinuxBrowser.engine(of: pid) != nil, hasGiven: hasGiven, wasAsked: mayAsk)
+        )))
+    }
+
+    /// What is said of a window that stays without a tree: of an app that has given one before, or
+    /// that wasn't started so that it does; `wasAsked` when the screen reader flag didn't bring it.
+    static func missing(of name: String, isBrowser: Bool, hasGiven: Bool, wasAsked: Bool = false) -> String {
+        if hasGiven {
+            return "\(name)'s window shows no elements: it may be blank or still loading. Look again in a moment, or work from pictures and find ocr."
         }
-        return (grown, Notice(
-            kind: "treeEnabled",
-            message: "Switched on \(name)'s accessibility tree by turning AT-SPI's screen reader flag on for a moment (GNOME announces it); it's off again."
-        ))
+        let asked = wasAsked ? " Turning AT-SPI's screen reader flag on for a moment didn't bring it." : ""
+        if isBrowser {
+            return "\(name) gives accessibility nothing of its window, because it was started without \(flag).\(asked) launch <url> still opens an address in it. For the rest work from pictures and find ocr, or use a browser of your own: launch new arg=--user-data-dir=<a new folder>."
+        }
+        return "\(name) gives accessibility nothing of its window, and does only when started with \(flag).\(asked) Ask the user whether it may be quit and started again with launch, which adds that, or work from pictures and find ocr."
+    }
+
+    private static let watch = Mutex(TreeWatch())
+
+    /// The app's items once `window` has its tree; nil when it has none after `patience`.
+    private static func grown(
+        _ window: ATSPIItem, of app: ATSPIApp, within patience: Duration, on connection: DBusConnection
+    ) async -> [ATSPIItem]? {
+        let deadline = ContinuousClock.now + patience
+        while ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(100))
+            if let items = try? await ATSPI.items(of: app.bus, on: connection), !isBare(window, in: items) { return items }
+        }
+        return nil
     }
 
     /// Turns the screen reader flag on, waits up to 3 s for the window's tree to grow, and turns
@@ -91,11 +161,53 @@ enum HiddenTrees {
         while Date() < deadline, grown == nil {
             try? await Task.sleep(for: .milliseconds(300))
             if let items = try? await ATSPI.items(of: app.bus, on: connection),
-               ATSPITree.select(items, from: window.path, limit: threshold).count >= threshold {
+               !isBare(window, in: items) {
                 grown = items
             }
         }
         if !wasOn { await set(false) }
         return grown
+    }
+}
+
+/// Tells a window whose app gives no tree from one that is only loading, by how long it has been
+/// without one.
+struct TreeWatch {
+    /// What to do about a window without a tree.
+    enum Step: Equatable {
+        /// Nothing yet.
+        case fine
+        /// Wait up to this long for it.
+        case wait(Duration)
+        /// Say that it isn't given.
+        case say
+    }
+
+    /// How long a window must have been without a tree before that is said.
+    static let lasting = Duration.seconds(2)
+    /// How long to wait for the tree of a window whose app has given one before.
+    static let brief = Duration.milliseconds(500)
+
+    private var given: Set<String> = []
+    private var bareSince: [UInt32: ContinuousClock.Instant] = [:]
+
+    /// Whether the app on `bus` has given a tree.
+    func hasGiven(_ bus: String) -> Bool { given.contains(bus) }
+
+    /// Notes that `window` of the app on `bus` has its tree.
+    mutating func saw(window: UInt32, of bus: String) {
+        if given.count > 200 { given = [] }
+        given.insert(bus)
+        bareSince[window] = nil
+    }
+
+    /// What to do about `window` of the app on `bus`, seen without a tree.
+    mutating func next(window: UInt32, of bus: String, now: ContinuousClock.Instant = .now) -> Step {
+        guard let since = bareSince[window] else {
+            if bareSince.count > 200 { bareSince = [:] }
+            bareSince[window] = now
+            return .wait(given.contains(bus) ? Self.brief : Self.lasting)
+        }
+        return now - since >= Self.lasting ? .say : .fine
     }
 }

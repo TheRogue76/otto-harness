@@ -85,7 +85,7 @@ package enum TableText {
         guard count > 0 else { return nil }
         return Notice(
             kind: "rowsOutOfView",
-            message: "Tables show only their rows on screen; \(count) more are scrolled out of view. read <ref> on a table gives its columns and every row."
+            message: "Tables show only their rows on screen; \(count) more are scrolled out of view. read <ref> on a table gives them all."
         )
     }
 

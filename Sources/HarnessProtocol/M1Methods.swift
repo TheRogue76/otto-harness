@@ -286,11 +286,14 @@ public enum TabsMethod: RPCMethod {
         public var tabs: [UINode]
         /// The address of the page showing, when the browser gives it.
         public var url: String?
+        /// The browser profile the window belongs to, when the browser names it.
+        public var profile: String?
 
-        public init(window: WindowInfo, tabs: [UINode], url: String?) {
+        public init(window: WindowInfo, tabs: [UINode], url: String?, profile: String? = nil) {
             self.window = window
             self.tabs = tabs
             self.url = url
+            self.profile = profile
         }
     }
 }

@@ -166,6 +166,7 @@ extension LinuxDesktop {
         if isMenu || (node.role == "AXComboBox" && !element.item.interfaces.contains(Element.editableText)) {
             return try await choose(value, in: element, node: node, place: place, context: context)
         }
+        if !value.isEmpty { try await FormattedEditor.check(element.item, name: element.name, in: place) }
         let before = isSecure ? nil : await element.heldValue()
         try await element.setText(value)
         guard !isSecure else { return Setting() }

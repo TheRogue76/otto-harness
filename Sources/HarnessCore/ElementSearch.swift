@@ -70,16 +70,36 @@ public enum ElementSearch {
         selector.text != nil && selector.role?.lowercased() != "window"
     }
 
-    /// The browser page in a window's tree: its first `AXWebArea`, outside which a browser keeps
-    /// its toolbar, tabs and address bar; nil in other windows.
+    /// Whether `address` is of something a Chromium browser draws as a page of its own around the
+    /// one showing, such as the address bar's suggestions (`chrome://omnibox-popup.top-chrome`).
+    public static func isBrowsersOwn(address: String?) -> Bool {
+        guard let address, let host = URL(string: address)?.host else { return false }
+        return host.hasSuffix(".top-chrome") || host.hasPrefix("omnibox-popup")
+    }
+
+    /// The browser page in a window's tree: its first `AXWebArea` that isn't one of the browser's
+    /// own around it, outside which a browser keeps its toolbar, tabs and address bar; nil in other
+    /// windows.
     public static func page(in root: RawNode) -> RawNode? {
         var queue = [root]
         while !queue.isEmpty {
             let node = queue.removeFirst()
-            if node.role == "AXWebArea" { return node }
+            if node.role == "AXWebArea" {
+                if !isBrowsersOwn(address: node.url) { return node }
+                continue
+            }
             queue += node.children
         }
         return nil
+    }
+
+    /// The profile a browser's window belongs to, as `browser` puts it at the end of the window's
+    /// title when it has several: `Inbox - Google Chrome - Work`; nil when the title names none.
+    public static func profile(inTitle title: String, of browser: String) -> String? {
+        let plain = title.replacingOccurrences(of: " – ", with: " - ")
+        guard let name = plain.range(of: " - \(browser) - ", options: .backwards) else { return nil }
+        let profile = plain[name.upperBound...].trimmingCharacters(in: .whitespaces)
+        return profile.isEmpty ? nil : profile
     }
 
     /// A browser window's tabs in order: its tab buttons (`AXRadioButton` with subrole
@@ -148,7 +168,7 @@ public enum ElementSearch {
                 hits.append(Hit(raw: node, path: path, visible: visible, row: text(of: row, around: node)))
             }
             let childClip = node.role == "AXScrollArea" ? (node.frame?.intersection(clip) ?? clip) : clip
-            let name = node.role == "AXWindow" ? nil : node.label.map { "\(node.role.dropFirst(2).lowercased()) \"\($0.prefix(40))\"" }
+            let name = node.role == "AXWindow" || node.label == root.label ? nil : node.label.map { "\(node.role.dropFirst(2).lowercased()) \"\($0.prefix(40))\"" }
             for child in node.children {
                 visit(child, path: name.map { path + [$0] } ?? path, clip: childClip, row: TableText.isRow(node) ? node : row)
             }

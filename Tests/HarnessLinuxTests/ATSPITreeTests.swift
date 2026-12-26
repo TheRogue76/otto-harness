@@ -59,7 +59,7 @@ struct ATSPITreeTests {
     @Test func leavesOutActionsThatOnlyPassAClickOn() {
         #expect(ATSPIRoles.actions(["doDefault", "showContextMenu"]) == ["AXShowMenu"])
         #expect(ATSPIRoles.actions(["clickAncestor", "SetFocus", ";;"]).isEmpty)
-        #expect(!ATSPIRoles.isNamed("") && !ATSPIRoles.isNamed(";;") && ATSPIRoles.isNamed("Click"))
+        #expect(!ATSPIRoles.isNamed("") && !ATSPIRoles.isNamed(";;") && !ATSPIRoles.isNamed("A;") && ATSPIRoles.isNamed("Click"))
     }
 
     @Test func aPressIsTheActionThatMeansOne() {

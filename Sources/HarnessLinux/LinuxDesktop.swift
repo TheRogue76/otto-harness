@@ -23,6 +23,8 @@ public enum LinuxDesktop {
         var notices: [Notice] = []
         /// Where the compositor shows the window, when the harness can ask it.
         var placed: CompositorWindow?
+        /// How the places its app gives become places in the window.
+        var places = WindowPlaces.asGiven
 
         /// The window in its own coordinates, which elements' frames use.
         var frame: CGRect { CGRect(x: 0, y: 0, width: info.frame.width, height: info.frame.height) }
@@ -65,7 +67,8 @@ public enum LinuxDesktop {
         for (app, items) in zip(apps, windows) {
             for item in items {
                 let placed = Compositors.match(placements, pid: app.pid, title: item.name)
-                infos.append(await info(item, app: app, on: connection, placed: placed))
+                let box = placed == nil ? await box(of: item.path, bus: app.bus, on: connection) : nil
+                infos.append(info(item, app: app, box: box, placed: placed))
             }
         }
         return WindowsMethod.Result(windows: infos)
@@ -76,7 +79,7 @@ public enum LinuxDesktop {
         let place = try await place(params.target)
         let start = try params.root.map { try path(for: $0, in: place) } ?? place.window.path
         guard let (raw, count) = await ATSPITree.read(
-            place.items, bus: place.app.bus, from: start, on: place.connection, limit: max(params.maxNodes * 8, 2000)
+            place.items, bus: place.app.bus, from: start, places: place.places, on: place.connection, limit: max(params.maxNodes * 8, 2000)
         ) else {
             throw RPCError(code: RPCErrorCode.failed, message: "\(place.ref.name)'s window has no elements to show.")
         }
@@ -165,7 +168,9 @@ public enum LinuxDesktop {
             if purpose == .acting, !(await isAttached(path, in: place)) {
                 throw RPCError(code: RPCErrorCode.failed, message: RefAdvice.gone(ref, in: place.ref.name))
             }
-            guard let (node, _) = await ATSPITree.read(place.items, bus: place.app.bus, from: path, on: place.connection, limit: 8000) else {
+            guard let (node, _) = await ATSPITree.read(
+                place.items, bus: place.app.bus, from: path, places: place.places, on: place.connection, limit: 8000
+            ) else {
                 throw RPCError(code: RPCErrorCode.failed, message: "\(ref) is no longer in \(place.ref.name); look again.")
             }
             return node
@@ -197,7 +202,8 @@ public enum LinuxDesktop {
     /// what is scrolled out of view.
     static func tree(of place: Place, from start: String? = nil, limit: Int, outOfView: Bool = false) async throws -> RawNode {
         guard let (raw, _) = await ATSPITree.read(
-            place.items, bus: place.app.bus, from: start ?? place.window.path, on: place.connection, limit: limit, outOfView: outOfView
+            place.items, bus: place.app.bus, from: start ?? place.window.path, places: place.places, on: place.connection,
+            limit: limit, outOfView: outOfView
         ) else {
             throw RPCError(code: RPCErrorCode.failed, message: "\(place.ref.name)'s window has no elements.")
         }
@@ -245,8 +251,10 @@ public enum LinuxDesktop {
             : "\(ref) was from \(name) (pid \(owner)), which has quit; look again."
     }
 
-    /// The app and window a target names, with the app's tree.
-    static func place(_ target: Target) async throws -> Place {
+    /// The app and window a target names, with the app's tree and the notices the session being
+    /// answered is due there; without `isTelling`, for whoever can't pass them on, it has none and
+    /// they stay due.
+    static func place(_ target: Target, isTelling: Bool = true) async throws -> Place {
         let connection = try await ATSPIBus.shared.connection()
         let app = try pick(target.app, from: try await ATSPI.apps(on: connection))
         let items = try await ATSPI.items(of: app.bus, on: connection)
@@ -267,28 +275,56 @@ public enum LinuxDesktop {
                 for await entry in group { kept.append(entry) }
                 return kept.sorted { $0.0 < $1.0 }.compactMap(\.1)
             }
-            guard let chosen = showing.first(where: { $0.states.contains(.active) }) ?? showing.first(where: { $0.states.contains(.modal) })
-                ?? showing.first ?? windows.first(where: { $0.states.contains(.active) }) ?? windows.first else {
+            guard let chosen = await focused(among: showing, of: app) ?? showing.first(where: { $0.states.contains(.active) }) ?? showing.first(where: { $0.states.contains(.modal) })
+                ?? showing.first(where: { !$0.name.isEmpty }) ?? showing.first ?? windows.first(where: { $0.states.contains(.active) }) ?? windows.first else {
                 throw RPCError(code: RPCErrorCode.notFound, message: "\(ref.name) has no windows open.")
             }
             window = chosen
         }
         let placed = await Compositors.placed(pid: app.pid, title: window.name)
-        let info = await info(window, app: app, on: connection, placed: placed)
+        let box = await box(of: window.path, bus: app.bus, on: connection)
+        let info = info(window, app: app, box: box, placed: placed)
         if let placed { WindowMarks.remember(info.id, as: placed) }
-        let (grown, notice) = await HiddenTrees.prepare(app, window: window, items: items, on: connection)
+        let (grown, finding) = await HiddenTrees.prepare(app, window: window, items: items, on: connection)
+        let notice = await due(in: window, id: info.id, of: app, items: grown ?? items, finding: finding, isTelling: isTelling)
+        let places = await places(in: window, box: box, placed: placed, items: grown ?? items, bus: app.bus, on: connection)
         return Place(
             app: app, ref: ref, window: window, info: info, items: grown ?? items, connection: connection,
-            notices: notice.map { [$0] } ?? [], placed: placed
+            notices: notice.map { [$0] } ?? [], placed: placed, places: places
         )
+    }
+
+    /// The one of a Chromium app's several `windows` that the compositor gives the focus, whatever
+    /// they say of themselves; nil when it tells none, and for other apps.
+    private static func focused(among windows: [ATSPIItem], of app: ATSPIApp) async -> ATSPIItem? {
+        guard windows.count > 1, let pid = app.pid, HiddenTrees.isChromium(pid: pid),
+              let placed = try? await Compositors.current()?.windows().first(where: { $0.pid == pid && $0.focused && !$0.minimized }) else { return nil }
+        let named = windows.filter { Compositors.isTitle($0.name, of: placed) }
+        return named.count == 1 ? named[0] : nil
+    }
+
+    /// The notice the session being answered is due for `window`, looked at as `finding` says, before
+    /// it is read or acted in; nil without `isTelling`, when it stays due.
+    private static func due(
+        in window: ATSPIItem, id: UInt32, of app: ATSPIApp, items: [ATSPIItem], finding: HiddenTrees.Finding, isTelling: Bool
+    ) async -> Notice? {
+        guard isTelling else {
+            if case .switchedOn(let notice) = finding { await BrowserWatch.shared.keep(notice, in: id) }
+            return nil
+        }
+        return await BrowserWatch.shared.due(in: id, finding: finding, tab: showingTab(in: window.path, of: app, items: items))
+    }
+
+    /// The tab a browser shows in the window at `window`; nil for an app that is no browser.
+    static func showingTab(in window: String, of app: ATSPIApp, items: [ATSPIItem]) -> BrowserWatch.Tab? {
+        guard let pid = app.pid, LinuxBrowser.engine(of: pid) != nil else { return nil }
+        return BrowserWatch.showingTab(in: window, of: items)
     }
 
     /// Whether a window has a size; a GTK window that was hidden can linger in the tree at 0×0.
     static func hasArea(_ window: ATSPIItem, bus: String, on connection: DBusConnection) async -> Bool {
-        guard let box = try? await connection.call(
-            bus, window.path, "org.a11y.atspi.Component", "GetExtents", [.uint32(1)], timeout: ATSPI.timeout
-        ).first?.fields?.compactMap(\.int), box.count == 4 else { return true }
-        return box[2] > 0 && box[3] > 0
+        guard let box = await box(of: window.path, bus: bus, on: connection) else { return true }
+        return box.width > 0 && box.height > 0
     }
 
     /// The app a query names: a pid, or a name matched against the app's name, its last
@@ -344,11 +380,9 @@ public enum LinuxDesktop {
         return hash
     }
 
-    static func info(_ window: ATSPIItem, app: ATSPIApp, on connection: DBusConnection, placed: CompositorWindow? = nil) async -> WindowInfo {
-        let box = try? await connection.call(
-            app.bus, window.path, "org.a11y.atspi.Component", "GetExtents", [.uint32(1)], timeout: ATSPI.timeout
-        ).first?.fields?.compactMap(\.int)
-        let size = box.flatMap { $0.count == 4 ? (width: Double($0[2]), height: Double($0[3])) : nil } ?? (width: 0, height: 0)
+    /// A window as the harness lists it, where the compositor shows it, or else as large as its
+    /// app's `box` for it.
+    static func info(_ window: ATSPIItem, app: ATSPIApp, box: CGRect?, placed: CompositorWindow?) -> WindowInfo {
         let role = ATSPIRoles.ax(window.role, states: window.states)
         if let placed {
             return WindowInfo(
@@ -361,7 +395,7 @@ public enum LinuxDesktop {
         }
         return WindowInfo(
             id: windowID(bus: app.bus, path: window.path), app: ref(of: app),
-            title: window.name, frame: Rect(x: 0, y: 0, width: size.width, height: size.height),
+            title: window.name, frame: Rect(x: 0, y: 0, width: Double(box?.width ?? 0), height: Double(box?.height ?? 0)),
             onScreen: window.states.contains(.showing), minimized: window.states.contains(.iconified),
             focused: window.states.contains(.active), main: window.states.contains(.active), subrole: role?.subrole,
             hasSheet: false

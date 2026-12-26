@@ -24,10 +24,19 @@ struct CompositorWindow: Sendable, Equatable {
     /// The window with the title bar and borders the compositor draws round it, when it draws
     /// them; markers go round this.
     var outer: CGRect?
+    /// All the app draws of the window, with the shadow and the invisible border it may have round
+    /// `frame`, when the compositor says.
+    var surface: CGRect?
     var minimized = false
     var floating = false
     /// Whether it's full screen, when the compositor says.
     var fullscreen: Bool?
+
+    /// The rectangle a compositor wrote as `[x, y, width, height]`; nil for anything else.
+    static func rect(_ value: Any?) -> CGRect? {
+        guard let values = value as? [NSNumber], values.count == 4 else { return nil }
+        return CGRect(x: values[0].doubleValue, y: values[1].doubleValue, width: values[2].doubleValue, height: values[3].doubleValue)
+    }
 }
 
 /// A change to a window that only the compositor can make.
@@ -308,13 +317,20 @@ enum Compositors {
         )
     }
 
-    /// The compositor window an AT-SPI window is: the app's only window, the one with its title,
-    /// the focused one, one whose title holds the other's, or the app's only window of a usable
-    /// size when the others are popups and tooltips.
+    /// Whether `title`, which an app gives one of its windows, is that of `window`, also with a
+    /// browser's profile after it, which the compositor isn't told.
+    static func isTitle(_ title: String, of window: CompositorWindow) -> Bool {
+        title == window.title || !window.title.isEmpty && title.hasPrefix(window.title + " - ")
+    }
+
+    /// The compositor window an AT-SPI window is: the app's only window, the one with its title as
+    /// `isTitle` goes, the focused one, one whose title holds the other's, or the app's only window
+    /// of a usable size when the others are popups and tooltips.
     static func match(_ windows: [CompositorWindow], pid: Int32?, title: String) -> CompositorWindow? {
         let mine = windows.filter { pid != nil && $0.pid == pid }
         if mine.count == 1 { return mine[0] }
-        if let found = mine.first(where: { $0.title == title }) ?? mine.first(where: \.focused) { return found }
+        let named = mine.filter { isTitle(title, of: $0) }.max { $0.title.count < $1.title.count }
+        if let found = mine.first(where: { $0.title == title }) ?? named ?? mine.first(where: \.focused) { return found }
         if !title.isEmpty, let found = mine.first(where: { !$0.title.isEmpty && ($0.title.contains(title) || title.contains($0.title)) }) {
             return found
         }

@@ -532,7 +532,12 @@ private func count(_ requests: Requests, _ method: String) -> Int {
         let requests = Requests()
         let run = try await serve([call("do", ["app": "Fixture", "lines": "launch\nlook\n: launch"])], requests)
         #expect(run.answers.map(text) == [["= already running", listing, "= already running"].joined(separator: "\n")])
-        #expect(count(requests, LaunchMethod.name) == 0)
+        #expect(requests.params(LaunchMethod.self).allSatisfy { $0 == LaunchMethod.Params(app: "Fixture", openWindow: true) })
+    }
+
+    @Test func launchForAnAppThatWasClosingStartsIt() async throws {
+        let run = try await serve([call("do", ["app": "Closing", "lines": "launch"])])
+        #expect(run.answers.map(text) == [#"= launched; window "Fixture""#])
     }
 
     @Test func aFailedLaunchStopsTheLinesBehindIt() async throws {

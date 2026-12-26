@@ -7,12 +7,12 @@ extension LinuxDesktop {
     /// `tabs` on a desktop app: a browser window's tabs in order, read again until two reads give
     /// the same, for at most a second, and the address of the page showing.
     public static func tabs(_ params: TabsMethod.Params) async throws -> TabsMethod.Result {
-        var place = try await place(params.target)
+        var place = try await place(params.target, isTelling: false)
         var raw = try await tree(of: place, limit: 8000)
         for _ in 0..<4 {
             try await Task.sleep(for: .milliseconds(250))
             let before = state(of: ElementSearch.tabs(in: raw))
-            place = try await self.place(params.target)
+            place = try await self.place(params.target, isTelling: false)
             raw = try await tree(of: place, limit: 8000)
             if state(of: ElementSearch.tabs(in: raw)) == before { break }
         }
@@ -30,12 +30,28 @@ extension LinuxDesktop {
             node.children = []
             return node
         }
-        return TabsMethod.Result(window: place.info, tabs: tabs, url: await address(of: ElementSearch.page(in: raw), in: place))
+        return TabsMethod.Result(
+            window: place.info, tabs: tabs, url: await pageAddress(in: raw, of: place),
+            profile: ElementSearch.profile(inTitle: place.info.title, of: place.ref.name)
+        )
     }
 
     /// What tells one read of a window's tabs from another: their titles, and which one shows.
     private static func state(of tabs: [RawNode]) -> [String] {
         tabs.map { "\(ElementSearch.isSelected(tab: $0)) \($0.label ?? "")" }
+    }
+
+    /// The address of the page showing in a browser window's tree, not that of one the browser draws
+    /// itself, such as the address bar's suggestions.
+    private static func pageAddress(in root: RawNode, of place: Place) async -> String? {
+        var level = [root]
+        while !level.isEmpty {
+            for page in level where page.role == "AXWebArea" {
+                if let address = await address(of: page, in: place), !ElementSearch.isBrowsersOwn(address: address) { return address }
+            }
+            level = level.filter { $0.role != "AXWebArea" }.flatMap(\.children)
+        }
+        return nil
     }
 
     /// The address of a web page, which Firefox names `DocURL` and Chromium `URI`.

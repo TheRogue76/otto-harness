@@ -965,17 +965,69 @@ the API facts behind it, checked on macOS 27 with the installed layouts
   likely what two rare traps on a connection's thread were in December 2026.
   It reads them with `read(2)` now; the same reads gave nothing wrong 20
   million times.
-- **Browsers' places are off by an invisible border, not corrected yet.** On
-  Wayland, Chrome counts 10 points and Firefox 20, right and down, for a
-  window border that isn't drawn when the window is tiled. AT-SPI's window
-  coordinates have it, the picture doesn't. Measured in December 2026 in
-  Sway, with a page that says where a click landed: a real click aimed at
-  130,115 landed at 140,125 in Chrome and 150,135 in Firefox. So a real click
-  on something small misses. Firefox's window element gives the border as its
-  own origin, 20,20, and Chrome's says 0,0. In KWin, Firefox's places agreed
-  with the picture, Chrome's were off by as much as in Sway, and GTK 4's
-  looked about 12 off in a floating window, by text recognition only. GNOME
-  wasn't measured.
+- **AT-SPI's window coordinates don't start where the window does.** On
+  Wayland many apps draw a shadow and an invisible border round their window
+  and count from the edge of that; the compositor's frame and the picture
+  start inside it, so real clicks, element pictures and labels were off, by
+  10 to 26 points across and 10 to 23 down. `WindowPlaces` finds where the
+  window starts whenever a window is looked up, and every place read through
+  AT-SPI is moved by that; recognised text never needed it. Measured in
+  December 2026 (Chrome 159, Firefox 161, GTK 3.24.52 and 4.22.4, Qt 6.10.2)
+  with a solid box compared in the picture with what the app says of it, in
+  Sway, KWin 6.6 and GNOME Shell 50, and in Sway with real clicks, which now
+  land on the point aimed at. What was found:
+
+  | App | Its window element | Off, tiled in Sway | Off, floating | Off, maximised |
+  | --- | --- | --- | --- | --- |
+  | Chrome | starts at 0,0, as large as all it draws | 10,10 | 12,10 (KWin 16,10) | 0,0 |
+  | Firefox | as large as the window, starts at the border | 20,20 | 26,23 | 0,0 |
+  | GTK 3 with a header bar | starts at 0,0, as large as all it draws | 20,20 | 26,23 | 0,0 |
+  | GTK 4 | the window itself | 0,0 | 0,0 | 0,0 |
+  | Qt, title bar from the compositor | the window itself | 0,0 | 0,0 | 0,0 |
+  | Qt on GNOME, drawing its own title bar | only what is below the title bar | - | -1,-39 | 0,-38 |
+
+  Where the window starts comes from the first of these that fits, never from
+  a number for a toolkit:
+  1. The window element is as large as the compositor's frame: its own corner.
+  2. It is as large as the window's whole surface, which KWin
+     (`bufferGeometry`) and version 8 of the Shell extension
+     (`get_buffer_rect`) tell: the frame's place in the surface.
+  3. Sway tells no surface, and an older extension doesn't either: the
+     element near the top of the tree that is as large as the frame (Chrome's
+     client view), or the ones as wide as it that are together (GTK 3's header
+     bar and content).
+  4. Chrome only: the element with the same border on both sides and no less
+     below than above. After full screen in Sway, and after maximising on
+     GNOME until the next resize, Chrome draws itself smaller than its window,
+     so no size fits, but its client view still starts where its picture does.
+  5. Qt only, where the compositor draws no title bar: Qt's decorations have
+     one border on both sides and below, and the title bar above, so the two
+     sizes give both. It held for the adwaita and the bradient decoration
+     (3,30 with a border also when maximised).
+
+  With none, places stay as the app gives them. The sizes are compared on
+  every look-up, so a window that is tiled, floated or maximised in between is
+  right at once. It costs nothing when the window element is the window, one
+  call for the toolkit's name otherwise, and up to four rounds of calls for
+  Chrome and GTK 3 in Sway: 1 to 2 ms of a snapshot of Chrome's 25.
+- **GTK 3's popovers and menus have coordinates of their own.** In window
+  coordinates a popover's contents count from the popover, so a button in one
+  was said to be 85 points from where it was. Screen coordinates (AT-SPI's
+  type 0) count from the window's surface on Wayland, popovers included, so
+  GTK 3 windows with a border are read in those. Menus fit neither, and their
+  places stay as given, which is wrong: choose from them with an action.
+- **What is still off in GTK 4.** 4.22 leaves the CSS padding and border of
+  what holds an element out of its place, so in a box with 12 points of
+  padding everything in it is said to be 12 too far up and left. The keypad of
+  GNOME Calculator is said to be 12 too far down and right, in a floating
+  window, while its header and entry are right, and the contents of popovers 5
+  and 3 too far. None of it is the window's border, and nothing on the bus
+  tells how much it is, so it isn't corrected; recognised text is right there.
+- **A menu that is a window of its own keeps its own coordinates.** Chrome's
+  context menus are separate windows on the bus, counted from their own
+  corner, and the compositors' lists don't have them, so places in them say
+  nothing about the screen. A `<select>`'s options are in the page's window
+  and are right.
 - **`wsdd` outlives a private desktop.** gvfs starts it to look for Windows
   computers as soon as a file dialog opens, and its AppArmor profile takes no
   signal from a program that is itself confined, root's included, so

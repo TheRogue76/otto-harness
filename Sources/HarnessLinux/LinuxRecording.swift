@@ -49,7 +49,7 @@ public actor LinuxRecording {
         }
         let encoding = try await Encoding.choose(for: params.path)
         let compositor = try await Compositors.required(for: "record")
-        let place = try await LinuxDesktop.place(params.target)
+        let place = try await LinuxDesktop.place(params.target, isTelling: false)
         guard let placed = place.placed else {
             throw RPCError(code: RPCErrorCode.failed, message: "\(compositor.name) doesn't show \(place.ref.name)'s window, so there's nothing to record.")
         }

@@ -161,7 +161,9 @@ count as its picture from then on.
   step 4 the helper has every read wait for it
   ([when an action answers](/design/actions.md)).
 - **`launch`** stays outside the session, since a
-  session can't start in a named window of an app that isn't running.
+  session can't start in a named window of an app that isn't running. Whether
+  a running app is left as it is, asked for a window, or waited for because it
+  is closing is the helper's to decide, so the line asks it each time.
   A bare word such as `launch Notes` is refused: it would be taken for
   a file. When the connection closes after the launch was sent it isn't
   sent again, since that could start a second copy.

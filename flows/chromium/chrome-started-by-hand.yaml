@@ -1,0 +1,31 @@
+name: Chrome started without Otto gives its page, also behind a file dialog
+app: Harness Fixture
+vars:
+  profile: /tmp/macos-harness-chrome-by-hand
+  otto: otto-dev
+setup:
+  - shell: |
+      case '${profile}' in /tmp/macos-harness-*) rm -rf '${profile}' && mkdir -p '${profile}';; *) exit 1;; esac
+      open -g -n -a "Google Chrome" --args "--user-data-dir=${profile}" --no-first-run --no-default-browser-check "file://${flow_dir}/pages/editor.html"
+      for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+        pid=$(pgrep -o -f -- '--user-data-dir=${profile}') && ${otto} do -a "$pid" windows 2> /dev/null | grep -q "Editor page" && exit 0
+        sleep 0.5
+      done
+      exit 1
+steps:
+  - shell: |
+      pid=$(pgrep -o -f -- '--user-data-dir=${profile}')
+      ${otto} do -a "$pid" 'find link "Outcomes page"' > "${profile}/reply" && grep -q 'link "Outcomes page"' "${profile}/reply" && ! grep -qi "quit it" "${profile}/reply"
+  - shell: |
+      pid=$(pgrep -o -f -- '--user-data-dir=${profile}')
+      ${otto} do -a "$pid" 'press button "Choose a file"' > /dev/null || exit 1
+      sleep 4
+      ${otto} do -a "$pid" 'find link "Outcomes page"' > "${profile}/reply" || exit 2
+      grep -q 'link "Outcomes page"' "${profile}/reply" && grep -q "A sheet is open" "${profile}/reply" || exit 3
+      ! grep -qE "accessibility|toolbar and tabs|shows no elements" "${profile}/reply" || exit 4
+      ${otto} do -a "$pid" 'press button "Cancel"' > /dev/null
+teardown:
+  - shell: |
+      pid=$(pgrep -o -f -- '--user-data-dir=${profile}') && kill "$pid"
+      sleep 1
+      case '${profile}' in /tmp/macos-harness-*) rm -rf '${profile}';; esac

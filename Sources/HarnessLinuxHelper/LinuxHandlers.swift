@@ -164,9 +164,10 @@ enum LinuxHandlers {
             }
         }
         router.register(LaunchMethod.self) { params, context in
-            let launched = try await LinuxApps.launch(params)
-            LinuxApps.settle(launched, owner: context.caller.instanceKey)
-            return launched
+            let restrictions = context.connection.restrictions
+            return try await LinuxApps.launch(params, context: actionContext(context)) {
+                await PolicyEnforcer.refusalToAct(in: params.app, store: policy, restrictions: restrictions)
+            }
         }
         router.register(QuitMethod.self) { params, _ in try await LinuxApps.quit(params) }
         router.register(ClipboardMethod.self) { _, _ in try await LinuxClipboard.shared.read() }

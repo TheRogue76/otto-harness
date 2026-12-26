@@ -26,6 +26,11 @@ package enum ActionEffect {
                 : "The app put its own value back. \(SetValue.advice(for: result.element?.role ?? ""))"
             return
         }
+        if result.notices.contains(where: { $0.kind == addressKind }) {
+            result.effect = "unverifiable"
+            result.suggestion = nil
+            return
+        }
         switch outcome {
         case .took?, .reformatted?:
             result.effect = "confirmed"
@@ -73,6 +78,10 @@ package enum ActionEffect {
     private static let showing: Set<String> = [
         "windowOpened", "windowClosed", "appQuit", "pixelsOnly", "changedOutOfView", "fieldHoldsText",
     ]
+
+    /// The kind of the notice that a text stands in a browser's address bar without being loaded,
+    /// which leaves the action unverifiable whatever the bar shows.
+    package static let addressKind = "addressNotLoaded"
 
     /// The kind of the notice that a field is still being edited.
     package static let editingKind = "editing"

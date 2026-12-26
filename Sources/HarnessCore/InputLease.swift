@@ -26,6 +26,12 @@ public struct ActionContext: Sendable {
 
     public static let unattended = ActionContext(owner: "unattended", ownerName: "an agent") { false }
 
+    /// Throws when the user has stopped this agent, for a step to go on after a wait.
+    public func throwIfStopped() async throws {
+        guard await shouldAbort() else { return }
+        throw RPCError(code: RPCErrorCode.stoppedByUser, message: "The user stopped this agent, so nothing more was done.")
+    }
+
     /// Takes a turn with the mouse and keyboard for a step that opens a menu or brings an app
     /// forward, with a notice when it had to wait.
     public func takeTurn() async throws -> (token: UUID, notice: Notice?) {

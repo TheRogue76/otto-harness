@@ -1,0 +1,44 @@
+name: Chrome's address bar, formatted editors and context menus
+app: test-chrome
+vars:
+  profile: /tmp/macos-harness-chrome-own-window
+  otto: otto-dev
+setup:
+  - shell: "case '${profile}' in /tmp/macos-harness-*) rm -rf '${profile}' && mkdir -p '${profile}';; *) exit 1;; esac"
+  - do: >-
+      launch new arg="--user-data-dir=${profile}" arg=--no-first-run
+      arg=--no-default-browser-check
+      arg="file://${flow_dir}/pages/editor.html"
+    app: Google Chrome
+    as: test-chrome
+  - wait heading "Editor" within 20
+steps:
+  - shell: |
+      pid=$(pgrep -o -f -- '--user-data-dir=${profile}')
+      ! ${otto} do -a "$pid" 'set textarea "Rich" hello' > "${profile}/reply" 2>&1 && grep -q 'formatted text (a list and a link)' "${profile}/reply"
+  - expect text exactly "alpha"
+  - set textarea "Plain" new text
+  - set textarea "Single" another line
+  - expect textarea "Plain" "new text"
+  - expect textarea "Single" "another line"
+  - shell: |
+      pid=$(pgrep -o -f -- '--user-data-dir=${profile}')
+      ${otto} do -a "$pid" 'set "Address and search bar" file://${flow_dir}/pages/outcomes.html' --json > "${profile}/reply" || exit 1
+      grep -q '"effect" : "unverifiable"' "${profile}/reply" && grep -q addressNotLoaded "${profile}/reply" || exit 2
+      ${otto} do -a "$pid" tabs | grep -q "showing file://.*editor.html" || exit 3
+  - key return
+  - wait heading "Outcomes" within 10
+  - focus textfield "Address and search bar"
+  - type file://${flow_dir}/pages/editor.html
+  - key return
+  - wait heading "Editor" within 10
+  - click right link exactly "Outcomes page"
+  - click menuitem "Open Link in New Tab"
+  - shell: |
+      pid=$(pgrep -o -f -- '--user-data-dir=${profile}')
+      for i in 1 2 3 4 5 6 7 8 9 10; do ${otto} do -a "$pid" tabs | grep -q "Outcomes" && exit 0; sleep 0.5; done
+      exit 1
+teardown:
+  - do: quit
+    if_launched: true
+  - shell: "case '${profile}' in /tmp/macos-harness-*) rm -rf '${profile}';; esac"

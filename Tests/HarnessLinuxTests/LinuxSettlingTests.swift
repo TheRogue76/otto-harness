@@ -65,8 +65,8 @@ struct LookingAgainTests {
 
     @Test func afterOneThatShowedAnEffectItLooksOnceMore() async {
         let action = Unsettled(since: .now, hasShown: true)
-        #expect(await looks(RPCErrorCode.notFound, failures: 2, isStill: true, context: context(after: action)) == (3, nil))
-        #expect(await looks(RPCErrorCode.notFound, failures: 9, isStill: true, context: context(after: action)) == (3, RPCErrorCode.notFound))
+        #expect(await looks(RPCErrorCode.notFound, failures: 1, isStill: true, context: context(after: action)) == (2, nil))
+        #expect(await looks(RPCErrorCode.notFound, failures: 9, isStill: true, context: context(after: action)) == (2, RPCErrorCode.notFound))
     }
 
     @Test func whatIsDisabledIsLookedForAtEveryChangeEvenAfterAnEffect() async {
@@ -138,15 +138,6 @@ struct WindowReadingTests {
         #expect(look.signature == LinuxDesktop.Look(shown: [1]).signature)
         #expect(look.signature != LinuxDesktop.Look(shown: [1, 2]).signature)
         #expect(look.signature != LinuxDesktop.Look(shown: [1], opened: ["text"]).signature)
-    }
-
-    @Test func aControlThatTurnsDisabledIsNoConsequence() {
-        func button(_ label: String, enabled: Bool) -> (ref: String, node: UINode) {
-            ("b1", UINode(ref: "b1", role: "button", label: label, enabled: enabled))
-        }
-        #expect(!LinuxDesktop.hasConsequence(before: [button("Send", enabled: true)], after: [button("Send", enabled: false)]))
-        #expect(LinuxDesktop.hasConsequence(before: [button("Send", enabled: false)], after: [button("Send", enabled: true)]))
-        #expect(LinuxDesktop.hasConsequence(before: [button("Send", enabled: true)], after: [button("Checking", enabled: false)]))
     }
 
     @Test func onlyWhatShowsItsEffectSoonAnswersEarly() {

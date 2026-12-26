@@ -102,9 +102,9 @@ enum ATSPIRoles {
     static let idle: Set<String> = ["dodefault", "clickancestor", "click ancestor", "setfocus"]
 
     /// Whether an action name in a `GetActions` reply says anything: Chrome leaves them all empty,
-    /// and Firefox gives the key bindings, `;;`, in their place.
+    /// and Firefox gives the key bindings, `;;` or `A;`, in their place.
     static func isNamed(_ name: String) -> Bool {
-        name.contains { !$0.isWhitespace && $0 != ";" }
+        !name.contains(";") && name.contains { !$0.isWhitespace }
     }
 
     /// The position of the action that does `wanted`. For a press it is one that means a press, or
@@ -143,14 +143,17 @@ enum ATSPITree {
         var label: String?
     }
 
-    /// The raw tree below `start`, with frames relative to its window, up to `limit` elements;
-    /// with `outOfView` also what is scrolled out of view.
+    /// The raw tree below `start`, with frames put in its window as `places` says, up to `limit`
+    /// elements; with `outOfView` also what is scrolled out of view.
     static func read(
-        _ items: [ATSPIItem], bus: String, from start: String, on connection: DBusConnection, limit: Int, outOfView: Bool = false
+        _ items: [ATSPIItem], bus: String, from start: String, places: WindowPlaces, on connection: DBusConnection, limit: Int,
+        outOfView: Bool = false
     ) async -> (root: RawNode, count: Int)? {
         var chosen = select(items, from: start, limit: limit, outOfView: outOfView)
         guard !chosen.isEmpty else { return nil }
-        let extras = await fetchExtras(chosen, texts: holdingText(chosen, in: items), bus: bus, on: connection)
+        let extras = await fetchExtras(
+            chosen, texts: holdingText(chosen, in: items), places: places, apart: places.apart(chosen.map(\.path), in: items), bus: bus, on: connection
+        )
         let unplaced = outOfView ? Set(chosen.filter { $0.path != start && !hasPlace($0, frame: extras[$0.path]?.frame) }.map(\.path)) : []
         chosen.removeAll { unplaced.contains($0.path) }
         guard let root = assemble(items, chosen: chosen, bus: bus, from: start, extras: extras, outOfView: outOfView, unplaced: unplaced) else { return nil }
@@ -417,11 +420,21 @@ enum ATSPITree {
     }
 
     /// Frames, actions, values, text and identifiers for every item, asked for all at once.
-    /// The elements at `texts` are asked for the text they hold too.
-    static func fetchExtras(_ items: [ATSPIItem], texts: Set<String> = [], bus: String, on connection: DBusConnection) async -> [String: Extras] {
+    /// The elements at `texts` are asked for the text they hold too, and those at `apart` for places
+    /// in the surface they are in.
+    static func fetchExtras(
+        _ items: [ATSPIItem], texts: Set<String> = [], places: WindowPlaces = .asGiven, apart: Set<String> = [], bus: String, on connection: DBusConnection
+    ) async -> [String: Extras] {
         await withTaskGroup(of: (String, Extras).self) { group in
             for item in items {
-                group.addTask { (item.path, await extras(for: item, holdsText: texts.contains(item.path), bus: bus, on: connection)) }
+                group.addTask {
+                    var extras = await extras(
+                        for: item, holdsText: texts.contains(item.path),
+                        coordinates: apart.contains(item.path) ? WindowPlaces.window : places.coordinates, bus: bus, on: connection
+                    )
+                    extras.frame = extras.frame.map { places.place($0, isApart: apart.contains(item.path)) }
+                    return (item.path, extras)
+                }
             }
             var result: [String: Extras] = [:]
             for await (path, extras) in group { result[path] = extras }
@@ -449,11 +462,13 @@ enum ATSPITree {
         }
     }
 
-    private static func extras(for item: ATSPIItem, holdsText: Bool, bus: String, on connection: DBusConnection) async -> Extras {
+    private static func extras(
+        for item: ATSPIItem, holdsText: Bool, coordinates: UInt32, bus: String, on connection: DBusConnection
+    ) async -> Extras {
         let path = item.path
         let timeout = ATSPI.timeout
         async let extents = item.interfaces.contains("org.a11y.atspi.Component")
-            ? try? connection.call(bus, path, "org.a11y.atspi.Component", "GetExtents", [.uint32(1)], timeout: timeout) : nil
+            ? LinuxDesktop.box(of: path, bus: bus, coordinates: coordinates, on: connection) : nil
         async let actions = item.interfaces.contains("org.a11y.atspi.Action") && !ATSPIRoles.containers.contains(item.role)
             ? await actionNames(of: path, bus: bus, on: connection) : nil
         async let value = item.interfaces.contains("org.a11y.atspi.Value")
@@ -468,9 +483,7 @@ enum ATSPITree {
         async let relations = item.name.isEmpty && unnamedRoles.contains(item.role)
             ? try? connection.call(bus, path, ATSPI.accessible, "GetRelationSet", timeout: timeout) : nil
         var extras = Extras()
-        if let box = await extents?.first?.fields?.compactMap(\.int), box.count == 4 {
-            extras.frame = CGRect(x: box[0], y: box[1], width: box[2], height: box[3])
-        }
+        extras.frame = await extents
         extras.actions = ATSPIRoles.actions(await actions ?? [])
         extras.value = await value?.double
         extras.text = await text?.first?.string

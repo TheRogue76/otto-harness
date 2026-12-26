@@ -126,7 +126,9 @@ no `effect`.
 | `offscreen` | snapshot | Elements are scrolled out of view |
 | `fullSnapshot` | snapshot | `--since last` had nothing to compare with |
 | `query` | snapshot | `--query` narrowed the tree |
-| `treeEnabled`, `treeHidden` | snapshot | A Chromium app's tree was switched on, or stays hidden |
+| `treeEnabled`, `treeHidden` | look | A Chromium app's tree was switched on, or stays hidden. Since 3.0 a browser's page counts as hidden only after 2 s without elements, and not behind a dialog |
+| `tabChanged` | look, action | The browser tab showing isn't the one that showed after the session's last action in that window (3.0) |
+| `coveredPage` | look, action | Other windows hide all of a browser's window, so its page may have stopped drawing; not in a Chromium browser that `launch` started, and once while it stays covered (3.0) |
 | `toolbarOnly` | find, wait | Text is only in a browser's own toolbar, tabs or address bar, not the page; a wait doesn't count it (1.3) |
 | `gridFallback` | screenshot | `--labels` drew a coordinate grid where a large part has nothing labeled (1.2) |
 | `simulatorLoading` | snapshot | Device Hub doesn't list the simulator's elements yet |
@@ -143,7 +145,7 @@ no `effect`.
 | `fieldHoldsText` | action | Nothing else changed after `type` or `paste`, but the field's value holds the text, so it's confirmed |
 | `fieldUnreadable` | action | Nothing visible changed and the field's value can't be read, so the result is unverifiable |
 | `outsideTree` | action | The field that took the text isn't inside the window `find` reads |
-| `opened` | launch | Where a running browser opened the URLs: the window and the showing tab's ref |
+| `opened` | launch | Where a running browser opened the files or URLs: the window and the showing tab's ref |
 | `partialList` | read | Only part of a list's items was read, the list itself or one inside what was read; `collect` reads all of it. Since 3.0 only when items are known to be missing, and on simulators and Android too |
 | `notFromTop` | collect | The list couldn't be scrolled up to its top, so reading started where it stood (3.0) |
 | `keyboardHidden` | action | On Android, the keyboard covered the element, so it was hidden with Back before the tap (2.2) |
@@ -151,6 +153,12 @@ no `effect`.
 | `incompleteRows` | read | Some of a table's rows came back without all their cells, left empty in place (2.2) |
 | `tableItems` | collect | The items are cells or text inside a table; `--role row` returns whole rows (2.2) |
 | `keyWindow` | action | The named window was made the app's focused window before keys went to it, or (with no window named) keys went to another window of the app |
+| `ownCopy` | launch | On Linux: the app didn't hand a file over to the copy that runs, and this is another one (3.0) |
+| `openedElsewhere` | launch | On Linux: the browser put the tab in a window another session works in, by itself (3.0) |
+| `stillOpening` | launch | On Linux: the command that was to have a running app open a file neither ended nor showed a window (3.0) |
+| `launchOptionsIgnored` | launch | Options that do nothing on Linux: `appearance`, `language`, `locale`, and `activate` for a running app (3.0) |
+| `userInWindow` | action | The user was working in another window of the app in front, so the keys waited for a pause; it says whether that window got them back or they had gone elsewhere since (3.0) |
+| `addressNotLoaded` | action | The text stands in a browser's address bar, but no page was loaded; the action is `unverifiable` (3.0) |
 | `panel` | action | Keys went to an open file panel's process |
 | `editing` | action | A text field holds the value `set-value` gave it and nothing outside it changed, so the app may save it only when editing ends. Before 3.0 it came with every set |
 | `unconfirmed` | action | The app didn't confirm the action |

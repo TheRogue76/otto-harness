@@ -6,7 +6,7 @@ import HarnessProtocol
 public enum TabsService {
     public static func tabs(_ params: TabsMethod.Params) async throws -> TabsMethod.Result {
         let (app, window) = try await TargetResolver.resolve(params.target)
-        _ = try await Snapshotter.prepare(window, app: app)
+        try await Snapshotter.ready(window, app: app)
         var raw = AXReader(maxNodes: 4000, maxDepth: 60, timeBudget: 3).read(window.content)
         var found = ElementSearch.tabs(in: raw)
         for _ in 0..<4 {
@@ -31,15 +31,17 @@ public enum TabsService {
             node.children = []
             return node
         }
-        return TabsMethod.Result(window: window.info, tabs: tabs, url: ElementSearch.page(in: raw)?.url)
+        let profile = ElementSearch.profile(inTitle: window.info.title, of: app.name)
+        return TabsMethod.Result(window: window.info, tabs: tabs, url: ElementSearch.page(in: raw)?.url, profile: profile)
     }
 
-    /// Where a browser shows what it just opened: its focused window and the tab showing in it,
-    /// waiting briefly for the page to come up; nil when it has no window.
-    public static func opened(by app: AppRef) async -> Notice? {
+    /// Where a browser shows what it just opened: the window `id`, by default its focused one, and
+    /// the tab showing in it, waiting briefly for the page to come up; nil when it has no window.
+    public static func opened(by app: AppRef, in id: UInt32? = nil) async -> Notice? {
         try? await Task.sleep(for: .milliseconds(600))
-        guard let result = try? await tabs(.init(target: Target(app: "\(app.pid)"))) else {
-            guard let window = try? WindowService.resolve(Target(app: "\(app.pid)"), app: app) else { return nil }
+        let target = Target(app: "\(app.pid)", window: id)
+        guard let result = try? await tabs(.init(target: target)) else {
+            guard let window = try? WindowService.resolve(target, app: app) else { return nil }
             return Notice(kind: "opened", message: "Opened in window \(window.info.id) “\(window.info.title)”.")
         }
         let tab = result.tabs.first { $0.selected == true }

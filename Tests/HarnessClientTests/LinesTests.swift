@@ -251,6 +251,9 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
         early.changes = [changed("e7", from: "0", to: "1")]
         early.effect = "confirmed"
         #expect(!Lines.reply(early).contains("nothing has shown yet"))
+        early.effect = "unverifiable"
+        early.notices = [Notice(kind: "addressNotLoaded", message: "It only stands there.")]
+        #expect(Lines.reply(early).hasSuffix("It only stands there."))
         early.changes = []
         early.notices = []
         early.effect = "confirmed"
@@ -482,14 +485,14 @@ private let editor = FocusMove(element: UINode(ref: "e122", role: "AXTextField",
     @Test func aListingsNotes() {
         let notices = [
             Notice(kind: "offscreen", message: "12 elements are scrolled or clipped out of view; find still searches them."),
-            Notice(kind: "rowsOutOfView", message: "Tables show only their rows on screen; 30 more are scrolled out of view. read <ref> on a table gives its columns and every row."),
+            Notice(kind: "rowsOutOfView", message: "Tables show only their rows on screen; 30 more are scrolled out of view. read <ref> on a table gives them all."),
             Notice(kind: "editing", message: "Long."),
             Notice(kind: "panel", message: "A panel is open."),
         ]
         #expect(Lines.listing(snapshot(text("e1", "x"), notices: notices)) == [
             #"e1 text "x""#,
             "(note: 12 elements are scrolled or clipped out of view; a label still finds them)",
-            "(note: Tables show only their rows on screen; 30 more are scrolled out of view. read <ref> on a table gives its columns and every row.)",
+            "(note: Tables show only their rows on screen; 30 more are scrolled out of view. read <ref> on a table gives them all.)",
             "(note: nothing else in the window took it: if it should show elsewhere, key tab or key return ends the editing)",
             "(note: A panel is open.)",
         ].joined(separator: " | "))

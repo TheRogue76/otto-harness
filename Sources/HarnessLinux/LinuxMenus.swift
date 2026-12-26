@@ -31,7 +31,7 @@ extension LinuxDesktop {
 
     public static func menu(_ params: MenuMethod.Params) async throws -> MenuMethod.Result {
         if params.extras == true { return try await statusMenu(params) }
-        var place = try await place(Target(app: params.app))
+        var place = try await place(Target(app: params.app), isTelling: false)
         var tree = try await tree(of: place, limit: 8000)
         let tops = topMenus(in: tree, items: place.items)
         guard !tops.isEmpty else {
@@ -121,7 +121,8 @@ extension LinuxDesktop {
         let shaper = TreeShaper(window: place.frame, maxNodes: 1, maxDepth: 0, ref: registrar(place))
         let node = shaper.makeNode(chosen, visible: chosen.frame)
         var result = ActionResult(
-            app: place.ref, window: place.info, element: node, performed: "chose \(params.path.joined(separator: " > "))", via: "at-spi"
+            app: place.ref, window: place.info, element: node, performed: "chose \(params.path.joined(separator: " > "))", via: "at-spi",
+            notices: located.place.notices
         )
         let isCompared = await settle(&result, before: before, place: place, changes: changes, context: context, early: context.early, patient: true) != nil
         judge(&result, step: .menu, compared: isCompared)

@@ -17,25 +17,26 @@ public actor HiddenTrees {
 
     private var engines: [pid_t: Engine?] = [:]
     private var enabled: Set<pid_t> = []
-    private var hiddenPages: Set<pid_t> = []
-    private var lastLook: [pid_t: Date] = [:]
+    private var pages = PageWatch()
+    private var shown: Set<UInt32> = []
+    private var lastLook: [UInt32: Date] = [:]
 
-    /// How often a browser whose page tree is on is looked at again, since Chromium can turn its
+    /// How often a window whose page was there is looked at again, since Chromium can turn its
     /// renderer accessibility off again while no one uses it.
     static let lookAgain: TimeInterval = 3
 
-    /// Whether it's time to look at `pid`'s page again.
-    func dueForAnotherLook(_ pid: pid_t, now: Date = Date()) -> Bool {
-        if let last = lastLook[pid], now.timeIntervalSince(last) < Self.lookAgain { return false }
-        lastLook[pid] = now
+    /// Whether it's time to look at the page in `window` again.
+    func dueForAnotherLook(_ window: UInt32, now: Date = Date()) -> Bool {
+        if let last = lastLook[window], now.timeIntervalSince(last) < Self.lookAgain { return false }
+        lastLook[window] = now
         return true
     }
 
-    /// Makes sure the app's tree is on before it's read; returns a notice the first time it had to
-    /// switch it on, and each time a browser's page still has no tree.
-    public func prepare(_ app: AppRef) async -> Notice? {
+    /// Makes sure the app's tree is on before `window` is read; returns a notice the first time it
+    /// had to switch it on, and while the page in a browser's window stays without one.
+    public func prepare(_ app: AppRef, window: WindowInfo, _ handle: ElementKey) async -> Notice? {
         guard let engine = engine(for: app) else { return nil }
-        if engine == .chromium { return await preparePage(app) }
+        if engine == .chromium { return await preparePage(app, window: window, handle) }
         guard !enabled.contains(app.pid) else { return nil }
         enabled.insert(app.pid)
         let element = AX.application(app.pid)
@@ -50,7 +51,7 @@ public actor HiddenTrees {
         guard after > before else {
             return Notice(
                 kind: "treeHidden",
-                message: "\(app.name) (\(engine.rawValue)) keeps most of its accessibility tree hidden. Quit it and launch it again with launch arg=--force-renderer-accessibility, or work from pictures."
+                message: "\(app.name) (\(engine.rawValue)) keeps most of its accessibility tree hidden, and gives it only when started with --force-renderer-accessibility. Ask the user whether it may be quit and started again with launch arg=--force-renderer-accessibility, or work from pictures."
             )
         }
         return Notice(
@@ -59,75 +60,55 @@ public actor HiddenTrees {
         )
     }
 
-    /// Makes sure a Chromium browser's front page has its tree: its toolbar and tabs have one
-    /// regardless, so the page's web area is what tells.
-    func preparePage(_ app: AppRef) async -> Notice? {
-        let element = AX.application(app.pid)
-        var lost = false
-        if enabled.contains(app.pid) {
-            guard dueForAnotherLook(app.pid), Self.pageShown(in: element) == false else { return nil }
-            enabled.remove(app.pid)
-            hiddenPages.remove(app.pid)
-            lost = true
-        }
-        guard let shown = Self.pageShown(in: element) else { return nil }
-        if shown {
-            enabled.insert(app.pid)
-            hiddenPages.remove(app.pid)
-            return nil
-        }
-        if !hiddenPages.contains(app.pid) {
-            hiddenPages.insert(app.pid)
-            for attribute in ["AXManualAccessibility", "AXEnhancedUserInterface"] {
-                AX.set(element, attribute, kCFBooleanTrue)
-                if await Self.waitForPage(in: element) {
-                    enabled.insert(app.pid)
-                    hiddenPages.remove(app.pid)
-                    return Notice(
-                        kind: "treeEnabled",
-                        message: lost
-                            ? "Switched the accessibility tree of \(app.name)'s pages back on; Chromium had turned it off again."
-                            : "Switched on the accessibility tree of \(app.name)'s pages (Chromium browsers build it only when asked); it may run a little slower until it quits."
-                    )
-                }
+    /// Whether the page in `window` had elements when it was last looked at.
+    func isShown(_ window: UInt32) -> Bool { shown.contains(window) }
+
+    /// Makes sure the page in a Chromium browser's window has its tree: the browser's toolbar and
+    /// tabs have one regardless. A browser that Otto started gives its pages from the start.
+    func preparePage(_ app: AppRef, window: WindowInfo, _ handle: ElementKey) async -> Notice? {
+        let id = window.id
+        let hasGiven = pages.hasGiven(app.pid)
+        if hasGiven, !dueForAnotherLook(id) { return nil }
+        let buildsFromStart = LaunchArguments.wasStarted(app.pid, with: LaunchArguments.pageTree)
+        var state = BrowserWindow(handle.element).state
+        var step = pages.next(state, window: id, of: app.pid, buildsFromStart: buildsFromStart)
+        if case .wake(let patience) = step {
+            let element = AX.application(app.pid)
+            AX.set(element, "AXManualAccessibility", kCFBooleanTrue)
+            AX.set(element, "AXEnhancedUserInterface", kCFBooleanTrue)
+            state = await Self.waitForPage(in: handle, within: patience)
+            step = pages.next(state, window: id, of: app.pid, buildsFromStart: buildsFromStart)
+            if state == .shown, !hasGiven {
+                shown.insert(id)
+                return Notice(
+                    kind: "treeEnabled",
+                    message: "Switched on the accessibility tree of \(app.name)'s pages (Chromium browsers build it only when asked); it may run a little slower until it quits."
+                )
             }
         }
-        if lost {
-            return Notice(
-                kind: "treeHidden",
-                message: "\(app.name)'s page shows no elements any more: Chromium turned its accessibility off and didn't turn it back on, or the page is empty. If it isn't empty, quit it and launch it again, or work from pictures and find ocr."
-            )
-        }
-        return Notice(
-            kind: "treeHidden",
-            message: "\(app.name) shows its toolbar and tabs to accessibility but not the page, which it builds only when started with --force-renderer-accessibility. Quit it and start it again with the line launch, which starts it that way and reopens its tabs, or work from pictures and find ocr."
-        )
+        if state == .shown { shown.insert(id) } else { (lastLook[id], _) = (nil, shown.remove(id)) }
+        guard step == .say else { return nil }
+        return Notice(kind: "treeHidden", message: Self.missingPage(of: app.name, hasGiven: hasGiven))
     }
 
-    /// Whether the app's front window shows its page's elements: false when its web area is empty
-    /// or missing, nil when it has no window.
-    static func pageShown(in app: AXUIElement) -> Bool? {
-        guard let window = AX.element(app, "AXFocusedWindow") ?? AX.children(app).first(where: { AX.role($0) == "AXWindow" }) else {
-            return nil
-        }
-        var queue = [window]
-        var visited = 0
-        while !queue.isEmpty, visited < 600 {
-            let element = queue.removeFirst()
-            visited += 1
-            if AX.role(element) == "AXWebArea" { return !AX.children(element).isEmpty }
-            queue += AX.children(element)
-        }
-        return false
+    /// What is said of a page that stays without elements, in a browser that has given one before
+    /// or hasn't.
+    static func missingPage(of name: String, hasGiven: Bool) -> String {
+        let why = hasGiven
+            ? "\(name)'s page shows no elements: it may be blank or still loading."
+            : "\(name) shows its toolbar and tabs but not the page yet; it was asked for it."
+        return "\(why) Look again in a moment, or work from pictures and find ocr."
     }
 
-    /// Waits up to 2 s for the app's front page to show its elements.
-    static func waitForPage(in app: AXUIElement) async -> Bool {
-        for _ in 0..<10 {
-            try? await Task.sleep(for: .milliseconds(200))
-            if pageShown(in: app) == true { return true }
+    /// What `window` shows of its page once that has elements, or after `patience` seconds.
+    static func waitForPage(in window: ElementKey, within patience: TimeInterval) async -> BrowserWindow.PageState {
+        let deadline = Date().addingTimeInterval(patience)
+        var state = BrowserWindow.PageState.empty
+        while state != .shown, Date() < deadline {
+            try? await Task.sleep(for: .milliseconds(100))
+            state = BrowserWindow(window.element).state
         }
-        return false
+        return state
     }
 
     /// The Chromium engine the app is built on, or nil for other apps.

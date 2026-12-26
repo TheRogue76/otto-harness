@@ -32,6 +32,11 @@ enum LaunchArguments {
         return arguments
     }
 
+    /// Whether the running app `pid` was started with `argument`.
+    static func wasStarted(_ pid: pid_t, with argument: String) -> Bool {
+        ProcessInspector.arguments(of: pid)?.contains(argument) ?? false
+    }
+
     /// Every argument for a fresh launch of an app built on `engine` (nil for other apps): the App
     /// Nap argument when `nap` is true, then the presets, then the caller's arguments, then the
     /// Chromium switches. Otto's own name-and-value pairs come before the caller's, since an

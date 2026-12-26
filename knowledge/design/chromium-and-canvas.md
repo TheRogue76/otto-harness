@@ -35,15 +35,37 @@ pointer, wait), the helper:
 
 Chromium browsers (Chrome, Edge, Brave, Arc…) show their toolbar and tabs to
 any client, so a window's node count says nothing about the page. For them
-the helper looks at the front window's web area instead. While it's empty
-or missing, the helper sets `AXManualAccessibility`, then
-`AXEnhancedUserInterface`, waiting up to 2 s after each for the page's
-elements; Chrome 157 on macOS 27 builds them only after the second
-([#103](https://github.com/TheRogue76/macos-harness/issues/103)). It reports
-`treeEnabled` when the page appears, and otherwise `treeHidden` on every
-read until it does, saying to quit the browser and `launch` it. `launch`
-adds `--force-renderer-accessibility` to Chromium browsers and CEF apps
-when it starts them, so their pages have a tree from the start.
+the helper looks for the page (`AXWebArea`) in **the window the call is
+about**. While that is empty or missing, the helper sets
+`AXManualAccessibility` and `AXEnhancedUserInterface` and waits up to 2 s for
+the page's elements; Chrome 157 to 159 on macOS 27 build them only after the
+second ([#103](https://github.com/TheRogue76/macos-harness/issues/103)). It
+reports `treeEnabled` when the page appears. `launch` adds
+`--force-renderer-accessibility` to Chromium browsers and CEF apps when it
+starts them, so their pages have a tree from the start.
+
+**When a page counts as missing (3.0).** `treeHidden` was a false alarm in
+2.x whenever something stood in front of the page: the check read the app's
+focused window, which is the sheet while a file dialog is open, found no page
+there, waited 4 s and advised quitting the browser. Now:
+
+- Only the window named by the call is looked at, and what can't hold a page
+  (sheets, menus, lists, buttons) isn't looked into, so a dialog with
+  hundreds of files doesn't use up the look.
+- A dialog or a file panel is none of this. Another window with neither a page
+  nor tabs nor a toolbar, as one that a page opened, is asked for its page like
+  any other, but nothing is said when it has none.
+- A browser started with `--force-renderer-accessibility` gives every page, so
+  an empty one is blank or still loading: no wait, no notice.
+- In a browser that has given a page before, an empty one gets half a second
+  and is mentioned only once it has been empty for 2 s.
+- The notice says what is so and to look again or work from pictures, once for
+  each session while it lasts. It never advises quitting the browser: it is the
+  user's.
+
+A page that is there costs one look at about sixty elements, at most every 3 s.
+`flows/chromium/chrome-started-by-hand.yaml` starts Chrome without Otto's
+flags and reads it behind a file dialog.
 
 `tabs` (MCP `tabs`) lists a browser window's tabs in order, each a ref
 with its title (tab buttons: `AXRadioButton` with subrole `AXTabButton`,
@@ -55,6 +77,25 @@ Switching is `press` on a tab's ref, which keeps every guard and lasts while
 the tab is open, wherever it moves. Other tabs' addresses would need
 AppleScript (an Automation permission prompt per browser), so they're left
 out.
+
+`tabs` also names the window's **profile** (3.0) when the browser does: a
+browser with several puts it at the end of the window's title, `Inbox - Google
+Chrome - Work`. A browser with one profile says nothing, and neither does
+Safari in its title.
+
+On Linux the profile is in the window's name in AT-SPI (`… - Google Chrome -
+Work`) and not in the title the compositor gives. A window whose title hasn't
+changed since the second profile was made names none yet.
+
+What a Chromium browser draws as pages of its own around the one showing is
+never taken for the page (3.0): while the address bar's suggestions are open
+they are an `AXWebArea` at `chrome://omnibox-popup.top-chrome/`, which `tabs`
+gave as the page's address. Hosts ending in `.top-chrome` are left out.
+
+`find`'s answers named the place of everything in a Chrome window, its toolbar
+included, as `in group "<page title> - Google Chrome"`, since a group with the
+window's own title holds all of it. A group named like its window is no place,
+and is left out (3.0). That was the wrong "in group" an agent had reported.
 
 In a browser window (one with an `AXWebArea`), a `wait` for text counts only
 matches inside the page: an agent's wait for a word on a settings page
@@ -90,37 +131,49 @@ the browser's main window first, since browsers open URLs in their last active w
 into an ID with `windows`, exact titles first, refusing when no window or several match,
 since IDs don't survive a restart. With URLs to open, `launch` uses the running copy's own
 bundle, and refuses when several copies of the app run (the user's Chrome beside a throwaway
-one), since macOS picks which copy opens them. `tabs` reads the tab strip until two reads
+one), since macOS picks which copy opens them. The refusal says how to open an address in the
+window meant: put it in the address bar and press return (below). `tabs` reads the tab strip until two reads
 250 ms apart agree (up to a second), since Chrome kept listing a tab it had just closed.
 
-Once a browser's page has shown its elements, the helper looks at its web
-area again at most every 3 s, since an agent found the page empty again
-later the same day in a browser it hadn't started with the flag: Chromium
-can turn renderer accessibility off again when no client uses it. When the
-page has emptied, it sets the attributes again ("switched … back on"), or
-says the page shows no elements any more, which a blank page also gets
+Once a browser's page has shown its elements, the helper looks for it again
+at most every 3 s, since an agent found the page empty again later the same
+day in a browser it hadn't started with the flag: Chromium can turn renderer
+accessibility off again when no client uses it. When the page has emptied, it
+sets the attributes again
 ([#135](https://github.com/TheRogue76/macos-harness/issues/135)). Electron
 apps aren't looked at again: a small window there can have few elements
-anyway.
+anyway. An Electron or CEF app that keeps its tree hidden gets `treeHidden`
+with the flag it needs, and the advice to ask the user before it is quit.
 
-It switches the tree on automatically, per the owner's decision.[^roadmap]
+It switches the tree on automatically.[^roadmap]
 
 On Linux there's no per-app request like `AXManualAccessibility`:
 Chromium and Electron build their tree when AT-SPI's
-`ScreenReaderEnabled` flag is on, which every app sees. So, as the owner
-chose: `launch` adds `--force-renderer-accessibility` to Chromium and
-Electron apps (a binary beside `icudtl.dat` and V8's snapshot, or a
-launcher script that starts one); a Chromium window read with fewer than
-10 elements gets `treeHidden`, saying to relaunch it through `launch`;
-and with `OTTO_GLOBAL_ACCESSIBILITY=1` in the helper's
-environment (opt-in until the Linux Control Tower has a setting) the
-helper turns the flag on for at most 3 s instead, once per app, and back
-off, since the tree stays once built (`treeEnabled`). Setting the flag
-through `org.a11y.Status` doesn't change GNOME's saved
-`screen-reader-enabled` setting; `IsEnabled` alone doesn't wake
+`ScreenReaderEnabled` flag is on, which every app sees. So `launch` adds
+`--force-renderer-accessibility` to Chromium and Electron apps (a binary
+beside `icudtl.dat` and V8's snapshot, or a launcher script that starts one).
+One that was started otherwise gives a single element for its whole window:
+no toolbar, no tabs, no page. `treeHidden` says so (3.0) when:
+
+- the window the call is about has fewer than 10 elements, isn't a dialog, and
+  the app wasn't started with the flag;
+- that lasts: the first look waits up to 2 s for the tree, or half a second in
+  an app that has given one before, and later looks don't wait again;
+- this session wasn't told yet of this window. It is told again only after the
+  tree came and went.
+
+For a browser it says that `launch <url>` still opens an address in it, and to
+work from pictures or with a browser of the agent's own. For another app it
+says to ask the user whether it may be quit and started again.
+
+With `OTTO_GLOBAL_ACCESSIBILITY=1` in the helper's environment (opt-in until
+the Linux Control Tower has a setting) the helper turns the flag on for at
+most 3 s instead, once per app, and back off, since the tree stays once built
+(`treeEnabled`). Setting the flag through `org.a11y.Status` doesn't change
+GNOME's saved `screen-reader-enabled` setting; `IsEnabled` alone doesn't wake
 Chromium. GNOME Shell announces each change of the flag aloud ("Screen
 reader on", "off"), and there's no quiet way to set it, which is why it's
-opt-in and the notices say so.
+opt-in and the notice says so.
 CEF apps such as Spotify ignore both attributes; launched with the flag,
 Spotify exposes over 4,000 nodes.[^acceptance] The flag can be passed
 through `launch --arg=…`, MCP `args`, or a flow's `launch: { arguments: […]
@@ -129,6 +182,72 @@ through `launch --arg=…`, MCP `args`, or a flow's `launch: { arguments: […]
 Chromium trees reach some elements by two paths. Searches and snapshots
 count an element once (by identity), so selectors don't report false
 ambiguity.
+
+# The address bar
+
+An address `set` or typed through accessibility stands in the address bar and
+the page stays as it is until return, so neither counts as done: the action is
+`unverifiable`, with an `addressNotLoaded` notice that names `key return` and
+`launch <url>`. A background `key return` then loads it, in Chrome and in
+Safari, without bringing the browser forward, but not in a minimized window; see
+[address bars in the background](/research/address-bars-in-the-background.md).
+
+In Chrome that holds for a value that is set, not for a text that is inserted
+at the cursor. So `type` in an address bar sets the bar's whole value, with the
+text in place of what is selected in it, and puts the cursor after it. A
+completion the browser had offered is selected, so it goes as it does when it is
+typed over. One that it offers after a set or a `type` is taken away, since
+return would load it instead of what was asked; a space after the address keeps
+it away. The notice names what the bar holds then, not the text that was
+typed, and an emptied bar gets none.
+
+The bar is a text field with a toolbar above it and no page: a field in a
+toolbar that a page draws has the page above it as well. Only Chromium browsers
+and Safari are known; Firefox's address bar isn't, and a text put there reads
+as done.
+
+## On Linux
+
+Firefox's address bar takes a text through accessibility and Chrome's takes
+none (3.0):
+
+- A text `set` or typed in Firefox's only stands there, as on the Mac, with the
+  same `addressNotLoaded`. A `press` on the first row of the list below the bar
+  loads it in the background; `key return` does too, with the real keyboard,
+  so it brings the window forward. Firefox completes an address it knows, and
+  either would load that instead of what was asked: the notice then says that
+  the browser completed it, and its `launch` keeps the address that was asked.
+- In Chrome a `set` or `type` is refused before anything is sent, naming
+  `launch <url>` and the keys that work: `key ctrl+l`, `key ctrl+a`, `type real`
+  and `key return`. A click on the bar followed by `type real` lost the text.
+
+The bar is known by a toolbar around it and no page, as on the Mac, in the
+browsers known by the name of their program.
+
+# What a session is told of a browser's window
+
+Each is said when it is true, once per situation, to the session it is about.
+A call carries at most one of them and of the notices on hidden pages. When the
+call fails, or its answer has no place for notices (`tabs`, a bare `wait`), the
+session is told with its next one.
+
+- **`tabChanged`**: the tab showing isn't the one that showed after this
+  session's last action in the window. Remembered by the tab's element, when
+  an action has ended, so a tab the action itself opened is no surprise.
+- **`coveredPage`**: other windows hide all of the browser's window. A page
+  nobody sees stops drawing: Chromium goes by whether the window is covered, unless it was started
+  with `--disable-backgrounding-occluded-windows`, as `launch` does. Told by
+  subtracting the frames of the normal windows in front of it; once while it
+  stays covered, and again after it has shown.
+
+On Linux:
+
+| | |
+|---|---|
+| `tabChanged` | as on the Mac. The tab is taken from the last read while the action's window settles, so one the user switches to in that time counts as the action's |
+| `treeHidden`, `treeEnabled` | as above |
+| `coveredPage` | not told: only Sway's code knows what is in front of a window. It would be true: a Chrome page fully covered in Sway drew no frame in 3 s, against about 60 a second while it showed. Its timers ran on, its tree went stale and `visibilityState` still read `visible` |
+| `userInWindow` | doesn't arise: there are no background keys, and the real keyboard is taken in turns |
 
 # A browser of the agent's own
 

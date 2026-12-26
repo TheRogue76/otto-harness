@@ -25,6 +25,9 @@ extension LinuxDesktop {
         let changes = await watch(place)
         beginWait(context.early?.wait, in: place)
         let isSecure = isSecure(item.path, in: place.items)
+        let putsText = params.action == .setValue || params.action == .type
+        let isAddressBar = putsText && AddressBar.holds(item, in: place.window.path, of: place.items, pid: place.ref.pid)
+        if isAddressBar, !item.interfaces.contains(Element.editableText) { throw AddressBar.refusal(of: params.value ?? "", name: name) }
         let performed: String
         var readBack: ReadBack?
         var setOutcome: SetValue.Outcome?
@@ -91,10 +94,14 @@ extension LinuxDesktop {
             return try await chooseFile(params, context: context)
         }
         var notices = place.notices
-        if params.action == .setValue || params.action == .type, isSecure {
+        if putsText, isSecure {
             notices.append(Notice(kind: "secure", message: "That's a password field; what was typed isn't shown."))
         }
         var result = ActionResult(app: place.ref, window: place.info, element: node, performed: performed, via: "at-spi", notices: notices)
+        if isAddressBar, let waiting = AddressBar.notLoaded(await AddressBar.held(by: element, asked: params.value), asked: params.value) {
+            result.notices.append(waiting)
+            ActionEffect.judge(&result, step: .element(params.action), checked: false)
+        }
         if let setOutcome, setOutcome != .unread { ActionEffect.judge(&result, step: .element(params.action), checked: false, outcome: setOutcome) }
         let typed = params.action == .type && !isSecure ? params.value : nil
         if [.press, .select].contains(params.action), let placed = place.placed, let frame = target.frame, frame.width > 0, frame.height > 0 {
@@ -116,6 +123,10 @@ extension LinuxDesktop {
             setOutcome = last
         }
         if let notice = typedTextNotice(typed, pasted: false, into: target, name: name, after: after) { result.notices.append(notice) }
+        if isAddressBar, let held = await element.heldValue() {
+            result.notices.removeAll { $0.kind == ActionEffect.addressKind }
+            result.notices += [AddressBar.notLoaded(held, asked: params.value)].compactMap(\.self)
+        }
         judge(&result, step: .element(params.action), compared: isCompared, outcome: setOutcome)
         return result
     }
@@ -332,7 +343,7 @@ extension LinuxDesktop {
     /// text selected in it.
     static func focusMove(to path: String, items: [ATSPIItem], place: Place) async -> FocusMove? {
         guard let item = items.first(where: { $0.path == path }),
-              let (raw, _) = await ATSPITree.read(items, bus: place.app.bus, from: path, on: place.connection, limit: 1) else { return nil }
+              let (raw, _) = await ATSPITree.read(items, bus: place.app.bus, from: path, places: place.places, on: place.connection, limit: 1) else { return nil }
         let shaper = TreeShaper(window: place.frame, maxNodes: 1, maxDepth: 0, ref: registrar(place))
         var node = shaper.makeNode(raw, visible: nil)
         node.children = []
@@ -515,7 +526,9 @@ extension LinuxDesktop {
             } else if item.interfaces.contains(Self.value) {
                 _ = try await setNumber(try ControlValue.number(value, for: name))
             } else {
-                throw RPCError(code: RPCErrorCode.failed, message: "\(name)'s value can't be set; press it or type into it instead.")
+                throw RPCError(code: RPCErrorCode.failed, message: item.states.contains(.editable)
+                    ? "\(name) takes no text through accessibility; focus it, select what is in it with key ctrl+a, then type real \"<text>\"."
+                    : "\(name)'s value can't be set; press it or type into it instead.")
             }
         }
 
@@ -575,7 +588,7 @@ extension LinuxDesktop {
         let started = Date()
         var window: WindowInfo?
         repeat {
-            let place = try await place(params.target)
+            let place = try await place(params.target, isTelling: false)
             window = place.info
             var found: UINode?
             if params.element.ocr == true {

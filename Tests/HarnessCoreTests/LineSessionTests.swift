@@ -346,7 +346,8 @@ private func startServer(
         if params.app == "Windowless" {
             return LaunchMethod.Result(app: app, windows: params.openWindow == true ? [titled(9, "Untitled")] : [], alreadyRunning: true, milliseconds: 5)
         }
-        return LaunchMethod.Result(app: app, windows: [window], alreadyRunning: false, milliseconds: 5)
+        let isRunning = params == LaunchMethod.Params(app: "Fixture", openWindow: true)
+        return LaunchMethod.Result(app: app, windows: [window], alreadyRunning: isRunning, milliseconds: 5)
     }
     router.register(SnapshotMethod.self) { params, _ in
         requests.record(SnapshotMethod.name, params)

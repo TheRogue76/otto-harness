@@ -148,14 +148,17 @@ through the clipboard.
 **An Electron or Chrome app shows almost nothing.** The harness switches on its hidden
 tree the first time it reads it (a `treeEnabled` notice). If a `treeHidden` notice says it
 stayed hidden, quit the app and launch it again with
-`launch arg=--force-renderer-accessibility`. For Chrome and other Chromium
-browsers, `launch` adds that flag itself, and Chrome reopens your tabs.
+`launch arg=--force-renderer-accessibility`. `launch` adds that flag itself to
+Chrome and other Chromium browsers that it starts.
 
 **Chrome's toolbar and tabs show up but not the page.** Up to 1.1.0, the harness said it
 had switched Chrome's tree on when only the toolbar's part had appeared. It now checks the
-page and switches it on, or says with `treeHidden` that Chrome needs a relaunch through
-`launch`. Ticking the boxes in chrome://accessibility works too, but only until Chrome
-restarts.
+page and switches it on, or says with `treeHidden` that the page has shown nothing for two
+seconds: a blank page, one still loading, or one Chrome hasn't given yet. Look again in a
+moment. If it lasts, ticking the boxes in chrome://accessibility helps until Chrome restarts.
+
+**An address was put in the address bar and the page stayed.** It is loaded by return: send
+`key return`, which works in the background in Chrome and Safari.
 
 **A picture is blank.** The window is minimized.
 
