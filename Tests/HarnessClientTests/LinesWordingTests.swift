@@ -155,6 +155,8 @@ private func messages() throws -> [(file: String, text: String)] {
                 #"field “Name” (k3) doesn't take text through accessibility; focus it, then write type real "<text>"."#,
             "Keys would go to Notes's focused window, where Codex is working. Name the field to type into, bring your own window forward first (`window activate`), or use `press` or `menu-select`.":
                 "Keys would go to Notes's focused window, where Codex is working. Put the text in a field with set <el> <text>, bring your own window forward first (window activate), or use press or menu.",
+            "so this needs the front. Use accessibility actions (act) and clicks, scrolls and keys that go to the window in the background.":
+                "so this needs the front. Use press, set and the other lines that act on an element, and clicks, scrolls and keys that go to the window in the background.",
             "e4 is no longer on Pixel's screen; take a new snapshot.": "e4 is no longer on Pixel's screen; look again.",
         ]
         for (helper, line) in said { #expect(Lines.failure(message: helper) == line) }

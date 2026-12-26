@@ -127,7 +127,7 @@ extension Lines {
         ("pass --project or --workspace", "add project= or workspace="),
         ("Name a scheme with --scheme", "Name a scheme, like build MyApp"),
 
-        (#" \(act\)"#, ""),
+        (#"Use accessibility actions \(act\) and clicks"#, "Use press, set and the other lines that act on an element, and clicks"),
         ("snapshot, find, screenshot and menu work, actions don't", "looking, reading and pictures work, actions don't"),
         (#"set-value"#, "set"),
         (" with `pointer`", ""),
