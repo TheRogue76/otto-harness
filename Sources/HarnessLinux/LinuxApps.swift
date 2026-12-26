@@ -7,58 +7,12 @@ import Glibc
 import Musl
 #endif
 
-/// Launching and quitting Linux desktop apps.
+/// Quitting Linux desktop apps, and finding what starts them.
 public enum LinuxApps {
     /// How to start an app: the program and the arguments its desktop entry gives.
     struct Command: Equatable {
         var executable: String
         var arguments: [String]
-    }
-
-    public static func launch(_ params: LaunchMethod.Params) async throws -> LaunchMethod.Result {
-        try refuseDevices(params.app, verb: "launch", android: "android launch", simulator: "sim launch")
-        let started = Date()
-        if params.newInstance != true, let running = try? await runningApp(params.app) {
-            do {
-                let windows = try await LinuxDesktop.windows(WindowsMethod.Params(app: String(running.pid))).windows
-                return LaunchMethod.Result(app: running, windows: windows, alreadyRunning: true, milliseconds: milliseconds(since: started))
-            } catch where !isAlive(running.pid) {
-            }
-        }
-        guard let command = command(for: params.app) else {
-            throw RPCError(
-                code: RPCErrorCode.failed,
-                message: "Can't find an app called “\(params.app)”. Give the name its desktop entry shows, its desktop file ID, a command on PATH, or a path to the program."
-            )
-        }
-        let (extra, treeNotice) = HiddenTrees.launchArguments(for: command.executable, given: command.arguments + params.arguments)
-        let pid: pid_t
-        do {
-            pid = try Spawn.app(
-                command.executable, arguments: command.arguments + extra + params.open + params.arguments,
-                environment: ProcessInfo.processInfo.environment.merging(params.environment) { _, new in new }
-            )
-        } catch {
-            throw RPCError(code: RPCErrorCode.failed, message: "Couldn't start \(command.executable): \(error.localizedDescription)")
-        }
-        let deadline = started.addingTimeInterval(params.timeout > 0 ? params.timeout : 10)
-        while Date() < deadline {
-            try await Task.sleep(for: .milliseconds(200))
-            let query = isAlive(pid) ? String(pid) : params.app
-            if let windows = try? await LinuxDesktop.windows(WindowsMethod.Params(app: query)).windows, let first = windows.first,
-               await hasContent(query) {
-                return LaunchMethod.Result(
-                    app: first.app, windows: windows, alreadyRunning: false, milliseconds: milliseconds(since: started),
-                    notices: treeNotice.map { [$0] }
-                )
-            }
-        }
-        let name = (command.executable as NSString).lastPathComponent
-        return LaunchMethod.Result(
-            app: AppRef(name: name, bundleIdentifier: nil, pid: pid), windows: [], alreadyRunning: false,
-            milliseconds: milliseconds(since: started),
-            notices: [Notice(kind: "noWindow", message: "\(name) started but showed no window with an accessibility tree in time.")]
-        )
     }
 
     public static func quit(_ params: QuitMethod.Params) async throws -> QuitMethod.Result {
@@ -69,6 +23,8 @@ public enum LinuxApps {
         guard app.pid > 0, isAlive(app.pid) else {
             return QuitMethod.Result(app: app, quit: true, message: "\(app.name) wasn't running.")
         }
+        LinuxDepartures.shared.note(app.pid)
+        LinuxDepartures.shared.remember(app, command: (try? LinuxBrowser.running(app.pid, name: app.name))?.command)
         kill(app.pid, params.force ? SIGKILL : SIGTERM)
         let deadline = Date().addingTimeInterval(params.timeout)
         while Date() < deadline, isAlive(app.pid) {
@@ -83,7 +39,7 @@ public enum LinuxApps {
         )
     }
 
-    private static func refuseDevices(_ app: String, verb: String, android: String, simulator: String) throws {
+    static func refuseDevices(_ app: String, verb: String, android: String, simulator: String) throws {
         if let device = Target.androidDevice(in: app) {
             throw RPCError(code: RPCErrorCode.invalidParams, message: "To \(verb) Android, use `\(android) \(device) <package>`.")
         }
@@ -92,20 +48,9 @@ public enum LinuxApps {
         }
     }
 
-    /// Has requests that read the app a launch started wait until its windows hold still.
-    public static func settle(_ launched: LaunchMethod.Result, owner: String) {
-        guard !launched.alreadyRunning, !launched.windows.isEmpty else { return }
-        let target = Target(app: String(launched.app.pid))
-        SettlingWait.start(owner: owner, app: launched.app, window: nil) { wait in
-            _ = await LinuxDesktop.untilStill(target, limit: SettlePace.limit, wait: wait)
-        }
-    }
-
-    /// The running app a name or pid means, as a reference.
+    /// The running app a name, a pid or the path of its program means, as a reference.
     static func runningApp(_ query: String) async throws -> AppRef {
-        let connection = try await ATSPIBus.shared.connection()
-        let app = try LinuxDesktop.pick(query, from: try await ATSPI.apps(on: connection))
-        return LinuxDesktop.ref(of: app)
+        try LinuxDesktop.ref(of: LaunchTarget.pick(query, from: await ATSPI.apps(on: ATSPIBus.shared.connection())))
     }
 
     /// Whether the app's windows have something in them: GTK shows a window before its contents
@@ -125,10 +70,6 @@ public enum LinuxApps {
               let close = stat.lastIndex(of: ")") else { return true }
         let state = stat[stat.index(after: close)...].split(separator: " ").first
         return state != "Z" && state != "X"
-    }
-
-    private static func milliseconds(since start: Date) -> Int {
-        Int(Date().timeIntervalSince(start) * 1000)
     }
 
     /// The command that starts the app a name means: a path, a desktop entry, or a program

@@ -1,0 +1,342 @@
+import Foundation
+import HarnessCore
+import HarnessProtocol
+
+/// Has an app that runs open files and addresses, or a window, by running its command again: most
+/// apps hand what they are given to the copy that runs, and end.
+struct LinuxOpening {
+    var app: ATSPIApp
+    /// What the launch named the app by.
+    var query: String
+    var context: ActionContext
+
+    /// How long a browser gets to take what it is handed.
+    static let patience = Duration.seconds(5)
+    /// How long a window gets to show what was opened.
+    static let showing: TimeInterval = 1.5
+
+    private var ref: AppRef { LinuxDesktop.ref(of: app) }
+
+    /// Opens `items`, files by their whole path or addresses: a browser in a tab of the window it
+    /// used last, which must be the one `named` when a window is, another app where it likes.
+    /// `windows` are the app's own now.
+    func open(_ items: [String], in named: UInt32?, windows: [WindowInfo], timeout: Double) async throws -> LaunchMethod.Result {
+        let copies = LaunchTarget.copies(of: app, among: try await ATSPI.apps(on: ATSPIBus.shared.connection()))
+        let listed = copies.map(String.init).joined(separator: ", ")
+        guard let browser = try LinuxBrowser.running(ref.pid, name: ref.name) else {
+            guard named == nil else {
+                throw RPCError(
+                    code: RPCErrorCode.invalidParams,
+                    message: "\(ref.name) picks the window it opens files in itself, so one can't be named. Leave the window out, or open it from inside the window you want."
+                )
+            }
+            guard copies.count < 2 else {
+                throw RPCError(
+                    code: RPCErrorCode.failed,
+                    message: "Several copies of \(ref.name) are running (pids \(listed)), and which one opens files can't be chosen, so nothing was opened. Open it from inside the window you want."
+                )
+            }
+            return try await inApp(items, timeout: timeout)
+        }
+        guard copies.count < 2 || pid_t(query) != nil else {
+            throw RPCError(
+                code: RPCErrorCode.failed,
+                message: "Several copies of \(ref.name) are running (pids \(listed)), and the name fits each, so nothing was opened. Launch again with the pid of the one you mean as the app."
+            )
+        }
+        var before = try await openWindows(whenActive: named, in: browser)
+        let place = try await claim(LaunchWindow.choose(among: before, named: named, of: ref))
+        if place == nil { before = await countingTabs(before) }
+        try await context.throwIfStopped()
+        for command in browser.commands(opening: items) {
+            if let own = try await handOver(command) { return own }
+        }
+        let after = await afterwards(before)
+        var landed = LaunchWindow.landed(before: before, after: after)
+        if landed == nil {
+            landed = if let place { after.first { $0.id == place.id } } else { LaunchWindow.landed(before: before, after: await countingTabs(after)) }
+        }
+        if let landed, landed.id != place?.id { try await claimIfFree(landed) }
+        var result = LaunchMethod.Result(app: ref, windows: (try? await LinuxApps.windows(of: ref)) ?? windows, alreadyRunning: true, milliseconds: 0)
+        result.notices = [await opened(in: landed)]
+        return result
+    }
+
+    /// Asks the app, which has no window, to open one and waits for it.
+    func openWindow(timeout: Double) async throws -> LaunchMethod.Result {
+        var result = LaunchMethod.Result(app: ref, windows: [], alreadyRunning: true, milliseconds: 0)
+        if let browser = try LinuxBrowser.running(ref.pid, name: ref.name) {
+            if let own = try await handOver(browser.command) { return own }
+        } else {
+            guard let command = LaunchTarget.command(for: app, named: query) else { return result }
+            if case .ownCopy(let own) = try await run(command, timeout: timeout, before: []) { return own }
+        }
+        let deadline = Date().addingTimeInterval(2)
+        repeat {
+            try await context.throwIfStopped()
+            result.windows = (try? await LinuxApps.windows(of: ref)) ?? []
+            if !result.windows.isEmpty, await LinuxApps.hasContent(String(ref.pid)) { break }
+            try? await Task.sleep(for: .milliseconds(100))
+        } while Date() < deadline
+        return result
+    }
+
+    /// Has an app that is no browser open `items`.
+    private func inApp(_ items: [String], timeout: Double) async throws -> LaunchMethod.Result {
+        guard var command = LaunchTarget.command(for: app, named: query) else {
+            throw RPCError(
+                code: RPCErrorCode.failed,
+                message: "\(ref.name) runs, and what command starts it can't be told, so nothing was opened. Open it from inside the app."
+            )
+        }
+        command.arguments += items
+        let before = try await openWindows()
+        var result = LaunchMethod.Result(app: ref, windows: [], alreadyRunning: true, milliseconds: 0)
+        switch try await run(command, timeout: timeout, before: before) {
+        case .ownCopy(let own): return own
+        case .stillRuns(let notice): result.notices = [notice]
+        case .handedOver:
+            if let landed = LaunchWindow.landed(before: before, after: await afterwards(before)) {
+                result.notices = [Notice(kind: "opened", message: "Window \(landed.id) “\(landed.title)” opened or changed its title.")]
+            }
+        }
+        result.windows = (try? await LinuxApps.windows(of: ref)) ?? []
+        return result
+    }
+
+    /// What came of running the command of an app that runs already.
+    private enum Outcome {
+        /// The copy that runs has it.
+        case handedOver
+        /// The command became a copy of its own.
+        case ownCopy(LaunchMethod.Result)
+        /// The command neither ended nor showed anything.
+        case stillRuns(Notice)
+    }
+
+    /// Runs the command of an app that is no browser and waits for it to end, to show a window, or
+    /// for the app's windows to show something else than in `before`.
+    private func run(_ command: LinuxApps.Command, timeout: Double, before: [LaunchWindow]) async throws -> Outcome {
+        try await context.throwIfStopped()
+        let process = try spawn(command)
+        let deadline = Date().addingTimeInterval(timeout > 0 ? timeout : 10)
+        while Date() < deadline {
+            if let code = process.exitCode {
+                guard code == 0 else { throw failed(command, code) }
+                return .handedOver
+            }
+            if let own = await copy(process.pid) { return .ownCopy(own) }
+            if let now = try? await openWindows(), LaunchWindow.landed(before: before, after: now) != nil { return .handedOver }
+            try await context.throwIfStopped()
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return .stillRuns(Notice(
+            kind: "stillOpening",
+            message: "\(name(of: command)), started to have \(ref.name) open it, still runs as pid \(process.pid) and shows no window, so whether it was opened can't be told. look shows \(ref.name) as it is."
+        ))
+    }
+
+    /// The launch of a copy of its own that `pid`, started to hand something over, turns out to be;
+    /// nil while it shows no window.
+    private func copy(_ pid: pid_t) async -> LaunchMethod.Result? {
+        guard let own = try? await LinuxApps.runningApp(String(pid)), let windows = try? await LinuxApps.windows(of: own), !windows.isEmpty,
+              await LinuxApps.hasContent(String(pid)) else { return nil }
+        LinuxDepartures.shared.remember(own)
+        return LaunchMethod.Result(
+            app: own, windows: windows, alreadyRunning: false, milliseconds: 0,
+            notices: LinuxApps.isAlive(ref.pid)
+                ? [Notice(kind: "ownCopy", message: "\(ref.name) doesn't hand over to the copy that runs (pid \(ref.pid)): this is another one, pid \(pid).")] : nil
+        )
+    }
+
+    /// Runs a browser's command and waits until it has handed over to the one that runs.
+    /// One that doesn't end is ended, since it would become a second browser, unless the one that ran
+    /// has quit meanwhile: then its launch is returned.
+    private func handOver(_ command: LinuxApps.Command) async throws -> LaunchMethod.Result? {
+        let process = try spawn(command)
+        let deadline = ContinuousClock.now + Self.patience
+        while process.isRunning, ContinuousClock.now < deadline {
+            if await context.shouldAbort() {
+                await process.end()
+                try await context.throwIfStopped()
+            }
+            if !LinuxApps.isAlive(ref.pid), let own = await copy(process.pid) { return own }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        if let code = process.exitCode {
+            guard code == 0 else { throw failed(command, code) }
+            return nil
+        }
+        await process.end()
+        throw RPCError(
+            code: RPCErrorCode.failed,
+            message: "\(ref.name) (pid \(ref.pid)) didn't answer its own command within \(Self.patience.components.seconds) s, so the command was ended and probably nothing was opened. look shows whether something holds it up."
+        )
+    }
+
+    private func spawn(_ command: LinuxApps.Command) throws -> SpawnedProcess {
+        do {
+            return try Spawn.app(command.executable, arguments: command.arguments, environment: LinuxProcesses().environmentForCommand(of: ref.pid))
+        } catch {
+            throw RPCError(code: RPCErrorCode.failed, message: "Couldn't run \(command.executable) to reach \(ref.name): \(error.localizedDescription)")
+        }
+    }
+
+    private func name(of command: LinuxApps.Command) -> String {
+        (command.executable as NSString).lastPathComponent
+    }
+
+    private func failed(_ command: LinuxApps.Command, _ code: Int32) -> RPCError {
+        RPCError(
+            code: RPCErrorCode.failed,
+            message: "\(name(of: command)), run to have \(ref.name) open it, ended with exit code \(code), so it probably wasn't opened. look shows \(ref.name) as it is."
+        )
+    }
+
+    /// The app's windows that aren't dialogs, as accessibility shows them now.
+    private func openWindows() async throws -> [LaunchWindow] {
+        let connection = try await ATSPIBus.shared.connection()
+        let items = await LinuxDesktop.topLevels(of: [app], on: connection)[0]
+        return LaunchWindow.windows(items, bus: app.bus)
+    }
+
+    /// A browser's windows, waited for while several are open and none is active: up to a second for
+    /// `named`, which may just have been brought forward, or else a moment for any.
+    private func openWindows(whenActive named: UInt32?, in browser: LinuxBrowser) async throws -> [LaunchWindow] {
+        func read() async throws -> [LaunchWindow] {
+            let windows = try await openWindows()
+            guard browser.engine == .chromium, windows.count > 1 else { return windows }
+            let placed = (try? await Compositors.current()?.windows()) ?? []
+            return LaunchWindow.activated(windows, by: placed.filter { $0.pid == ref.pid })
+        }
+        let deadline = Date().addingTimeInterval(named == nil ? 0.3 : 1)
+        var now = try await read()
+        while now.count > 1, !now.contains(where: { $0.isActive && (named == nil || $0.id == named) }), Date() < deadline {
+            try await context.throwIfStopped()
+            try? await Task.sleep(for: .milliseconds(50))
+            now = try await read()
+        }
+        return now
+    }
+
+    /// The app's windows once one shows something else than in `before`, or after `showing`.
+    private func afterwards(_ before: [LaunchWindow]) async -> [LaunchWindow] {
+        let deadline = Date().addingTimeInterval(Self.showing)
+        var now = before
+        while Date() < deadline {
+            try? await Task.sleep(for: .milliseconds(100))
+            now = (try? await openWindows()) ?? now
+            if LaunchWindow.landed(before: before, after: now) != nil { break }
+        }
+        return now
+    }
+
+    /// `windows` with how many tabs each shows.
+    private func countingTabs(_ windows: [LaunchWindow]) async -> [LaunchWindow] {
+        var counted = windows
+        for index in counted.indices {
+            guard let place = try? await LinuxDesktop.place(Target(app: String(ref.pid), window: counted[index].id)),
+                  let tree = try? await LinuxDesktop.tree(of: place, limit: 8000) else { continue }
+            counted[index].tabs = ElementSearch.tabs(in: tree).count
+        }
+        return counted
+    }
+
+    /// Claims the window a tab will go in, or makes sure when it can't be told that no other session
+    /// works in one of them; returns that window, nil when it can't be told.
+    private func claim(_ choice: LaunchWindow.Choice) async throws -> LaunchWindow? {
+        switch choice {
+        case .one(let window):
+            try await context.claim(WindowClaims.key(window: window.id), place: "\(ref.name)'s window “\(window.title)”")
+            return window
+        case .any(let windows):
+            for window in windows {
+                if let holder = await WindowClaims.shared.holder(of: WindowClaims.key(window: window.id), besides: context.owner) {
+                    throw WindowClaims.refusal(holder, now: Date())
+                }
+            }
+            return nil
+        }
+    }
+
+    private func claimIfFree(_ window: LaunchWindow) async throws {
+        let key = WindowClaims.key(window: window.id)
+        guard await WindowClaims.shared.holder(of: key, besides: context.owner) == nil else { return }
+        try await context.claim(key, place: "\(ref.name)'s window “\(window.title)”")
+    }
+
+    /// Where a browser shows what it just opened: `window` and the tab showing in it.
+    private func opened(in window: LaunchWindow?) async -> Notice {
+        guard let window else {
+            return Notice(kind: "opened", message: "\(ref.name) took it, but none of its windows shows which one it opened in; windows lists them.")
+        }
+        guard let result = try? await LinuxDesktop.tabs(.init(target: Target(app: String(ref.pid), window: window.id))) else {
+            return Notice(kind: "opened", message: "Opened in window \(window.id) “\(window.title)”.")
+        }
+        let tab = result.tabs.first { $0.selected == true }.map { ", tab \($0.ref) “\($0.label ?? "")”" } ?? ""
+        return Notice(kind: "opened", message: "Opened in window \(result.window.id) “\(result.window.title)”\(tab).")
+    }
+}
+
+/// A window of a running app that what a launch opens could go in.
+struct LaunchWindow: Equatable {
+    var id: UInt32
+    var title: String
+    /// Whether it has the keyboard focus, so that it is the one its app used last.
+    var isActive: Bool
+    /// How many tabs it shows; nil when they weren't counted.
+    var tabs: Int?
+
+    /// Where a browser puts a new tab: in this window, or in any of these.
+    enum Choice: Equatable {
+        case one(LaunchWindow)
+        case any([LaunchWindow])
+    }
+
+    /// The windows among the top-level `items` of the app on `bus` that aren't dialogs or popups.
+    static func windows(_ items: [ATSPIItem], bus: String) -> [LaunchWindow] {
+        items.filter { item in
+            AppWindows.isWindow(item) && !item.name.isEmpty && !item.states.contains(.modal)
+                && ATSPIRoles.ax(item.role, states: item.states)?.subrole != "AXDialog"
+        }.map { LaunchWindow(id: LinuxDesktop.windowID(bus: bus, path: $0.path), title: $0.name, isActive: $0.states.contains(.active)) }
+    }
+
+    /// `windows` with that one active, whatever they say themselves, which has the title of the app's
+    /// focused one among `placed`, the compositor's; with none when none or several have it.
+    static func activated(_ windows: [LaunchWindow], by placed: [CompositorWindow]) -> [LaunchWindow] {
+        let focused = placed.first { $0.focused && !$0.minimized }
+        let named = windows.indices.filter { index in focused.map { Compositors.isTitle(windows[index].title, of: $0) } ?? false }
+        return windows.indices.map { index in
+            var window = windows[index]
+            window.isActive = named == [index]
+            return window
+        }
+    }
+
+    /// Which of `windows` the browser `app` puts a new tab in: its only one, or the active one. Throws
+    /// when `named` isn't that window, since no other can be made the one used last without giving it
+    /// the focus.
+    static func choose(among windows: [LaunchWindow], named: UInt32?, of app: AppRef) throws -> Choice {
+        let next = windows.count == 1 ? windows[0] : windows.first(where: \.isActive)
+        guard let named, named != next?.id else { return next.map(Choice.one) ?? .any(windows) }
+        guard let window = windows.first(where: { $0.id == named }) else {
+            throw RPCError(code: RPCErrorCode.notFound, message: "\(app.name) has no window \(named) a tab could open in; windows lists them.")
+        }
+        throw RPCError(
+            code: RPCErrorCode.failed,
+            message: "\(app.name) opens tabs in the window that was used last, and window \(named) “\(window.title)” isn't it as far as can be told, so nothing was opened. Bring it forward with window activate, then launch again."
+        )
+    }
+
+    /// The window that something was opened in, by what differs between `before` and `after`: a new
+    /// one, or the only one with more tabs or else another title; nil when there is none or it can't
+    /// be told.
+    static func landed(before: [LaunchWindow], after: [LaunchWindow]) -> LaunchWindow? {
+        let had = Dictionary(before.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let new = after.filter { had[$0.id] == nil }
+        let grown = after.filter { window in window.tabs.flatMap { now in had[window.id]?.tabs.map { now > $0 } } ?? false }
+        let renamed = after.filter { had[$0.id]?.title != $0.title }
+        let changed = [new, grown, renamed].first { !$0.isEmpty } ?? []
+        return changed.count == 1 ? changed[0] : nil
+    }
+}
