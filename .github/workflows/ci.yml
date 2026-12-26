@@ -32,7 +32,7 @@ jobs:
       - name: Build
         run: swift build
       - name: Test
-        run: swift test
+        run: swift test --no-parallel
         timeout-minutes: 10
       - name: Check knowledge bundle
         run: python3 scripts/okf_lint.py
@@ -65,7 +65,7 @@ jobs:
       - name: Build
         run: swift build --build-tests
       - name: Test
-        run: swift test
+        run: swift test --no-parallel
         timeout-minutes: 10
       - name: Run the Linux helper end to end
         env:
