@@ -14,7 +14,7 @@ agents, settings and the journal carry over.
 ### New
 
 - **Three tools instead of 24.** An agent looks at an app with `look`, runs lines in it with
-  `do` and takes a picture with `see`. The definitions are about 1,500 tokens where they were
+  `do` and takes a picture with `see`. The definitions are about 1,750 tokens where they were
   about 10,400, so they stay loaded in any model's context, and in Claude Code no tool search
   comes first. In test runs with two Claude models, tools of this shape did the same tasks with
   a fifth of the tokens read and about a third fewer trips to the model.

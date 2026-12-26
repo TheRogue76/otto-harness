@@ -286,7 +286,7 @@ public enum FlowParser {
     }
 
     /// Why a step that is neither a line nor a mapping with one can't be read.
-    static let stepsAreLines = "a step is a line since Otto 3, as `do` takes it, like - press \"Save\", and this flow is written another way; the guide to flows says how to write one: https://github.com/TheRogue76/otto-harness/blob/main/docs/flows.md"
+    static let stepsAreLines = "a step is a line since Otto 3, as `do` takes it, like - press \"Save\", and this flow is written another way; this guide has the new form of each step: https://github.com/TheRogue76/otto-harness/blob/main/docs/moving-to-3.md#flows"
 
     static func step(_ raw: Any, flowApp: String?) throws -> FlowStep {
         if let line = raw as? String { return try step(line: line, [:], flowApp: flowApp) }

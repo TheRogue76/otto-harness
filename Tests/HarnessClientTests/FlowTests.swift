@@ -220,7 +220,7 @@ struct FlowParserTests {
         for step in ["press: { id: OK }", "launch: Notes", "menu: [File, Save]", "wait: { seconds: 2 }"] {
             #expect(message("app: X\nsteps:\n  - \(step)\n") == "step 1 in steps: " + FlowParser.stepsAreLines, "\(step)")
         }
-        #expect(FlowParser.stepsAreLines.contains("since Otto 3") && FlowParser.stepsAreLines.contains("docs/flows.md"))
+        #expect(FlowParser.stepsAreLines.contains("since Otto 3") && FlowParser.stepsAreLines.contains("docs/moving-to-3.md#flows"))
     }
 
     @Test func variablesCanUseOtherVariables() throws {
