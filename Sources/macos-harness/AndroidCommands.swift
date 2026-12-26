@@ -164,14 +164,14 @@ struct AndroidPermission: ParsableCommand {
 struct AndroidLocation: ParsableCommand {
     static let configuration = CommandConfiguration(commandName: "location", abstract: "Set an emulator's location.")
     @OptionGroup var device: AndroidDeviceArgument
-    @Argument(help: "latitude,longitude, e.g. 59.33,18.07.")
+    @Argument(help: "latitude,longitude, e.g. 37.33,-122.03.")
     var location: String
     @OptionGroup var output: OutputOptions
 
     func run() throws {
         let parts = location.split(separator: ",").map { Double($0.trimmingCharacters(in: .whitespaces)) }
         guard parts.count == 2, let latitude = parts[0], let longitude = parts[1] else {
-            throw ValidationError("Give the location as latitude,longitude, e.g. 59.33,18.07.")
+            throw ValidationError("Give the location as latitude,longitude, e.g. 37.33,-122.03.")
         }
         try AndroidRunner.run(.init(action: .location, device: device.device, latitude: latitude, longitude: longitude), output: output)
     }

@@ -105,7 +105,7 @@ struct SessionTrackerTests {
 struct SignerNameTests {
     @Test func extractsTheOrganization() {
         #expect(ProcessInspector.signerName(fromCertificateSummary: "Developer ID Application: OpenAI, L.L.C. (2DC432GLL2)") == "OpenAI, L.L.C.")
-        #expect(ProcessInspector.signerName(fromCertificateSummary: "Apple Development: Parsa Nasirimehr (26JTAUKKYH)") == "Parsa Nasirimehr")
+        #expect(ProcessInspector.signerName(fromCertificateSummary: "Apple Development: Jane Example (ABCDE12345)") == "Jane Example")
         #expect(ProcessInspector.signerName(fromCertificateSummary: "Software Signing") == "Apple")
     }
 }

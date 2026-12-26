@@ -13,7 +13,7 @@ import Testing
     @Test func namesSessionsByTheirFolder() {
         var names = InstanceNames()
         #expect(names.name(for: "\(claude)#10", folder: "macos-harness") { _ in true } == "macos-harness")
-        #expect(names.name(for: "\(claude)#11", folder: "scrubs") { _ in true } == "scrubs")
+        #expect(names.name(for: "\(claude)#11", folder: "my-app") { _ in true } == "my-app")
         #expect(names.name(for: "\(claude)#10", folder: "macos-harness") { _ in true } == "macos-harness")
     }
 
@@ -57,7 +57,7 @@ import Testing
 
     @Test func folderNamesSayNothingForRootOrHome() {
         #expect(AgentClassifier.folderName(of: "/Users/me/src/app", home: "/Users/me") == "app")
-        #expect(AgentClassifier.folderName(of: "/Users/me/src/app/.claude/worktrees/musing-golick", home: "/Users/me") == "musing-golick")
+        #expect(AgentClassifier.folderName(of: "/Users/me/src/app/.claude/worktrees/example-worktree", home: "/Users/me") == "example-worktree")
         #expect(AgentClassifier.folderName(of: "/Users/me", home: "/Users/me") == nil)
         #expect(AgentClassifier.folderName(of: "/Users/me/", home: "/Users/me") == nil)
         #expect(AgentClassifier.folderName(of: "/", home: "/Users/me") == nil)
@@ -85,13 +85,13 @@ import Testing
             let request = RPCRequest(id: 1, method: SnapshotMethod.name, params: nil)
             let entry = try #require(ActivityDescriber.entry(
                 for: request, response: RPCResponse(id: 1, result: .object([:])), agentKey: key, agentName: "Claude Code",
-                instance: index == 0 ? "macos-harness" : "scrubs", date: start
+                instance: index == 0 ? "macos-harness" : "my-app", date: start
             ))
             tracker.record(entry)
         }
         let sessions = tracker.active(at: start)
         #expect(sessions.count == 2)
-        #expect(Set(sessions.compactMap(\.instance)) == ["macos-harness", "scrubs"])
+        #expect(Set(sessions.compactMap(\.instance)) == ["macos-harness", "my-app"])
         #expect(Set(sessions.map(\.kindKey)) == [claude])
     }
 

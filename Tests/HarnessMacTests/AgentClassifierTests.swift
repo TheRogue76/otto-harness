@@ -14,7 +14,7 @@ private func process(
 
 private let cli = process(
     "/Users/me/Applications/macOS Harness Dev.app/Contents/MacOS/macos-harness",
-    id: "io.github.therogue76.macos-harness.dev.cli", team: "26JTAUKKYH"
+    id: "io.github.therogue76.macos-harness.dev.cli", team: "ABCDE12345"
 )
 private let zsh = process("/bin/zsh", id: "com.apple.zsh")
 

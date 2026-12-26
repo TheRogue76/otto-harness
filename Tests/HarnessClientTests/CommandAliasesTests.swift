@@ -5,13 +5,13 @@ import Testing
     let commands = ["press", "set-value", "select", "type", "key", "snapshot", "find", "click", "windows"]
 
     @Test func actRunsTheActionsOwnCommand() {
-        #expect(CommandAliases.resolve(["act", "press", "g247", "-a", "Astro"], commands: commands) == .run(["press", "g247", "-a", "Astro"]))
-        #expect(CommandAliases.resolve(["act", "g247", "press", "-a", "Astro"], commands: commands) == .run(["press", "g247", "-a", "Astro"]))
+        #expect(CommandAliases.resolve(["act", "press", "g247", "-a", "MyApp"], commands: commands) == .run(["press", "g247", "-a", "MyApp"]))
+        #expect(CommandAliases.resolve(["act", "g247", "press", "-a", "MyApp"], commands: commands) == .run(["press", "g247", "-a", "MyApp"]))
         #expect(CommandAliases.resolve(["act", "set_value", "k3", "--value", "Ada"], commands: commands) == .run(["set-value", "k3", "--value", "Ada"]))
     }
 
     @Test func actAloneOrItsHelpExplainsTheCommands() {
-        for arguments in [["act"], ["act", "--app", "Astro"], ["act", "-h"], ["help", "act"]] {
+        for arguments in [["act"], ["act", "--app", "MyApp"], ["act", "-h"], ["help", "act"]] {
             guard case .explain(let message) = CommandAliases.resolve(arguments, commands: commands) else {
                 Issue.record("\(arguments) should be explained")
                 continue
