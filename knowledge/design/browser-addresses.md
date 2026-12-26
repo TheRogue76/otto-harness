@@ -163,8 +163,9 @@ were the same after every load.
 
 Also tried: a redirect, a slow page, an answer without a page, a missing
 file and site, `about:blank`, text left in the bar, a page that asks before
-it is left, a window in full screen on another desktop, a minimized one, and
-Chrome in German. `flows/chromium/chrome-addresses.yaml` keeps the main ones.
+it is left, a window in full screen on another desktop, a minimized one, a
+hidden browser, which stays hidden, and Chrome in German.
+`flows/chromium/chrome-addresses.yaml` keeps the main ones.
 
 What a user notices who is typing in another window of the same browser rests
 on the borrowed keys of [several agents](/design/several-agents.md) and
