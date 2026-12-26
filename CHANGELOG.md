@@ -17,6 +17,8 @@
 - **The rest is worked out by what you pick**: your own Claude Code, a company's model with your key,
   or a model on your Mac. It gets the request and the text of the window, and its steps run as they
   are written. Nothing is picked until you do.
+- **What you ask for in the bar comes to the front**, and with “in the background” it stays behind,
+  coming forward only for a step that has no other way.
 - **`scroll down` with no element** scrolls over the middle of the window.
 - **`tab next` and `tab previous`** show the browser tab beside the one that shows, in the
   background too, where Safari ignores the keyboard shortcuts.

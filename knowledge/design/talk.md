@@ -151,6 +151,23 @@ Measured on the fixture, a request took 0.14 to 0.31 s in the helper. A scroll
 to the top took 9 s, since it was sent as 500 wheel events, one a screen frame;
 40 are enough however far it goes.
 
+# What comes to the front
+
+- **What the user asks to open or go to comes to the front**, since they
+  are there to see it. That is the opposite of an agent's request, whose
+  apps stay behind.
+- **“In the background”, said before or after a request, keeps it behind.**
+  In a text to type it counts only before.
+- **Finishing the request comes first.** A step with no way to work behind,
+  such as a menu command, comes forward even then; right after it the app the
+  user was in is put back in front, unless they have gone to another. In
+  Safari a menu command was in front for under a second.
+- Opensky always works in front. Freefall's usual mode stays behind and
+  brings an app forward only when opening it was the whole request.
+- **A known request that finds nothing goes to the thinking**, if there is
+  one: “choose New Window from Safari's File menu” reads as a known form and
+  names nothing in the window. Nothing has been done by then.
+
 # What does the thinking
 
 `ThinkingLoop` in `HarnessClient` does the work with any `Thinker`, of which

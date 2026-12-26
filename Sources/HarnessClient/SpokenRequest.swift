@@ -8,17 +8,30 @@ public struct SpokenRequest: Equatable, Sendable {
     public var app: String?
     /// The lines that do it, in order.
     public var lines: [String]
+    /// Whether the user asked for it to be done in the background.
+    public var inBackground = false
 
     init(_ lines: String..., app: String? = nil) {
         self.lines = lines
         self.app = app
     }
 
+    /// Whether it opens an app, a file or a folder.
+    var opensApp: Bool { lines.first?.hasPrefix("launch") == true }
+
     /// Some requests that are known, for a message.
     public static let examples = ["scroll down", "open Safari", "press Save", "next tab", "turn on Wi-Fi", "type hello"]
 
     /// The lines for `text`; nil when it isn't a request of a known form.
     public static func understood(_ text: String) -> SpokenRequest? {
+        let (request, inBackground) = background(text)
+        guard var known = form(request) else { return nil }
+        known.inBackground = inBackground
+        return known
+    }
+
+    /// The lines for a request of a known form.
+    private static func form(_ text: String) -> SpokenRequest? {
         let said = plain(text)
         guard !said.isEmpty, !said.contains(where: \.isNewline) else { return nil }
         let bare = withoutEnd(said)
@@ -29,6 +42,19 @@ public struct SpokenRequest: Equatable, Sendable {
             if let request = form(bare) { return request }
         }
         return nil
+    }
+
+    /// `text` without “in the background” before or after the request, and whether it said so. After a
+    /// text to type it is part of the text.
+    public static func background(_ text: String) -> (request: String, inBackground: Bool) {
+        let said = plain(text)
+        if let start = said.prefixMatch(of: /(?:do this |do it )?in (?:the )?background[ ,.:]+/.ignoresCase()) {
+            return (plain(String(said[start.range.upperBound...])), true)
+        }
+        guard typing(said) == nil, let end = said.firstMatch(of: /[ ,]+(?:and )?(?:do (?:it|this|that) )?in (?:the )?background(?:[ ,]+(?:please|thanks|thank you|for me))*[ .!?]*$/.ignoresCase()) else {
+            return (text, false)
+        }
+        return (String(said[..<end.range.lowerBound]), true)
     }
 
     /// What was heard, as it would be typed. Speech to text ends every phrase with a full stop, which

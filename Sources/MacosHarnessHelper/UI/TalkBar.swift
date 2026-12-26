@@ -86,9 +86,9 @@ final class TalkBarController {
         }
         session.use(thinker)
         let (session, queue) = (session, queue)
-        model.thinking = (thinker.name, { request, app, step, isCancelled in
+        model.thinking = (thinker.name, { request, app, inBackground, step, isCancelled in
             await withCheckedContinuation { continuation in
-                queue.async { continuation.resume(returning: session.think(request, app: app, step: step, isCancelled: isCancelled)) }
+                queue.async { continuation.resume(returning: session.think(request, app: app, inBackground: inBackground, step: step, isCancelled: isCancelled)) }
             }
         }, { session.cancelThinking() })
     }
@@ -114,11 +114,11 @@ final class TalkBarController {
     func demonstrate(_ request: String) -> String {
         let front = NSWorkspace.shared.frontmostApplication
         guard front?.localizedName == "Harness Fixture" else { return "the bar is only tried in Harness Fixture, which isn't in front" }
-        guard SpokenRequest.understood(request)?.app == nil else { return "the bar is only tried in Harness Fixture; that request names an app" }
+        guard [nil, "Safari"].contains(SpokenRequest.understood(request)?.app) else { return "the bar is only tried in Harness Fixture and Safari; that request names another app" }
         if !panel.isVisible { toggle() }
         model.text = request
         model.submit()
-        return "asked “\(request)” in Harness Fixture"
+        return "asked “\(request)” from Harness Fixture"
     }
 
     private func watchSettings() {

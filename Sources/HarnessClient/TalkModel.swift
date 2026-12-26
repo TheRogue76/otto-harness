@@ -38,8 +38,8 @@ public final class TalkModel {
     public typealias Runner = @Sendable (SpokenRequest, String, @escaping @Sendable () -> Bool) async -> TalkSession.Outcome
 
     /// Works out a request in an app, telling each line as it starts, until the second closure says it
-    /// is cancelled.
-    public typealias Thinking = @Sendable (String, String, @escaping @Sendable (String) -> Void, @escaping @Sendable () -> Bool) async -> TalkSession.Outcome
+    /// is cancelled; the flag says to stay in the background.
+    public typealias Thinking = @Sendable (String, String, Bool, @escaping @Sendable (String) -> Void, @escaping @Sendable () -> Bool) async -> TalkSession.Outcome
 
     /// What works out the requests Otto doesn't know, by its name; nil for nothing.
     @ObservationIgnored public var thinking: (name: String, run: Thinking, cancel: () -> Void)?
@@ -96,6 +96,7 @@ public final class TalkModel {
         task = Task { [weak self] in
             let outcome = await run(request, target) { cancellation.isCancelled }
             guard let self, !cancellation.isCancelled else { return }
+            if outcome.foundNothing, self.thinking != nil { return self.think(asked) }
             if outcome.succeeded { self.last = request }
             let took = (ContinuousClock.now - started) / .seconds(1)
             self.phase = outcome.succeeded ? .done(request.lines, seconds: took) : .failed(outcome.reply)
@@ -115,6 +116,7 @@ public final class TalkModel {
         phase = .thinking(thinking.name, [])
         let cancellation = Cancellation()
         self.cancellation = cancellation
+        let (request, inBackground) = SpokenRequest.background(asked)
         let step: @Sendable (String) -> Void = { [weak self] line in
             Task { @MainActor in
                 guard let self, !cancellation.isCancelled, case .thinking(let name, let lines) = self.phase else { return }
@@ -122,7 +124,7 @@ public final class TalkModel {
             }
         }
         task = Task { [weak self] in
-            let outcome = await thinking.run(asked, app, step) { cancellation.isCancelled }
+            let outcome = await thinking.run(request, app, inBackground, step) { cancellation.isCancelled }
             guard let self, !cancellation.isCancelled else { return }
             self.last = nil
             if outcome.succeeded { self.text = "" }
@@ -161,6 +163,12 @@ public final class TalkModel {
         phase = .failed("Stopped.")
     }
 
-    /// Waits for the running request to end.
-    func finish() async { await task?.value }
+    /// Waits for the running request to end, and for its working out when that follows.
+    func finish() async {
+        while isWorking || task != nil {
+            let running = task
+            await running?.value
+            if running == task { task = nil }
+        }
+    }
 }

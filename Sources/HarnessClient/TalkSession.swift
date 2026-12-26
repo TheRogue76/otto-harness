@@ -9,15 +9,21 @@ public final class TalkSession: @unchecked Sendable {
         public var succeeded: Bool
         /// What the last line that ran answered, or why the one that failed did, without its mark.
         public var reply: String
+        /// Whether nothing was done because nothing in the window has the name that was given.
+        public var foundNothing = false
 
-        public init(succeeded: Bool, reply: String) {
+        public init(succeeded: Bool, reply: String, foundNothing: Bool = false) {
             self.succeeded = succeeded
             self.reply = reply
+            self.foundNothing = foundNothing
         }
     }
 
     private let lock = NSLock()
     private let tools: MCPTools
+    /// A connection of its own for asking which app is in front.
+    private let connect: () throws -> HarnessConnection
+    private var asking: HarnessConnection?
     private let thinking = NSLock()
     private var thinker: (any Thinker)?
 
@@ -26,6 +32,53 @@ public final class TalkSession: @unchecked Sendable {
         tools = MCPTools(
             pictures: false, kind: "talk", open: { try HarnessConnection.connect(socketPath: socketPath, variant: variant) }, note: { _ in }
         )
+        connect = { try HarnessConnection.connect(socketPath: socketPath, variant: variant) }
+    }
+
+    /// Runs lines in an app and gives what they answered.
+    private func answers(_ lines: [String], in app: String, isCancelled: @escaping () -> Bool = { false }) -> [AnswerPiece] {
+        let given: [String: JSONValue] = ["app": .string(app), "lines": .array(lines.map(JSONValue.string))]
+        return tools.answered("do", MCPArguments(.object(given)), isCancelled: isCancelled).pieces
+    }
+
+    /// The process of the app in front; nil when that can't be told.
+    private func front() -> Int32? {
+        if asking == nil { asking = try? connect() }
+        do {
+            return try asking?.call(AppsMethod.self, .init()).apps.first(where: \.active)?.pid
+        } catch {
+            asking = nil
+            return nil
+        }
+    }
+
+    /// Whether a line may bring its app to the front, having no other way: a menu command, and the
+    /// lines of the user's own mouse and keyboard.
+    static func mayComeForward(_ line: String) -> Bool {
+        let words = line.split(separator: " ").map { $0.lowercased() }
+        return ["menu", "paste", "hover", "long-press", "swipe", "drag", "click"].contains(words.first) || words.dropFirst().first == "real"
+    }
+
+    /// Runs lines for a request done in the background: one that can only be done in front is, and the
+    /// app `user` was in is put back in front after it, unless the user has gone elsewhere.
+    private func answersBehind(_ lines: [String], in app: String, user: Int32?, isCancelled: @escaping () -> Bool) -> [AnswerPiece] {
+        let pieces = answers(lines, in: app, isCancelled: isCancelled)
+        guard let user, lines.contains(where: Self.mayComeForward), let now = front(), now != user, isProcess(now, of: app) else { return pieces }
+        bringForward(String(user))
+        return pieces
+    }
+
+    /// Whether the process `pid` is of the app a request names.
+    private func isProcess(_ pid: Int32, of app: String) -> Bool {
+        if let named = Int32(app) { return named == pid }
+        guard let running = try? asking?.call(AppsMethod.self, .init()).apps.first(where: { $0.pid == pid }) else { return false }
+        return running.name.caseInsensitiveCompare(app) == .orderedSame || running.bundleIdentifier?.caseInsensitiveCompare(app) == .orderedSame
+    }
+
+    /// Brings an app to the front, so that the user sees what they asked for; one that can't be
+    /// brought there stays where it is.
+    private func bringForward(_ app: String) {
+        _ = answers(["window activate"], in: app)
     }
 
     /// What works out the requests Otto doesn't know from now on; nil for nothing.
@@ -43,18 +96,19 @@ public final class TalkSession: @unchecked Sendable {
     /// Ends the answer the thinker is giving.
     public func cancelThinking() { thinking.withLock { thinker }?.cancel() }
 
-    /// Has the thinker work out `request` in `app`, telling `step` each line as it starts; what came
+    /// Has the thinker work out `request` in `app`, in front of the user unless it is to be done in the
+    /// background, telling `step` each line as it starts; what came
     /// of it says what the user is told.
     public func think(
-        _ request: String, app: String, step: @escaping @Sendable (String) -> Void, isCancelled: @escaping @Sendable () -> Bool
+        _ request: String, app: String, inBackground: Bool, step: @escaping @Sendable (String) -> Void, isCancelled: @escaping @Sendable () -> Bool
     ) -> Outcome {
         lock.lock()
         defer { lock.unlock() }
         guard let thinker = thinking.withLock({ self.thinker }) else { return Outcome(succeeded: false, reply: "Nothing is set up to work that out.") }
+        let user = inBackground ? front() : nil
         let loop = ThinkingLoop(
-            run: { [tools] lines, app in
-                tools.answered("do", MCPArguments(.object(["app": .string(app), "lines": .array(lines.map(JSONValue.string))])), isCancelled: isCancelled).pieces
-            }, isCancelled: isCancelled, step: step
+            run: { inBackground ? self.answersBehind($0, in: $1, user: user, isCancelled: isCancelled) : self.answers($0, in: $1, isCancelled: isCancelled) },
+            bringForward: inBackground ? nil : { self.bringForward($0) }, isCancelled: isCancelled, step: step
         )
         do {
             return try loop.work(request, app: app, with: thinker)
@@ -63,13 +117,20 @@ public final class TalkSession: @unchecked Sendable {
         }
     }
 
-    /// Runs a request's lines in `app`, no more of them once `isCancelled` says so.
+    /// Runs a request's lines in `app`, bringing one it opens to the front unless it is to be done in
+    /// the background, no more of them once `isCancelled` says so.
     public func run(_ request: SpokenRequest, app: String, isCancelled: @escaping @Sendable () -> Bool) -> Outcome {
         lock.lock()
         defer { lock.unlock() }
-        let given: [String: JSONValue] = ["app": .string(request.app ?? app), "lines": .array(request.lines.map(JSONValue.string))]
-        let pieces = tools.answered("do", MCPArguments(.object(given)), isCancelled: isCancelled).pieces
+        let target = request.app ?? app
+        let pieces = request.inBackground
+            ? answersBehind(request.lines, in: target, user: front(), isCancelled: isCancelled) : answers(request.lines, in: target, isCancelled: isCancelled)
+        if request.opensApp, !request.inBackground, !pieces.contains(where: { $0.status == .failed }) { bringForward(target) }
         let told = pieces.first { $0.status == .failed } ?? pieces.last { $0.status == .ran }
-        return Outcome(succeeded: told.map { $0.status == .ran } ?? false, reply: told.map { String($0.text.dropFirst(2)) } ?? "")
+        let first = pieces.first
+        return Outcome(
+            succeeded: told.map { $0.status == .ran } ?? false, reply: told.map { String($0.text.dropFirst(2)) } ?? "",
+            foundNothing: first?.status == .failed && first?.error?.code == RPCErrorCode.notFound
+        )
     }
 }
