@@ -139,6 +139,12 @@ struct VerifiedEffectTests {
         result.changes = [UIChange(kind: "changed", node: field)]
         ActionEffect.judge(&result, step: .element(.setValue), checked: true, outcome: .refused(""))
         #expect(result.effect == "noChange")
+        let page = UINode(ref: "k0", role: "AXWebArea", label: "Tags")
+        var focusedPage = page
+        focusedPage.focused = true
+        result.changes.append(UIChange(kind: "changed", node: page, before: focusedPage))
+        ActionEffect.judge(&result, step: .element(.setValue), checked: true, outcome: .refused(""))
+        #expect(result.effect == "noChange")
         result.changes.append(UIChange(kind: "added", node: UINode(ref: "k2", role: "AXButton", label: "milk")))
         ActionEffect.judge(&result, step: .element(.setValue), checked: true, outcome: .refused(""))
         #expect(result.effect == "unverifiable")

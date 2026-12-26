@@ -17,7 +17,7 @@ package enum ActionEffect {
     package static func judge(_ result: inout ActionResult, step: Step, checked: Bool, outcome: SetValue.Outcome? = nil) {
         if result.notices.contains(where: { $0.kind == SetValue.revertedKind }) {
             let element = result.element?.ref
-            let elsewhere = result.moreChanges > 0 || result.changes.contains { $0.node.ref != element }
+            let elsewhere = result.moreChanges > 0 || result.changes.contains { $0.node.ref != element && !isOnlyFocus($0) }
             result.effect = elsewhere ? "unverifiable" : "noChange"
             result.suggestion = elsewhere
                 ? "The element is as it was, but the window changed; check whether the value was taken another way, as a tag for example."
@@ -41,6 +41,13 @@ package enum ActionEffect {
         let assessed = assess(step: step, via: result.via, changed: changed, notices: result.notices.map(\.kind), checked: checked)
         result.effect = assessed.effect
         result.suggestion = assessed.suggestion
+    }
+
+    /// Whether all that changed in an element is that it gained or lost the keyboard focus.
+    private static func isOnlyFocus(_ change: UIChange) -> Bool {
+        guard var before = change.before else { return false }
+        before.focused = change.node.focused
+        return before == change.node
     }
 
     package static func assess(step: Step, via: String, changed: Bool, notices: [String], checked: Bool) -> (effect: String, suggestion: String?) {
