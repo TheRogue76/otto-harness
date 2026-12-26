@@ -16,7 +16,7 @@ steps:
   - expect #greeting "Hello, ${name}!"
   - press #notifications-toggle
   - expect #notifications-toggle on
-  - set #volume-slider 70
+  - set #volume-slider 0.7
   - expect #volume-value "Volume: 70"
   - long-press #hold-target
   - scroll-to #long-press-count

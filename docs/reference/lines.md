@@ -101,7 +101,7 @@ select "Size" Large
 
 - `set <el> <value>`: replace a field's text, or set a switch or checkbox (on, off), slider, stepper or pop-up
 
-The value runs to the end of the line; in double quotes it may hold \n, \t, \" and \\, and "" empties a field. A slider or stepper goes to the nearest value it has, and the reply says which. A field that nothing else took may want key tab.
+The value runs to the end of the line; in double quotes it may hold \n, \t, \" and \\, and "" empties a field. A slider or stepper takes a number on the scale the listing shows (0 to 1 on iOS), goes to the nearest value it has, and the reply says which. A field that nothing else took may want key tab.
 
 ```text
 set "Name" Ada

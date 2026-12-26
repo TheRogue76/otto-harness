@@ -316,7 +316,7 @@ extension ActionService {
             if ControlValue.switchRoles.contains(target.raw.role) {
                 done = try await ControlActions.setSwitch(value, on: target, name: name, patience: window.isSimulator ? 3 : 1, notices: &notices)
             } else if ControlValue.numberRoles.contains(target.raw.role) {
-                done = try await ControlActions.setNumber(value, on: target, name: name, context: context)
+                done = try await ControlActions.setNumber(value, on: target, name: name, onSimulator: window.isSimulator, context: context)
             } else {
                 done = try await choose(value, in: target, name: name, window: window, app: app, context: context, turn: &menuTurn, notices: &notices)
             }

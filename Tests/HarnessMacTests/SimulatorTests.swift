@@ -349,3 +349,17 @@ struct DeviceHubWindowTests {
         #expect(screens.recentlyOpened(device, now: start.addingTimeInterval(SimulatorScreens.reuseOpened + 1)) == nil)
     }
 }
+
+@Suite struct SimulatorScrollerTests {
+    private func node(_ role: String, children: Int = 0) -> RawNode {
+        RawNode(role: role, children: (0..<children).map { RawNode(role: "AXStaticText", value: "Row \($0)") })
+    }
+
+    @Test func onlyWhatHoldsSeveralElementsScrolls() {
+        #expect(ReadService.isScrollerOnSimulator(node("AXGroup", children: 6)))
+        #expect(!ReadService.isScrollerOnSimulator(node("AXStaticText")))
+        #expect(!ReadService.isScrollerOnSimulator(node("AXSlider")))
+        #expect(!ReadService.isScrollerOnSimulator(node("AXButton", children: 2)))
+        #expect(!ReadService.isScrollerOnSimulator(node("AXGroup", children: 1)))
+    }
+}
