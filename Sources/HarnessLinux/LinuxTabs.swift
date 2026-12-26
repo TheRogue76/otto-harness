@@ -57,9 +57,14 @@ extension LinuxDesktop {
     /// The address of a web page, which Firefox names `DocURL` and Chromium `URI`.
     static func address(of page: RawNode?, in place: Place) async -> String? {
         guard let path = (page?.key?.base as? ATSPIKey)?.path else { return nil }
+        return await address(ofPageAt: path, bus: place.app.bus, on: place.connection)
+    }
+
+    /// The address of the web page whose element is at `path`.
+    static func address(ofPageAt path: String, bus: String, on connection: DBusConnection) async -> String? {
         for name in ["DocURL", "URI"] {
-            let value = try? await place.connection.call(
-                place.app.bus, path, "org.a11y.atspi.Document", "GetAttributeValue", [.string(name)], timeout: ATSPI.timeout
+            let value = try? await connection.call(
+                bus, path, "org.a11y.atspi.Document", "GetAttributeValue", [.string(name)], timeout: ATSPI.timeout
             ).first?.string
             if let value, !value.isEmpty { return value }
         }

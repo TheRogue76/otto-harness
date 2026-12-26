@@ -82,7 +82,7 @@ struct LinuxBrowser: Equatable {
     /// The commands that have the browser open `items`, files by their whole path or addresses, each
     /// in a tab of the same window: Firefox opens a new window for several at once.
     func commands(opening items: [String]) -> [LinuxApps.Command] {
-        let addresses = items.map { LaunchMethod.isURL($0) ? $0 : URL(fileURLWithPath: $0).absoluteString }
+        let addresses = items.map { LaunchMethod.isURL($0) || $0 == "about:blank" ? $0 : URL(fileURLWithPath: $0).absoluteString }
         let groups = engine == .gecko ? addresses.map { [$0] } : [addresses]
         return groups.map { LinuxApps.Command(executable: program, arguments: command.arguments + $0) }
     }

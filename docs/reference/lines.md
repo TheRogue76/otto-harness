@@ -320,7 +320,7 @@ reload
 
 - `go <url> [in <tab>]`: load a web address in the browser's tab that shows, or in another, which then shows
 
-It works in Safari and in Chrome and the browsers made from the same source, in the background, through the window's address bar; launch \<url> opens an address with any app that takes one. An address is http, https, file or about:blank, and a name like example.com gets https://. The tab is named by its title in double quotes or its ref; without one, a tab that has changed since your last line in the window isn't replaced. The reply gives the page's title, or says that it is still loading; a page that doesn't load fails the line.
+It works in Safari and in Chrome and the browsers made from the same source, in the background, through the window's address bar; launch \<url> opens an address with any app that takes one. On Linux it works in Firefox, and in Chrome with the real keyboard, which brings the window to the front; open \<url> stays in the background in both. An address is http, https, file or about:blank, and a name like example.com gets https://. The tab is named by its title in double quotes or its ref; without one, a tab that has changed since your last line in the window isn't replaced. The reply gives the page's title, or says that it is still loading; a page that doesn't load fails the line.
 
 ```text
 go example.com
@@ -331,7 +331,7 @@ go https://example.com/list in "Orders"
 
 - `open <url>`: open a tab at a web address in the browser's window
 
-It is go in a new tab, which then shows: help go says more. To open a file with an app, write launch \<file>.
+It is go in a new tab, which then shows: help go says more. On Linux the browser opens it in the window that was used last. To open a file with an app, write launch \<file>.
 
 ```text
 open https://example.com
