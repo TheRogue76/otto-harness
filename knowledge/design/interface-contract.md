@@ -74,7 +74,8 @@ Everything else uses the same name, with `-` in the CLI where MCP has `_`.
 
 Added in 3.0, all optional: `option` on `select` (`act` `option`, CLI
 `--option`), the action `choose-file` (its path is `value`; CLI
-`choose-file <path>`), `row` in a match of `find`, and `started` in the result
+`choose-file <path>`; an option isn't sent to a helper of another version, which
+could ignore it), `row` in a match of `find`, and `started` in the result
 of `collect`: `top`, `continued` or `stood`.
 
 # Vocabularies

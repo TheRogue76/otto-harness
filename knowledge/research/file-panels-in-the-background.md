@@ -46,10 +46,31 @@ it key. The front app stays in front and keeps the keyboard:
 - The panel then shows the file's folder in its "Where" pop-up and enables
   Open (`OKButton`), which a press answers. With a folder it goes into the
   folder, and Open chooses it.
-- It takes 1.6 to 2.1 s, and was 3.9 s once in Safari, where the first try
+- It takes 1 to 2 s, and was 3.9 s once in Safari, where the first try
   didn't bring up the field.
-- A panel with a type filter took a file of another type given this way, and
-  the app received it.
+- When another window of the same app has the keys, making the panel's window
+  key isn't enough: the sheet's own window has to be made key too, and
+  `AXMain` set on the window. Before that the real keyboard was needed there.
+
+# What is selected
+
+The list in the panel's column view isn't among the browser's children, but it
+is what the service's `AXFocusedUIElement` gives, in every view.
+
+- Its `AXSelectedChildren` (columns, icons) or `AXSelectedRows` (list) hold the
+  selected files, whose `AXURL` is a file reference URL: the file itself, not
+  its name.
+- Go to Folder selects a file that the panel isn't there to choose, Open is
+  enabled, and the app receives it: a folder panel gave a file, and a panel for
+  pictures a text file. Such files are drawn dimmed: in columns and list the
+  name's `AXForegroundColor` has an alpha of 0.25 instead of 0.85, and in
+  icon view the file's `AXEnabled` is false.
+- Going to the folder the panel is in keeps the file that was selected there,
+  and Open then chooses that. An empty list for `AXSelectedChildren` or
+  `AXSelectedRows` deselects it.
+- A folder that is entered shows nothing selected in list and icon view. Its
+  files' URLs say which folder it is. An empty one is selected in its parent
+  instead.
 
 It worked the same in the test app, in Chrome and in Safari, so the real
 keyboard is only a fallback. That was tried by turning the background way off:

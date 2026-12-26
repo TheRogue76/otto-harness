@@ -430,13 +430,16 @@ is particular to Linux:
   pressed, since Chrome accepts a set of the value and ignores it. A box
   with a third state is pressed twice at most. A radio button can't be
   turned off, and the error says to press another one. Anything but on or
-  off is refused; until 3.0 it meant off.
+  off is refused; until 3.0 it meant off. One whose value can't be read isn't
+  pressed, since that could turn it the wrong way.
 - **Sliders and steppers** take a finite number (`inf`, `nan` and `1e400`
   are refused). It is set directly where accessibility takes it. A SwiftUI
   slider's value can't be set, and Chrome's and Safari's range inputs
   report success and ignore it, so those are stepped with `AXIncrement` and
   `AXDecrement`: one step to learn its size, then as many as fit, up to 50
-  at a time, then back by one if that is nearer, within 12 s. It ends at the
+  at a time, then back by one if that is nearer, within 12 s, which is checked
+  before every step, as Stop is. When several steps don't add up it goes on one
+  at a time, and where the value wraps round to its other end it steps back. It ends at the
   nearest step or limit. When that isn't what was asked the effect is
   `unverifiable` with what it holds, and when that is where it was already,
   an error.
@@ -456,6 +459,12 @@ press the item and read the control's value back, all in the background:
   are ambiguous. A disabled item is refused.
 - **An option that isn't there** is answered with the ones there are, as many
   as fit in about 200 characters.
+- **Only the control's own menu.** The menus open before the press are noted,
+  and one that isn't the control's is an error: a press would go to it, and it
+  isn't Otto's to close. Only a menu that came up with the press, or is inside
+  the control, is read, pressed and cancelled. A pop-up of Chrome's that is
+  open already is known by the menu beside the page with the same items as the
+  one inside it.
 - **Which menu.** Chrome shows a `<select>` twice while it is open, as a menu
   inside the pop-up button and as the native menu beside the page. Pressing
   an item of the first changes the value and leaves the native menu open, so
@@ -463,20 +472,27 @@ press the item and read the control's value back, all in the background:
 - **Which list.** An `NSComboBox` opens with its button, has the list inside
   it, and its items have no actions: the item is made the list's
   `AXSelectedChildren`, then the box is confirmed. A page's own combo box
-  isn't linked to its list, so the list is the one that wasn't in the window
-  before the press.
+  isn't linked to its list, so of the lists that weren't in the window before
+  the press it is the one the keyboard focus went into, or else the nearest
+  above, below or over the control, within 80 points and sharing some of its
+  width. With none there the control showed no options.
+- **An option without a press** of its own is selected, or else clicked in the
+  middle in the background. A button inside it is never pressed: that may
+  remove the option.
 - **Nothing is left open.** Whatever happens, the menu is cancelled if it is
   still there, `AXExpanded` is set to false, Escape is sent to the app in the
-  background, and the control is pressed once more, until it is closed. If it
-  still isn't, the error says so. Whether a page's list is still there is read
+  background, and the control is pressed once more, until it is closed. Escape
+  goes only while the control's window has the app's keys and no other session
+  is working in it. If it still isn't closed, the error says so. Whether a page's list is still there is read
   from the window's tree: a hidden one goes on answering in Safari.
 - **A page's button may not say it is open.** Pressing one that was open closes
   it, so a press that brings up nothing is repeated once.
 - **`AXShowMenu`** opens the context menu of anything but a menu or pop-up
   button, so only those are opened with it.
 - A menu button has no value that says what was chosen, nor has a button a
-  page builds a pop-up from, so the effect is confirmed when its label shows
-  the option and is judged by the window otherwise.
+  page builds a pop-up from, so the effect is confirmed when its label is the
+  option or changed to hold it, and is judged by the window otherwise.
+- **Stop** is looked at before each press.
 
 # Focus and the user
 
@@ -799,21 +815,37 @@ Open and Save panels run in "Open and Save Panel Service (<app>)". AX
 reaches them through the app's own tree, but keys sent to the app don't.
 `key` notices an open sheet and posts to the panel's process instead, so ⇧⌘G
 (Go to Folder) and Return work.[^acceptance] The process is found by the app
-it is responsible to, since two copies of a browser have services of the
-same name.
+responsible for it, since two copies of a browser have services of the same
+name. An app started from a terminal isn't responsible for its own, so the
+only service with the app's name will do, unless another copy of the app is
+responsible for that. When it can't be told, the keys aren't sent.
 
 `choose-file` answers an open panel, a sheet or a window of its own, without
 the real keyboard and with the user's app left in front
 ([how, and what was tried](/research/file-panels-in-the-background.md)): it
 makes the panel's window its app's key window, sends ⇧⌘G to the service, puts
 the path in the Go to Folder field through accessibility, focuses that field
-and sends Return, waits until the Open button can be pressed and the panel
-shows the file's folder, presses it, and is done when the panel has closed.
+and sends Return. Open is pressed only when what the panel has selected is the
+file asked for, by the URL the panel gives it and the file on the disk that
+means, so a file that was selected before, another of the same name or another
+suggestion isn't opened. For a folder, the panel has to show it with nothing
+selected, or have it selected: a file left selected in it is deselected first.
+It is done when the panel has closed after that. A panel that closes earlier
+was cancelled, which is an error, and an app that doesn't answer for a moment
+hasn't closed it.
+
+It takes a turn with the mouse and keyboard, since the app's windows share the
+panel's process, looks for a stop before every key and before Open, waits
+until the user stops typing when another window of the same app has the keys
+and gives them back to it. With a window named it answers only that window's
+panel.
+
 If the field doesn't come up after two tries the real keyboard sends ⇧⌘G and
 Return, the app comes to the front and the front goes back. The path must be
 whole (`~` is fine) and exist. No panel, and a save panel, are refused. A
-panel that doesn't take the file stays open and the error says so. A panel
-with a type filter may take a file it shows dimmed, and the app then decides.
+panel that doesn't take the file stays open and the error says so. One that
+takes only folders, or files of one type, shows the others dimmed, and Open
+would hand over a dimmed file all the same, so those are refused.
 The panel's own elements are left out of the changes, since they are the
 user's files.
 

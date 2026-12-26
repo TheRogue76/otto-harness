@@ -86,7 +86,12 @@ the time was when the entry was written, after the response, to the
 second; files written then still read.
 
 **Typed and set text is never written**, only its length
-(`redactedLength`), per the owner's decision.[^roadmap] Neither are
+(`redactedLength`), per the owner's decision.[^roadmap] Of an action's `value`
+and `option` only a key combination is kept, so a chosen option and a file's
+path are left out as well. An error's message can quote what was given, so for
+a request that gave a text the message isn't kept either, whatever it says,
+and its code is; only the errors about the agent or the window (a stop, the
+policy, a claim, a missing permission) keep theirs. Neither are
 change details or the `performed` text, which can quote it, nor the
 values of `launch` arguments and environment variables (only their count
 and names). Key combinations, menu paths and search text are kept.

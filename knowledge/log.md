@@ -2,6 +2,7 @@
 
 ## 2026-12-26
 
+* **Update**: after a review of step 2b: [Actions](/design/actions.md) (`choose-file` opens only the file that is selected, only the control's own menu is touched, Stop on every long path), [Collect](/design/collect.md) (the top is that of the items, a list that sorts itself), [Journal](/design/journal-and-policy.md) (no error message for a request that gave a text) and [Answering a file panel in the background](/research/file-panels-in-the-background.md) (what the panel says is selected, and dimmed files).
 * **New**: [Answering a file panel in the background](/research/file-panels-in-the-background.md): what brings up Go to Folder without the real keyboard, how the panel's service is told from another copy's, and which ways didn't work.
 * **Update**: [Actions](/design/actions.md): step 2b of 3.0 on the Mac: `set-value` on any control, `select` with an option, `choose-file`, `scroll-to` with the wheel, what is as asked already counts as done, and the `editing` notice only when nothing else took the value.
 * **Update**: [Collecting the items of a long list](/design/collect.md): every list is read from its top, items with the same text are told apart, and `started` and `notFromTop` say where reading began. [The lines](/design/lines.md), [Snapshot format](/design/snapshot-format.md) and [Interface contract](/design/interface-contract.md) follow, with a match's row in `find` and `partialList` only when items are missing.

@@ -87,13 +87,21 @@ nothing new counts as idle, and three idle scrolls in a row end the run.
 # Where it starts
 
 From 3.0 every list is read from its top, as tables were before, and
-`--continue` carries on where the last call ended. A scroll up is repeated
-until the list shows the same items after it as before, for at most half of
-the time a call has:
+`--continue` carries on where the last call ended. The top is that of the
+items, not of what scrolls them: a list can sit far down a form or a page. So
+a scroll up is repeated only while it brings items into view above the first
+one, for at most half of the time a call has. When one goes past all the items
+to what is above them, the way back is a page at a time, as the collection
+itself scrolls, until they show again; the first to appear is the first of the
+list. A screen without items is read again for up to 2 s before it counts as
+past them, since one can be blank while it still moves.
 
 - **Mac:** the scroll bar is set to 0, and the bar says when it is there. In a
   web page the first item is brought into view, and when that moves nothing a
-  background wheel scroll goes up twenty times the list's height.
+  background wheel scroll goes up twenty times the list's height. The list
+  taken to its top is the one the last item is in, since that is the one
+  scrolled on from there. When items of another list that isn't at its top are
+  among them, `started` is `stood`.
 - **Simulator:** pages up while the list has a page above.
 - **Android:** swipes down. At the top of a list that refreshes when pulled,
   that swipe refreshes it.
@@ -112,6 +120,12 @@ changed, the most items both have in the same order stand in for it. An
 element read both times is only ever itself, so a run of identical rows is
 counted by its elements even when the list reuses the ones that left at the
 top.
+
+A list that sorts itself between two reads gives nothing twice: when items
+whose text occurs once come in another order with the same elements, every item
+is looked up by its element and text first, wherever it was. A list that
+reuses elements looks the same at first sight, and is told apart by the other
+texts that show in the reused ones.
 
 Elements count on the Mac (native and web). On simulators and Android what
 stands for an element is a place on the screen, so only text and order do: a
