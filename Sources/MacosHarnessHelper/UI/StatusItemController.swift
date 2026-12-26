@@ -82,7 +82,7 @@ final class StatusItemController: NSObject {
             _ = (activity.sessions, activity.recent, activity.stoppedAgents, activity.allStopped, activity.turns, thumbnails.images)
             _ = (pairing.pending, pairing.paired)
             _ = (permissions.accessibility, permissions.screenRecording, permissions.screenRecordingRequested)
-            _ = (settings.backgroundRoute, settings.windowOutline, settings.outlineReads, settings.drivingPanel, settings.talkBar)
+            _ = (settings.backgroundRoute, settings.windowOutline, settings.outlineReads, settings.drivingPanel, settings.talkBar, settings.talkVoice)
             _ = navigation.showingSettings
         } onChange: { [weak self] in
             Task { @MainActor in

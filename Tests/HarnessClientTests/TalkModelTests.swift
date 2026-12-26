@@ -72,6 +72,32 @@ import Testing
         #expect(model.phase == .unknown("again"))
     }
 
+    @Test func whatWasHeardIsDone() async {
+        let runs = Runs()
+        let model = TalkModel(run: runs.runner(worked))
+        model.open(app: "42", named: "Notes")
+        model.submit(heard: "Scroll up.")
+        #expect(model.phase == .waiting)
+        model.listen(heard: "Type")
+        #expect(model.phase == .listening("Type"))
+        model.submit(heard: "Type hello.")
+        await model.finish()
+        #expect(runs.made.withLock { $0 } == [#"42: type "hello""#])
+    }
+
+    @Test func silenceAndAShortPressRunNothing() async {
+        let runs = Runs()
+        let model = TalkModel(run: runs.runner(worked))
+        model.open(app: "42", named: "Notes")
+        model.listen()
+        model.submit(heard: " ")
+        #expect(model.phase == .failed("Nothing was heard."))
+        model.listen()
+        model.stopListening()
+        #expect(model.phase == .waiting)
+        #expect(runs.made.withLock { $0 }.isEmpty)
+    }
+
     @Test func stoppingEndsTheRequest() async {
         let model = TalkModel { _, _, isCancelled in
             while !isCancelled() { await Task.yield() }

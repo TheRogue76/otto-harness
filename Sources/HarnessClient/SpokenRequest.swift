@@ -31,6 +31,15 @@ public struct SpokenRequest: Equatable, Sendable {
         return nil
     }
 
+    /// What was heard, as it would be typed. Speech to text ends every phrase with a full stop, which
+    /// isn't part of a text to type, and puts commas where the speaker paused, which mean nothing
+    /// outside one.
+    public static func asTyped(_ heard: String) -> String {
+        let said = heard.trimmingCharacters(in: .whitespacesAndNewlines)
+        let ended = said.hasSuffix(".") && !said.hasSuffix("..") ? String(said.dropLast()) : said
+        return typing(plain(ended)) == nil ? ended.replacing(",", with: "") : ended
+    }
+
     /// The lines for `text` when it asks for more of `last`, the request before it: “again” is the
     /// same once more, and “a little more” a short way on after a scroll; otherwise what
     /// `understood` gives.
@@ -175,7 +184,7 @@ public struct SpokenRequest: Equatable, Sendable {
     /// “Press return”, “press command S” and “press the delete key”.
     private static func keys(_ said: String) -> SpokenRequest? {
         guard let asked = said.wholeMatch(of: /(?:press|hit) (?:the )?(?<keys>.+?)(?<named> key)?/.ignoresCase()) else { return nil }
-        let words = asked.keys.lowercased().split(whereSeparator: { " +-".contains($0) }).map(String.init)
+        let words = asked.keys.lowercased().split(whereSeparator: { " +-,".contains($0) }).map(String.init)
         let modifiers = [
             "command": "cmd", "cmd": "cmd", "control": "ctrl", "ctrl": "ctrl", "option": "opt", "opt": "opt", "alt": "opt", "shift": "shift",
         ]

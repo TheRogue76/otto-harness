@@ -18,6 +18,8 @@ public final class TalkModel {
     public enum Phase: Equatable, Sendable {
         /// Waiting for a request.
         case waiting
+        /// Listening, with the words heard so far.
+        case listening(String)
         /// Running a request, as its lines.
         case working([String])
         /// A request that was done, and how long it took, in seconds.
@@ -85,6 +87,29 @@ public final class TalkModel {
             let took = (ContinuousClock.now - started) / .seconds(1)
             self.phase = outcome.succeeded ? .done(request.lines, seconds: took) : .failed(outcome.reply)
         }
+    }
+
+    /// Shows that the user is being listened to, with the words heard so far; not while a request runs.
+    public func listen(heard: String = "") {
+        guard !isWorking else { return }
+        phase = .listening(heard)
+    }
+
+    /// Does what was heard; says so when it was nothing.
+    public func submit(heard: String) {
+        guard case .listening = phase else { return }
+        text = SpokenRequest.asTyped(heard)
+        guard !text.isEmpty else {
+            phase = .failed("Nothing was heard.")
+            return
+        }
+        submit()
+    }
+
+    /// Ends listening without a request, and says why when there is a reason.
+    public func stopListening(because reason: String? = nil) {
+        guard case .listening = phase else { return }
+        phase = reason.map(Phase.failed) ?? .waiting
     }
 
     /// Stops the request that is running, after the line it is at.

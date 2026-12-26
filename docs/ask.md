@@ -35,6 +35,11 @@ Turn on **Ask with ⌃Space** in the menu bar panel's settings. Then ⌃Space op
 top of the screen, in any app: type the request, press Return, and it's done in the app in front,
 which stays in front. The bar closes by itself; Esc closes it before, and ⌃⌥⌘. stops a request.
 
+To speak instead, turn on **Hold it to speak** (macOS 26 or later). macOS asks for the microphone
+once. Then hold ⌃Space, say the request and let go; a short press still opens the bar to type in.
+What you say becomes text on your Mac, with the system's own speech recognition, and is never sent
+anywhere. The microphone is on only while you hold the shortcut.
+
 - It's off until you turn it on, and nothing you type in it leaves your Mac.
 - `again` repeats the last request, and `a little more` scrolls on.
 - What you ask is your own doing: it needs no pairing, stopping the agents doesn't stop it, and it

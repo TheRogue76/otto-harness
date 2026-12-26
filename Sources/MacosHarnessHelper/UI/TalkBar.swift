@@ -31,6 +31,11 @@ final class TalkBarController {
     private let hosting: NSHostingView<TalkBarView>
     private var shortcut: Hotkey?
     private var closing: Task<Void, Never>?
+    private var speech: (any Listening)?
+    private var holding: Task<Void, Never>?
+
+    /// How long the shortcut is held before it means speaking and not a press.
+    private static let hold: Duration = .milliseconds(250)
 
     /// How long the bar stays once a request is done.
     private static let lingers: Duration = .seconds(1.6)
@@ -85,12 +90,70 @@ final class TalkBarController {
     private func setShortcut(on: Bool) {
         guard on != (shortcut != nil) else { return }
         if on {
-            shortcut = Hotkey(.talk) { [weak self] in self?.toggle() }
+            shortcut = Hotkey(.talk, released: { [weak self] in self?.letGo() }) { [weak self] in self?.pressed() }
         } else {
             shortcut?.remove()
             shortcut = nil
             close()
         }
+    }
+
+    /// Opens the bar or closes it, and when the user speaks to it starts listening, which holding
+    /// the shortcut goes on with.
+    private func pressed() {
+        guard settings.talkVoice, !model.isWorking, let speech = SpeechInput.make() else { return toggle() }
+        let wasOpen = panel.isVisible && panel.isKeyWindow
+        if !wasOpen { toggle() }
+        self.speech = speech
+        speech.start(from: .microphone) { [weak self] words in
+            if case .listening? = self?.model.phase { self?.model.listen(heard: words) }
+        }
+        holding = Task { [weak self] in
+            try? await Task.sleep(for: Self.hold)
+            if !Task.isCancelled { self?.model.listen() }
+        }
+        closesOnPress = wasOpen
+    }
+
+    /// Whether a short press should close the bar, which was open already.
+    private var closesOnPress = false
+
+    /// Does what was said while the shortcut was held; after a short press only the bar stays.
+    private func letGo() {
+        guard let speech else { return }
+        self.speech = nil
+        holding?.cancel()
+        guard case .listening = model.phase else {
+            speech.cancel()
+            if closesOnPress { close() }
+            return
+        }
+        Task { [model] in
+            do {
+                model.submit(heard: try await speech.finish())
+            } catch {
+                model.stopListening(because: error.localizedDescription)
+            }
+        }
+    }
+
+    /// Plays a recording to the bar as if it were said, for checking it in the test app; says why
+    /// when it can't.
+    func demonstrate(recording path: String) -> String {
+        guard NSWorkspace.shared.frontmostApplication?.localizedName == "Harness Fixture" else { return "the bar is only tried in Harness Fixture, which isn't in front" }
+        guard let speech = SpeechInput.make() else { return "speech to text needs macOS 26" }
+        if !panel.isVisible { toggle() }
+        model.listen()
+        speech.start(from: .file(URL(fileURLWithPath: path))) { [weak self] words in self?.model.listen(heard: words) }
+        Task { [model] in
+            do {
+                let heard = try await speech.finish()
+                if SpokenRequest.understood(SpokenRequest.asTyped(heard))?.app == nil { model.submit(heard: heard) } else { model.stopListening(because: "That names an app.") }
+            } catch {
+                model.stopListening(because: error.localizedDescription)
+            }
+        }
+        return "playing \(path) to the bar"
     }
 
     private func toggle() {
@@ -105,6 +168,10 @@ final class TalkBarController {
 
     private func close() {
         closing?.cancel()
+        holding?.cancel()
+        speech?.cancel()
+        speech = nil
+        model.stopListening()
         model.stop()
         panel.orderOut(nil)
     }
@@ -126,7 +193,7 @@ final class TalkBarController {
         guard panel.isVisible else { return }
         layout()
         switch model.phase {
-        case .waiting: break
+        case .waiting, .listening: break
         case .working:
             panel.orderOut(nil)
             panel.orderFrontRegardless()
@@ -164,6 +231,13 @@ struct TalkBarView: View {
         VStack(alignment: .leading, spacing: 8) {
             switch model.phase {
             case .waiting: field
+            case .listening(let heard):
+                HStack(spacing: 10) {
+                    Image(systemName: "waveform").symbolEffect(.variableColor.iterative).accessibilityHidden(true)
+                    Text(heard.isEmpty ? "Listening…" : heard).lineLimit(1).truncationMode(.head)
+                    Spacer(minLength: 8)
+                }
+                .frame(height: 26)
             case .working(let lines):
                 HStack(spacing: 10) {
                     ProgressView().controlSize(.small).tint(Self.text).environment(\.colorScheme, .dark)

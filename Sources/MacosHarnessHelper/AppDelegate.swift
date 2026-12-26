@@ -114,6 +114,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         talkBar = TalkBarController(settings: settings, socketPath: HarnessPaths.socketPath(for: variant), variant: variant)
 
+        hooks.talkRecording = { [weak self] in self?.talkBar?.demonstrate(recording: $0) ?? "" }
         hooks.talk = { [weak self] in self?.talkBar?.demonstrate($0) ?? "" }
 
         if !permissions.allGranted {

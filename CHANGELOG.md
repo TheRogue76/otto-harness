@@ -12,6 +12,8 @@
 - **A bar to ask in, on the Mac.** With **Ask with ⌃Space** turned on in the settings, ⌃Space opens
   a small bar in any app, and what you type there is done in the app in front. It is off until you
   turn it on.
+- **Or say it.** With **Hold it to speak** on (macOS 26 or later), hold ⌃Space, say the request and
+  let go. Your voice becomes text on your Mac and goes nowhere else.
 - **`scroll down` with no element** scrolls over the middle of the window.
 - **`tab next` and `tab previous`** show the browser tab beside the one that shows, in the
   background too, where Safari ignores the keyboard shortcuts.

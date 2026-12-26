@@ -104,7 +104,8 @@ mkdir -p "$HELPER_APP/Contents/Resources/skills"
 cp -R skills/otto "$HELPER_APP/Contents/Resources/skills/"
 plutil -insert CFBundleIconFile -string AppIcon "$HELPER_APP/Contents/Info.plist"
 sign --identifier "$BUNDLE_ID.cli" "$HELPER_APP/Contents/MacOS/otto"
-sign "$HELPER_APP"
+plutil -insert NSMicrophoneUsageDescription -string "$APP_NAME listens while you hold its shortcut, and turns what you say into text on this Mac." "$HELPER_APP/Contents/Info.plist"
+sign --entitlements Resources/Helper.entitlements "$HELPER_APP"
 
 if [[ "$VARIANT" == dev ]]; then
   FIXTURE_APP="$OUT/Harness Fixture.app"
