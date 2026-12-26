@@ -602,7 +602,9 @@ final class WlrootsInput: RealInput, @unchecked Sendable {
     }
 
     func type(_ text: String) async throws {
-        try await withKeyboard(keys: text.map(XKBKeymap.keysym(for:))) { try $0.type(text) }
+        for piece in XKBKeymap.pieces(of: text) {
+            try await withKeyboard(keys: piece.map(XKBKeymap.keysym(for:))) { try $0.type(piece) }
+        }
     }
 
     func tap(_ key: String, modifiers: UInt32) async throws {
