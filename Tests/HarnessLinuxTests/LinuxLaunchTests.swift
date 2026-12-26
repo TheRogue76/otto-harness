@@ -23,12 +23,19 @@ struct LaunchWindowChoiceTests {
 
     @Test func aNamedWindowMustBeTheOneTheTabGoesIn() throws {
         #expect(try LaunchWindow.choose(among: [window(1), window(2, active: true)], named: 2, of: browser) == .one(window(2, active: true)))
-        for windows in [[window(1), window(2, active: true)], [window(1), window(2)]] {
+        for windows in [[window(1), window(2, active: true)], [window(1, "One"), window(2, "Two")]] {
             let error = #expect(throws: RPCError.self) { try LaunchWindow.choose(among: windows, named: 1, of: browser) }
             #expect(error?.message.contains("window activate") == true)
         }
         let error = #expect(throws: RPCError.self) { try LaunchWindow.choose(among: [window(1)], named: 9, of: browser) }
         #expect(error?.code == RPCErrorCode.notFound)
+    }
+
+    @Test func windowsOfOneTitleCantBeToldApart() {
+        let same = #expect(throws: RPCError.self) { try LaunchWindow.choose(among: [window(1, "Inbox"), window(2, "Inbox")], named: 1, of: browser) }
+        #expect(same?.message.contains("several of its windows are called “Inbox”") == true)
+        let other = #expect(throws: RPCError.self) { try LaunchWindow.choose(among: [window(1, "Inbox"), window(2, "Inbox"), window(3, "News", active: true)], named: 1, of: browser) }
+        #expect(other?.message.contains("window activate") == true)
     }
 
     @Test func theCompositorSaysWhichWindowIsActive() {

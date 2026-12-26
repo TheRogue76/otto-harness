@@ -56,9 +56,10 @@ struct LinuxOpening {
         if landed == nil {
             landed = if let place { after.first { $0.id == place.id } } else { LaunchWindow.landed(before: before, after: await countingTabs(after)) }
         }
-        if let landed, landed.id != place?.id { try await claimIfFree(landed) }
+        var others: Notice?
+        if let landed, landed.id != place?.id { others = try await claim(landedIn: landed) }
         var result = LaunchMethod.Result(app: ref, windows: (try? await LinuxApps.windows(of: ref)) ?? windows, alreadyRunning: true, milliseconds: 0)
-        result.notices = [await opened(in: landed)]
+        result.notices = [await opened(in: landed)] + [others].compactMap(\.self)
         if let landed { await remember(landed) }
         return result
     }
@@ -266,10 +267,15 @@ struct LinuxOpening {
         await BrowserWatch.shared.acted(in: window.id, showing: LinuxDesktop.showingTab(in: place.window.path, of: app, items: place.items))
     }
 
-    private func claimIfFree(_ window: LaunchWindow) async throws {
+    /// Claims `window`, which a tab went in though it wasn't expected there; the notice that says so
+    /// when another session works in it, which keeps it.
+    private func claim(landedIn window: LaunchWindow) async throws -> Notice? {
         let key = WindowClaims.key(window: window.id)
-        guard await WindowClaims.shared.holder(of: key, besides: context.owner) == nil else { return }
+        if let holder = await WindowClaims.shared.holder(of: key, besides: context.owner) {
+            return Notice(kind: "openedElsewhere", message: "\(holder.ownerName) is working in that window, where the browser opened it by itself; leave the window to it.")
+        }
         try await context.claim(key, place: "\(ref.name)'s window “\(window.title)”")
+        return nil
     }
 
     /// Where a browser shows what it just opened: `window` and the tab showing in it.
@@ -328,6 +334,12 @@ struct LaunchWindow: Equatable {
         guard let named, named != next?.id else { return next.map(Choice.one) ?? .any(windows) }
         guard let window = windows.first(where: { $0.id == named }) else {
             throw RPCError(code: RPCErrorCode.notFound, message: "\(app.name) has no window \(named) a tab could open in; windows lists them.")
+        }
+        guard next != nil || !windows.contains(where: { $0.id != named && $0.title == window.title }) else {
+            throw RPCError(
+                code: RPCErrorCode.failed,
+                message: "\(app.name) opens tabs in the window that was used last, and several of its windows are called “\(window.title)”, so whether that is window \(named) can't be told and nothing was opened. Launch without a window; the reply says where it opened."
+            )
         }
         throw RPCError(
             code: RPCErrorCode.failed,

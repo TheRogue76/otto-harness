@@ -726,7 +726,9 @@ As on the Mac (3.0), with these differences:
   refused, with the advice to use `window activate` first. With one window, or
   one that has the focus, that window is claimed first. With several and none
   focused, it is refused when another session works in any of them, and
-  otherwise the tab is looked for afterwards.
+  otherwise the tab is looked for afterwards. The reply names the window the tab
+  is in, not the one expected: in GNOME they differed once in 25 tries, right
+  after `window activate`, for a reason not found.
 - **Which Chromium window has the focus** is taken from the compositor. The
   `active` state in AT-SPI isn't set until some client has asked for window
   events, and goes stale after that. Firefox's is right.
