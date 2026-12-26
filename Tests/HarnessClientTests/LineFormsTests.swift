@@ -202,6 +202,34 @@ private let named = Lines.Target.identifier("save-button")
         #expect(any.item(any.roles[0]) == ElementSelector(text: "Item "))
     }
 
+    @Test func exactlyIsThisLabelAndNoLongerOne() {
+        let delete = Lines.Target.exactly("Delete")
+        let item = Lines.Target.exactly("Delete", role: "menuitem")
+        for (text, target) in [(#"exactly "Delete""#, delete), (#"menuitem exactly "Delete""#, item), (#"<menuitem Exactly "Delete">"#, item)] {
+            #expect(command("press \(text)") == .act(.press, element: target, text: nil), "\(text)")
+            #expect(command("wait gone \(text) within 3") == .waitFor(target, gone: true, timeout: 3))
+            #expect(command("find \(text)") == .find(target))
+            #expect(command("expect \(text) gone") == .expect(target, Expected(gone: true)))
+            #expect(command("click right \(text)") == .click(.rightClick, .element(target), real: false))
+            #expect(command("set \(text) on") == .act(.setValue, element: target, text: "on"))
+            #expect(command("read every \(text)") == .readEvery(target))
+        }
+        #expect(item.selector == ElementSelector(text: "Delete", role: "menuitem", exact: true) && item.written == #"menuitem exactly "Delete""#)
+        #expect(Lines.ItemList(every: item).item("menuitem") == ElementSelector(text: "Delete", role: "menuitem", exact: true))
+        #expect(command("press exactly this") == .act(.press, element: .label("exactly this"), text: nil))
+        #expect(problem(#"press exactly "Delete"#) == "press needs a closing double quote after the label")
+        #expect(problem(#"press exactly "Delete" now"#) == "press takes one element; nothing goes after the label's closing quote")
+        #expect(Lines.elementSentence.contains(#"exactly "Save""#))
+    }
+
+    @Test func typeRealTakesOneQuotedText() {
+        #expect(command(#"type real "a \"b\" \\ c" "#) == .real(.type, #"a "b" \ c"#))
+        for line in [#"type real "a "b" c""#, #"type real "a" b"#] {
+            #expect(problem(line)?.hasPrefix("type real takes its text in double quotes and nothing after") == true, "\(line)")
+        }
+        #expect(command("type real thing") == .act(.type, element: nil, text: "real thing"))
+    }
+
     @Test func pasteAndPointer() {
         #expect(command(#"click right ocr "Total" "#) == .click(.rightClick, .element(.drawn("Total")), real: false))
 

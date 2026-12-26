@@ -62,6 +62,9 @@ private func temporary(_ name: String) -> URL {
         #expect(refused.count == 1 && refused[0]["line"] == nil && refused[0]["error"]?["code"]?.numberValue == Double(RPCErrorCode.invalidParams))
         let apps = try json(try await answer("look", [:]))
         #expect(apps[0]["result"]?["apps"]?.arrayValue?.count == 2)
+        let notes = try json(try await answer("look", ["app": .string("Notes")]))
+        #expect(notes.count == 1 && notes[0]["result"]?["root"]?["ref"]?.stringValue == "e0")
+        #expect(notes[0]["result"]?["otherWindows"]?.arrayValue?.compactMap { $0["title"]?.stringValue } == ["Other"])
         let list = try json(try await run(["read every row max 3", "expect items 3"]))
         #expect(list[0]["result"]?["items"]?.arrayValue?.count == 3 && list[1]["reply"]?.stringValue == "3 items")
     }
@@ -79,6 +82,67 @@ private func temporary(_ name: String) -> URL {
         #expect(try await run(["click 25,20"], record: nil).text.hasPrefix("! 25,20 is a pixel of a picture, and none of this window has been taken"))
         let unwritable = try await answer("see", ["app": .string("Fixture")], file: "/no/such/folder/a.png", record: record)
         #expect(unwritable.text.hasPrefix("! Couldn't save the picture") && unwritable.exitCode == 1)
+    }
+
+    @Test func anOptionThatIsGivenAndEmptyIsRefused() async throws {
+        let given: [(String, [String: JSONValue], String)] = [
+            ("do", ["app": .string("Fixture"), "window": .string(""), "lines": .string("window close")], "window"), ("do", ["app": .string(" "), "lines": .string("clipboard")], "app"),
+            ("look", ["app": .string("")], "app"), ("look", ["app": .string("Fixture"), "inside": .string("")], "inside"), ("look", ["app": .string("Fixture"), "find": .string("")], "find"),
+            ("see", ["app": .string("Fixture"), "on": .string("")], "on"), ("see", ["app": .string("Fixture"), "window": .string("\n")], "window"),
+        ]
+        for (verb, arguments, name) in given {
+            let requests = Requests()
+            let refused = try await answer(verb, arguments, requests)
+            #expect(refused.text.hasPrefix("! \(name) is given and empty") && refused.exitCode == 64, "\(refused.text)")
+            #expect(requests.methods.isEmpty)
+        }
+    }
+
+    @Test func theItemsOfAListReadPlainlyCanBeChecked() async throws {
+        let fits = try await run(["read #plain", "expect items 1", "expect last item \"Apple\""])
+        #expect(fits.exitCode == 0, "\(fits.text)")
+        #expect(try await run(["read \"Canvas\"", "expect items 1"]).text.hasSuffix("! no list has been read to check: read one first, like read \"Orders\" or read every row"))
+    }
+
+    @Test func aPointIsRefusedOnceTheWindowHasAnotherSize() async throws {
+        let record = temporary("pictures.json")
+        defer { try? FileManager.default.removeItem(at: record) }
+        _ = try await answer("see", ["app": .string("Resized")], file: record.path + ".png", record: record)
+        defer { try? FileManager.default.removeItem(atPath: record.path + ".png") }
+        let requests = Requests()
+        let refused = try await run(["click 25,20"], app: "Resized", requests, record: record)
+        #expect(refused.text.contains("the window has another size than in the picture") && refused.text.contains("take a new picture") && refused.exitCode == 1)
+        #expect(requests.params(PointerMethod.self).isEmpty)
+    }
+
+    @Test func aPictureIsItsTakersAndCommandsAtOnceLoseNone() async throws {
+        let file = temporary("pictures.json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        func window(_ id: UInt32) -> WindowInfo {
+            WindowInfo(
+                id: id, app: AppRef(name: "Fixture", bundleIdentifier: nil, pid: 1), title: "", frame: Rect(x: 0, y: 0, width: 400, height: 300), onScreen: true,
+                minimized: false, focused: true, main: true, subrole: nil, hasSheet: false
+            )
+        }
+        await withTaskGroup(of: Void.self) { group in
+            for id in 1...40 {
+                group.addTask {
+                    let record = PictureRecord(file: file)
+                    record.session = "mine"
+                    record.keep(.window, of: window(UInt32(id)), asked: "Fixture", isWhole: true)
+                }
+            }
+        }
+        let mine = PictureRecord(file: file)
+        mine.session = "mine"
+        #expect((1...40).allSatisfy { mine.last(of: Target(app: "Fixture", window: UInt32($0))) != nil })
+        let theirs = PictureRecord(file: file)
+        theirs.session = "theirs"
+        #expect(theirs.last(of: Target(app: "Fixture", window: 7)) == nil)
+        theirs.keep(.init(horizontal: 0.5, vertical: 0.5, corner: Point(x: 0, y: 0)), of: window(7), asked: "Fixture", isWhole: true)
+        let again = PictureRecord(file: file)
+        again.session = "mine"
+        #expect(again.last(of: Target(app: "Fixture", window: 7))?.measure == .window)
     }
 
     @Test func linesOfStandardInput() {

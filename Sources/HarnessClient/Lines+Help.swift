@@ -291,7 +291,7 @@ extension Lines {
 
     /// What the list says `<el>` is.
     static let elementSentence =
-        #"<el> is the element's label in double quotes, like "Save"; its role and label, like button "Save", when a label is shared; its identifier, like #save; or its ref, copied from a listing exactly as it is written there."#
+        #"<el> is the element's label in double quotes, like "Save"; its role and label, like button "Save", when a label is shared; exactly "Save", or button exactly "Save", for that label and no longer one; its identifier, like #save; or its ref, copied from a listing exactly as it is written there."#
 
     /// What the list says the marks of the replies mean.
     static let replySentence =

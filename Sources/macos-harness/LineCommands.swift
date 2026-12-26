@@ -62,7 +62,7 @@ struct DoLines: ParsableCommand {
 struct See: ParsableCommand {
     static let configuration = CommandConfiguration(
         abstract: "Save a picture of an app's window, or of one element, and print where it is.",
-        discussion: "A point in a later line of `do`, such as click 120,45, is a pixel of the last picture of its window."
+        discussion: "A point in a later line of `do`, such as click 120,45, is a pixel of the last picture you took of that window, in this session: another agent's doesn't count, and a point is refused once the window has another size."
     )
 
     @Option(name: .shortAndLong, help: appHelp)

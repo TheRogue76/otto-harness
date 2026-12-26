@@ -22,7 +22,10 @@ public enum CommandLineVerbs {
         public var results: [LineResult] {
             var results: [LineResult] = []
             for piece in pieces {
-                if piece.status == .later, !results.isEmpty {
+                if let name = piece.addition, let last = results.indices.last, case .object(var result)? = results[last].result {
+                    result[name] = piece.result.flatMap { try? JSONValue(encoding: $0) }
+                    results[last].result = .object(result)
+                } else if piece.status == .later, !results.isEmpty {
                     results[results.count - 1].later = (results[results.count - 1].later ?? []) + [String(piece.text.dropFirst(2))]
                 } else {
                     results.append(LineResult(piece))

@@ -8,7 +8,8 @@ extension CallerInfo {
             paired: paired,
             chain: identity.chain.map(\.summary),
             stopped: stopped,
-            instance: instance
+            instance: instance,
+            session: identity.instanceKey
         )
     }
 }

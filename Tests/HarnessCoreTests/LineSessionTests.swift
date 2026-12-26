@@ -326,6 +326,10 @@ private func startServer(
             return WindowsMethod.Result(windows: [titled(isFirst ? 11 : 12, "Report"), titled(isFirst ? 12 : 11, "Other")])
         case "Huge":
             return WindowsMethod.Result(windows: [titled(4_141_263_551, "Huge")])
+        case "Resized":
+            var resized = window
+            resized.frame.width = 500
+            return WindowsMethod.Result(windows: [resized])
         case nil, "Notes":
             return WindowsMethod.Result(windows: [window, titled(8, "Other")])
         case "Many":
@@ -570,7 +574,7 @@ private func failedTimes(_ count: Int) -> String {
         let requests = Requests()
         let run = try await session(["see", "click e5", #"click right "Menu""#, "click real 10,20", "click twice e6", "scroll e7 down", "scroll e8 left 100", "drag e1 to 30,40"], requests)
         #expect(run.lines.dropFirst() == ArraySlice(repeating: "= ok", count: 7))
-        #expect(requests.methods.dropFirst() == ArraySlice(repeating: PointerMethod.name, count: 7))
+        #expect(requests.methods.filter { $0 == PointerMethod.name }.count == 7)
         let pointer = requests.params(PointerMethod.self)
         #expect(pointer.map(\.action) == [.click, .rightClick, .click, .doubleClick, .scroll, .scroll, .drag])
         #expect(pointer[0].element == ElementSelector(ref: "e5") && pointer[0].point == nil && pointer[0].real == nil)
@@ -791,7 +795,7 @@ private func failedTimes(_ count: Int) -> String {
         let requests = Requests()
         let run = try await sessionOneAtATime([#"see "Canvas""#, "click 100,50"], requests)
         #expect(run.lines == ["= picture 50x40", "= ok"])
-        #expect(requests.methods == [ReadMethod.name, ScreenshotMethod.name, PointerMethod.name])
+        #expect(requests.methods == [ReadMethod.name, ScreenshotMethod.name, WindowsMethod.name, PointerMethod.name])
         #expect(requests.params(ReadMethod.self).first?.element == ElementSelector(text: "Canvas"))
         #expect(requests.params(ScreenshotMethod.self).first?.element == "e9")
         #expect(requests.params(PointerMethod.self).first?.point == Point(x: 211, y: 121))

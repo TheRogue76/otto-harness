@@ -90,7 +90,7 @@ extension Lines {
     private static func unquotable(_ text: String) -> Target? {
         guard let (target, after) = elementPrefix(Substring(text)), after.allSatisfy(\.isWhitespace) else { return nil }
         switch target {
-        case .named, .identifier: return target
+        case .named, .identifier, .exactly: return target
         case .ref, .label, .kind, .drawn: return nil
         }
     }

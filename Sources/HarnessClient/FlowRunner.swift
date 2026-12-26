@@ -227,7 +227,7 @@ public final class FlowRunner {
         let found = try? caller.call(
             FindMethod.self,
             .init(
-                target: try target(of: step, flow: flow), text: selector.text, role: selector.role, identifier: selector.identifier, limit: 1, ocr: selector.ocr
+                target: try target(of: step, flow: flow), text: selector.text, role: selector.role, identifier: selector.identifier, exact: selector.exact, limit: 1, ocr: selector.ocr
             ),
             timeout: 30
         )

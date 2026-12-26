@@ -10,7 +10,8 @@ public enum FlowExporter {
         WindowsMethod.name, ClipboardMethod.name, RestrictMethod.name, RecordStartMethod.name, RecordStopMethod.name, HelloMethod.name, DoctorMethod.name,
     ]
 
-    /// A variable for a text that wasn't recorded, and how long the text was.
+    /// A variable for a text that wasn't recorded, and how long the text was, or for the arguments of
+    /// a launch, and how many there were.
     typealias Variable = (name: String, length: Int)
 
     /// The YAML for a flow that repeats the session's successful actions.
@@ -21,15 +22,18 @@ public enum FlowExporter {
         var variables: [Variable] = []
         var steps: [String] = []
         var skipped = 0
+        var copies = Copies()
         for entry in actions {
             let lines = lines(for: entry, variables: &variables)
             if lines.isEmpty { skipped += 1 }
+            let copy = copies.name(for: entry)
+            let app = copy?.isStarted == true ? entry.app : copy?.name ?? entry.app
             for line in lines {
-                guard let app = entry.app, app != mainApp else {
-                    steps.append("  - \(line)")
-                    continue
-                }
-                steps += ["  - do: \(line)", "    app: \(quote(app))"]
+                var keys: [String] = []
+                if let app, app != mainApp { keys.append("app: \(quote(app))") }
+                if let copy, copy.isStarted { keys.append("as: \(copy.name)") }
+                if copy?.isStarted == false, entry.method == QuitMethod.name { keys.append("if_launched: true") }
+                steps += keys.isEmpty ? ["  - \(line)"] : ["  - do: \(line)"] + keys.map { "    \($0)" }
             }
         }
 
@@ -38,16 +42,39 @@ public enum FlowExporter {
         if !variables.isEmpty {
             out.append("vars:")
             for variable in variables {
-                out.append("  \(variable.name): null  # \(variable.length) characters were given; the journal doesn't record them")
+                let isArguments = variable.name.hasPrefix("arguments_")
+                let what = isArguments ? "arguments or variables were given to launch; write them as arg=… and env=NAME=…, a browser's profile folder above all" : "characters were given"
+                out.append("  \(variable.name): null  # \(variable.length) \(what); the journal doesn't record them")
             }
         }
         out.append("steps:")
         out += steps.isEmpty ? ["  []"] : steps
         if skipped > 0 {
-            out.append("# \(skipped) action\(skipped == 1 ? "" : "s") couldn't be turned into lines, as when an element had neither a label nor an identifier, or a copy of an app was quit by its pid.")
+            out.append("# \(skipped) action\(skipped == 1 ? "" : "s") couldn't be turned into lines, as when an element had neither a label nor an identifier.")
         }
         out.append("# Add expect lines to check the result.")
         return out.joined(separator: "\n") + "\n"
+    }
+
+    /// The copies of apps a session started with `launch new`, which it then named by their process:
+    /// a flow gives each a name of its own, so that it never works in the user's copy instead.
+    private struct Copies {
+        private var waiting: [String: String] = [:]
+        private var names: [String: String] = [:]
+        private var count = 0
+
+        /// The copy `entry` starts or works in; nil for an app named otherwise.
+        mutating func name(for entry: JournalEntry) -> (name: String, isStarted: Bool)? {
+            guard let app = entry.app else { return nil }
+            if entry.method == LaunchMethod.name, entry.params?["newInstance"]?.boolValue == true {
+                count += 1
+                waiting[app] = "copy-\(count)"
+                return ("copy-\(count)", true)
+            }
+            guard let process = entry.params?["target"]?["app"]?.stringValue ?? entry.params?["app"]?.stringValue, Int(process) != nil else { return nil }
+            if names[process] == nil { names[process] = waiting.removeValue(forKey: app) }
+            return names[process].map { ($0, false) }
+        }
     }
 
     /// Whether an entry is a wait for the window to be still, which every line that reads does itself.
@@ -60,16 +87,17 @@ public enum FlowExporter {
         let params = entry.params
         switch entry.method {
         case LaunchMethod.name:
+            let given = Int(bounded: params?["arguments"]?.numberValue ?? 0) + (params?["environment"]?.arrayValue?.count ?? 0)
+            let rest = given == 0 ? [] : [variable("arguments", length: given, in: &variables)]
             let words = [params?["newInstance"]?.boolValue == true ? "new" : nil, params?["activate"]?.boolValue == true ? "activate" : nil]
             let files = params?["open"]?.arrayValue?.compactMap(\.stringValue).map(Lines.quoted) ?? []
             let options = ["appearance", "language", "locale"].compactMap { name in params?[name]?.stringValue.map { "\(name)=\($0)" } }
-            return [(["launch"] + files + words.compactMap(\.self) + options).joined(separator: " ")]
-        case QuitMethod.name where params?["app"]?.stringValue.flatMap(Int.init) != nil: return []
+            return [(["launch"] + files + words.compactMap(\.self) + options + rest).joined(separator: " ")]
         case QuitMethod.name: return [params?["force"]?.boolValue == true ? "quit force" : "quit"]
         case MenuSelectMethod.name:
             let path = params?["path"]?.arrayValue?.compactMap(\.stringValue) ?? entry.value?.components(separatedBy: " › ") ?? []
             guard !path.isEmpty else { return [] }
-            let titles = path.map { $0.contains(">") || $0.contains("\"") || $0 == Lines.extrasWord ? Lines.quoted($0) : $0 }.joined(separator: " > ")
+            let titles = path.map(title).joined(separator: " > ")
             guard params?["extras"]?.boolValue == true else { return ["menu \(titles)"] }
             return ["menu \(params?["real"]?.boolValue == true ? "real " : "")extras > \(titles)"]
         case WindowActionMethod.name:
@@ -89,9 +117,20 @@ public enum FlowExporter {
         }
     }
 
+    /// A menu's title as a line writes it: in double quotes where it would be read as something else.
+    private static func title(_ title: String) -> String {
+        let isPlain = !title.contains { ">\"<".contains($0) || $0.isNewline } && title != Lines.extrasWord && title.lowercased() != "real" && title == title.trimmingCharacters(in: .whitespaces)
+        return isPlain ? title : Render.quote(title, limit: .max, escaped: true)
+    }
+
     /// Adds a variable for a text of `length` characters and gives how a line writes it.
     private static func variable(_ kind: String, _ entry: JournalEntry, in variables: inout [Variable]) -> String {
-        variables.append(("\(kind)_\(variables.count + 1)", entry.redactedLength ?? 0))
+        variable(kind, length: entry.redactedLength ?? 0, in: &variables)
+    }
+
+    /// Adds a variable for `length` characters, or arguments of a launch, and gives how a line writes it.
+    private static func variable(_ kind: String, length: Int, in variables: inout [Variable]) -> String {
+        variables.append(("\(kind)_\(variables.count + 1)", length))
         return "${\(variables[variables.count - 1].name)}"
     }
 
@@ -203,14 +242,19 @@ public enum FlowExporter {
             guard let role = role.map(Render.shortRole), Render.printedRoles.contains(role.lowercased()) else { return .label(label) }
             return .named(role: role, label: label)
         }
+        func exactly(_ role: String, _ label: String) -> Lines.Target {
+            let role = Render.shortRole(role)
+            return .exactly(label, role: Render.printedRoles.contains(role.lowercased()) ? role : nil)
+        }
         if let element = entry?.element {
             if let identifier = element.identifier, !identifier.isEmpty { return .identifier(identifier) }
-            if let label = element.label, !label.isEmpty { return named(element.role, label) }
+            if let label = element.label, !label.isEmpty { return exactly(element.role, label) }
         }
         let selector = (requested ?? entry?.selector.flatMap { try? JSONValue(encoding: $0) }).flatMap { try? $0.decode(as: ElementSelector.self) }
         guard let selector else { return nil }
         if let identifier = selector.identifier { return .identifier(identifier, role: selector.role) }
         guard let text = selector.text, !text.isEmpty else { return nil }
+        if selector.exact { return .exactly(text, role: selector.role) }
         return selector.ocr == true ? .drawn(text) : named(selector.role, text)
     }
 

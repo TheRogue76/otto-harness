@@ -25,7 +25,7 @@ extension LineSession {
     /// last.
     private func measure(of window: WindowInfo) -> Lines.PictureMeasure {
         var measure = Lines.PictureMeasure.window
-        if let taken = record.last(of: Target(app: target.app, window: window.id)), taken.isWhole { measure = taken.measure }
+        if let taken = record.last(of: Target(app: target.app, window: window.id)), taken.isWhole, taken.fits(window) { measure = taken.measure }
         record.keep(measure, of: window, asked: target.app, isWhole: true)
         return measure
     }
@@ -71,7 +71,7 @@ extension LineSession {
         }
         let selector = wanted.selector
         guard let result = send(FindMethod.self, .init(
-            target: target, text: selector.text, role: selector.role, identifier: selector.identifier, limit: Lines.findLimit
+            target: target, text: selector.text, role: selector.role, identifier: selector.identifier, exact: selector.exact, limit: Lines.findLimit
         )) else { return }
         remember(result.matches.first?.node.ref)
         succeed(Lines.found(result, wanted))
@@ -89,6 +89,7 @@ extension LineSession {
         remember(result.element.ref)
         readSoFar[result.element.ref] = nil
         lastItems = result.table.map { $0.rows.map { $0.joined(separator: " | ") } }
+        lastRead = (result, params.page == true)
         let plain = Lines.read(result)
         guard limited || Lines.showsPartOfList(result) else { return succeed(plain) }
         guard let found = attempt({ try items(of: result, isPage: params.page == true, until: until, max: max) }) else { return }
@@ -150,6 +151,13 @@ extension LineSession {
 
     /// Checks the items of the last list read.
     func expectItems(_ expected: ItemsExpectation) {
+        if lastItems == nil, let (read, isPage) = lastRead {
+            guard let found = attempt({ try items(of: read, isPage: isPage, until: nil, max: nil) }) else { return }
+            switch found {
+            case .success(let list): lastItems = list?.items.map(\.text)
+            case .failure(let error): return refuse(error)
+            }
+        }
         guard let lastItems else { return fail("no list has been read to check: read one first, like read \"Orders\" or read every row") }
         if let problem = expected.problem(with: lastItems) { return fail(Lines.failure(message: problem)) }
         succeed(lastItems.count == 1 ? "1 item" : "\(lastItems.count) items")
@@ -284,7 +292,7 @@ extension LineSession {
         guard case .ref(let ref) = element else {
             let selector = element.selector
             return try connection.call(FindMethod.self, .init(
-                target: target, text: selector.text, role: selector.role, identifier: selector.identifier, limit: limit, ocr: selector.ocr
+                target: target, text: selector.text, role: selector.role, identifier: selector.identifier, exact: selector.exact, limit: limit, ocr: selector.ocr
             )).matches.map(\.node)
         }
         let result: ReadMethod.Result
@@ -341,11 +349,11 @@ extension LineSession {
         case .ref, .identifier:
             guard let given = self.ref(of: tab) else { return nil }
             ref = given
-        case .label, .named, .kind, .drawn: break
+        case .label, .named, .exactly, .kind, .drawn: break
         }
         guard let found = send(TabsMethod.self, .init(target: target)) else { return nil }
         do {
-            let chosen = if let ref { try Lines.tab(ref, in: found.tabs) } else { try Lines.tab(titled: tab.selector.text ?? "", in: found.tabs) }
+            let chosen = if let ref { try Lines.tab(ref, in: found.tabs) } else { try Lines.tab(titled: tab.selector.text ?? "", exactly: tab.selector.exact, in: found.tabs) }
             remember(chosen.ref)
             return chosen.ref
         } catch {

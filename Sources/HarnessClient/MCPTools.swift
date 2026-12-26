@@ -456,7 +456,7 @@ public final class MCPTools {
     /// The line after a listing naming `app`'s other windows than `listed`; nil when it has none.
     private func otherWindows(of app: String, besides listed: UInt32) throws -> AnswerPiece? {
         let windows = try link.with { try $0.call(WindowsMethod.self, .init(app: target(app))).windows }.filter { $0.id != listed }
-        return Self.otherWindows(windows).map { AnswerPiece(text: $0, status: .ran, line: "windows", result: WindowsMethod.Result(windows: windows)) }
+        return Self.otherWindows(windows).map { AnswerPiece(text: $0, status: .ran, result: windows, addition: "otherWindows") }
     }
 
     /// The most other windows the line after a listing names.
@@ -526,7 +526,7 @@ final class ToolSession {
     ) throws {
         (self.app, self.target, self.window, self.windowID) = (app, target, window, windowID)
         let connection = try open()
-        _ = try connection.helloAnnouncingPairing(kind: kind, note: note)
+        record.session = try connection.helloAnnouncingPairing(kind: kind, note: note).caller.session
         let written = self.written
         session = LineSession(
             connection: connection, target: Target(app: target, window: windowID), options: options, record: record,

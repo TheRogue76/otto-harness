@@ -27,6 +27,8 @@ struct AnswerPiece {
     var path: String?
     /// The error a failure was made from.
     var error: RPCError?
+    /// More of what the reply before it is about, which JSON puts into that one's result by this name.
+    var addition: String?
     /// Whether the line couldn't be read, so that nothing was asked of the helper.
     var isUnreadable = false
 

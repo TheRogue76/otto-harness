@@ -5,12 +5,15 @@ import HarnessProtocol
 /// one line each.
 public enum Lines {
     /// An element a command names, written as a listing prints it: a ref, a label, a role and a
-    /// label, or an identifier, with or without the role before it.
+    /// label, or an identifier, with or without the role before it; and in the forms only some lines
+    /// take.
     public enum Target: Equatable, Sendable {
         case ref(String)
         case label(String)
         case named(role: String, label: String)
         case identifier(String, role: String? = nil)
+        /// The element with this label, or a role and it, and no longer label that holds it.
+        case exactly(String, role: String? = nil)
         /// Any element of a role, for the lines that take more than one.
         case kind(String)
         /// A text drawn in the window's pixels, for the lines that need no element.
@@ -23,6 +26,7 @@ public enum Lines {
             case .label(let label): ElementSelector(text: Lines.wholeLabel(label))
             case .named(let role, let label): ElementSelector(text: Lines.wholeLabel(label), role: Lines.searchRole(role))
             case .identifier(let identifier, let role): ElementSelector(role: role.flatMap(Lines.searchRole), identifier: identifier)
+            case .exactly(let label, let role): ElementSelector(text: Lines.wholeLabel(label), role: role.flatMap(Lines.searchRole), exact: true)
             case .kind(let role): ElementSelector(role: Lines.searchRole(role))
             case .drawn(let text): ElementSelector(text: text, ocr: true)
             }
@@ -35,6 +39,7 @@ public enum Lines {
             case .label(let label): Render.quote(label, limit: .max, escaped: true)
             case .named(let role, let label): "\(role) " + Render.quote(label, limit: .max, escaped: true)
             case .identifier(let identifier, let role): (role.map { $0 + " " } ?? "") + Render.identifierWord(identifier)
+            case .exactly(let label, let role): (role.map { $0 + " " } ?? "") + "exactly " + Render.quote(label, limit: .max, escaped: true)
             case .kind(let role): role
             case .drawn(let text): "ocr " + Render.quote(text, limit: .max, escaped: true)
             }
@@ -313,7 +318,12 @@ public enum Lines {
             let first = start.prefix { !$0.isWhitespace }
             let text = first.lowercased() == "real" ? String(start.dropFirst(first.count)) : argument
             if let problem = unclosed(text, for: "type") { return .problem(problem) }
-            if first.lowercased() == "real", let text = wholeQuoted(text) { return .command(.real(.type, text)) }
+            if first.lowercased() == "real", text.drop(while: \.isWhitespace).first == "\"" {
+                guard let text = wholeQuoted(text) else {
+                    return .problem(#"type real takes its text in double quotes and nothing after the closing one; a quote that belongs to the text is written \""#)
+                }
+                return .command(.real(.type, text))
+            }
             return .command(.act(.type, element: nil, text: unquoted(argument)))
         case "paste":
             guard let argument, !argument.isEmpty else { return .problem("paste needs the text to paste, like paste hello") }
@@ -427,7 +437,7 @@ public enum Lines {
     private static func end(of target: Target) -> String {
         switch target {
         case .ref(let ref): ref
-        case .label, .named: "the label's closing quote"
+        case .label, .named, .exactly: "the label's closing quote"
         case .identifier, .kind, .drawn: target.written
         }
     }
@@ -436,6 +446,7 @@ public enum Lines {
     static func isUnclosed<S: StringProtocol>(_ text: S) -> Bool {
         var rest = Substring(text)
         if rest.first != "\"", let (_, after) = roleWord(rest) { rest = after }
+        rest = afterExactly(rest) ?? rest
         return rest.first == "\"" && quotedLabel(rest) == nil
     }
 
@@ -460,9 +471,11 @@ public enum Lines {
     /// space or at `closing`.
     private static func bareElement(_ text: Substring, until closing: Character?) -> (Target, Substring)? {
         if text.first == "\"" { return quotedLabel(text).map { (.label($0), $1) } }
+        if let quoted = afterExactly(text) { return quotedLabel(quoted).map { (.exactly($0), $1) } }
         if let (identifier, after) = identifier(text, until: closing) { return (.identifier(identifier), after) }
         if let (role, rest) = roleWord(text) {
             if let (identifier, after) = identifier(rest, until: closing) { return (.identifier(identifier, role: role), after) }
+            if let quoted = afterExactly(rest) { return quotedLabel(quoted).map { (.exactly($0, role: role), $1) } }
             return quotedLabel(rest).map { (.named(role: role, label: $0), $1) }
         }
         let word = String(text.prefix { !$0.isWhitespace && $0 != closing })
@@ -478,13 +491,21 @@ public enum Lines {
         return word.isEmpty ? nil : (String(word), inner.dropFirst(word.count))
     }
 
+    /// The quoted label after the word `exactly` that `text` starts with, and what follows; nil
+    /// when it doesn't start with the two.
+    private static func afterExactly(_ text: Substring) -> Substring? {
+        let word = text.prefix { !$0.isWhitespace }
+        let rest = text.dropFirst(word.count).drop { $0 == " " || $0 == "\t" }
+        return word.lowercased() == "exactly" && rest.first == "\"" ? rest : nil
+    }
+
     /// The role `text` starts with, when a quoted label or an identifier follows it, and the text
     /// from there.
     private static func roleWord(_ text: Substring) -> (String, Substring)? {
         let word = text.prefix { $0.isASCII && $0.isLetter }
         let rest = text.dropFirst(word.count)
         let named = rest.drop { $0 == " " || $0 == "\t" }
-        guard !word.isEmpty, rest.first?.isWhitespace == true, named.first == "\"" || named.first == "#" else { return nil }
+        guard !word.isEmpty, rest.first?.isWhitespace == true, named.first == "\"" || named.first == "#" || afterExactly(named) != nil else { return nil }
         return Render.printedRoles.contains(word.lowercased()) ? (String(word), named) : nil
     }
 

@@ -26,6 +26,9 @@ final class LineSession {
     private var result: (any Encodable)?
     /// What the items of the last list read hold, in order, for the checks on them.
     var lastItems: [String]?
+    /// What the last plain read gave, and whether it was of a page, for the checks on the items of a
+    /// list whose text it gave whole.
+    var lastRead: (result: ReadMethod.Result, isPage: Bool)?
     /// The request id of the action whose window may still be settling.
     private(set) var running: Int?
     /// Whether a change or a notice has been written for the running action.
@@ -274,8 +277,8 @@ final class LineSession {
 
     /// The point a pointer line sends for `place` and the window it is in: a point is a pixel of
     /// the last picture of the window `target` names, or of its app when it names none, and is sent
-    /// in that window's points. An element has no point. Nil when no picture is on record, after
-    /// refusing the line.
+    /// in that window's points. An element has no point. Nil, after refusing the line, when no
+    /// picture is on record, or when the window has another size now or is gone.
     private func aim(_ place: Lines.PointerTarget, in target: Target) -> (point: Point?, target: Target)? {
         guard let point = place.point else { return (nil, target) }
         guard !options.pointsAreWindows else { return (point, target) }
@@ -284,8 +287,17 @@ final class LineSession {
             fail("\(point.x.short),\(point.y.short) is a pixel of a picture, and none of this window has been taken: \(how)")
             return nil
         }
-        let isDevice = target.simulatorDevice != nil || target.androidDevice != nil
-        return (taken.measure.windowPoint(point), isDevice ? target : Target(app: target.app, window: taken.window))
+        if target.simulatorDevice != nil || target.androidDevice != nil { return (taken.measure.windowPoint(point), target) }
+        guard let now = send(WindowsMethod.self, .init(app: target.app)) else { return nil }
+        guard let window = now.windows.first(where: { $0.id == taken.window }) else {
+            fail("the window of the picture \(point.x.short),\(point.y.short) is a pixel of is gone: take a new picture with see")
+            return nil
+        }
+        guard taken.fits(window) else {
+            fail("the window has another size than in the picture \(point.x.short),\(point.y.short) is a pixel of, so the point is somewhere else now: take a new picture with see")
+            return nil
+        }
+        return (taken.measure.windowPoint(point), Target(app: target.app, window: taken.window))
     }
 
     /// The ref of an element, for the requests that take only a ref: found by reading the element

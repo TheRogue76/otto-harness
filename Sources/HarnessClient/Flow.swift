@@ -119,7 +119,9 @@ public enum FlowParser {
     public static func parse(_ text: String, path: String? = nil, overrides: [String: String] = [:]) throws -> Flow {
         let loaded: Any?
         do {
-            loaded = try Yams.load(yaml: quotingLines(in: text))
+            loaded = try Yams.load(yaml: FlowLines.quoted(in: text))
+        } catch let error as FlowError {
+            throw error
         } catch {
             throw FlowError("invalid YAML: \(error)")
         }
@@ -130,7 +132,7 @@ public enum FlowParser {
             throw FlowError("unknown key `\(unknown)`")
         }
         let variables = try variables(document["vars"], overrides: overrides, path: path)
-        let resolved = try substitute(document, variables: variables, location: "flow") as? [String: Any] ?? [:]
+        let resolved = try substitute(document.filter { !phases.contains($0.key) }, variables: variables, location: "flow") as? [String: Any] ?? [:]
 
         let fileName = path.map { (($0 as NSString).lastPathComponent as NSString).deletingPathExtension }
         let name = try string(resolved["name"], "name", optional: true) ?? fileName ?? "Untitled flow"
@@ -140,6 +142,7 @@ public enum FlowParser {
             isPrivate: try bool(resolved["private"], "private") ?? false,
             path: path
         )
+        if flow.app?.allSatisfy(\.isWhitespace) == true { throw FlowError("`app` is there and empty") }
         if let policy = resolved["policy"] {
             guard let map = policy as? [String: Any] else { throw FlowError("`policy` takes `blocked` and `read_only` lists and `background_only`") }
             if let unknown = map.keys.sorted().first(where: { !["blocked", "read_only", "background_only"].contains($0) }) {
@@ -154,9 +157,9 @@ public enum FlowParser {
         flow.platforms = try platforms(resolved["platforms"], "platforms")
         flow.minimumMacOS = try number(resolved["min_macos"], "min_macos").map { Int(bounded: $0) }
         flow.skipIfRunning = try strings(resolved["skip_if_running"], "skip_if_running")
-        flow.setup = try steps(resolved["setup"], phase: "setup", flowApp: flow.app)
-        flow.steps = try steps(resolved["steps"], phase: "steps", flowApp: flow.app)
-        flow.teardown = try steps(resolved["teardown"], phase: "teardown", flowApp: flow.app)
+        flow.setup = try steps(document["setup"], phase: "setup", variables: variables, flowApp: flow.app)
+        flow.steps = try steps(document["steps"], phase: "steps", variables: variables, flowApp: flow.app)
+        flow.teardown = try steps(document["teardown"], phase: "teardown", variables: variables, flowApp: flow.app)
         guard !flow.steps.isEmpty else { throw FlowError("the flow has no `steps`") }
         return flow
     }
@@ -215,7 +218,40 @@ public enum FlowParser {
         }
     }
 
-    static func substitute(_ text: String, variables: [String: String?]) throws -> String {
+    /// A step with its variables filled in: in its line and in the element of `only_if`, a value that
+    /// goes inside double quotes has its own quotes and backslashes escaped, so that it stays what it
+    /// is; everywhere else values go in as they are.
+    static func substitute(step: Any, variables: [String: String?]) throws -> Any {
+        if let line = step as? String { return try substitute(line, variables: variables, inLine: true) }
+        guard let map = step as? [String: Any] else { return step }
+        var filled = map
+        for (key, value) in map {
+            guard ["do", "only_if"].contains(key), let line = value as? String else {
+                filled[key] = try substitute(value, variables: variables, location: key)
+                continue
+            }
+            filled[key] = try substitute(line, variables: variables, inLine: true)
+        }
+        return filled
+    }
+
+    /// Whether `text`, the start of a line, ends inside double quotes.
+    private static func isInsideQuotes(_ text: String) -> Bool {
+        var inside = false
+        var escaped = false
+        for character in text {
+            if escaped {
+                escaped = false
+            } else if character == "\\", inside {
+                escaped = true
+            } else if character == "\"" {
+                inside.toggle()
+            }
+        }
+        return inside
+    }
+
+    static func substitute(_ text: String, variables: [String: String?], inLine: Bool = false) throws -> String {
         var result = ""
         var rest = Substring(text)
         while let start = rest.range(of: "${") {
@@ -230,62 +266,19 @@ public enum FlowParser {
             guard let value = entry else {
                 throw FlowError("variable `\(name)` has no value; pass --var \(name)=…")
             }
-            result += value
+            let isQuoted = inLine && isInsideQuotes(result)
+            result += isQuoted ? value.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") : value
             rest = rest[rest.index(after: end)...]
         }
         return result + rest
     }
 
-    /// `text` with the lines among its steps in quotes, for a YAML parser: a line is taken to its end
-    /// exactly as `do` takes it, though in YAML ` #` starts a comment and `: ` makes a mapping. A line
-    /// is a step that starts with a word and no colon, or what follows `do:`, and an element what
-    /// follows `only_if:`, unless they are in quotes already.
-    static func quotingLines(in text: String) -> String {
-        var inSteps = false
-        var indent: Int?
-        var keys: Int?
-        func quoted(_ line: Substring) -> String {
-            let line = String(line).trimmingCharacters(in: .whitespaces)
-            return "'" + line.replacingOccurrences(of: "'", with: "''") + "'"
-        }
-        func value(_ line: Substring, after spaces: Int) -> String? {
-            let content = line.dropFirst(spaces)
-            guard let key = ["do: ", "only_if: "].first(where: content.hasPrefix) else { return nil }
-            let value = content.dropFirst(key.count).drop { $0 == " " }
-            guard let first = value.first, !"'\"|>&*!".contains(first) else { return nil }
-            return line.prefix(spaces) + key + quoted(value)
-        }
-        let lines = text.replacingOccurrences(of: "\r\n", with: "\n").split(separator: "\n", omittingEmptySubsequences: false)
-        return lines.map { line -> String in
-            let spaces = line.prefix { $0 == " " }.count
-            let content = line.dropFirst(spaces)
-            guard let first = content.first, first != "#" else { return String(line) }
-            let isItem = content.hasPrefix("- ")
-            if spaces == 0, !isItem {
-                inSteps = phases.contains { content.hasPrefix($0 + ":") }
-                (indent, keys) = (nil, nil)
-                return String(line)
-            }
-            guard inSteps else { return String(line) }
-            if isItem, indent ?? spaces == spaces {
-                let gap = content.dropFirst().prefix { $0 == " " }.count
-                (indent, keys) = (spaces, spaces + 1 + gap)
-                let step = content.dropFirst(1 + gap)
-                if let mapping = value(line, after: spaces + 1 + gap) { return mapping }
-                let word = step.prefix { $0.isLetter || $0 == "-" || $0 == "_" }
-                guard !word.isEmpty, step.dropFirst(word.count).first != ":" else { return String(line) }
-                return line.prefix(spaces + 1 + gap) + quoted(step)
-            }
-            return spaces == keys ? value(line, after: spaces) ?? String(line) : String(line)
-        }.joined(separator: "\n")
-    }
-
-    static func steps(_ raw: Any?, phase: String, flowApp: String?) throws -> [FlowStep] {
+    static func steps(_ raw: Any?, phase: String, variables: [String: String?], flowApp: String?) throws -> [FlowStep] {
         guard let raw else { return [] }
         guard let list = raw as? [Any] else { throw FlowError("`\(phase)` is a list of steps") }
         return try list.enumerated().map { index, item in
             do {
-                return try step(item, flowApp: flowApp)
+                return try step(substitute(step: item, variables: variables), flowApp: flowApp)
             } catch let error as FlowError {
                 throw FlowError("step \(index + 1) in \(phase): \(error.description)")
             }
@@ -309,6 +302,11 @@ public enum FlowParser {
         guard let command = map["shell"] as? String else { throw FlowError("`shell` takes a command as text") }
         if let key = ["as", "if_launched", "refused"].first(where: { map[$0] != nil }) { throw FlowError("`\(key)` goes with a line, not with `shell`") }
         var step = FlowStep(action: .shell(command), summary: "shell \(command)")
+        try addTarget(map, to: &step)
+        if map["only_if"] == nil, let key = ["app", "window"].first(where: { map[$0] != nil }) {
+            throw FlowError("`\(key)` beside `shell` says where `only_if` looks, and there is none")
+        }
+        if map["only_if"] != nil, step.app ?? flowApp == nil { throw FlowError("`only_if` needs an app to look in: add `app:` to the flow or the step") }
         try addConditions(map, to: &step)
         return step
     }
@@ -322,8 +320,7 @@ public enum FlowParser {
         case .blank: throw FlowError("the step has no line")
         }
         var step = FlowStep(action: .line(line, command), summary: command.summary(of: line))
-        step.app = try string(map["app"], "app", optional: true)
-        step.window = try string(map["window"], "window", optional: true)
+        try addTarget(map, to: &step)
         step.name = try string(map["as"], "as", optional: true)
         step.onlyIfLaunched = try bool(map["if_launched"], "if_launched") ?? false
         step.mustBeRefused = try bool(map["refused"], "refused") ?? false
@@ -345,6 +342,16 @@ public enum FlowParser {
         if step.mustBeRefused { step.summary += " (must be refused)" }
         try addConditions(map, to: &step)
         return step
+    }
+
+    /// Adds the app and the window a step names; one that is named and empty is refused, since it
+    /// would mean the flow's app or the focused window.
+    private static func addTarget(_ map: [String: Any], to step: inout FlowStep) throws {
+        for key in ["app", "window", "as"] where map[key] != nil {
+            guard try string(map[key], key, optional: true)?.allSatisfy(\.isWhitespace) == false else { throw FlowError("`\(key)` is there and empty") }
+        }
+        step.app = try string(map["app"], "app", optional: true)
+        step.window = try string(map["window"], "window", optional: true)
     }
 
     /// Refuses `as` and `if_launched` beside a line they do nothing for.
@@ -375,12 +382,17 @@ public enum FlowParser {
         }
     }
 
-    /// The element `only_if` names, as a line names one, or by its label without the quotes.
+    /// The element `only_if` names, as a line names one, or a role alone. Anything else is refused: a
+    /// guard that can't be read would never let its step run, and no one would know.
     static func element(_ text: String) throws -> Lines.Target {
-        let start = Substring(text)
-        if let (target, after) = Lines.drawnText(start) ?? Lines.elementPrefix(start), after.allSatisfy(\.isWhitespace) { return target }
-        guard !text.isEmpty, !Lines.isUnclosed(text) else { throw FlowError("`only_if` needs an element, as a line names one") }
-        return .label(text)
+        let start = Substring(text.trimmingCharacters(in: .whitespaces))
+        let wanted = FlowError(
+            "`only_if: \(text)` isn't an element as a line names one: its label in double quotes, like only_if: \"Save\", its role and label, like button \"Save\", or its identifier, like #save"
+        )
+        guard let (target, after) = Lines.drawnText(start) ?? Lines.elementPrefix(start) ?? Lines.kind(start), after.allSatisfy(\.isWhitespace) else { throw wanted }
+        if case .ref = target { throw FlowError("`only_if: \(text)` names a ref, which ends with the app: use the element's label or identifier") }
+        if case .label(let label) = target, label.isEmpty || Lines.elementPrefix(Substring(label))?.1.isEmpty == true, label.contains("\"") || label.isEmpty { throw wanted }
+        return target
     }
 
     /// A platform name or list of them, checked.

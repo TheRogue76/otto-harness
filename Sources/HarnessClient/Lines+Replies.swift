@@ -93,6 +93,8 @@ extension Lines {
         var roles: [String]
         var text: String?
         var identifier: String?
+        /// Whether the text is the whole of an item's label.
+        var isExact = false
 
         init(within: String?, roles: [String]) {
             (self.within, self.roles) = (within, roles)
@@ -102,7 +104,7 @@ extension Lines {
         init(every element: Target) {
             let selector = element.selector
             self.init(within: nil, roles: [selector.role ?? Self.anyRole])
-            (text, identifier) = (selector.text, selector.identifier)
+            (text, identifier, isExact) = (selector.text, selector.identifier, selector.exact)
         }
 
         /// What stands for a role when any will do.
@@ -111,7 +113,7 @@ extension Lines {
 
         /// What an item of this role is searched by.
         func item(_ role: String) -> ElementSelector {
-            ElementSelector(text: text, role: isAnyRole ? nil : role, identifier: identifier)
+            ElementSelector(text: text, role: isAnyRole ? nil : role, identifier: identifier, exact: isExact)
         }
     }
 
@@ -218,11 +220,11 @@ extension Lines {
         (result.tabs.map(tab) + [result.url.map { "showing \($0)" }].compactMap(\.self)).joined(separator: " | ")
     }
 
-    /// The tab of `tabs` that `title` means: the one with exactly that title, else the one whose
-    /// title holds it, ignoring case.
-    static func tab(titled title: String, in tabs: [UINode]) throws -> UINode {
+    /// The tab of `tabs` that `title` means: the one with exactly that title, else, unless it has to
+    /// be `exactly` that, the one whose title holds it, ignoring case.
+    static func tab(titled title: String, exactly: Bool = false, in tabs: [UINode]) throws -> UINode {
         let exact = tabs.filter { $0.label?.caseInsensitiveCompare(title) == .orderedSame }
-        let holding = exact.isEmpty ? tabs.filter { $0.label?.range(of: title, options: .caseInsensitive) != nil } : exact
+        let holding = exact.isEmpty && !exactly ? tabs.filter { $0.label?.range(of: title, options: .caseInsensitive) != nil } : exact
         if holding.count == 1 { return holding[0] }
         guard holding.isEmpty else { throw LineProblem("\(holding.count) tabs match \"\(title)\": \(holding.map(tab).joined(separator: "; ")). Use one of these refs.") }
         throw LineProblem("no tab matches \"\(title)\"; there are \(tabs.map(tab).joined(separator: "; "))")

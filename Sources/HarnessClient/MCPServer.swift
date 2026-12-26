@@ -171,8 +171,9 @@ struct MCPArguments {
         return given.filter { !$0.allSatisfy(\.isWhitespace) }
     }
 
-    /// Refuses an argument that isn't among `properties`, the ones the schema of `tool` has, or
-    /// that isn't of a kind it takes.
+    /// Refuses an argument that isn't among `properties`, the ones the schema of `tool` has, that
+    /// isn't of a kind it takes, or that is blank, which would otherwise mean another window or app
+    /// than whoever filled it in had in mind.
     func check(against properties: [String: JSONValue], of tool: String) throws {
         guard case .object(let given) = raw else {
             if raw == .null { return }
@@ -181,6 +182,8 @@ struct MCPArguments {
         for (name, value) in given.sorted(by: { $0.key < $1.key }) where value != .null {
             guard properties[name] != nil else { throw LineProblem("\(tool) has no \(name); it takes \(Self.names(properties)).") }
             switch value {
+            case .string(let text) where name != "lines" && text.allSatisfy(\.isWhitespace):
+                throw LineProblem("\(name) is given and empty: say which, or leave it out. Nothing was done.")
             case .string: continue
             case .number where ["app", "window"].contains(name): continue
             case .array(let values) where name == "lines" && values.allSatisfy({ $0.stringValue != nil }): continue

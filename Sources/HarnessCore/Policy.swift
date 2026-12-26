@@ -34,7 +34,7 @@ public struct Policy: Codable, Equatable, Sendable {
     public static let template = """
         # \(HarnessProduct.displayName) policy: which apps agents may use, by name or bundle ID.
         # Agents can't see or touch blocked apps. They can read read-only apps
-        # (snapshot, find, screenshot, menu) but not act on them.
+        # (look, find, read, see) but not act on them.
         # background_only: true keeps every agent off the real mouse and keyboard
         # and stops them bringing apps to the front.
         blocked: []

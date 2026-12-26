@@ -14,8 +14,21 @@ final class PictureRecord {
         var measure: Lines.PictureMeasure
         /// Whether it shows the whole window rather than one element.
         var isWhole: Bool
+        /// The window's width and height when it was taken, in points.
+        var size: Size
+        /// The session of the caller that took it.
+        var session: String?
         var time = Date()
+
+        /// Whether `window` still has the size it had in the picture, so that its points are where
+        /// they were.
+        func fits(_ window: WindowInfo) -> Bool {
+            abs(window.frame.width - size.width) < 1 && abs(window.frame.height - size.height) < 1
+        }
     }
+
+    /// The caller's session, whose pictures these are: in a file others keep theirs too.
+    var session: String?
 
     private var taken: [Taken] = []
     private let file: URL?
@@ -37,19 +50,44 @@ final class PictureRecord {
 
     /// Keeps `measure` as that of the last picture of `window`, of the app a caller named `asked`.
     func keep(_ measure: Lines.PictureMeasure, of window: WindowInfo, asked: String, isWhole: Bool) {
+        let lock = file.flatMap(FolderLock.init)
+        defer { lock?.unlock() }
         readFile()
-        taken.removeAll { $0.window == window.id && $0.pid == window.app.pid }
+        taken.removeAll { $0.window == window.id && $0.pid == window.app.pid && $0.session == session }
         let names = [asked, window.app.name, window.app.bundleIdentifier].compactMap { $0?.lowercased() }
-        taken.append(Taken(window: window.id, pid: window.app.pid, names: names, measure: measure, isWhole: isWhole))
+        taken.append(Taken(window: window.id, pid: window.app.pid, names: names, measure: measure, isWhole: isWhole, size: Size(width: window.frame.width, height: window.frame.height), session: session))
         guard let file, let data = try? JSONEncoder().encode(taken) else { return }
-        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? data.write(to: file, options: .atomic)
     }
 
-    /// The last picture of the window `target` names, or of any window of its app when it names
-    /// none; nil when there is none.
+    /// The session's last picture of the window `target` names, or of any window of its app when it
+    /// names none; nil when there is none.
     func last(of target: Target) -> Taken? {
         let app = target.app.lowercased()
-        return taken.last { ($0.names.contains(app) || String($0.pid) == app) && (target.window == nil || target.window == $0.window) }
+        return taken.last { $0.session == session && ($0.names.contains(app) || String($0.pid) == app) && (target.window == nil || target.window == $0.window) }
+    }
+}
+
+/// A lock between processes on the files of a folder, held from `init` to `unlock`, or until its
+/// holder ends.
+private struct FolderLock {
+    private let folder: Int32
+
+    /// Waits for the lock on the folder `file` is in, making the folder when it isn't there; nil when
+    /// it can't be had.
+    init?(of file: URL) {
+        let path = file.deletingLastPathComponent().path
+        try? FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
+        folder = unsafe open(path, O_RDONLY | O_CLOEXEC)
+        guard folder >= 0 else { return nil }
+        guard flock(folder, LOCK_EX) == 0 else {
+            close(folder)
+            return nil
+        }
+    }
+
+    func unlock() {
+        _ = flock(folder, LOCK_UN)
+        close(folder)
     }
 }

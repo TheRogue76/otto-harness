@@ -14,12 +14,19 @@ private let oldNames = [
 
 /// What holds an old name and may: options of Otto's server and of browsers, a permission of
 /// Linux desktops by the name `otto permissions` takes, and a portal's name.
-private let allowed = ["--force-renderer-accessibility", "--background-only", "otto permissions grant screenshots", "The Screenshot portal"]
+private let allowed = ["--force-renderer-accessibility", "--background-only", "otto permissions grant screenshots", "The Screenshot portal", "Allow screenshots…"]
 
 /// The first old name in `text`, or nil when it has none.
 private func oldName(in text: String) -> String? {
     let rest = allowed.reduce(text) { $0.replacingOccurrences(of: $1, with: "…") }
     return oldNames.lazy.compactMap { rest.range(of: $0, options: .regularExpression).map { String(rest[$0]) } }.first
+}
+
+/// A text of several lines on one, its interpolations written as `literals` writes them.
+private func plain(_ text: String) -> String {
+    let joined = text.replacingOccurrences(of: "\\\n", with: "").split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " ")
+    let named = joined.replacingOccurrences(of: #"\\\([^()]*commandName\)"#, with: "otto", options: .regularExpression)
+    return named.replacingOccurrences(of: #"\\\([^()]*displayName\)"#, with: "Otto", options: .regularExpression).replacingOccurrences(of: #"\\\([^()]*\)"#, with: "x", options: .regularExpression)
 }
 
 /// The string literals of Swift source, an interpolation written `x`, or `otto` and `Otto` for the
@@ -67,8 +74,13 @@ private func literals(in source: String) -> [String] {
             while index < characters.count, characters[index] != "\n" { index += 1 }
         } else if has("\"\"\"") {
             index += 3
-            while index < characters.count, !has("\"\"\"") { index += 1 }
+            var text = ""
+            while index < characters.count, !has("\"\"\"") {
+                text.append(characters[index])
+                index += 1
+            }
             index += 3
+            found.append(plain(text))
         } else if characters[index] == "\"" {
             index += 1
             _ = literal()
@@ -93,7 +105,7 @@ private let parts: Set<String> = ["pipewiresrc fd=3 path=x do-timestamp=true kee
 /// The sentences the helper, and the client's builds, answer a request with, as the source has them.
 private func messages() throws -> [(file: String, text: String)] {
     let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Sources")
-    let folders = ["HarnessProtocol", "HarnessCore", "HarnessHelperCore", "HarnessMac", "HarnessLinux", "HarnessLinuxHelper", "HarnessImaging", "HarnessWayland"]
+    let folders = ["HarnessProtocol", "HarnessCore", "HarnessHelperCore", "HarnessMac", "HarnessLinux", "HarnessLinuxHelper", "HarnessImaging", "HarnessWayland", "HarnessTower", "MacosHarnessHelper"]
     var files = [sources.appendingPathComponent("HarnessClient/AppBuilder.swift"), sources.appendingPathComponent("HarnessClient/WindowTitles.swift")]
     for folder in folders {
         files += try FileManager.default.contentsOfDirectory(at: sources.appendingPathComponent(folder), includingPropertiesForKeys: nil)

@@ -125,6 +125,81 @@ struct FlowParserTests {
         #expect(flow.teardown[0].onlyIfLaunched)
     }
 
+    @Test func aLineIsReadWholeHoweverTheFileIsLaidOut() throws {
+        let save = Lines.Command.act(.press, element: .identifier("save"), text: nil)
+        for text in [
+            "app: X\nsteps:\n- press #save\n", "app: X\nsteps:\n  -   press #save\n", "app: X\nsteps:\n  -\tpress #save\n", "app: X\nsteps :\n  - press #save\n",
+            "app: X\n\"steps\":\n  - press #save\n", "app: X\n'steps':   \n  - press #save  \n", "  app: X\n  steps:\n    - press #save\n", "---\napp: X\nsteps:\n  - press #save\n",
+            "app: X\nsteps:\n  - do:\tpress #save\n", "app: X\nsteps:\n  -\n    do: press #save\n", "app: X\nsteps:\n  -\n    # why\n    platform: [macos, linux]\n    do: press #save\n",
+            "app: X\nsteps:\n  - \"do\": press #save\n", "app: X\nsteps:\n  - >-\n    press #save\n", "app: X\nsteps:\n  - do: >-\n      press\n      #save\n",
+            "app: X\r\nsteps:\r\n  - press #save\r\n", "app: X\nsteps:\n  - 'press #save'\n", "app: X\nsteps:\n  - { do: 'press #save', platform: [macos,\n      linux] }\n",
+        ] {
+            #expect(try commands(FlowParser.parse(text).steps) == [save], "\(text)")
+        }
+        let shell = try FlowParser.parse("app: X\nsteps:\n  - shell: |\n      ls # all\n      - press #x\n  - press #save\n  - do: type a\n    only_if: #save\n")
+        #expect(shell.steps[0].action == .shell("ls # all\n- press #x\n") && commands(shell.steps).first == save && shell.steps[2].onlyIf == .identifier("save"))
+    }
+
+    @Test func whatYAMLWouldCutIsRefusedWithItsLine() {
+        for text in [
+            "app: X\nsteps:\n  - shell: ls # all\n", "app: X\nsteps:\n  - shell: grep \" #\" a\n", "app: X\nsteps:\n  - !!str press #save\n", "app: X\nsteps:\n  - &a press #save\n",
+            "app: X\nsteps:\n  - \"wait 1\" # a while\n",
+        ] {
+            #expect(message(text)?.hasPrefix("line 3: YAML takes what follows the # for a comment") == true, "\(text): \(message(text) ?? "read")")
+        }
+        #expect(message("app: X\nsteps:\n  - do: wait 1\n    platform: linux # there\n")?.hasPrefix("line 4: YAML") == true)
+        #expect(message("app: X\nsteps:\n\t- press #save\n")?.hasPrefix("line 3 is indented with a tab") == true)
+    }
+
+    @Test func aGuardThatCantBeReadIsRefused() throws {
+        func guarded(_ text: String) -> String { "app: X\nsteps:\n  - do: press #a\n    only_if: \(text)\n" }
+        for text in ["buton \"Delete\"", "Delete", "\"button \\\"Delete\\\"\"", "\"\"", "button \"Delete\" now", "k12", "#", "~"] {
+            #expect(message(guarded(text))?.contains("`only_if") == true, "\(text)")
+        }
+        let read: [(String, Lines.Target)] = [
+            ("\"Delete\"", .label("Delete")), ("menuitem exactly \"Delete\"", .exactly("Delete", role: "menuitem")), ("window", .kind("window")), ("'\"Delete\"'", .label("Delete")),
+            ("ocr \"Total\"", .drawn("Total")), ("\"Delete #1\"", .label("Delete #1")),
+        ]
+        for (text, target) in read { #expect(try FlowParser.parse(guarded(text)).steps[0].onlyIf == target, "\(text)") }
+        #expect(message("app: X\nsteps:\n  - { do: 'press #a', only_if: \"Delete\" }\n")?.contains("isn't an element as a line names one") == true)
+    }
+
+    @Test func whatIsNamedAndEmptyIsRefused() {
+        for key in ["app", "window", "as"] {
+            #expect(message("app: X\nvars:\n  id: \"\"\nsteps:\n  - do: launch new\n    \(key): \"${id}\"\n")?.contains("`\(key)` is there and empty") == true, "\(key)")
+        }
+        #expect(message("app: \"\"\nsteps:\n  - press #a\n") == "`app` is there and empty")
+    }
+
+    @Test func aValueInQuotesStaysWhatItIs() throws {
+        let odd = #"a "b" \ c"#
+        let flow = try FlowParser.parse("""
+        app: X
+        steps:
+          - type real "${text}"
+          - expect "${text}" "${text}"
+          - type ${text}
+          - set #a "x\\"${text}"
+          - 'press "${text}"'
+          - shell: echo '${text}'
+        """, overrides: ["text": odd])
+        #expect(commands(flow.steps) == [
+            .real(.type, odd), .expect(.label(odd), HarnessClient.Expectation(value: odd)), .act(.type, element: nil, text: odd),
+            .act(.setValue, element: .identifier("a"), text: "x\"" + odd), .act(.press, element: .label(odd), text: nil),
+        ])
+        #expect(flow.steps.last?.action == .shell("echo '\(odd)'"))
+    }
+
+    @Test func aShellStepsGuardLooksWhereItSays() throws {
+        let helper = FakeHelper { method, params, _ in try found(method == FindMethod.name && params["target"]?["app"]?.stringValue == "Other" ? [display("1")] : []) }
+        let flow = try FlowParser.parse("app: X\nsteps:\n  - shell: exit 0\n    app: Other\n    window: 9\n    only_if: #a\n  - shell: exit 1\n    only_if: #a\n")
+        let result = run(flow, helper)
+        #expect(result.steps.map(\.status) == [.passed, .skipped])
+        #expect(helper.calls.first?.params["target"]?["window"]?.numberValue == 9)
+        #expect(message("app: X\nsteps:\n  - shell: ls\n    app: Other\n")?.contains("`app` beside `shell` says where `only_if` looks") == true)
+        #expect(message("steps:\n  - shell: ls\n    only_if: #a\n")?.contains("`only_if` needs an app") == true)
+    }
+
     @Test func mistakesSayWhereAndWhy() {
         #expect(message("app: X\nsteps:\n  - press\n") == #"step 1 in steps: `press`: press needs an element: "# + Lines.elementNeeded)
         #expect(message("app: X\nsteps:\n  - wait 1\n  - pres #save\n")?.hasPrefix(#"step 2 in steps: `pres #save`: "pres" isn't a command; the commands are look, "#) == true)
@@ -138,7 +213,7 @@ struct FlowParserTests {
         #expect(message("app: X\nsteps:\n  - do: press #a\n    as: b\n")?.contains("`as` names the copy") == true)
         #expect(message("app: X\nsteps:\n  - do: press #a\n    if_launched: true\n")?.contains("`if_launched` goes with quit") == true)
         #expect(message("app: X\nsteps:\n  - shell: ls\n    refused: true\n")?.contains("`refused` goes with a line") == true)
-        #expect(message("app: X\nsteps:\n  - do: press #a\n    only_if: button \"Save\n")?.contains("`only_if` needs an element") == true)
+        #expect(message("app: X\nsteps:\n  - do: press #a\n    only_if: button \"Save\n")?.contains("isn't an element as a line names one") == true)
     }
 
     @Test func aFlowWrittenForAnOlderVersionSaysHowTheyAreWrittenNow() {
@@ -406,20 +481,46 @@ struct FlowExportTests {
             entry(MenuSelectMethod.name, params: .object(["app": .string("Notes"), "path": .array([.string("File"), .string("A > B")])])),
             entry(MenuSelectMethod.name, params: .object(["path": .array([.string("Timer")]), "extras": .bool(true), "real": .bool(true)])),
             entry(WaitMethod.name, params: .object(["element": .object(["text": .string("Saved"), "exact": .bool(false)]), "gone": .bool(true), "timeout": .number(30)])),
-            entry(QuitMethod.name, params: .object(["app": .string("4242")])),
             entry(WindowActionMethod.name, action: "resize", params: .object(["width": .number(800), "height": .number(600)])),
         ]
         let yaml = FlowExporter.yaml(name: "Agent session", entries: entries)
         #expect(yaml.contains("text_1: null  # 12 characters were given"))
-        #expect(yaml.contains("# 2 actions couldn't be turned into lines"))
+        #expect(yaml.contains("# 1 action couldn't be turned into lines"))
         #expect(throws: FlowError.self) { try FlowParser.parse(yaml) }
         let flow = try FlowParser.parse(yaml, overrides: ["text_1": "Hello there!", "text_2": "Ada", "option_3": "Large"])
         #expect(flow.app == "Notes")
         #expect(flow.steps.map { if case .line(let line, _) = $0.action { line } else { "" } } == [
-            #"launch "/tmp/a b.txt" activate"#, #"press button "New \"Note\"""#, #"type real "Hello there!""#, "set #name Ada",
-            #"select popup "Size" Large"#, "key cmd+s", #"menu File > "A > B""#, "menu real extras > Timer", #"wait gone "Saved" within 30"#,
+            #"launch "/tmp/a b.txt" activate"#, #"press button exactly "New \"Note\"""#, #"type real "Hello there!""#, "set #name Ada",
+            #"select popup exactly "Size" Large"#, "key cmd+s", #"menu File > "A > B""#, "menu real extras > Timer", #"wait gone "Saved" within 30"#,
             "window resize 800,600",
         ])
+    }
+
+    @Test func aCopyWithItsOwnProfileIsNeverReplayedInTheUsersCopy() throws {
+        let entries = [
+            entry(LaunchMethod.name, app: "Google Chrome", params: .object(["newInstance": .bool(true), "arguments": .number(3)])),
+            entry(ActMethod.name, app: "Google Chrome", action: "press", params: .object(["target": .object(["app": .string("4242")])]), element: .init(ref: "k3", role: "AXButton", label: "Greet", identifier: nil)),
+            entry(LaunchMethod.name, params: .object(["arguments": .number(1), "environment": .array([.string("DEBUG")])])),
+            entry(QuitMethod.name, app: "Google Chrome", params: .object(["app": .string("4242")])),
+        ]
+        let yaml = FlowExporter.yaml(name: "Copy", entries: entries)
+        #expect(yaml.contains("  - do: launch new ${arguments_1}\n    as: copy-1\n") && yaml.contains("arguments_1: null  # 3 arguments or variables were given to launch"))
+        #expect(yaml.contains("  - do: press button exactly \"Greet\"\n    app: \"copy-1\"\n") && yaml.contains("  - do: quit\n    app: \"copy-1\"\n    if_launched: true\n"))
+        #expect(throws: FlowError.self) { try FlowParser.parse(yaml) }
+        let flow = try FlowParser.parse(yaml, overrides: ["arguments_1": "arg=--user-data-dir=/tmp/x arg=a arg=b", "arguments_2": "arg=c env=DEBUG=1"])
+        guard case .launch(let line)? = commands(flow.steps).first else {
+            Issue.record("not a launch")
+            return
+        }
+        #expect(line.newInstance && line.arguments.first == "--user-data-dir=/tmp/x" && flow.steps.map(\.app) == [nil, "copy-1", "Notes", "copy-1"])
+    }
+
+    @Test func menuTitlesThatWouldBeReadAsSomethingElseAreInQuotes() throws {
+        let paths = [["Go", "A>B"], ["extras", "Options"], ["real", "Time"], ["File", " Save"], ["Edit", "Say \"hi\""]]
+        let yaml = FlowExporter.yaml(name: "Menus", entries: paths.map { path in
+            entry(MenuSelectMethod.name, params: .object(["path": .array(path.map(JSONValue.string))]))
+        })
+        #expect(commands(try FlowParser.parse(yaml).steps) == paths.map { .menu($0) })
     }
 
     @Test func pointerLinesKeepWhereTheyEnded() throws {
