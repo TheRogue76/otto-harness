@@ -12,4 +12,17 @@ extension Double {
         let fraction = String(units % divisor)
         return "\(sign)\(units / divisor).\(String(repeating: "0", count: digits - fraction.count))\(fraction)"
     }
+
+    /// The value as someone would write it: to 12 significant digits, so that what binary arithmetic
+    /// leaves over doesn't show (`0.8`, not `0.7999999999999999`), and a whole one without a
+    /// fraction.
+    public var plain: String {
+        guard isFinite else { return "\(self)" }
+        if self == rounded(), abs(self) < 1e15 { return String(Int64(self)) }
+        let digits = 12 - log10(abs(self)).rounded(.up)
+        guard (0...22).contains(digits) else { return String(self) }
+        let scale = pow(10, digits)
+        let clean = (self * scale).rounded() / scale
+        return clean == clean.rounded() ? String(Int64(clean)) : String(clean)
+    }
 }

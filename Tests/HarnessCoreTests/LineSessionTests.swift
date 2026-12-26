@@ -56,7 +56,7 @@ private let editorFocus = FocusMove(element: UINode(ref: "e122", role: "AXTextFi
 /// the focus and ends with no change seen; `x1` fails; `x2` matches nothing; `q1714` is from before
 /// the helper restarted; `z1` takes 3 s to answer; `u1` replies early and sends its change only
 /// when hurried or cut; anything else answers once.
-private func act(_ ref: String?, reply: LiveReply?) async throws -> ActionResult {
+private func act(_ ref: String?, reply: EarlyReply?) async throws -> ActionResult {
     switch ref {
     case "e1":
         reply?.reply(result(changes: [change("1")]))
@@ -65,19 +65,19 @@ private func act(_ ref: String?, reply: LiveReply?) async throws -> ActionResult
         try await Task.sleep(for: .milliseconds(50))
     case "s1":
         reply?.reply(result())
-        await reply?.sleep(for: .milliseconds(300))
-        reply?.send([change(reply?.isCut == true ? "cut" : "late")])
-        await reply?.sleep(for: .seconds(20), wakingWhenHurried: true)
+        await reply?.wait.sleep(for: .milliseconds(300))
+        reply?.send([change(reply?.wait.isCut == true ? "cut" : "late")])
+        await reply?.wait.sleep(for: .seconds(20), wakingWhenHurried: true)
     case "w1":
         reply?.reply(result())
-        await reply?.sleep(for: .milliseconds(300))
-        reply?.send([change(reply?.isCut == true ? "cut" : "late")])
-        await reply?.sleep(for: .milliseconds(500), wakingWhenHurried: true)
-        reply?.send([change(reply?.isHurried == true ? "hurried" : "watched")])
+        await reply?.wait.sleep(for: .milliseconds(300))
+        reply?.send([change(reply?.wait.isCut == true ? "cut" : "late")])
+        await reply?.wait.sleep(for: .milliseconds(500), wakingWhenHurried: true)
+        reply?.send([change(reply?.wait.isHurried == true ? "hurried" : "watched")])
     case "h1":
         reply?.reply(result())
-        await reply?.sleep(for: .seconds(20))
-        reply?.send([change(reply?.isCut == true ? "cut" : "slept")])
+        await reply?.wait.sleep(for: .seconds(20))
+        reply?.send([change(reply?.wait.isCut == true ? "cut" : "slept")])
     case "n1":
         reply?.reply(result())
         return result(effect: "noChange")
@@ -99,8 +99,8 @@ private func act(_ ref: String?, reply: LiveReply?) async throws -> ActionResult
         throw RPCError(code: RPCErrorCode.notFound, message: RefAdvice.stale("q1714", of: "Fixture"))
     case "u1":
         reply?.reply(result())
-        await reply?.sleep(for: .seconds(20), wakingWhenHurried: true)
-        if reply?.isHurried == true || reply?.isCut == true { reply?.send([change("hurried")]) }
+        await reply?.wait.sleep(for: .seconds(20), wakingWhenHurried: true)
+        if reply?.wait.isHurried == true || reply?.wait.isCut == true { reply?.send([change("hurried")]) }
     case "z1":
         try await Task.sleep(for: .seconds(3))
     default:
@@ -299,7 +299,8 @@ private let refusals = [
 private func startServer(
     _ requests: Requests, gate: any PairingGate = OpenGate(), connected: @escaping @Sendable (Int32) -> Void = { _ in }
 ) throws -> SocketServer {
-    let router = Router(gate: gate)
+    let windows = SettlingWindows()
+    let router = Router(gate: gate, settling: windows)
     router.register(HelloMethod.self) { params, context in
         requests.record(HelloMethod.name, params)
         let caller = CallerInfo(
@@ -361,18 +362,18 @@ private func startServer(
     }
     router.register(ActMethod.self) { params, context in
         requests.record(ActMethod.name, params)
-        return try await LiveAction.run(live: params.live, context: context) { reply in try await act(params.element?.ref, reply: reply) }
+        return try await EarlyReply.run(context: context, in: windows) { reply in try await act(params.element?.ref, reply: reply) }
     }
     router.register(MenuSelectMethod.self) { params, context in
         requests.record(MenuSelectMethod.name, params)
-        return try await LiveAction.run(live: params.live, context: context) { reply in
+        return try await EarlyReply.run(context: context, in: windows) { reply in
             reply?.reply(result())
             return result()
         }
     }
     router.register(PointerMethod.self) { params, context in
         requests.record(PointerMethod.name, params)
-        return try await LiveAction.run(live: params.live, context: context) { reply in
+        return try await EarlyReply.run(context: context, in: windows) { reply in
             reply?.reply(result())
             return result()
         }
@@ -505,7 +506,6 @@ private func failedTimes(_ count: Int) -> String {
         let requests = Requests()
         let run = try await session(["press e1"], requests)
         #expect(run.lines == [#"= k1 text "0" → "1""#, #"~ k1 text "0" → "2""#])
-        #expect(requests.params(ActMethod.self).first?.live == true)
         #expect(run.succeeded)
         #expect(run.seconds < 10)
     }
@@ -551,7 +551,7 @@ private func failedTimes(_ count: Int) -> String {
         #expect(acts[2].element == ElementSelector(ref: "f1") && acts[2].value == "a\nb \"q\"")
         #expect(acts[3].element == nil && acts[3].value == "hi")
         #expect(acts[4].element == nil && acts[4].value == "return")
-        #expect(acts.allSatisfy { $0.live == true && $0.target == Target(app: "Fixture") })
+        #expect(acts.allSatisfy { $0.target == Target(app: "Fixture") })
     }
 
     @Test func aMenuPathReachesTheHelperSplit() async throws {
@@ -561,7 +561,6 @@ private func failedTimes(_ count: Int) -> String {
         let menu = try #require(requests.params(MenuSelectMethod.self).first)
         #expect(menu.path == ["File", "Save As…"])
         #expect(menu.app == "Fixture")
-        #expect(menu.live == true)
     }
 
     @Test func pointerLinesReachTheHelper() async throws {
@@ -578,7 +577,7 @@ private func failedTimes(_ count: Int) -> String {
         #expect(pointer[4].element == ElementSelector(ref: "e7") && pointer[4].dx == 0 && pointer[4].dy == -300)
         #expect(pointer[5].dx == 100 && pointer[5].dy == 0)
         #expect(pointer[6].element == ElementSelector(ref: "e1") && pointer[6].to == nil && pointer[6].toPoint == Point(x: 30.5, y: 40.5))
-        #expect(pointer.allSatisfy { $0.live == true && $0.diff && $0.quick == nil && $0.toTarget == nil && $0.modifiers.isEmpty })
+        #expect(pointer.allSatisfy { $0.toTarget == nil && $0.modifiers.isEmpty })
         #expect(pointer.map(\.target.window) == [nil, nil, 7, nil, nil, nil, 7])
     }
 

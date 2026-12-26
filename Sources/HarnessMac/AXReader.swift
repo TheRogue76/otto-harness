@@ -228,7 +228,7 @@ public struct AXReader {
         case let attributed as NSAttributedString: text = attributed.string
         case let number as NSNumber:
             guard number.doubleValue.isFinite else { return nil }
-            text = number.stringValue
+            text = AX.text(of: number)
         case let url as URL: text = url.absoluteString
         default: text = nil
         }

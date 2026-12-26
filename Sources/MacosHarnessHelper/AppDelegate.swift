@@ -27,7 +27,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         HarnessPaths.migrateLegacyFolders()
         ScreenImagingProvider.use(MacScreenImaging())
-        let router = Router(gate: pairing, observer: HelperObserver(activity: activity, policy: policy, journal: journal))
+        let router = Router(gate: pairing, observer: HelperObserver(activity: activity, policy: policy, journal: journal)) { app in
+            await MainActor.run { try? AppResolver.resolve(app).pid }
+        }
         HelperHandlers.register(
             on: router, pairing: pairing, activity: activity, overlay: overlay, ui: hooks, policy: policy,
             journalDirectory: journal.directory

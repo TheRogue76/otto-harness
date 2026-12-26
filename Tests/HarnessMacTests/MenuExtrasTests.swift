@@ -86,7 +86,7 @@ struct MenuExtraRequestTests {
         let menu = try JSONValue.object(["app": .string("TextEdit"), "path": .array([]), "depth": .number(1)]).decode(as: MenuMethod.Params.self)
         #expect(menu.extras == nil)
         let select = try JSONValue.object([
-            "app": .string("TextEdit"), "path": .array([.string("File")]), "activate": .bool(true), "diff": .bool(true),
+            "app": .string("TextEdit"), "path": .array([.string("File")]), "activate": .bool(true),
         ]).decode(as: MenuSelectMethod.Params.self)
         #expect(select.extras == nil)
         let item = try JSONValue.object([

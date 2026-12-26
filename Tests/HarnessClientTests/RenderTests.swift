@@ -120,6 +120,19 @@ struct RenderTests {
         #expect(Render.action(result) == "made window 3 full screen via AX")
     }
 
+    @Test func anActionWhoseWindowIsStillSettlingSaysWhatWasSeenAndWhen() {
+        var result = ActionResult(
+            app: AppRef(name: "Notes", bundleIdentifier: nil, pid: 9), window: nil, element: nil, performed: "sent ⌘S to Notes", via: "background keys",
+            settledMilliseconds: 131, effect: "unverifiable", suggestion: "It was sent, and nothing has shown yet."
+        )
+        result.following = true
+        #expect(Render.action(result) == "sent ⌘S to Notes via background keys · seen after 131 ms\nIt was sent, and nothing has shown yet.")
+        result.effect = "confirmed"
+        result.suggestion = nil
+        result.notices = [Notice(kind: "windowOpened", message: "Opened window 3 “Save”.")]
+        #expect(Render.action(result) == "sent ⌘S to Notes via background keys · seen after 131 ms\n! Opened window 3 “Save”.")
+    }
+
     @Test func aSetThatLeftAnotherValueSaysToCheckIt() {
         let app = AppRef(name: "Fixture", bundleIdentifier: nil, pid: 9)
         let performed = "set slider “Zoom” (k1) to “150”" + HeldValue.addition("100")
@@ -144,7 +157,5 @@ struct RenderTests {
         #expect(Render.action(result).hasSuffix(" with “\(String(repeating: "n", count: 60))…” selected."))
         result.focus?.selectedText = nil
         #expect(Render.action(result) == before + "\nKeyboard focus is now in e122 textfield \"notes.txt\" @40,12")
-        let later = LaterChanges(request: 1, milliseconds: 300, focus: FocusMove(element: UINode(ref: "e9", role: "AXTextField", label: "Name")))
-        #expect(Render.laterChanges(later, receivedMilliseconds: 310) == "later at 310 ms (helper 300 ms)\nKeyboard focus is now in e9 textfield \"Name\"")
     }
 }

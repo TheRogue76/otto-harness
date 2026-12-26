@@ -56,7 +56,7 @@ A reply starts with one of three marks:
 
 | Mark | Meaning |
 |---|---|
-| `=` | The line ran. What follows is what changed in the window, and where the keyboard focus went if it moved; `= ok` when nothing was seen to change yet. |
+| `=` | The line ran. What follows is what changed in the window, and where the keyboard focus went if it moved; `= sent; nothing has shown yet` when nothing was seen to change so far, and `= ok` when it is as asked with nothing else to say. |
 | `!` | The line failed, and why. The lines after it are not run; each gets `! not run: the line before it failed`. |
 | `~` | A change that landed after a reply had already been given. When it came after the last call had answered, it opens the next answer as `~ after your last call: …`. |
 
@@ -127,14 +127,15 @@ the mouse and keyboard all apply as they do to any agent (see
 [Staying in control](security-model.md)). When Otto isn't ready, because the helper is
 missing, a permission isn't granted, you haven't allowed the agent or you stopped it, the
 first call's answer says so and what you have to do; `otto doctor` in a terminal checks
-all of it. The first time an agent uses the tools, Otto also asks you once to allow live
-mode for it, as it does for pairing.
+all of it.
 
 ## What to expect
 
-- **A reply can come before the app has finished.** `= ok` is sometimes followed by a `~`
-  line with the change. When the next step depends on something that takes time, write
-  `wait <text>`: it answers when that text shows.
+- **An action answers before the app has finished.** What lands later comes as a `~` line
+  with the next answer. Everything that reads (`look`, `find`, `read`, `see`, `expect`,
+  `tabs`…) first waits for the window to settle, so put a `look` or a `see` after the last
+  action, in the same `do`, to get the window as it ends up. When the next step depends on
+  something that takes longer, write `wait <text>`: it answers when that text shows.
 - **A picture taken straight after an action** waits for that action's changes first. An
   app that repaints late can still be caught before it has; `see` again, or `wait` first.
 - **A label names the element that holds those words**, which for `read` and `see` may be

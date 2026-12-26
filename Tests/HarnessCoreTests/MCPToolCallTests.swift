@@ -643,7 +643,6 @@ private let stood = " (read from where the list stood, not from its top: scroll 
         #expect(acts.map(\.action) == [.focus, .scrollTo, .paste, .key])
         #expect(acts.map(\.value) == [nil, nil, "a b", Lines.shortcutKey + "+r"])
         #expect(acts.map(\.element) == [ElementSelector(identifier: "name"), ElementSelector(text: "Row 9"), nil, nil])
-        #expect(acts.allSatisfy { $0.live == true })
     }
 
     @Test func theNewPointerLines() async throws {
@@ -655,7 +654,6 @@ private let stood = " (read from where the list stood, not from its top: scroll 
         #expect(sent[2].dx == 0 && sent[2].dy == -50 && sent[2].duration == 0.3)
         #expect(sent[3].modifiers == ["cmd"] && sent[3].real == nil && sent[4].real == true && sent[4].dy == -300)
         #expect(sent[5].modifiers == ["opt"] && sent[5].to == ElementSelector(identifier: "bin"))
-        #expect(sent.allSatisfy { $0.live == true && $0.diff })
     }
 
     @Test func menusWindowsAndTheClipboard() async throws {

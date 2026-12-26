@@ -2,6 +2,7 @@ import Foundation
 
 public enum WindowsMethod: RPCMethod {
     public static let name = "windows"
+    public static let timing = RequestTiming.waits
 
     public struct Params: Codable, Sendable {
         /// nil lists windows of every regular app.
@@ -23,7 +24,7 @@ public enum WindowsMethod: RPCMethod {
 
 public enum SnapshotMethod: RPCMethod {
     public static let name = "snapshot"
-    public static let letsLiveWaitFinish = true
+    public static let timing = RequestTiming.waits
 
     public struct Params: Codable, Sendable {
         public var target: Target
@@ -81,7 +82,7 @@ public enum SnapshotMethod: RPCMethod {
 
 public enum FindMethod: RPCMethod {
     public static let name = "find"
-    public static let letsLiveWaitFinish = true
+    public static let timing = RequestTiming.waits
 
     public struct Params: Codable, Sendable {
         public var target: Target
@@ -144,7 +145,7 @@ public enum FindMethod: RPCMethod {
 
 public enum ScreenshotMethod: RPCMethod {
     public static let name = "screenshot"
-    public static let waitsOutLiveWait = true
+    public static let timing = RequestTiming.waitsForPixels
 
     public struct Params: Codable, Sendable {
         public var target: Target
@@ -201,6 +202,7 @@ public enum ScreenshotMethod: RPCMethod {
 
 public enum MenuMethod: RPCMethod {
     public static let name = "menu"
+    public static let timing = RequestTiming.waits
 
     public struct Params: Codable, Sendable {
         public var app: String
@@ -268,6 +270,7 @@ public enum MenuMethod: RPCMethod {
 /// A browser window's tabs, as refs to press, and the address of the page showing.
 public enum TabsMethod: RPCMethod {
     public static let name = "tabs"
+    public static let timing = RequestTiming.waits
 
     public struct Params: Codable, Sendable {
         public var target: Target
@@ -296,7 +299,7 @@ public enum TabsMethod: RPCMethod {
 /// the text inside it in reading order, and the links inside it with where they go.
 public enum ReadMethod: RPCMethod {
     public static let name = "read"
-    public static let letsLiveWaitFinish = true
+    public static let timing = RequestTiming.waits
 
     public struct Params: Codable, Sendable {
         public var target: Target
@@ -375,6 +378,7 @@ public enum ReadMethod: RPCMethod {
 /// table, an iOS or Android list), scrolling it without the real mouse, and returns each item once.
 public enum CollectMethod: RPCMethod {
     public static let name = "collect"
+    public static let timing = RequestTiming.waits
 
     public struct Params: Codable, Sendable {
         public var target: Target

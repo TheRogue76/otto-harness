@@ -36,7 +36,7 @@ extension LinuxDesktop {
         }
         let modifiers = try xkbModifiers(KeyChord.modifiers(named: params.modifiers))
         let (token, waited) = try await context.takeTurn()
-        let changes = await watch(place, quick: params.quick, live: context.live != nil)
+        let changes = await watch(place)
         let performed: String
         do {
             try await bringForward(place.placed!, of: place.ref.name, with: compositor)
@@ -94,10 +94,7 @@ extension LinuxDesktop {
             via: "virtual-pointer", notices: place.notices + [waited].compactMap { $0 }
         )
         result.screenPoint = point
-        var isCompared = false
-        if params.diff {
-            isCompared = await settle(&result, before: before, place: place, changes: changes, live: context.live) != nil
-        }
+        let isCompared = await settle(&result, before: before, place: place, changes: changes, early: context.early) != nil
         judge(&result, step: .pointer(params.action), compared: isCompared)
         return result
     }
@@ -119,7 +116,7 @@ extension LinuxDesktop {
             params.value, params.action == .key ? "key needs a combination, e.g. enter" : "\(params.action.rawValue) needs text"
         )
         let (token, waited) = try await context.takeTurn()
-        let changes = await watch(place, quick: params.quick, live: context.live != nil)
+        let changes = await watch(place)
         let performed: String
         var receiver = TextReceiver.unknown
         var notices = place.notices + [waited].compactMap { $0 }
@@ -173,14 +170,11 @@ extension LinuxDesktop {
             app: place.ref, window: place.info, element: node.map { shaper.makeNode($0, visible: $0.frame) }, performed: performed,
             via: "virtual-keyboard", notices: notices
         )
-        var isCompared = false
-        if params.diff {
-            let after = await settle(&result, before: before, place: place, changes: changes, live: context.live)
-            isCompared = after != nil
-            if params.action != .key, receiver.showsText,
-               let notice = typedTextNotice(value, pasted: params.action == .paste, into: node, name: node.map { ActionService.describe(shaper.makeNode($0, visible: $0.frame)) } ?? "the field", after: after) {
-                result.notices.append(notice)
-            }
+        let after = await settle(&result, before: before, place: place, changes: changes, early: context.early)
+        let isCompared = after != nil
+        if params.action != .key, receiver.showsText,
+           let notice = typedTextNotice(value, pasted: params.action == .paste, into: node, name: node.map { ActionService.describe(shaper.makeNode($0, visible: $0.frame)) } ?? "the field", after: after) {
+            result.notices.append(notice)
         }
         judge(&result, step: .element(params.action), compared: isCompared)
         return result

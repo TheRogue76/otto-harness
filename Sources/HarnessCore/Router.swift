@@ -7,6 +7,10 @@ public struct RequestContext: Sendable {
     public let connection: ConnectionState
     /// The id of the request being handled; set by `Router.handle`.
     public var request: Int?
+    /// When the action before this one began to settle the window this request acts in, if this
+    /// request ended that wait before the window had settled: what it looks for may still be on
+    /// its way.
+    public var unsettledSince: ContinuousClock.Instant?
 
     public init(caller: CallerIdentity, connection: ConnectionState = ConnectionState(), request: Int? = nil) {
         self.caller = caller
@@ -23,7 +27,7 @@ public final class ConnectionState: @unchecked Sendable {
     private var sink: (@Sendable (Data) -> Void)?
     private var holding = false
     private var held: [Data] = []
-    private var running: LiveReply?
+    private var running: SettlingWait?
 
     public init() {}
 
@@ -59,57 +63,33 @@ public final class ConnectionState: @unchecked Sendable {
         }
     }
 
-    /// Whether a live action is still running after its reply.
-    public var hasLiveAction: Bool { lock.withLock { running != nil } }
+    /// The wait of the connection's last action, while its window is still settling.
+    var settling: SettlingWait? { lock.withLock { running } }
 
-    /// Makes `live` the connection's running live action, ending any other at once.
-    func adopt(_ live: LiveReply) {
+    /// Makes `wait` the connection's, ending any other at once.
+    func adopt(_ wait: SettlingWait) {
         let previous = lock.withLock {
-            let previous = running
-            running = live
-            return previous
+            defer { running = wait }
+            return running
         }
         previous?.cut()
     }
 
-    /// Forgets `live` once it has finished.
-    func clear(_ live: LiveReply) {
+    /// Forgets `wait` once it has finished.
+    func clear(_ wait: SettlingWait) {
         lock.withLock {
-            if running === live { running = nil }
+            if running === wait { running = nil }
         }
     }
 
-    /// Ends the running live action and returns once its last line is sent. With `cut` it ends
-    /// now: it reads once more and the line says `cut`. Without, it is hurried: it finishes reading
-    /// the window as its usual wait would, skips what comes after (the Mac's pixel watch), and the
-    /// line comes without `cut`. `forRealInput`, with `cut`, says the request that ends it asks for
-    /// the real mouse or keyboard (see `LiveReply.isCutForRealInput`).
-    public func endLiveAction(cut: Bool = true, forRealInput: Bool = false) async {
-        guard let live = lock.withLock({ running }) else { return }
-        if cut { live.cut(forRealInput: forRealInput) } else { live.hurry() }
-        await live.ended()
-        clear(live)
-    }
-
-    /// Returns once the running live action has ended on its own, neither cut nor hurried, and its
-    /// last line is sent.
-    public func waitOutLiveAction() async {
-        guard let live = lock.withLock({ running }) else { return }
-        await live.ended()
-        clear(live)
-    }
-
-    /// Ends the connection: cuts the running live action and drops whatever it sends later.
+    /// Ends the connection: whatever its last action still sends is dropped. The action itself
+    /// carries on until its window has settled.
     public func close() {
-        let live = lock.withLock {
-            defer { running = nil }
-            return running
-        }
+        lock.withLock { running = nil }
         lines.withLock {
             sink = nil
             held = []
         }
-        live?.cut()
     }
 
     /// Restrictions the connection added to the user's policy.
@@ -143,20 +123,29 @@ public protocol RequestObserver: Sendable {
 public final class Router: @unchecked Sendable {
     public typealias RawHandler = @Sendable (JSONValue?, RequestContext) async throws -> JSONValue
 
-    private var handlers: [String: (requiresPairing: Bool, letsLiveWaitFinish: Bool, waitsOutLiveWait: Bool, handler: RawHandler)] = [:]
+    private var handlers: [String: (requiresPairing: Bool, timing: RequestTiming, handler: RawHandler)] = [:]
     private let gate: PairingGate
     private let observer: RequestObserver?
+    private let settling: SettlingWindows
+    private let resolve: @Sendable (String) async -> Int32?
 
-    public init(gate: PairingGate, observer: RequestObserver? = nil) {
+    /// `settling` holds the windows that requests on any connection wait for, and `resolve` gives
+    /// the process of the running app a request names, nil when it can't tell.
+    public init(
+        gate: PairingGate, observer: RequestObserver? = nil, settling: SettlingWindows = .shared,
+        resolve: @escaping @Sendable (String) async -> Int32? = { _ in nil }
+    ) {
         self.gate = gate
         self.observer = observer
+        self.settling = settling
+        self.resolve = resolve
     }
 
     public func register<M: RPCMethod>(
         _ method: M.Type,
         _ body: @escaping @Sendable (M.Params, RequestContext) async throws -> M.Result
     ) {
-        handlers[M.name] = (M.requiresPairing, M.letsLiveWaitFinish, M.waitsOutLiveWait, { raw, context in
+        handlers[M.name] = (M.requiresPairing, M.timing, { raw, context in
             let params: M.Params
             do {
                 params = try (raw ?? .object([:])).decode(as: M.Params.self)
@@ -167,16 +156,54 @@ public final class Router: @unchecked Sendable {
         })
     }
 
-    /// Whether the method named `method` only reads, so a live action before it may finish its
-    /// wait; false for a method nobody registered.
-    public func letsLiveWaitFinish(_ method: String) -> Bool {
-        handlers[method]?.letsLiveWaitFinish ?? false
+    /// What `request` does about windows that are still settling: its method's timing, `apart` for a
+    /// method nobody registered. A wait that names nothing to wait for is for the whole of it.
+    func timing(of request: RPCRequest) -> RequestTiming {
+        guard let timing = handlers[request.method]?.timing else { return .apart }
+        guard request.method == WaitMethod.name,
+              let element = request.params?["element"].flatMap({ try? $0.decode(as: ElementSelector.self) }), element.isEmpty else { return timing }
+        return .waitsForPixels
     }
 
-    /// Whether the method named `method` waits for all of a live action's wait before it; false
-    /// for a method nobody registered.
-    public func waitsOutLiveWait(_ method: String) -> Bool {
-        handlers[method]?.waitsOutLiveWait ?? false
+    /// The apps and windows `request` names: its target and where a drag of its ends.
+    private func asked(by request: RPCRequest) async -> [SettlingWindows.Asked] {
+        var asked: [SettlingWindows.Asked] = []
+        let targets = [request.params?["target"], request.params?["toTarget"]].compactMap(\.self)
+        for target in targets.isEmpty ? [request.params].compactMap(\.self) : targets {
+            guard let app = target["app"]?.stringValue else { continue }
+            let window = target["window"]?.numberValue.map { UInt32(windowID: $0) }
+            asked.append(SettlingWindows.Asked(query: app, pid: await resolve(app), window: window))
+        }
+        return asked
+    }
+
+    /// Deals with the windows that are still settling before `request` is handled. One that acts
+    /// ends the wait of the action before it on its connection, those of the same agent's in what
+    /// it acts on, and with real input those that used it. One that reads waits until what it
+    /// reads has settled, whoever acted there, or, when it names no app, until the agent's own
+    /// have. Returns when the wait began that it ended before its window had settled.
+    func makeWay(for request: RPCRequest, context: RequestContext) async -> ContinuousClock.Instant? {
+        let timing = timing(of: request)
+        let (own, all) = (context.connection.settling, settling.waits)
+        guard timing != .apart, own != nil || !all.isEmpty else { return nil }
+        let asked = await asked(by: request)
+        let owner = context.caller.instanceKey
+        func isAsked(_ wait: SettlingWait) -> Bool {
+            asked.isEmpty ? wait.owner == owner : asked.contains(where: wait.isIn)
+        }
+        if timing == .acts {
+            let forRealInput = Self.asksForRealInput(request)
+            let there = all.filter { $0.owner == owner && $0 !== own && (isAsked($0) || (forRealInput && $0.usesRealInput)) }
+            let ending = [own].compactMap(\.self) + there
+            ending.forEach { $0.cut(forRealInput: forRealInput) }
+            for wait in ending { await wait.ended() }
+            return ending.filter { isAsked($0) || !$0.hasPlace }.compactMap(\.unsettledSince).min()
+        }
+        var waits = all.filter(isAsked)
+        if let own, !own.hasPlace, !waits.contains(where: { $0 === own }) { waits.append(own) }
+        if timing == .waits { waits.forEach { $0.hurry() } }
+        for wait in waits { await wait.ended() }
+        return nil
     }
 
     public func handle(_ request: RPCRequest, context: RequestContext) async -> RPCResponse {

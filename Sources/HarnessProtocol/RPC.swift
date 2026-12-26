@@ -83,6 +83,19 @@ public protocol RPCMethodBase: SendableMetatype {}
 public protocol RPCMethodBase {}
 #endif
 
+/// What a request does about the actions that have answered but whose windows are still settling.
+public enum RequestTiming: String, Sendable {
+    /// It acts: it ends the wait of the caller's action before it.
+    case acts
+    /// It reads, or needs the window as the action before it leaves it: it waits until that window
+    /// has settled.
+    case waits
+    /// As `waits`, and for the window's pixels to hold still too.
+    case waitsForPixels
+    /// It has nothing to do with a window, and leaves them settling.
+    case apart
+}
+
 /// A typed RPC method. The helper registers handlers by type; the client calls by type.
 public protocol RPCMethod: RPCMethodBase {
     associatedtype Params: Codable & Sendable
@@ -90,19 +103,13 @@ public protocol RPCMethod: RPCMethodBase {
     static var name: String { get }
     /// Whether the caller must be paired before the helper runs this method.
     static var requiresPairing: Bool { get }
-    /// Whether the method only reads, so a `live` action still running before it on the
-    /// connection finishes reading the window instead of being cut short.
-    static var letsLiveWaitFinish: Bool { get }
-    /// Whether the method waits for all of a `live` action's wait still running before it on the
-    /// connection, what comes after its reads included, so that what it shows is what the wait saw
-    /// last.
-    static var waitsOutLiveWait: Bool { get }
+    /// What a request for this method does about windows that are still settling.
+    static var timing: RequestTiming { get }
 }
 
 extension RPCMethod {
     public static var requiresPairing: Bool { true }
-    public static var letsLiveWaitFinish: Bool { false }
-    public static var waitsOutLiveWait: Bool { false }
+    public static var timing: RequestTiming { .apart }
 }
 
 public struct EmptyParams: Codable, Sendable, Equatable {

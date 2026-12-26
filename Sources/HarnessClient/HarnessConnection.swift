@@ -36,6 +36,9 @@ public final class HarnessConnection {
     private var queued: [RPCNotification] = []
     /// How long `call` waits when it isn't told, in seconds; nil waits forever.
     var patience: TimeInterval?
+    /// Whether notifications that arrive while a response is awaited are kept for
+    /// `nextNotification` and `takeQueuedNotifications`; otherwise they are dropped.
+    var keepsNotifications = false
     /// The id of the request sent last.
     public private(set) var lastRequestID: Int?
     /// The helper's version, once it has said hello.
@@ -199,7 +202,8 @@ public final class HarnessConnection {
     }
 
     /// The next response on the connection, waiting until `deadline` (nil waits forever); when
-    /// that passes, request `id` counts as abandoned. Notifications that come first are queued.
+    /// that passes, request `id` counts as abandoned. Notifications that come first are
+    /// queued, or dropped (see `keepsNotifications`).
     private func readResponse(to id: Int, until deadline: Date?) throws -> RPCResponse {
         while true {
             let line: Data
@@ -210,7 +214,7 @@ public final class HarnessConnection {
                 throw SocketError.timedOut
             }
             if let notification = Self.notification(in: line) {
-                queued.append(notification)
+                if keepsNotifications { queued.append(notification) }
                 continue
             }
             return try HarnessJSON.decoder.decode(RPCResponse.self, from: line)

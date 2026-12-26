@@ -143,29 +143,31 @@ enum HelperHandlers {
             let caller = request.caller
             let name = caller.folder.map { "\(caller.displayName) · \($0)" } ?? caller.displayName
             let backgroundOnly = PolicyEnforcer.isBackgroundOnly(store: policy, restrictions: request.connection.restrictions)
-            return ActionContext(owner: caller.instanceKey, ownerName: name, backgroundOnly: backgroundOnly) { await activity.isStopped(caller) }
+            var acting = ActionContext(owner: caller.instanceKey, ownerName: name, backgroundOnly: backgroundOnly) { await activity.isStopped(caller) }
+            acting.unsettledSince = request.unsettledSince
+            return acting
         }
         router.register(ActMethod.self) { params, context in
-            try await LiveAction.run(live: params.live, context: context) { live in
+            try await EarlyReply.run(context: context) { early in
                 var acting = actionContext(context)
-                acting.live = live
+                acting.early = early
                 return try await ActionService.act(params, context: acting)
             }
         }
         router.register(CollectMethod.self) { params, context in try await CollectService.collect(params, context: actionContext(context)) }
         router.register(ClipboardMethod.self) { _, _ in try await MainActor.run { try Clipboard.read() } }
         router.register(PointerMethod.self) { params, context in
-            try await LiveAction.run(live: params.live, context: context) { live in
+            try await EarlyReply.run(context: context) { early in
                 var acting = actionContext(context)
-                acting.live = live
+                acting.early = early
                 return try await PointerService.pointer(params, context: acting)
             }
         }
         router.register(MenuMethod.self) { params, context in try await MenuService.menu(params, context: actionContext(context)) }
         router.register(MenuSelectMethod.self) { params, context in
-            try await LiveAction.run(live: params.live, context: context) { live in
+            try await EarlyReply.run(context: context) { early in
                 var acting = actionContext(context)
-                acting.live = live
+                acting.early = early
                 return try await AppControl.menuSelect(params, context: acting)
             }
         }
@@ -175,8 +177,18 @@ enum HelperHandlers {
         router.register(RecordStopMethod.self) { params, context in
             RecordStopMethod.Result(recordings: try await RecordingService.shared.stop(id: params.id, owner: context.caller.instanceKey))
         }
-        router.register(WindowActionMethod.self) { params, context in try await AppControl.window(params, context: actionContext(context)) }
-        router.register(LaunchMethod.self) { params, _ in try await AppControl.launch(params) }
+        router.register(WindowActionMethod.self) { params, context in
+            try await EarlyReply.run(context: context) { early in
+                var acting = actionContext(context)
+                acting.early = early
+                return try await AppControl.window(params, context: acting)
+            }
+        }
+        router.register(LaunchMethod.self) { params, context in
+            let launched = try await AppControl.launch(params)
+            AppControl.settle(launched, by: params, owner: context.caller.instanceKey)
+            return launched
+        }
         router.register(QuitMethod.self) { params, _ in try await AppControl.quit(params) }
         router.register(WaitMethod.self) { params, _ in try await AppControl.wait(params) }
         router.register(SimulatorMethod.self) { params, context in try await SimulatorService.run(params, context: actionContext(context)) }

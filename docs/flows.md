@@ -27,9 +27,10 @@ that start an app with launch arguments and so can't use your running copy, and 
 while the flow runs. The full format is in
 [flows](../knowledge/design/flows.md).
 
-Action steps take `quick: true` to report what changed as soon as the app's own change
-events pause instead of waiting the full time, as `--quick` does; `quick: true` at the top
-of a flow does that for every action step that doesn't say `quick: false`.
+An action step ends as soon as its own outcome is known, and every step that reads the window
+(`expect`, `wait`, `collect`, `screenshot`, an `only_if`) first waits for it to settle, so a
+flow needs no pauses between a press and its check. A `shell` step doesn't wait: put an
+`expect` or a `wait` before one that looks at what an action did.
 
 ## Running
 
@@ -45,7 +46,7 @@ failures`, a movie of the run); `--junit` writes a report CI systems read. The e
 is 1 when any flow fails.
 
 Each step is marked `✓` when it passed, `✗` when it failed, or `→` when an action was sent
-but no effect was seen. `→` doesn't fail the flow; use `expect` to check what should be true.
+but no effect had been seen when it ended. `→` doesn't fail the flow; use `expect` to check what should be true.
 
 Teardown steps that delete or close things should say what they're allowed to touch,
 with an `only_if` guard naming what the flow created, so a flow never closes or deletes

@@ -122,8 +122,8 @@ text called "ocr …" would be gone at once.
   `steps` as a tool, and `--slim`.
 - `otto live`, with `--describe`, `--inline-pictures`, `--picture-size` and
   pictures in files, and the reading of lines from standard input. The
-  helper's early replies, the approval card and the live badge stay until
-  step 4, so a session still announces itself with `live.start`.
+  approval card, the live badge and `live.start` went in step 4, which made
+  the helper's early replies [the only timing](/design/actions.md).
 - The names: `LiveLines` is `Lines`, `LiveSession` `LineSession`,
   `LivePictureRecord` `PictureRecord` and `SlimMCPTools` `MCPTools`.
 - `docs/live.md` is now `docs/any-model.md`, and its example a small host

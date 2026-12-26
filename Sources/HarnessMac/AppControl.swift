@@ -7,17 +7,21 @@ import HarnessProtocol
 /// Menus, windows and app lifecycle.
 public enum AppControl {
     /// Chooses a menu item, or one from a menu bar extra, as one turn with the mouse and keyboard.
-    public static func menuSelect(_ params: MenuSelectMethod.Params, context: ActionContext = .unattended) async throws -> ActionResult {
+    /// Without `looking`, for Otto's own use of Device Hub's menus, it returns once the item is
+    /// chosen, without reading what that changed.
+    public static func menuSelect(
+        _ params: MenuSelectMethod.Params, context: ActionContext = .unattended, looking: Bool = true
+    ) async throws -> ActionResult {
         if params.extras == true, params.real == true {
             var result = try await MenuExtras.select(params, context: context)
-            ActionEffect.judge(&result, step: .menu, checked: params.diff && result.settledMilliseconds > 0)
+            ActionEffect.judge(&result, step: .menu, checked: result.settledMilliseconds > 0)
             return result
         }
         let turn = try await context.takeTurn()
         do {
-            var result = params.extras == true ? try await MenuExtras.select(params, context: context) : try await chooseFromMenuBar(params, context: context)
+            var result = params.extras == true ? try await MenuExtras.select(params, context: context) : try await chooseFromMenuBar(params, context: context, looking: looking)
             if let notice = turn.notice { result.notices.insert(notice, at: 0) }
-            ActionEffect.judge(&result, step: .menu, checked: params.diff && result.settledMilliseconds > 0)
+            ActionEffect.judge(&result, step: .menu, checked: result.settledMilliseconds > 0)
             await context.endTurn(turn.token)
             return result
         } catch {
@@ -26,7 +30,7 @@ public enum AppControl {
         }
     }
 
-    static func chooseFromMenuBar(_ params: MenuSelectMethod.Params, context: ActionContext) async throws -> ActionResult {
+    static func chooseFromMenuBar(_ params: MenuSelectMethod.Params, context: ActionContext, looking: Bool) async throws -> ActionResult {
         guard !params.path.isEmpty else {
             throw RPCError(code: RPCErrorCode.invalidParams, message: "Give the menu path, e.g. File \"Export as PDF…\".")
         }
@@ -59,7 +63,7 @@ public enum AppControl {
 
         let window = try? await TargetResolver.resolve(Target(app: params.app)).window
         if let window { try await context.claim(window, app: app) }
-        let before = params.diff ? window.map { Settle.Capture.take(window: $0, app: app) } : nil
+        let before = looking ? window.map { Settle.Capture.take(window: $0, app: app) } : nil
 
         guard let items = AX.element(appElement, "AXMenuBar").map(AX.children) else {
             throw RPCError(
@@ -67,22 +71,25 @@ public enum AppControl {
                 message: "\(app.name) has no menu bar. If it's a menu bar app, choose from its menu bar extras instead (`menu-select --extras`, or extras=true over MCP)."
             )
         }
-        let item = try MenuService.item(at: params.path, from: items, in: app.name)
         let path = params.path.joined(separator: " › ")
-        guard (AX.attribute(item, "AXEnabled") as? Bool) ?? true else {
-            let frontmost = await frontmostPID() == app.pid
-            throw RPCError(code: RPCErrorCode.disabled, message: MenuService.disabledMessage(params.path, appName: app.name, frontmost: frontmost))
+        let item = try await Settle.lookingAgain(in: Target(app: params.app), context: context) {
+            let item = try MenuService.item(at: params.path, from: items, in: app.name)
+            guard (AX.attribute(item, "AXEnabled") as? Bool) ?? true else {
+                let frontmost = await frontmostPID() == app.pid
+                throw RPCError(code: RPCErrorCode.disabled, message: MenuService.disabledMessage(params.path, appName: app.name, frontmost: frontmost))
+            }
+            return item
         }
         var changes: ChangeWatch?
         if let window {
-            changes = await ActionService.watchChanges(diff: params.diff, quick: nil, live: context.live != nil, window: window, app: app)
+            changes = await ActionService.watchChanges(for: context.early, window: window, app: app)
         }
         let focusBefore = Settle.FocusBefore(app: app)
         try ActionService.check(AX.perform(item, "AXPress"), doing: "choose \(path)", notices: &notices)
 
         var result = ActionResult(app: app, window: window?.info, element: nil, performed: "chose \(path) in \(app.name)", via: "AX", notices: notices)
         if let before, let window {
-            await Settle.finish(&result, before: before, window: window, app: app, changes: changes, live: context.live, focusBefore: focusBefore)
+            await Settle.finish(&result, before: before, window: window, app: app, changes: changes, early: context.early, focusBefore: focusBefore)
         }
         if tookFocus, let typed = UserActivity.typedSince(focusTaken, appName: app.name) {
             result.notices.append(typed)
@@ -173,19 +180,43 @@ public enum AppControl {
             performed = "closed \(name)"
         }
 
-        try? await Task.sleep(for: .milliseconds(300))
-        let listed = (try? WindowService.windows(of: app))?.first { $0.info.id == window.info.id }?.info
-        let away = window.info.otherSpace == true ? WindowService.onOtherSpaces(of: app, besides: []).first { $0.id == window.info.id } : nil
-        let now = listed ?? away.flatMap { WindowService.reach($0, app: app)?.info }
-        if params.action == .close, now != nil {
-            notices.append(Notice(kind: "stillOpen", message: "The window is still open; it may be asking to save changes. Take a snapshot to see."))
+        context.early?.wait.begin(in: app, window: params.action == .close ? nil : window.info.id)
+        /// The window as it is now, and what that says of the action.
+        func outcome() -> ActionResult {
+            let listed = (try? WindowService.windows(of: app))?.first { $0.info.id == window.info.id }?.info
+            let away = window.info.otherSpace == true ? WindowService.onOtherSpaces(of: app, besides: []).first { $0.id == window.info.id } : nil
+            let now = listed ?? away.flatMap { WindowService.reach($0, app: app)?.info }
+            let stillOpen = params.action == .close && now != nil
+            let asking = Notice(kind: "stillOpen", message: "The window is still open; it may be asking to save changes. Take a snapshot to see.")
+            let judged = ActionEffect.window(params, before: window.info, now: now, fullScreen: AX.attribute(element, "AXFullScreen") as? Bool)
+            return ActionResult(
+                app: app, window: now ?? window.info, element: nil,
+                performed: params.action == .close ? ActionEffect.closed(name, stillOpen: stillOpen) : performed, via: "AX",
+                notices: notices + (stillOpen ? [asking] : []), effect: judged.effect, suggestion: judged.suggestion
+            )
         }
-        let judged = ActionEffect.window(params, before: window.info, now: now, fullScreen: AX.attribute(element, "AXFullScreen") as? Bool)
-        return ActionResult(
-            app: app, window: now ?? window.info, element: nil,
-            performed: params.action == .close ? ActionEffect.closed(name, stillOpen: now != nil) : performed, via: "AX", notices: notices,
-            effect: judged.effect, suggestion: judged.suggestion
-        )
+        let acted = Date()
+        var result = outcome()
+        while result.effect != "confirmed", Date().timeIntervalSince(acted) < 0.3 {
+            try? await Task.sleep(for: .milliseconds(30))
+            result = outcome()
+        }
+        guard let early = context.early else { return result }
+        early.reply(result)
+        let target = Target(app: String(app.pid), window: params.action == .close ? nil : window.info.id)
+        _ = await Settle.untilStill(target, limit: .seconds(2), wait: early.wait)
+        early.wait.markSettled()
+        return outcome()
+    }
+
+    /// Has requests that read the app a launch started, or opened something in, wait until its
+    /// windows hold still.
+    public static func settle(_ launched: LaunchMethod.Result, by params: LaunchMethod.Params, owner: String) {
+        guard !launched.windows.isEmpty, !launched.alreadyRunning || !params.open.isEmpty || params.openWindow == true else { return }
+        let target = Target(app: String(launched.app.pid))
+        SettlingWait.start(owner: owner, app: launched.app, window: nil) { wait in
+            _ = await Settle.untilStill(target, limit: .seconds(2), wait: wait)
+        }
     }
 
     @MainActor
@@ -481,10 +512,18 @@ public enum AppControl {
     public static func wait(_ params: WaitMethod.Params) async throws -> WaitMethod.Result {
         try checkRecognizable(params.element)
         if params.target.androidDevice != nil { return try await AndroidService.wait(params) }
-        guard !params.element.isEmpty else {
-            throw RPCError(code: RPCErrorCode.invalidParams, message: "Say what to wait for: --text, --role, --id or a ref.")
-        }
         let started = Date()
+        guard !params.element.isEmpty else {
+            guard !params.gone else {
+                throw RPCError(code: RPCErrorCode.invalidParams, message: "Say what is to go: --text, --role, --id or a ref.")
+            }
+            let (app, window) = try await TargetResolver.resolve(params.target)
+            _ = try await Snapshotter.prepare(window, app: app)
+            let isStill = await Settle.untilStill(params.target, limit: .seconds(params.timeout))
+            if isStill, !window.isSimulator { await Settle.untilPixelsHoldStill(params.target, limit: .seconds(1)) }
+            let now = (try? await TargetResolver.resolve(params.target))?.window.info
+            return WaitMethod.Result(satisfied: isStill, node: nil, window: now, milliseconds: Int(Date().timeIntervalSince(started) * 1000))
+        }
         let deadline = started.addingTimeInterval(params.timeout)
         var lastWindow: WindowInfo?
         var lastRead: [String]?

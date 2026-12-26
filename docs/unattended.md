@@ -108,11 +108,6 @@ only here" (code 1005 with `--json`), and
 `menu-select` chooses without bringing the app forward. To hold every agent to this, put
 `background_only: true` in the policy file.
 
-`--no-diff` keeps clicks and scrolls in the background; it only
-skips checking what changed. `--quick` shortens that check instead: it
-reports what changed as soon as the app's own change events pause, so a change that
-lands a moment later is missed.
-
 ## Stops
 
 You can stop any agent from the menu bar or with ⌃⌥⌘. (the stop hotkey). Its calls then

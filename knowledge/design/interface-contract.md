@@ -65,7 +65,6 @@ Renamed in 0.10 by the audit[^audit]:
 | `scroll --down/--up/--left/--right` (pixels) | `pointer` `dy`/`dx` (negative dy scrolls down) |
 | `swipe --left/--right/--up/--down` (points) | `pointer` `dx`/`dy` |
 | `hover --dwell`, flows' `dwell` | `pointer` `hold` |
-| `--no-diff` | `diff=false` |
 | `menu-select --no-activate` | `activate=false` |
 | `sim status-bar --clear` | `simulator` `operation=clear` |
 | `build --run` | `build` `run=true`, then `build_status` |
@@ -100,8 +99,8 @@ Whether the action's result was seen ([actions](/design/actions.md)):
 | Value | Meaning |
 | --- | --- |
 | `confirmed` | The window changed, or the action's own result was read back: the value a `set-value` left, the window a `window` action was for |
-| `noChange` | It was delivered and nothing changed, or the app put its own value back (`valueReverted`) |
-| `unverifiable` | It was delivered and may have worked without anything to see, or a set left a value that isn't what was asked and may still be right |
+| `noChange` | It was delivered and nothing changed once the window had settled, or the app put its own value back (`valueReverted`). Never in a reply given before that |
+| `unverifiable` | It was delivered and nothing has shown yet, or it may have worked without anything to see, or a set left a value that isn't what was asked and may still be right |
 
 An action whose own result turns out not to be there (a value that didn't
 take, a window that didn't come forward) is an error with code 1003, not

@@ -132,37 +132,34 @@ enum BackgroundInput {
         case noMenu
         /// It couldn't be sent.
         case notSent
-        /// It was sent without looking at what changed, since the caller asked for no diff.
-        case unchecked
     }
 
     /// Makes the window key without raising it (for a click), then sends the gesture and settles
     /// `result`, judging it by what changed after the window became key: the tree, a window, an
     /// opened context menu or, failing those, the window's pixels.
-    /// With `live`, the settle is paced by the notifications the app posts from just before the
-    /// gesture is sent, and `live` gets the early reply after the first read; the pixel comparison
+    /// With `early`, the settle is paced by the notifications the app posts from just before the
+    /// gesture is sent, and `early` gets the early reply after the first read; the pixel comparison
     /// and its notice, and whether there was an effect, come after it, in `result` only. A reply
     /// sent early is never followed by the real mouse: `.notSent` comes before the settle, and
-    /// `.noMenu` is for a right-click, which the caller doesn't send live.
+    /// `.noMenu` is for a right-click, which the caller gives no early reply.
     static func attempt(
         _ gesture: Gesture, app: AppRef, window: WindowService.Window, at point: CGPoint,
-        before: Settle.Capture?, live: LiveReply? = nil, result: inout ActionResult
+        before: Settle.Capture, early: EarlyReply? = nil, result: inout ActionResult
     ) async -> Outcome {
         var baseline = before
         if case .click = gesture, SkyLight.focusWithoutRaise(pid: app.pid, window: window.info.id) {
             try? await Task.sleep(for: .milliseconds(150))
-            if before != nil { baseline = Settle.Capture.take(window: window, app: app) }
+            baseline = Settle.Capture.take(window: window, app: app)
         }
         var picture: CGImage?
         if case .click = gesture {
             picture = await steady(await look(window, app: app), window: window, app: app)
-        } else if before != nil {
+        } else {
             picture = await look(window, app: app)
         }
-        guard let baseline else { return await sendUnchecked(gesture, app: app, window: window, at: point, result: &result) }
-        let changes = await ActionService.watchChanges(diff: true, quick: nil, live: live != nil, window: window, app: app)
+        let changes = await ActionService.watchChanges(for: early, window: window, app: app)
         guard await send(gesture, app: app, window: window, at: point) else { return .notSent }
-        await Settle.finish(&result, before: baseline, window: window, app: app, watchPixels: false, changes: changes, live: live)
+        await Settle.finish(&result, before: baseline, window: window, app: app, watchPixels: false, changes: changes, early: early)
         if !result.changes.isEmpty || result.notices.contains(where: { ["windowOpened", "windowClosed", "changedOutOfView"].contains($0.kind) }) {
             return .effect
         }
@@ -181,24 +178,6 @@ enum BackgroundInput {
         }
         result.notices.append(Notice(kind: "pixelsOnly", message: "Only the window's pixels changed; its accessibility tree shows no change."))
         return .effect
-    }
-
-    /// Sends the gesture without judging it, for a caller that asked for no diff. A right-click
-    /// still waits up to a second for its context menu, since the menu is its result.
-    static func sendUnchecked(
-        _ gesture: Gesture, app: AppRef, window: WindowService.Window, at point: CGPoint, result: inout ActionResult
-    ) async -> Outcome {
-        guard await send(gesture, app: app, window: window, at: point) else { return .notSent }
-        guard case .click(_, .right) = gesture else { return .unchecked }
-        for _ in 0..<10 {
-            try? await Task.sleep(for: .milliseconds(100))
-            let items = PointerService.contextMenuItems(app: app, window: window)
-            if !items.isEmpty {
-                result.changes += items
-                return .effect
-            }
-        }
-        return .noMenu
     }
 
     /// Roles of the AppKit text inputs, which don't take the first click in an inactive window.
@@ -254,7 +233,7 @@ enum BackgroundInput {
 
     /// Whether an outcome stands as the action's result, or the real mouse should try instead.
     static func stands(_ outcome: Outcome) -> Bool {
-        outcome == .effect || outcome == .noEffect || outcome == .unchecked
+        outcome == .effect || outcome == .noEffect
     }
 
     /// A small picture of the window, for changes the accessibility tree doesn't show; pictures

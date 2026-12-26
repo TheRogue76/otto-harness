@@ -40,9 +40,14 @@ public enum AX {
     public static func value(_ element: AXUIElement) -> String? {
         switch attribute(element, "AXValue") {
         case let text as String: text
-        case let number as NSNumber: number.stringValue
+        case let number as NSNumber: text(of: number)
         default: nil
         }
+    }
+
+    /// A number as a value shows it, one with a fraction as `Double.plain` writes it.
+    static func text(of number: NSNumber) -> String {
+        CFNumberIsFloatType(number) ? number.doubleValue.plain : number.stringValue
     }
 
     /// The best human-readable name: title, then description, then placeholder or help.

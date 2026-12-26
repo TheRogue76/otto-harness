@@ -32,7 +32,7 @@ extension LinuxDesktop {
             throw RPCError(code: RPCErrorCode.disabled, message: "\(name) is disabled, so nothing happened.")
         }
         let element = Element(bus: place.app.bus, item: item, connection: place.connection, name: name)
-        let changes = await watch(place, quick: params.quick, live: context.live != nil)
+        let changes = await watch(place)
         let isSecure = isSecure(item.path, in: place.items)
         let performed: String
         var readBack: ReadBack?
@@ -109,22 +109,19 @@ extension LinuxDesktop {
         if [.press, .select].contains(params.action), let placed = place.placed, let frame = target.frame, frame.width > 0, frame.height > 0 {
             result.screenPoint = Point(x: placed.frame.minX + frame.midX, y: placed.frame.minY + frame.midY)
         }
-        var isCompared = false
-        if params.diff {
-            let after = await settle(
-                &result, before: before, place: place, changes: changes, live: context.live, patient: params.action == .press
-            )
-            isCompared = after != nil
-            if let readBack, let first = setOutcome, first != .unread, let now = await readBack.value() {
-                let last = readBack.check.outcome(held: now)
-                if case .refused(let held) = last { result.notices.append(SetValue.reverted(to: held, role: target.role)) }
-                if last != first, let value = params.option ?? params.value {
-                    result.performed = SetValue.performed(name: name, value: value, isSecure: isSecure, outcome: last)
-                }
-                setOutcome = last
+        let after = await settle(
+            &result, before: before, place: place, changes: changes, early: context.early, patient: params.action == .press
+        )
+        let isCompared = after != nil
+        if let readBack, let first = setOutcome, first != .unread, let now = await readBack.value() {
+            let last = readBack.check.outcome(held: now)
+            if case .refused(let held) = last { result.notices.append(SetValue.reverted(to: held, role: target.role)) }
+            if last != first, let value = params.option ?? params.value {
+                result.performed = SetValue.performed(name: name, value: value, isSecure: isSecure, outcome: last)
             }
-            if let notice = typedTextNotice(typed, pasted: false, into: target, name: name, after: after) { result.notices.append(notice) }
+            setOutcome = last
         }
+        if let notice = typedTextNotice(typed, pasted: false, into: target, name: name, after: after) { result.notices.append(notice) }
         judge(&result, step: .element(params.action), compared: isCompared, outcome: setOutcome)
         return result
     }
@@ -319,23 +316,22 @@ extension LinuxDesktop {
     /// listened for, or it reports none.
     static let fixedSettle = Duration.milliseconds(300)
     static let settlePacer = SettlePacer(quiet: .milliseconds(50), silent: fixedSettle)
-    /// When a `live` action that doesn't press reads the window for its early reply: once the
+    /// When an action that doesn't press reads the window for its early reply: once the
     /// app's changes pause, or after the same time with none. A press is patient and uses
     /// `settlePacer` instead.
     static let earlyPacer = SettlePacer(quiet: .milliseconds(50), silent: .milliseconds(50))
-    /// How much later than the usual wait's read a live action's last read comes, so that waking
+    /// How much later than `fixedSettle` an action's last read comes, so that waking
     /// sooner never makes it report less.
-    static let liveMargin = Duration.milliseconds(10)
+    static let margin = Duration.milliseconds(10)
 
-    /// A watch on the changes the place's app reports from now, for `settle`; nil unless the
-    /// call asked for `quick` or is `live`, or when its events can't be listened for.
-    static func watch(_ place: Place, quick: Bool?, live: Bool = false) async -> ChangeWatch? {
-        guard quick == true || live else { return nil }
-        return await ATSPIChanges.shared.watch(place.app.bus, on: place.connection)
+    /// A watch on the changes the place's app reports from now, for `settle`; nil when its events
+    /// can't be listened for.
+    static func watch(_ place: Place) async -> ChangeWatch? {
+        await ATSPIChanges.shared.watch(place.app.bus, on: place.connection)
     }
 
     /// Waits for the window to settle after an action and reports what changed: until the app's
-    /// changes pause when `changes` watches them, else for a fixed time. With `live`, it replies
+    /// changes pause when `changes` watches them, else for a fixed time. With `reply`, it replies
     /// early with what the first read shows, still reads at the end of the fixed time (or when the
     /// wait is cut, or at once when the early read came later), and sends what that read adds.
     /// `patient` is for presses through accessibility, which GTK carries out 250 ms later: their
@@ -344,7 +340,7 @@ extension LinuxDesktop {
     /// went when it left the acted-on window.
     @discardableResult
     static func settle(
-        _ result: inout ActionResult, before: RawNode, place: Place, changes: ChangeWatch?, live: LiveReply? = nil,
+        _ result: inout ActionResult, before: RawNode, place: Place, changes: ChangeWatch?, early reply: EarlyReply? = nil,
         patient: Bool = false
     ) async -> RawNode? {
         let started = Date()
@@ -370,29 +366,30 @@ extension LinuxDesktop {
             return (notices, await focusMove(to: moved, items: look.items, place: place))
         }
         let settled: Look?
-        if let live {
-            let wait = Task { await live.sleep(for: fixedSettle + liveMargin) }
+        if let reply {
+            let wait = Task { await reply.wait.sleep(for: fixedSettle + margin) }
             var early: [(ref: String, node: UINode)]?
             if let look = await earlyRead(changes, pacer: patient ? settlePacer : earlyPacer, read: read) {
-                var reply = result
-                reply.settledMilliseconds = Int(Date().timeIntervalSince(started) * 1000)
+                var answer = result
+                answer.settledMilliseconds = Int(Date().timeIntervalSince(started) * 1000)
                 let nodes = look.tree.map { flatten($0, place: place) } ?? []
                 if look.tree != nil {
                     let shown = Settle.diff(before: original, after: nodes)
-                    reply.changes = Array(shown.prefix(40))
-                    reply.moreChanges = max(0, shown.count - 40)
+                    answer.changes = Array(shown.prefix(40))
+                    answer.moreChanges = max(0, shown.count - 40)
                 }
                 let (notices, focus) = await aftermath(look)
-                reply.notices += notices
-                reply.focus = focus
-                live.reply(reply)
+                answer.notices += notices
+                answer.focus = focus
+                ActionEffect.judgeEarly(&answer)
+                reply.reply(answer)
                 if look.tree != nil { early = nodes }
             }
             await wait.value
             settled = await read()
             if let settled {
                 let later = early.flatMap { early in settled.tree.map { Settle.diff(before: early, after: flatten($0, place: place)) } } ?? []
-                live.send(later, focus: await aftermath(settled).focus)
+                reply.send(later, focus: await aftermath(settled).focus)
             }
         } else if let changes {
             settled = await settlePacer.settle(changes, read: read, changed: changed).reading
@@ -446,7 +443,7 @@ extension LinuxDesktop {
         return text
     }
 
-    /// What a live action reads for its early reply once `pacer` says so: once the app's changes
+    /// What an action reads for its early reply once `pacer` says so: once the app's changes
     /// pause, or after the pacer's `silent` time when it reports none or can't be listened to.
     /// That is 50 ms with `earlyPacer`, and the usual wait's `fixedSettle` with `settlePacer`.
     static func earlyRead<Reading>(_ changes: ChangeWatch?, pacer: SettlePacer, read: () async -> Reading) async -> Reading {

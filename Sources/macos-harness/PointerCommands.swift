@@ -38,18 +38,6 @@ enum PointerRunner {
             output.json ? try Output.json(result) : print(Render.action(result))
         }
     }
-
-    /// Runs `params`, answered live with its later lines when `live` is given, as the element
-    /// commands' `--live` does.
-    static func run(_ params: PointerMethod.Params, live: LiveOptions, output: OutputOptions) throws {
-        guard live.live else { return try run(params, output: output) }
-        var params = params
-        params.quick = nil
-        params.live = true
-        try reportingErrors(json: output.json) {
-            try LiveRun.run(PointerMethod.self, params, on: HarnessConnection.openAnnouncingPairing(), json: output.json)
-        }
-    }
 }
 
 struct Click: ParsableCommand {
@@ -67,16 +55,14 @@ struct Click: ParsableCommand {
     @Flag(help: "Use the real mouse without trying the background first.")
     var real = false
     @OptionGroup var modifiers: ModifierOptions
-    @OptionGroup var diff: DiffOptions
-    @OptionGroup var live: LiveOptions
     @OptionGroup var output: OutputOptions
 
     func run() throws {
         let action: PointerAction = right ? .rightClick : (count >= 2 ? .doubleClick : .click)
         try PointerRunner.run(
             .init(target: target.target, action: action, element: element.selector, point: point.point,
-                  modifiers: modifiers.list, diff: !diff.noDiff, real: real ? true : nil, quick: diff.quick ? true : nil),
-            live: live, output: output
+                  modifiers: modifiers.list, real: real ? true : nil),
+            output: output
         )
     }
 }
@@ -90,12 +76,11 @@ struct Hover: ParsableCommand {
     @OptionGroup var target: TargetOptions
     @Option(help: "Seconds to stay.")
     var dwell = 1.2
-    @OptionGroup var diff: DiffOptions
     @OptionGroup var output: OutputOptions
 
     func run() throws {
         try PointerRunner.run(
-            .init(target: target.target, action: .hover, element: element.selector, point: point.point, hold: dwell, diff: !diff.noDiff, quick: diff.quick ? true : nil),
+            .init(target: target.target, action: .hover, element: element.selector, point: point.point, hold: dwell),
             output: output
         )
     }
@@ -111,12 +96,11 @@ struct LongPress: ParsableCommand {
     @OptionGroup var target: TargetOptions
     @Option(help: "Seconds to hold.")
     var hold = 1.0
-    @OptionGroup var diff: DiffOptions
     @OptionGroup var output: OutputOptions
 
     func run() throws {
         try PointerRunner.run(
-            .init(target: target.target, action: .longPress, element: element.selector, point: point.point, hold: hold, diff: !diff.noDiff, quick: diff.quick ? true : nil),
+            .init(target: target.target, action: .longPress, element: element.selector, point: point.point, hold: hold),
             output: output
         )
     }
@@ -135,7 +119,6 @@ struct Swipe: ParsableCommand {
     @Option(help: "Points to move up.") var up: Double = 0
     @Option(help: "Points to move down.") var down: Double = 0
     @Option(help: "Seconds the move takes.") var duration = 0.3
-    @OptionGroup var diff: DiffOptions
     @OptionGroup var output: OutputOptions
 
     func validate() throws {
@@ -145,7 +128,7 @@ struct Swipe: ParsableCommand {
     func run() throws {
         try PointerRunner.run(
             .init(target: target.target, action: .swipe, element: element.selector, point: point.point,
-                  dx: right - left, dy: down - up, duration: duration, diff: !diff.noDiff, quick: diff.quick ? true : nil),
+                  dx: right - left, dy: down - up, duration: duration),
             output: output
         )
     }
@@ -175,8 +158,6 @@ struct Drag: ParsableCommand {
     @Option(help: "Seconds the move takes.") var duration = 0.6
     @OptionGroup var target: TargetOptions
     @OptionGroup var modifiers: ModifierOptions
-    @OptionGroup var diff: DiffOptions
-    @OptionGroup var live: LiveOptions
     @OptionGroup var output: OutputOptions
 
     func run() throws {
@@ -189,8 +170,8 @@ struct Drag: ParsableCommand {
             .init(target: target.target, action: .drag, element: element.selector, point: point.point,
                   to: destination.isEmpty ? nil : destination, toPoint: destinationPoint,
                   toTarget: target.target.drop(app: toApp, window: toWindow), modifiers: modifiers.list,
-                  hold: hold, duration: duration, diff: !diff.noDiff, quick: diff.quick ? true : nil),
-            live: live, output: output
+                  hold: hold, duration: duration),
+            output: output
         )
     }
 }
@@ -207,16 +188,14 @@ struct Scroll: ParsableCommand {
     @Option(help: "Pixels to scroll right.") var right = 0.0
     @Flag(help: "Use the real wheel without trying the background first.") var real = false
     @OptionGroup var target: TargetOptions
-    @OptionGroup var diff: DiffOptions
-    @OptionGroup var live: LiveOptions
     @OptionGroup var output: OutputOptions
 
     func run() throws {
         guard down + up + left + right > 0 else { throw ValidationError("Say how far: --down, --up, --left or --right (pixels).") }
         try PointerRunner.run(
             .init(target: target.target, action: .scroll, element: element.selector, point: point.point,
-                  dx: left - right, dy: up - down, diff: !diff.noDiff, real: real ? true : nil, quick: diff.quick ? true : nil),
-            live: live, output: output
+                  dx: left - right, dy: up - down, real: real ? true : nil),
+            output: output
         )
     }
 }

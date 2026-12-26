@@ -29,7 +29,9 @@ enum LinuxHandlers {
             let caller = request.caller
             let name = caller.folder.map { "\(caller.displayName) · \($0)" } ?? caller.displayName
             let backgroundOnly = PolicyEnforcer.isBackgroundOnly(store: policy, restrictions: request.connection.restrictions)
-            return ActionContext(owner: caller.instanceKey, ownerName: name, backgroundOnly: backgroundOnly) { await activity.isStopped(caller) }
+            var acting = ActionContext(owner: caller.instanceKey, ownerName: name, backgroundOnly: backgroundOnly) { await activity.isStopped(caller) }
+            acting.unsettledSince = request.unsettledSince
+            return acting
         }
 
         router.register(HelloMethod.self) { _, context in
@@ -119,9 +121,9 @@ enum LinuxHandlers {
         }
         router.register(ActMethod.self) { params, context in
             if params.target.androidDevice != nil { return try await AndroidService.act(params, context: actionContext(context)) }
-            return try await LiveAction.run(live: params.live, context: context) { live in
+            return try await EarlyReply.run(context: context) { early in
                 var acting = actionContext(context)
-                acting.live = live
+                acting.early = early
                 return try await LinuxDesktop.act(params, context: acting)
             }
         }
@@ -132,9 +134,9 @@ enum LinuxHandlers {
         }
         router.register(PointerMethod.self) { params, context in
             if params.target.androidDevice != nil { return try await AndroidService.pointer(params, context: actionContext(context)) }
-            return try await LiveAction.run(live: params.live, context: context) { live in
+            return try await EarlyReply.run(context: context) { early in
                 var acting = actionContext(context)
-                acting.live = live
+                acting.early = early
                 return try await LinuxDesktop.pointer(params, context: acting)
             }
         }
@@ -145,9 +147,9 @@ enum LinuxHandlers {
 
         router.register(MenuMethod.self) { params, _ in try await LinuxDesktop.menu(params) }
         router.register(MenuSelectMethod.self) { params, context in
-            try await LiveAction.run(live: params.live, context: context) { live in
+            try await EarlyReply.run(context: context) { early in
                 var acting = actionContext(context)
-                acting.live = live
+                acting.early = early
                 return try await LinuxDesktop.menuSelect(params, context: acting)
             }
         }

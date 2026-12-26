@@ -340,7 +340,7 @@ extension LineSession {
 
     /// Presses the element `ref` names.
     func press(_ ref: String) {
-        act(ActMethod.self, .init(target: target, element: ElementSelector(ref: ref), action: .press, live: true))
+        act(ActMethod.self, .init(target: target, element: ElementSelector(ref: ref), action: .press))
     }
 
     /// Presses the Close button inside a tab.

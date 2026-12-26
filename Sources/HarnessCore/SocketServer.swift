@@ -125,21 +125,15 @@ public final class SocketServer: Sendable {
         log.info("connection from \(context.caller.displayName)")
         while let line = try? connection.readLine() {
             let decoded = Result { try HarnessJSON.decoder.decode(RPCRequest.self, from: line) }
-            if state.hasLiveAction {
-                let request = try? decoded.get()
-                if let request, router.waitsOutLiveWait(request.method) {
-                    block { await state.waitOutLiveAction() }
-                } else {
-                    let cut = request.map { !router.letsLiveWaitFinish($0.method) } ?? true
-                    let forRealInput = cut && request.map(Router.asksForRealInput) == true
-                    block { await state.endLiveAction(cut: cut, forRealInput: forRealInput) }
-                }
-            }
-            state.holdNotifications()
             let response: RPCResponse
             switch decoded {
             case .success(let request):
-                response = waitFor { await self.router.handle(request, context: context) }
+                response = waitFor {
+                    var context = context
+                    context.unsettledSince = await self.router.makeWay(for: request, context: context)
+                    state.holdNotifications()
+                    return await self.router.handle(request, context: context)
+                }
             case .failure(let error):
                 response = RPCResponse(id: nil, error: RPCError(
                     code: RPCErrorCode.parseError, message: "could not parse request: \(error)"
@@ -164,16 +158,6 @@ public final class SocketServer: Sendable {
                 code: RPCErrorCode.internalError, message: "Couldn't encode the result: \(reason)."
             )))
         }
-    }
-
-    /// Blocks the calling thread until `work` finishes.
-    private func block(_ work: @escaping @Sendable () async -> Void) {
-        let done = DispatchSemaphore(value: 0)
-        Task {
-            await work()
-            done.signal()
-        }
-        done.wait()
     }
 
     /// Blocks the calling thread until `work` finishes.

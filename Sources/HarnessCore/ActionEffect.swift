@@ -45,6 +45,25 @@ package enum ActionEffect {
         result.suggestion = assessed.suggestion
     }
 
+    /// What an early reply says of an action that has shown nothing yet.
+    package static let sentAdvice = "It was sent, and nothing has shown yet; whatever reads the window next waits for it to settle."
+
+    /// Sets an early reply's effect from what has shown by then, unless the action's own result
+    /// already did: `confirmed` when something changed, and otherwise `unverifiable`, never
+    /// `noChange`, since the effect may still be on its way.
+    package static func judgeEarly(_ early: inout ActionResult) {
+        guard early.effect == nil else { return }
+        let hasShown = !early.changes.isEmpty || early.moreChanges > 0 || early.focus != nil
+            || early.notices.contains { showing.contains($0.kind) }
+        early.effect = hasShown ? "confirmed" : "unverifiable"
+        early.suggestion = hasShown ? nil : sentAdvice
+    }
+
+    /// The kinds of notice that say an action did something the changes don't list.
+    private static let showing: Set<String> = [
+        "windowOpened", "windowClosed", "appQuit", "pixelsOnly", "changedOutOfView", "fieldHoldsText",
+    ]
+
     /// The kind of the notice that a field is still being edited.
     package static let editingKind = "editing"
 
@@ -91,7 +110,7 @@ package enum ActionEffect {
 
     package static func assess(step: Step, via: String, changed: Bool, notices: [String], checked: Bool) -> (effect: String, suggestion: String?) {
         guard checked else { return ("unverifiable", "The result wasn't checked; take a snapshot to see it.") }
-        if changed || notices.contains(where: ["windowOpened", "windowClosed", "pixelsOnly", "changedOutOfView", "fieldHoldsText"].contains) {
+        if changed || notices.contains(where: showing.contains) {
             return ("confirmed", nil)
         }
         if notices.contains("fieldUnreadable") {
@@ -103,7 +122,7 @@ package enum ActionEffect {
         let realMouse = via == "real input"
         switch step {
         case .element(.key):
-            return ("unverifiable", "Keys can do things the tree doesn't show, like saving or copying; take a screenshot if it matters. A shortcut that needs the app in front works after `window activate`, or with real=true.")
+            return ("unverifiable", "Keys can do things the tree doesn't show, like saving or copying; take a screenshot if it matters. Some shortcuts only work in the app that is in front.")
         case .menu:
             return ("unverifiable", "Menu commands can change things the tree doesn't show, like the clipboard or files; check another way if it matters.")
         case .pointer(.hover):

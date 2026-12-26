@@ -324,14 +324,18 @@ extension Render {
         return lines.joined(separator: "\n")
     }
 
-    /// `pressed button “7” (k11) via AX · settled in 280 ms`, notices, then what changed, and what
-    /// changed in the other window a drag ended in.
+    /// `pressed button “7” (k11) via AX · settled in 280 ms`, or `· seen after 130 ms` when the
+    /// window was still settling, notices, then what changed, and what changed in the other window
+    /// a drag ended in.
     public static func action(_ result: ActionResult) -> String {
-        var lines = ["\(result.performed) via \(result.via)" + (result.settledMilliseconds > 0 ? " · settled in \(result.settledMilliseconds) ms" : "")]
+        let reading = result.following == true ? "seen after" : "settled in"
+        var lines = ["\(result.performed) via \(result.via)" + (result.settledMilliseconds > 0 ? " · \(reading) \(result.settledMilliseconds) ms" : "")]
         lines += result.notices.filter { $0.kind != "notFrontmost" || result.via != "AX" }.map(notice)
         if result.settledMilliseconds > 0 || !result.changes.isEmpty {
             if result.changes.isEmpty {
-                if result.effect != "confirmed" {
+                if result.following == true, result.effect == "unverifiable", let suggestion = result.suggestion {
+                    lines.append(suggestion)
+                } else if result.effect != "confirmed" {
                     if let verdict = verdict(result.effect, suggestion: result.suggestion) {
                         lines.append(verdict)
                     } else if !showsOtherChange(result) {
@@ -380,36 +384,6 @@ extension Render {
             line += " with “\(flat.count > 60 ? String(flat.prefix(60)) + "…" : flat)” selected."
         }
         return line
-    }
-
-    /// A `live` action's reply: `pressed button “+” via at-spi · replied in 12 ms`, its notices,
-    /// and what changed so far; a reply with nothing to follow reads as a usual action.
-    public static func liveReply(_ result: ActionResult, milliseconds: Int) -> String {
-        guard result.following == true else { return action(result) + "\nreplied in \(milliseconds) ms" }
-        var lines = ["\(result.performed) via \(result.via) · replied in \(milliseconds) ms (read at \(result.settledMilliseconds) ms), more to follow"]
-        lines += result.notices.filter { $0.kind != "notFrontmost" || result.via != "AX" }.map(notice)
-        if result.changes.isEmpty {
-            lines.append("No change yet.")
-        } else {
-            lines.append("Changes so far:")
-            lines += result.changes.map { "  " + change($0) }
-            if result.moreChanges > 0 { lines.append("  (+\(result.moreChanges) more; take a snapshot)") }
-        }
-        if let focus = result.focus { lines.append(self.focus(focus)) }
-        return lines.joined(separator: "\n")
-    }
-
-    /// A line that followed a `live` action's reply: `later at 310 ms (helper 302 ms)`, or `done`
-    /// on the last, then its notices, changes and verdict.
-    public static func laterChanges(_ later: LaterChanges, receivedMilliseconds: Int) -> String {
-        var lines = ["\(later.done ? "done" : "later") at \(receivedMilliseconds) ms (helper \(later.milliseconds) ms)"
-            + (later.cut == true ? " · cut short by the next request" : "")]
-        lines += later.notices.map(notice)
-        lines += later.changes.map { "  " + change($0) }
-        if later.moreChanges > 0 { lines.append("  (+\(later.moreChanges) more; take a snapshot)") }
-        if let focus = later.focus { lines.append(self.focus(focus)) }
-        if let verdict = verdict(later.effect, suggestion: later.suggestion) { lines.append(verdict) }
-        return lines.joined(separator: "\n")
     }
 
     /// The sentence for an effect that isn't confirmed, `unverifiable` or `noChange`, followed by
@@ -499,6 +473,12 @@ extension Render {
         }
         if gone { return "Gone after \(seconds)." }
         return "Found after \(seconds): " + (result.node.map(node) ?? "")
+    }
+
+    /// The answer to a wait that named no element: whether the window stopped changing.
+    public static func stillness(_ result: WaitMethod.Result) -> String {
+        let seconds = "\((Double(result.milliseconds) / 1000).fixed(1)) s"
+        return result.satisfied ? "The window held still after \(seconds)." : "The window was still changing after \(seconds)."
     }
 }
 

@@ -131,13 +131,12 @@ otto steps '[{press: {id: Multiply}}, {press: {id: Six}}, {press: {id: Equals}}]
 otto screenshot -a Calculator -o calc.png
 ```
 
-Every action reports what changed in the window, so agents rarely need a new snapshot,
-and says whether its effect was seen (`confirmed`, `noChange` or `unverifiable`). Every
-command takes `--json`.
-
-To report it, an action waits for the window to settle. `--quick`
-waits only until the app's own change events pause, which is often half the time; a
-change that lands a moment later, such as a label a timer updates, isn't reported then.
+An action answers as soon as its own outcome is known, with what has changed in the window
+by then, and says whether its effect was seen: `confirmed`, or `unverifiable` when it was
+sent and nothing has shown yet. Whatever reads the window next (`snapshot`, `find`, `read`,
+`screenshot`, `wait`…) first waits for it to settle, also as a command of its own, so
+`otto press …` and then `otto snapshot …` shows the window after the press. `otto wait -a app`
+alone waits until the window has stopped changing. Every command takes `--json`.
 
 ## What agents can do
 
@@ -162,7 +161,7 @@ change that lands a moment later, such as a label a timer updates, isn't reporte
 | `paste text -a app [--into k12]`, `clipboard` | Paste through the clipboard, for apps that ignore typing (your clipboard is put back); read what's on the clipboard |
 | `menu-select -a app File "Save…"`, `menu-select --extras -a app [extra] item` | Choose a menu item, or one from a menu bar extra's menu (the system's Wi‑Fi, Sound, clock and so on belong to MenuBarAgent, or Control Center on older macOS, and SystemUIServer); `--real` clicks an extra that opens only on a click, such as a SwiftUI window-style one |
 | `window activate\|move\|resize\|minimize\|restore\|fullscreen\|close -a app` | Manage windows |
-| `launch app [--open file-or-url] [--new-instance] [--appearance dark] [--language fr]`, `quit app`, `wait --text … [--gone]` | App lifecycle and waiting; `--new-instance` starts a second copy, such as a Chrome with its own profile; `--appearance`, `--language` and `--locale` apply to that app only |
+| `launch app [--open file-or-url] [--new-instance] [--appearance dark] [--language fr]`, `quit app`, `wait [--text …] [--gone]` | App lifecycle and waiting, for an element or, naming none, for the window to stop changing; `--new-instance` starts a second copy, such as a Chrome with its own profile; `--appearance`, `--language` and `--locale` apply to that app only |
 | `journal [session]` | What agents did, per session |
 | `record start -a app`, `record stop`, `record frames file.mov` | Record an app's windows to a movie; pull stills out of it |
 | `flow run`, `flow check`, `flow export <session>` | Repeatable UI checks in YAML ([flows](flows.md)) |

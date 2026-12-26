@@ -452,7 +452,7 @@ public enum AndroidService {
         }
         var result = ActionResult(app: screen.app, window: screen.window, element: node, performed: performed, via: "adb", notices: notices)
         if let hit = node.hit { result.screenPoint = hit }
-        if params.diff { try await settle(&result, before: before, screen: screen) }
+        try await settle(&result, before: before, screen: screen)
         return result
     }
 
@@ -545,7 +545,7 @@ public enum AndroidService {
             app: screen.app, window: screen.window, element: node, performed: performed, via: "adb", notices: notices,
             screenPoint: Point(x: point.x, y: point.y)
         )
-        if params.diff { try await settle(&result, before: before, screen: screen) }
+        try await settle(&result, before: before, screen: screen)
         return result
     }
 
@@ -635,6 +635,12 @@ public enum AndroidService {
     public static func wait(_ params: WaitMethod.Params) async throws -> WaitMethod.Result {
         let started = Date()
         let screen = try await screen(params.target.androidDevice ?? "booted")
+        if params.element.isEmpty, !params.gone {
+            let isStill = await Stillness.reached(every: .milliseconds(300), limit: .seconds(params.timeout)) {
+                (try? await dump(screen)).map { flatten($0, screen: screen).map(\.node) }
+            }
+            return WaitMethod.Result(satisfied: isStill, node: nil, window: screen.window, milliseconds: Int(Date().timeIntervalSince(started) * 1000))
+        }
         let shaper = shaper(screen)
         repeat {
             var found: UINode?

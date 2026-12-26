@@ -110,6 +110,9 @@ ignore an accessibility press, such as SwiftUI's window-style ones. Repeat with 
 leaves its panel open as a window to snapshot, screenshot and press, and `key escape` closes
 it.
 
+**An action says it was sent and nothing has shown yet.** It answers before the window has
+settled. Look at the window next: a snapshot or a screenshot waits until it has.
+
 **The action reports `noChange`.** The app took it but the tree didn't change. For a
 `press`, try `click`; for things the tree doesn't show, take a screenshot. A text field
 often saves only when editing ends: send `key tab` or `key return` after `set-value` or

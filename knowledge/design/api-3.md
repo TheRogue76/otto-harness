@@ -174,9 +174,16 @@ The owner's decision, spelled out:
 - **A line that acts on an element that isn't there** while the window
   is still changing waits for it to settle and looks once more before
   failing.
-- **`wait` alone** is for a caller that wants stillness without a read.
+- **`wait` alone** is for a caller that wants stillness without a read. It
+  looks for itself, whatever came before it.
+- **`window` and `launch`** leave a window that is still changing as well,
+  so a read after them waits for it too, and `window`, `launch` and `quit`
+  themselves wait for the action before them, whose window they are about.
 - Over MCP, later changes come as `~` lines with the next reply. On the
   command line they are dropped.
+
+How the helper does it is in [when an action
+answers](/design/actions.md).
 
 Nothing ends a reply with a listing unasked. That was tried: no fewer
 trips for Sonnet, replies a third to a half longer.

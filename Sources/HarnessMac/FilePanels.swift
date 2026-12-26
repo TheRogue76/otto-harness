@@ -470,12 +470,36 @@ enum FilePanels {
 
 extension ActionService {
     /// Chooses a file in the app's open file dialog and says what the window made of it.
-    static func chooseFile(_ params: ActMethod.Params, app: AppRef, window: WindowService.Window, context: ActionContext) async throws -> ActionResult {
+    static func chooseFile(_ params: ActMethod.Params, context: ActionContext) async throws -> ActionResult {
+        let (app, window, panel) = try await Settle.lookingAgain(in: params.target, context: context) { try await openPanel(params.target) }
         let url = try FilePanels.file(at: try required(params.value, "choose-file needs the path of a file"))
+        try await context.claim(panel.window, app: app)
+        let shown = panel.isSheet || panel.window.info.id != window.info.id ? window : ownerWindow(of: panel, app: app)
+        let hidden = FilePanels.refs(in: panel, app: app)
+        let before = shown.map { Settle.Capture.take(window: $0, app: app).leavingOut(hidden, window: panel.isSheet ? nil : panel.window.info.id) }
+        let choice = try await FilePanels.choose(url, in: panel, app: app, context: context)
+        await choice.session?.end()
+        var result = ActionResult(
+            app: app, window: (shown ?? window).info, element: nil, performed: "chose \(url.path) in \(app.name)'s file dialog, which closed",
+            via: choice.via, notices: choice.notices + (choice.session?.notices ?? [])
+        )
+        ActionEffect.judge(&result, step: .element(.chooseFile), checked: false, outcome: .took)
+        if let before, let shown {
+            await Settle.finish(&result, before: before, window: shown, app: app, early: context.early)
+        }
+        if let notice = await choice.session?.finish(handingOn: context.early?.wait.isCutForRealInput == true) { result.notices.append(notice) }
+        return result
+    }
+
+    /// The app and window `target` names, and the open file dialog there; an error when there is none
+    /// that opens files.
+    private static func openPanel(_ target: Target) async throws -> (AppRef, WindowService.Window, FilePanels.Panel) {
+        let (app, window) = try await TargetResolver.resolve(target)
+        try OwnUI.refuse(app)
         guard !window.isSimulator else {
             throw RPCError(code: RPCErrorCode.invalidParams, message: "choose-file answers the file dialogs of Mac apps; a simulator has none.")
         }
-        let isNamed = params.target.window != nil
+        let isNamed = target.window != nil
         guard let panel = FilePanels.panel(of: app, on: window, elsewhere: !isNamed) else {
             let other = isNamed ? FilePanels.panel(of: app, on: nil, elsewhere: true) : nil
             throw RPCError(code: RPCErrorCode.failed, message: other.map {
@@ -485,22 +509,7 @@ extension ActionService {
         guard !panel.isSave else {
             throw RPCError(code: RPCErrorCode.failed, message: "\(app.name)'s dialog is for saving, and choose-file only answers one that opens files; set its name field and press Save.")
         }
-        try await context.claim(panel.window, app: app)
-        let shown = panel.isSheet || panel.window.info.id != window.info.id ? window : ownerWindow(of: panel, app: app)
-        let hidden = FilePanels.refs(in: panel, app: app)
-        let before = params.diff ? shown.map { Settle.Capture.take(window: $0, app: app).leavingOut(hidden, window: panel.isSheet ? nil : panel.window.info.id) } : nil
-        let choice = try await FilePanels.choose(url, in: panel, app: app, context: context)
-        await choice.session?.end()
-        var result = ActionResult(
-            app: app, window: (shown ?? window).info, element: nil, performed: "chose \(url.path) in \(app.name)'s file dialog, which closed",
-            via: choice.via, notices: choice.notices + (choice.session?.notices ?? [])
-        )
-        ActionEffect.judge(&result, step: .element(.chooseFile), checked: false, outcome: .took)
-        if let before, let shown {
-            await Settle.finish(&result, before: before, window: shown, app: app, live: context.live)
-        }
-        if let notice = await choice.session?.finish(handingOn: context.live?.isCutForRealInput == true) { result.notices.append(notice) }
-        return result
+        return (app, window, panel)
     }
 
     /// The app's window to look at after a panel in a window of its own closes: its main window,

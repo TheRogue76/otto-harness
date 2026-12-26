@@ -243,15 +243,17 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
         once.effect = nil
         #expect(Lines.reply(once) == "ok")
         var early = action()
-        early.effect = "noChange"
+        early.effect = "unverifiable"
         early.following = true
+        #expect(Lines.reply(early) == "sent; nothing has shown yet")
+        early.effect = "confirmed"
         #expect(Lines.reply(early) == "ok")
         var changedOnce = action(changes: [changed("e7", from: "0", to: "1")])
         changedOnce.effect = "unverifiable"
         #expect(Lines.reply(changedOnce) == #"e7 text "0" → "1""#)
     }
 
-    @Test func theHelpersAdviceTakesTheLiveWording() {
+    @Test func theHelpersAdviceTakesTheLinesWording() {
         let none = RPCError(code: RPCErrorCode.notFound, message: "Nothing matches “No Such Button”. \(SelectorAdvice.nothingMatches)")
         #expect(Lines.failure(of: none) == "Nothing matches “No Such Button”. look lists what is there.")
         let several = RPCError(code: RPCErrorCode.ambiguous, message: "2 elements match “Save”: e3; e9. \(SelectorAdvice.severalMatch)")

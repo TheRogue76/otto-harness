@@ -123,16 +123,6 @@ struct JournalTests {
         #expect(entry.notices == ["editing"])
     }
 
-    @Test func noDiffMeansNoChangeCount() {
-        var request = act("press", value: nil)
-        if case .object(var params) = request.params {
-            params["diff"] = .bool(false)
-            request = RPCRequest(id: 1, method: ActMethod.name, params: .object(params))
-        }
-        let entry = Journal.entry(for: request, response: pressed, caller: caller, session: "s", milliseconds: 1, at: Date())
-        #expect(entry.changes == nil)
-    }
-
     @Test func failuresKeepTheError() {
         let refused = RPCResponse(id: 1, error: RPCError(code: RPCErrorCode.blockedByPolicy, message: "read-only"))
         let entry = Journal.entry(for: act("press", value: nil, app: "Mail"), response: refused, caller: caller, session: "s", milliseconds: 1, at: Date())

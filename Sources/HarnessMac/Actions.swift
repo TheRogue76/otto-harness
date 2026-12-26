@@ -208,50 +208,22 @@ extension ActionService {
 
     public static func act(_ params: ActMethod.Params, context: ActionContext) async throws -> ActionResult {
         if params.target.androidDevice != nil { return try await AndroidService.act(params, context: context) }
-        let scrollDeadline = Date().addingTimeInterval(SimulatorScrolling.budget)
         if params.action == .key, params.element == nil, params.target.simulatorDevice == nil {
             let app = try await MainActor.run { try AppResolver.resolve(params.target.app) }
             if (try? WindowService.resolve(params.target, app: app)) == nil {
                 return try await keyWithoutWindow(params, app: app)
             }
         }
-        let (app, window) = try await TargetResolver.resolve(TargetResolver.target(params.target, holding: params.element?.ref))
-        try OwnUI.refuse(app)
-        if params.action == .chooseFile { return try await chooseFile(params, app: app, window: window, context: context) }
-        try await context.claim(window, app: app)
-        let treeNotice = try await Snapshotter.prepare(window, app: app)
-        let windowRead = params.diff ? ElementResolver.sharedRead(for: params.element, window: window) : nil
-        var before = params.diff ? Settle.Capture.take(window: window, app: app, from: windowRead) : nil
-
-        if params.element?.ocr == true {
-            throw RPCError(
-                code: RPCErrorCode.invalidParams,
-                message: "Text found by OCR isn't an accessibility element, so it can't be pressed or edited; click it with the pointer instead."
-            )
+        if params.action == .chooseFile { return try await chooseFile(params, context: context) }
+        let scrollDeadline = Date().addingTimeInterval(SimulatorScrolling.budget)
+        let located = try await Settle.lookingAgain(in: params.target, context: context) {
+            try await locate(params, context: context, scrollDeadline: scrollDeadline)
         }
-        let allowFocused = [.type, .key, .paste].contains(params.action)
-        let namedFocus = allowFocused && params.element == nil && !params.real && !window.isSimulator
-            ? try await focusNamedWindow(window, of: app, named: params.target.window != nil) : nil
-        var target: ResolvedElement
-        if window.isSimulator, let selector = params.element, selector.ref == nil, !selector.isEmpty {
-            target = try await SimulatorScrolling.reveal(selector, window: window, app: app, deadline: scrollDeadline)
-        } else {
-            target = try await ElementResolver.resolve(
-                params.element, window: window, app: app, allowFocused: allowFocused,
-                orWindow: params.element == nil && (params.action == .key || (params.real && [.type, .paste].contains(params.action))),
-                read: windowRead
-            )
-        }
-        AX.setTimeout(target.element, seconds: window.isSimulator ? 8 : 2)
-        let shaper = TreeShaper(space: window.space, maxNodes: 1, maxDepth: 0, ref: Snapshotter.registrar(for: app))
-        var node = shaper.makeNode(target.raw, visible: target.visible)
+        let (app, window, treeNotice, namedFocus) = (located.app, located.window, located.treeNotice, located.namedFocus)
+        var (before, target, node) = (located.before, located.target, located.node)
         let name = describe(node)
         let isSecure = target.raw.subrole == "AXSecureTextField"
-
-        let needsEnabled: Set<ElementAction> = [.press, .setValue, .select, .increment, .decrement, .type]
-        if needsEnabled.contains(params.action), target.raw.enabled == false {
-            throw RPCError(code: RPCErrorCode.disabled, message: "\(name) is disabled, so nothing happened.")
-        }
+        let textBefore = [.type, .paste].contains(params.action) ? AX.value(target.element) : nil
 
         var via = "AX"
         var notices: [Notice] = [treeNotice, namedFocus].compactMap { $0 }
@@ -264,7 +236,7 @@ extension ActionService {
         }
         var settle = true
         var settledInBackground: ActionResult?
-        var borrowedClipboard: (snapshot: Clipboard.Snapshot, changeCount: Int)?
+        var borrowedClipboard: (snapshot: Clipboard.Snapshot, changeCount: Int, at: Date)?
         let performed: String
         var heldBefore: String?
         /// What the action's own result was read back as, and for a set the value it is read against.
@@ -273,7 +245,7 @@ extension ActionService {
         var edits = false
         var foreground: RealInputSession?
         var menuTurn: UUID?
-        var changes = await watchChanges(diff: params.diff, quick: params.quick, live: context.live != nil, window: window, app: app)
+        var changes = await watchChanges(for: context.early, window: window, app: app)
         let focusBefore: Settle.FocusBefore? = window.isSimulator ? nil : Settle.FocusBefore(app: app)
         switch params.action {
         case .press:
@@ -320,9 +292,9 @@ extension ActionService {
                 } else {
                     await RealInputHooks.shared.willAct?(point, "click \(name)", context.owner, context.ownerName)
                     let session = try await RealInputSession.begin(app: app, window: window, context: context, keyboard: false)
-                    if session.waited, params.diff {
+                    if session.waited {
                         before = Settle.Capture.take(window: window, app: app)
-                        changes = await watchChanges(diff: params.diff, quick: params.quick, live: context.live != nil, window: window, app: app)
+                        changes = await watchChanges(for: context.early, window: window, app: app)
                     }
                     do { try await session.click(at: point) } catch { await session.end(); await session.finish(); throw error }
                     await session.end()
@@ -426,7 +398,7 @@ extension ActionService {
             performed = selected.performed
             if selected.isSelected { setOutcome = .took }
         case .chooseFile:
-            return try await chooseFile(params, app: app, window: window, context: context)
+            return try await chooseFile(params, context: context)
         case .increment, .decrement:
             let action = params.action == .increment ? "AXIncrement" : "AXDecrement"
             guard target.raw.actions.contains(action) else {
@@ -445,7 +417,7 @@ extension ActionService {
                     throw RPCError(code: RPCErrorCode.failed, message: "\(name) couldn't be scrolled onto the simulator's screen; use swipe instead.")
                 }
                 target = ElementResolver.single(target.element, clip: window.space.frame)
-                node = shaper.makeNode(target.raw, visible: target.visible)
+                node = elementNode(target, window: window, app: app)
                 performed = "scrolled \(name) into view"
             }
         case .scrollTo:
@@ -470,9 +442,9 @@ extension ActionService {
             } else {
                 let point = try simulatorPoint(target, name: name)
                 let session = try await RealInputSession.begin(app: app, window: window, context: context, keyboard: true)
-                if session.waited, params.diff {
+                if session.waited {
                     before = Settle.Capture.take(window: window, app: app)
-                    changes = await watchChanges(diff: params.diff, quick: params.quick, live: context.live != nil, window: window, app: app)
+                    changes = await watchChanges(for: context.early, window: window, app: app)
                 }
                 do {
                     try await session.click(at: point)
@@ -493,9 +465,9 @@ extension ActionService {
             let text = try required(params.value, "type needs text")
             if !focusUnknown, isSettable(target.element, "AXFocused") { _ = AX.set(target.element, "AXFocused", kCFBooleanTrue) }
             let session = try await RealInputSession.begin(app: app, window: window, context: context, keyboard: true)
-            if session.waited, params.diff {
+            if session.waited {
                 before = Settle.Capture.take(window: window, app: app)
-                changes = await watchChanges(diff: params.diff, quick: params.quick, live: context.live != nil, window: window, app: app)
+                changes = await watchChanges(for: context.early, window: window, app: app)
             }
             do { try await session.type(text) } catch { await session.end(); await session.finish(); throw error }
             await session.end()
@@ -526,14 +498,13 @@ extension ActionService {
             let combo = try KeyCombo.parse("cmd+v", layout: await KeyLayout.current())
             let snapshot = try await MainActor.run { try Clipboard.save() }
             let changeCount = await MainActor.run { Clipboard.put(text) }
-            borrowedClipboard = (snapshot, changeCount)
             let inFront = await AppControl.frontmostPID() == app.pid
             do {
                 if params.real || (!window.info.hasSheet && !inFront) {
                     let session = try await RealInputSession.begin(app: app, window: window, context: context, keyboard: true)
-                    if session.waited, params.diff {
+                    if session.waited {
                         before = Settle.Capture.take(window: window, app: app)
-                        changes = await watchChanges(diff: params.diff, quick: params.quick, live: context.live != nil, window: window, app: app)
+                        changes = await watchChanges(for: context.early, window: window, app: app)
                     }
                     do { try await session.key(combo) } catch { await session.end(); await session.finish(); throw error }
                     await session.end()
@@ -554,13 +525,14 @@ extension ActionService {
                 _ = await MainActor.run { Clipboard.restore(snapshot, ifStill: changeCount) }
                 throw error
             }
+            borrowedClipboard = (snapshot, changeCount, Date())
             performed = TypedText.performed(text, pasted: true, into: name, isSecure: isSecure)
         case .key where params.real:
             let combo = try KeyCombo.parse(try required(params.value, "key needs a combination, e.g. cmd+s"), layout: await KeyLayout.current())
             let session = try await RealInputSession.begin(app: app, window: window, context: context, keyboard: true)
-            if session.waited, params.diff {
+            if session.waited {
                 before = Settle.Capture.take(window: window, app: app)
-                changes = await watchChanges(diff: params.diff, quick: params.quick, live: context.live != nil, window: window, app: app)
+                changes = await watchChanges(for: context.early, window: window, app: app)
             }
             do { try await session.key(combo) } catch { await session.end(); await session.finish(); throw error }
             await session.end()
@@ -591,7 +563,7 @@ extension ActionService {
             }
             let frontmost = await AppControl.frontmostPID()
             if frontmost != app.pid, !combo.flags.isEmpty {
-                notices.append(Notice(kind: "notFrontmost", message: "\(app.name) isn't frontmost; many shortcuts only reach the frontmost window. If nothing changed, run `window activate` first or use `menu-select`."))
+                notices.append(Notice(kind: "notFrontmost", message: "\(app.name) isn't frontmost; many shortcuts only reach the frontmost window. If nothing changed, choose the command from the app's menu instead."))
             }
         }
 
@@ -601,10 +573,15 @@ extension ActionService {
             let global = window.space.global(hit)
             result.screenPoint = Point(x: global.x, y: global.y)
         }
-        if let before, settle {
+        if settle {
+            if [.type, .paste].contains(params.action), via != "AX", !window.isSimulator, !isSecure, let text = params.value,
+               await arrives(text, in: target.element, before: textBefore) {
+                setOutcome = .took
+                ActionEffect.judge(&result, step: .element(params.action), checked: false, outcome: setOutcome)
+            }
             let outcome = setOutcome
             await Settle.finish(
-                &result, before: before, window: window, app: app, changes: changes, live: context.live, focusBefore: focusBefore,
+                &result, before: before, window: window, app: app, changes: changes, early: context.early, focusBefore: focusBefore,
                 acted: window.isSimulator ? nil : Settle.Acted(element: target.element, before: node),
                 noting: edits ? { ActionEffect.noteEditing(&$0, outcome: outcome, text: AX.value(target.element)) } : nil
             )
@@ -617,14 +594,15 @@ extension ActionService {
                 setOutcome = last
             }
             if edits { ActionEffect.noteEditing(&result, outcome: setOutcome, text: AX.value(target.element)) }
-            if [.type, .paste].contains(params.action), !window.isSimulator, !isSecure,
+            if [.type, .paste].contains(params.action), !window.isSimulator, !isSecure, context.early?.wait.isCut != true,
                let text = params.value, let value = AX.value(target.element),
                let notice = TypedText.notice(typed: text, pasted: params.action == .paste, field: name, value: value) {
                 result.notices.append(notice)
             }
         }
         if let borrowed = borrowedClipboard {
-            if before == nil || !settle { try? await Task.sleep(for: .milliseconds(500)) }
+            let sincePaste = Date().timeIntervalSince(borrowed.at)
+            if setOutcome != .took, result.changes.isEmpty, sincePaste < 0.5 { try? await Task.sleep(for: .seconds(0.5 - sincePaste)) }
             if await !MainActor.run(body: { Clipboard.restore(borrowed.snapshot, ifStill: borrowed.changeCount) }) {
                 result.notices.append(Notice(
                     kind: "clipboardChanged", message: "The clipboard changed while pasting, so it was left as it is now instead of being put back."
@@ -637,15 +615,15 @@ extension ActionService {
             result.settledMilliseconds = settledInBackground.settledMilliseconds
             result.notices += settledInBackground.notices
         }
-        if [.type, .paste].contains(params.action), params.diff, !window.isSimulator, !isSecure, let text = params.value {
+        if [.type, .paste].contains(params.action), !window.isSimulator, !isSecure, let text = params.value {
             result.notices += fieldNotices(typed: text, target: target, window: window, changed: !result.changes.isEmpty || result.moreChanges > 0)
         }
-        if params.diff, !settle, settledInBackground == nil {
+        if !settle, settledInBackground == nil {
             result.effect = "confirmed"
         } else {
-            ActionEffect.judge(&result, step: .element(params.action), checked: params.diff, outcome: setOutcome)
+            ActionEffect.judge(&result, step: .element(params.action), checked: true, outcome: setOutcome)
         }
-        if let notice = await foreground?.finish(handingOn: context.live?.isCutForRealInput == true) {
+        if let notice = await foreground?.finish(handingOn: context.early?.wait.isCutForRealInput == true) {
             result.notices.append(notice)
         }
         if let menuTurn {
@@ -654,13 +632,84 @@ extension ActionService {
         return result
     }
 
-    /// A watch on the accessibility notifications the app posts from now, for `Settle.finish`; nil
-    /// unless the call asked for `quick` or is `live`, without a diff, on a simulator's window, or
-    /// when the app can't be observed.
-    static func watchChanges(
-        diff: Bool, quick: Bool?, live: Bool = false, window: WindowService.Window, app: AppRef
-    ) async -> ChangeWatch? {
-        guard quick == true || live, diff, !window.isSimulator else { return nil }
+    /// What an action found before it acts.
+    struct Located {
+        var app: AppRef
+        var window: WindowService.Window
+        /// The window as it was before the action.
+        var before: Settle.Capture
+        var target: ResolvedElement
+        /// The element as the result names it.
+        var node: UINode
+        var treeNotice: Notice?
+        var namedFocus: Notice?
+    }
+
+    /// Finds the app, the window and the element an action names, claims the window and reads it
+    /// before anything is done to it; an error when one isn't there or the element is disabled.
+    static func locate(_ params: ActMethod.Params, context: ActionContext, scrollDeadline: Date) async throws -> Located {
+        let (app, window) = try await TargetResolver.resolve(TargetResolver.target(params.target, holding: params.element?.ref))
+        try OwnUI.refuse(app)
+        try await context.claim(window, app: app)
+        let treeNotice = try await Snapshotter.prepare(window, app: app)
+        let windowRead = ElementResolver.sharedRead(for: params.element, window: window)
+        let before = Settle.Capture.take(window: window, app: app, from: windowRead)
+        if params.element?.ocr == true {
+            throw RPCError(
+                code: RPCErrorCode.invalidParams,
+                message: "Text found by OCR isn't an accessibility element, so it can't be pressed or edited; click it with the pointer instead."
+            )
+        }
+        let allowFocused = [.type, .key, .paste].contains(params.action)
+        let namedFocus = allowFocused && params.element == nil && !params.real && !window.isSimulator
+            ? try await focusNamedWindow(window, of: app, named: params.target.window != nil) : nil
+        let target: ResolvedElement
+        if window.isSimulator, let selector = params.element, selector.ref == nil, !selector.isEmpty {
+            target = try await SimulatorScrolling.reveal(selector, window: window, app: app, deadline: scrollDeadline)
+        } else {
+            target = try await ElementResolver.resolve(
+                params.element, window: window, app: app, allowFocused: allowFocused,
+                orWindow: params.element == nil && (params.action == .key || (params.real && [.type, .paste].contains(params.action))),
+                read: windowRead
+            )
+        }
+        AX.setTimeout(target.element, seconds: window.isSimulator ? 8 : 2)
+        let node = elementNode(target, window: window, app: app)
+        let needsEnabled: Set<ElementAction> = [.press, .setValue, .select, .increment, .decrement, .type]
+        if needsEnabled.contains(params.action), target.raw.enabled == false {
+            throw RPCError(code: RPCErrorCode.disabled, message: "\(describe(node)) is disabled, so nothing happened.")
+        }
+        return Located(app: app, window: window, before: before, target: target, node: node, treeNotice: treeNotice, namedFocus: namedFocus)
+    }
+
+    /// An element as a result names it.
+    static func elementNode(_ target: ResolvedElement, window: WindowService.Window, app: AppRef) -> UINode {
+        TreeShaper(space: window.space, maxNodes: 1, maxDepth: 0, ref: Snapshotter.registrar(for: app)).makeNode(target.raw, visible: target.visible)
+    }
+
+    /// Whether `element` comes to hold `text`, sent to it as keys, reading its value while it goes on
+    /// changing, for up to 1 s: until it has stayed the same for 150 ms, or for 120 ms when it never
+    /// changed from `before`. False when it held the text already or its value can't be read.
+    static func arrives(_ text: String, in element: AXUIElement, before: String?) async -> Bool {
+        guard before?.contains(text) != true else { return false }
+        let started = Date()
+        var last = before
+        var changed = started
+        while Date().timeIntervalSince(started) < 1 {
+            guard let now = AX.value(element) else { return false }
+            if now.contains(text) { return true }
+            if now != last { (last, changed) = (now, Date()) }
+            if Date().timeIntervalSince(changed) > (last == before ? 0.12 : 0.15) { return false }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        return false
+    }
+
+    /// A watch on the accessibility notifications the app posts from now, for `Settle.finish` to
+    /// pace the early reply by; nil without an `early` to give, on a simulator's window, or when
+    /// the app can't be observed.
+    static func watchChanges(for early: EarlyReply?, window: WindowService.Window, app: AppRef) async -> ChangeWatch? {
+        guard early != nil, !window.isSimulator else { return nil }
         return await AXChanges.shared.watch(app.pid)
     }
 
@@ -1220,10 +1269,8 @@ extension Settle {
         }
     }
 
-    /// Paces the wait after an action by the accessibility notifications its app posts.
-    static let pacer = SettlePacer(quiet: .milliseconds(120), silent: .milliseconds(120))
-    /// When a `live` action looks at the window for its early reply: 50 ms after the app's
-    /// notifications pause, or after 120 ms with none.
+    /// When an action looks at the window for its early reply: 50 ms after the app's notifications
+    /// pause, or after 120 ms with none.
     static let earlyPacer = SettlePacer(quiet: .milliseconds(50), silent: .milliseconds(120), rereads: 0)
 
     /// One look at the acted-on window while it settles: its tree, or the app's windows when it
@@ -1242,30 +1289,28 @@ extension Settle {
     }
 
     /// Waits for the window to settle, then puts what changed in it into `result`; `subject` names
-    /// the window if it closes.
-    /// With `changes`, the wait is paced by the notifications the app posts, falling back to
-    /// polling when it posts none, doesn't stop posting them, either tree holds a web page, or
-    /// their pause comes before the tree shows more than focus moving or a window opening or
-    /// closing. When the tree shows no change and `watchPixels` is on, it then waits for the
-    /// window's pixels to hold still, since apps whose content has no tree draw after the tree
-    /// settles.
-    /// With `live`, outside simulators, it replies early with what the window shows 50 ms after the
-    /// app's notifications pause (after 120 ms when it posts none or can't be observed), then reads
-    /// on at the times it would without `changes`, sending each read that differs from what was
-    /// last sent; a cut reads once more and stops. A hurry lets those reads run their course and
-    /// skips the pixel watch, or ends it when it comes during the watch.
+    /// the window if it closes. When the tree shows no change and `watchPixels` is on, it then waits
+    /// for the window's pixels to hold still, since apps whose content has no tree draw after the
+    /// tree settles.
+    /// With `early`, outside simulators, it first replies early with what the window shows 50 ms
+    /// after the app's notifications, counted by `changes`, pause (after 120 ms when it posts none
+    /// or can't be observed), saying whether something has shown; `noting` gets that reply before it
+    /// goes out. Each later read that differs from what was last sent goes out too. Meanwhile
+    /// requests find the wait: a cut reads once more and stops; a hurry lets the reads run their
+    /// course and skips the pixel watch, or ends it when it comes during the watch.
     /// With `focusBefore`, outside simulators, the early reply, each later line and the result say
     /// where the app's keyboard focus went when it moved somewhere the changes don't show (see
     /// `movedFocus`); a later line carries it when it differs from the focus last sent.
-    /// With `noting`, the early reply and nothing else is passed to it before it goes out.
     /// With `acted`, outside simulators, each of them also lists first the acted-on element's own
     /// change when the capture doesn't hold it (see `actedChange`): a later line its change since
     /// the last one sent, the result its change since before the action.
     static func finish(
         _ result: inout ActionResult, before: Capture, window: WindowService.Window, app: AppRef, subject: String = "The window",
-        watchPixels: Bool = true, changes: ChangeWatch? = nil, live: LiveReply? = nil, focusBefore: FocusBefore? = nil,
+        watchPixels: Bool = true, changes: ChangeWatch? = nil, early: EarlyReply? = nil, focusBefore: FocusBefore? = nil,
         acted: Acted? = nil, noting: ((inout ActionResult) -> Void)? = nil
     ) async {
+        let early = window.isSimulator ? nil : early
+        early?.wait.begin(in: app, window: window.info.id, usingRealInput: result.via == "real input")
         let focusFrom = window.isSimulator ? nil : focusBefore
         let actedFrom = window.isSimulator ? nil : acted
         var actedSent = actedFrom?.before
@@ -1281,24 +1326,18 @@ extension Settle {
         let waitForChange: TimeInterval = window.isSimulator ? 2 : 0
         let interval = Duration.milliseconds(window.isSimulator ? 250 : 120)
         var pauseFromStart = false
-        var first: (look: Look, pause: SettlePacer.Pause?, began: Date)?
-        if !window.isSimulator {
-            if live != nil {
-                if let changes {
-                    let outcome = await earlyPacer.settle(changes) { (began: Date(), look: Settle.look(window: window, app: app)) }
-                    first = (outcome.reading.look, outcome.pause, outcome.reading.began)
-                } else {
-                    try? await Task.sleep(for: earlyPacer.silent)
-                    let began = Date()
-                    first = (Settle.look(window: window, app: app), nil, began)
-                }
-            } else if let changes {
-                let outcome = await pacer.settle(changes) { Settle.look(window: window, app: app) }
-                first = (outcome.reading, outcome.pause, started)
+        if let early {
+            let look: Look
+            let began: Date
+            if let changes {
+                let outcome = await earlyPacer.settle(changes) { (began: Date(), look: Settle.look(window: window, app: app)) }
+                (began, look) = (outcome.reading.began, outcome.reading.look)
+            } else {
+                try? await Task.sleep(for: earlyPacer.silent)
+                began = Date()
+                look = Settle.look(window: window, app: app)
             }
-        }
-        if let first {
-            switch first.look {
+            switch look {
             case .closed(let windowIDs):
                 result.notices.append(Notice(kind: "windowClosed", message: "\(subject) closed."))
                 after = Capture(nodes: [], windowIDs: windowIDs)
@@ -1306,35 +1345,30 @@ extension Settle {
                 settled = true
             case .open(let current):
                 after = current
-                previous = current.signature
-                let windowsBefore = Set(before.windowIDs.keys).subtracting(before.minorWindowIDs)
-                let windowsAfter = Set(current.windowIDs.keys).subtracting(current.minorWindowIDs)
-                settled = first.pause == .quiet && !before.hasPage && !current.hasPage
-                    && (windowsAfter != windowsBefore || showsEffect(before: before.nodes, after: current.nodes))
-            }
-            if let live {
-                var early = result
-                early.settledMilliseconds = Int(Date().timeIntervalSince(started) * 1000)
-                reportChanges(&early, before: before, after: after, window: window)
-                if let focusFrom { early.focus = movedFocus(from: focusFrom, shown: after, window: window, app: app) }
-                if let actedFrom, let last = actedSent, let change = actedChange(actedFrom, since: last, shown: after, window: window, app: app) {
-                    prepend(change, to: &early)
-                    actedSent = change.node
-                }
-                noting?(&early)
-                live.reply(early)
-                if case .open = first.look, Duration.seconds(first.began.timeIntervalSince(started)) < interval {
-                    previous = original
+                if Duration.seconds(began.timeIntervalSince(started)) < interval {
                     pauseFromStart = true
+                } else {
+                    previous = current.signature
                 }
-                sent = after
-                settled = closed
             }
+            var reply = result
+            reply.settledMilliseconds = Int(Date().timeIntervalSince(started) * 1000)
+            reportChanges(&reply, before: before, after: after, window: window)
+            if let focusFrom { reply.focus = movedFocus(from: focusFrom, shown: after, window: window, app: app) }
+            if let actedFrom, let last = actedSent, let change = actedChange(actedFrom, since: last, shown: after, window: window, app: app) {
+                prepend(change, to: &reply)
+                actedSent = change.node
+            }
+            noting?(&reply)
+            ActionEffect.judgeEarly(&reply)
+            early.wait.spread(to: after.windowIDs.keys.filter { before.windowIDs[$0] == nil })
+            early.reply(reply)
+            sent = after
         }
         while !settled, Date().timeIntervalSince(started) < limit {
             let pause = pauseFromStart ? max(Duration.zero, interval - Duration.seconds(Date().timeIntervalSince(started))) : interval
             pauseFromStart = false
-            if let live { await live.sleep(for: pause) } else { try? await Task.sleep(for: pause) }
+            if let early { await early.wait.sleep(for: pause) } else { try? await Task.sleep(for: pause) }
             let windows = (try? WindowService.windows(of: app)) ?? []
             let titles = WindowService.titles(of: windows, app: app, otherSpaces: window.info.otherSpace == true)
             guard titles[window.info.id] != nil else {
@@ -1346,7 +1380,7 @@ extension Settle {
             let current = Capture.take(window: window, app: app)
             let signature = current.signature
             after = current
-            if let live, let last = sent {
+            if let early, let last = sent {
                 let focus = focusFrom.flatMap { movedFocus(from: $0, shown: current, window: window, app: app) }
                 var lines = signature != last.signature ? diff(before: last.nodes, after: current.nodes) : []
                 if let actedFrom, let lastActed = actedSent,
@@ -1355,9 +1389,10 @@ extension Settle {
                     actedSent = change.node
                 }
                 if signature != last.signature { sent = current }
-                live.send(lines, focus: focus)
+                early.wait.spread(to: current.windowIDs.keys.filter { before.windowIDs[$0] == nil })
+                early.send(lines, focus: focus)
             }
-            if live?.isCut == true {
+            if early?.wait.isCut == true {
                 cutShort = true
                 break
             }
@@ -1366,8 +1401,10 @@ extension Settle {
             if signature == previous, elapsed > 0.25, !empty, signature != original || elapsed > waitForChange { break }
             previous = signature
         }
-        if watchPixels, !closed, !cutShort, live?.isHurried != true, !window.isSimulator, after.signature == original {
-            await settlePixels(&result, window: window, app: app, started: started, limit: limit, live: live)
+        early?.wait.markSettled()
+        if closed, after.windowIDs.isEmpty, let quit = await quitNotice(app, wait: early?.wait) { result.notices.append(quit) }
+        if watchPixels, !closed, !cutShort, early?.wait.isHurried != true, !window.isSimulator, after.signature == original {
+            await settlePixels(&result, window: window, app: app, started: started, limit: limit, wait: early?.wait)
         }
         result.settledMilliseconds = Int(Date().timeIntervalSince(started) * 1000)
         reportChanges(&result, before: before, after: after, window: window)
@@ -1375,6 +1412,69 @@ extension Settle {
             prepend(change, to: &result)
         }
         if let focusFrom { result.focus = movedFocus(from: focusFrom, shown: after, window: window, app: app) }
+    }
+
+    /// The notice that the app quit, for one whose last window has closed, which it may do up to
+    /// half a second later; nil when it goes on running, or `wait` is cut first.
+    static func quitNotice(_ app: AppRef, wait: SettlingWait?) async -> Notice? {
+        let deadline = Date().addingTimeInterval(0.5)
+        while ProcessInspector.exists(app.pid) {
+            guard Date() < deadline, wait?.isCut != true else { return nil }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        return Notice(kind: "appQuit", message: "\(app.name) quit.")
+    }
+
+    /// What `find` finds in what `target` names. When it fails for something that isn't there or
+    /// not ready, while the window is still changing because of the action before this one, whose
+    /// wait this one ended, it waits for the window to hold still and looks once more.
+    static func lookingAgain<Found>(
+        in target: Target, context: ActionContext, _ find: () async throws -> Found
+    ) async throws -> Found {
+        do {
+            return try await find()
+        } catch let error as RPCError where canStillCome(error) {
+            guard let since = context.unsettledSince else { throw error }
+            let left = Duration.seconds(2) - (ContinuousClock.now - since)
+            _ = await untilStill(target, least: .zero, limit: max(left, .milliseconds(300)))
+            return try await find()
+        }
+    }
+
+    /// Whether what an error says is missing, out of reach or disabled may be there once the
+    /// window has settled.
+    static func canStillCome(_ error: RPCError) -> Bool {
+        [RPCErrorCode.notFound, RPCErrorCode.ambiguous, RPCErrorCode.disabled, RPCErrorCode.failed].contains(error.code)
+    }
+
+    /// Reads the window `target` names, or the app's focused one, until two reads in a row show the
+    /// same, at the same places, and `least` has passed, for up to `limit`; whether it came to that.
+    /// An app without a window counts as still. It stops when `wait` is cut.
+    static func untilStill(_ target: Target, least: Duration = .milliseconds(250), limit: Duration, wait: SettlingWait? = nil) async -> Bool {
+        let interval = Duration.milliseconds(target.simulatorDevice == nil ? 120 : 250)
+        return await Stillness.reached(every: interval, least: least, limit: limit) { duration in
+            guard let wait else { return (try? await Task.sleep(for: duration)) != nil }
+            await wait.sleep(for: duration)
+            return !wait.isCut
+        } read: { () -> [String]? in
+            guard let (app, window) = try? await TargetResolver.resolve(target) else { return target.simulatorDevice == nil ? [] : nil }
+            let capture = Capture.take(window: window, app: app)
+            if window.isSimulator, capture.nodes.count <= 1 { return nil }
+            func place(_ frame: Rect?) -> String { frame.map { "\($0.x),\($0.y),\($0.width),\($0.height)" } ?? "" }
+            return capture.signature + (capture.contents ?? []) + [place(window.info.frame)] + capture.nodes.map { place($0.node.frame) }
+        }
+    }
+
+    /// Waits up to `limit` for the pixels of the window `target` names to hold still; at once when it
+    /// can't be pictured.
+    static func untilPixelsHoldStill(_ target: Target, limit: Duration) async {
+        guard let (app, window) = try? await TargetResolver.resolve(target), var last = await BackgroundInput.look(window, app: app) else { return }
+        let deadline = ContinuousClock.now + limit
+        while ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(150))
+            guard let next = await BackgroundInput.look(window, app: app), BackgroundInput.differs(last, next) else { return }
+            last = next
+        }
     }
 
     /// Puts what changed between `before` and `after` into `result`: windows that opened or
@@ -1407,10 +1507,10 @@ extension Settle {
     static let pixelWatch: TimeInterval = 0.5
 
     /// Waits for the window's pixels to stop changing: for `pixelWatch` seconds, or until they
-    /// changed and then held still, within `limit` of `started`, or until `live`'s wait is cut or
+    /// changed and then held still, within `limit` of `started`, or until `wait` is cut or
     /// hurried; a `pixelsOnly` notice says when they ended up different.
     static func settlePixels(
-        _ result: inout ActionResult, window: WindowService.Window, app: AppRef, started: Date, limit: TimeInterval, live: LiveReply? = nil
+        _ result: inout ActionResult, window: WindowService.Window, app: AppRef, started: Date, limit: TimeInterval, wait: SettlingWait? = nil
     ) async {
         guard let first = await BackgroundInput.look(window, app: app) else { return }
         let watching = Date()
@@ -1418,8 +1518,8 @@ extension Settle {
         var changed = false
         while Date().timeIntervalSince(started) < limit {
             let delay = BackgroundInput.delayBeforeLook(watched: Date().timeIntervalSince(watching), changed: changed)
-            if let live { await live.sleep(for: .seconds(delay), wakingWhenHurried: true) } else { try? await Task.sleep(for: .seconds(delay)) }
-            if let live, live.isCut || live.isHurried { break }
+            if let wait { await wait.sleep(for: .seconds(delay), wakingWhenHurried: true) } else { try? await Task.sleep(for: .seconds(delay)) }
+            if let wait, wait.isCut || wait.isHurried { break }
             guard let next = await BackgroundInput.look(window, app: app) else { break }
             let moving = BackgroundInput.differs(previous, next)
             changed = changed || moving

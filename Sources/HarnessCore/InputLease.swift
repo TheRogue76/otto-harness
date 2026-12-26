@@ -9,8 +9,11 @@ public struct ActionContext: Sendable {
     public var shouldAbort: @Sendable () async -> Bool
     /// The agent works in the background only: no real mouse or keyboard, no bringing apps forward.
     public var backgroundOnly: Bool
-    /// Where a `live` action sends its early reply and what it sees after; nil otherwise.
-    public var live: LiveReply?
+    /// Where an action sends its early reply and what it sees after; nil when nobody waits for it.
+    public var early: EarlyReply?
+    /// When the action before this one began to settle the window this one acts in, if this one
+    /// ended that wait before the window had settled (see `RequestContext.unsettledSince`).
+    public var unsettledSince: ContinuousClock.Instant?
 
     public init(
         owner: String, ownerName: String, backgroundOnly: Bool = false, shouldAbort: @escaping @Sendable () async -> Bool

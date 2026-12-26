@@ -92,7 +92,7 @@ public actor Journal {
         if let node = result?["element"], let ref = node["ref"]?.stringValue, let role = node["role"]?.stringValue {
             entry.element = .init(ref: ref, role: role, label: node["label"]?.stringValue, identifier: node["identifier"]?.stringValue)
         }
-        if params?["diff"]?.boolValue != false, result?["changes"]?.arrayValue != nil {
+        if result?["changes"]?.arrayValue != nil {
             entry.changes = changeCount(in: result) + changeCount(in: result?["destination"])
         }
         if let notices = result?["notices"]?.arrayValue, !notices.isEmpty {

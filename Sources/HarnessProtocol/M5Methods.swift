@@ -76,6 +76,7 @@ public enum RecordStartMethod: RPCMethod {
 /// Stops a recording, or every recording the caller started, and finishes the files.
 public enum RecordStopMethod: RPCMethod {
     public static let name = "record.stop"
+    public static let timing = RequestTiming.waitsForPixels
 
     public struct Params: Codable, Sendable {
         public var id: String?

@@ -149,9 +149,9 @@ count as its picture from then on.
   a button known as Close by its label, subrole or identifier; a tab
   without one, as in Safari or a browser in another language, is refused
   with the shortcut to use.
-- **Lines that read and whose request would cut a live wait** (`menus`,
-  `windows`, `tabs`, `clipboard`, and the scrolling of `read`) first let
-  the running action finish, so they show what it did.
+- **Lines that read** show the window after the action before them: since
+  step 4 the helper has every read wait for it
+  ([when an action answers](/design/actions.md)).
 - **`launch`** stays outside the session, since a
   session can't start in a named window of an app that isn't running.
   A bare word such as `launch Notes` is refused: it would be taken for

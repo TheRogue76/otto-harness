@@ -129,7 +129,6 @@ struct ActParamsTests {
         let json = #"{"target":{"app":"Notes"},"action":"type","value":"hi"}"#
         let params = try HarnessJSON.decoder.decode(ActMethod.Params.self, from: Data(json.utf8))
         #expect(params.real == false)
-        #expect(params.diff == true)
         #expect(params.count == 1)
     }
 
