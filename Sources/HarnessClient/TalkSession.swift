@@ -18,12 +18,49 @@ public final class TalkSession: @unchecked Sendable {
 
     private let lock = NSLock()
     private let tools: MCPTools
+    private let thinking = NSLock()
+    private var thinker: (any Thinker)?
 
     /// A session with the helper that listens at `socketPath`.
     public init(socketPath: String, variant: HarnessVariant) {
         tools = MCPTools(
             pictures: false, kind: "talk", open: { try HarnessConnection.connect(socketPath: socketPath, variant: variant) }, note: { _ in }
         )
+    }
+
+    /// What works out the requests Otto doesn't know from now on; nil for nothing.
+    public func use(_ thinker: (any Thinker)?) {
+        let last = thinking.withLock {
+            defer { self.thinker = thinker }
+            return self.thinker
+        }
+        last?.cancel()
+    }
+
+    /// Has the thinker started before the next request.
+    public func prepare() { thinking.withLock { thinker }?.prepare() }
+
+    /// Ends the answer the thinker is giving.
+    public func cancelThinking() { thinking.withLock { thinker }?.cancel() }
+
+    /// Has the thinker work out `request` in `app`, telling `step` each line as it starts; what came
+    /// of it says what the user is told.
+    public func think(
+        _ request: String, app: String, step: @escaping @Sendable (String) -> Void, isCancelled: @escaping @Sendable () -> Bool
+    ) -> Outcome {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let thinker = thinking.withLock({ self.thinker }) else { return Outcome(succeeded: false, reply: "Nothing is set up to work that out.") }
+        let loop = ThinkingLoop(
+            run: { [tools] lines, app in
+                tools.answered("do", MCPArguments(.object(["app": .string(app), "lines": .array(lines.map(JSONValue.string))])), isCancelled: isCancelled).pieces
+            }, isCancelled: isCancelled, step: step
+        )
+        do {
+            return try loop.work(request, app: app, with: thinker)
+        } catch {
+            return Outcome(succeeded: false, reply: isCancelled() ? "Stopped." : error.localizedDescription)
+        }
     }
 
     /// Runs a request's lines in `app`, no more of them once `isCancelled` says so.

@@ -98,6 +98,38 @@ import Testing
         #expect(runs.made.withLock { $0 }.isEmpty)
     }
 
+    @Test func whatOttoDoesNotKnowIsWorkedOut() async {
+        let runs = Runs()
+        let model = TalkModel(run: runs.runner(worked))
+        model.thinking = ("Claude Code", { request, app, step, _ in
+            step("press w3")
+            return .init(succeeded: true, reply: "\(request) in \(app)")
+        }, {})
+        model.open(app: "42", named: "Notes")
+        await ask("find me a flight", model)
+        #expect(model.phase == .answered("find me a flight in 42"))
+        await ask("scroll down", model)
+        #expect(runs.made.withLock { $0 } == ["42: scroll down"])
+    }
+
+    @Test func stoppingEndsTheThinking() async {
+        let model = TalkModel(run: Runs().runner(worked))
+        var cancelled = 0
+        model.thinking = ("Claude Code", { _, _, _, isCancelled in
+            while !isCancelled() { await Task.yield() }
+            return .init(succeeded: true, reply: "")
+        }, { cancelled += 1 })
+        model.open(app: "42", named: "Notes")
+        model.text = "find me a flight"
+        model.submit()
+        #expect(model.phase == .thinking("Claude Code", []))
+        model.stop()
+        await model.finish()
+        #expect(model.phase == .failed("Stopped."))
+        #expect(cancelled == 1)
+        #expect(model.text == "find me a flight")
+    }
+
     @Test func stoppingEndsTheRequest() async {
         let model = TalkModel { _, _, isCancelled in
             while !isCancelled() { await Task.yield() }

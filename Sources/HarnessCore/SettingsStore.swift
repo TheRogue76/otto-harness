@@ -12,6 +12,9 @@ public final class SettingsStore: @unchecked Sendable {
         public static let drivingPanel = "showDrivingPanel"
         public static let talkBar = "talkBar"
         public static let talkVoice = "talkVoice"
+        public static let talkThinker = "talkThinker"
+        public static let talkModelAddress = "talkModelAddress"
+        public static let talkModelName = "talkModelName"
     }
 
     /// The helper's own settings.
@@ -77,6 +80,25 @@ public final class SettingsStore: @unchecked Sendable {
         }
     }
 
+    /// What works out the requests Otto doesn't know: `none` until the user picks another.
+    public var talkThinker: TalkThinkerKind {
+        get { defaults.string(forKey: Key.talkThinker).flatMap(TalkThinkerKind.init) ?? .none }
+        set {
+            defaults.set(newValue.rawValue, forKey: Key.talkThinker)
+            defaults.persist()
+        }
+    }
+
+    /// The address of the model that works them out, and its name there.
+    public var talkModel: (address: String, name: String) {
+        get { (defaults.string(forKey: Key.talkModelAddress) ?? "", defaults.string(forKey: Key.talkModelName) ?? "") }
+        set {
+            defaults.set(newValue.address, forKey: Key.talkModelAddress)
+            defaults.set(newValue.name, forKey: Key.talkModelName)
+            defaults.persist()
+        }
+    }
+
     /// The settings as `doctor` reports them.
     public var summary: DoctorMethod.Settings {
         DoctorMethod.Settings(
@@ -97,4 +119,14 @@ extension UserDefaults {
         synchronize()
         #endif
     }
+}
+
+/// What works out the requests of the talk bar that Otto doesn't know.
+public enum TalkThinkerKind: String, Sendable, CaseIterable {
+    /// Nothing: only the requests Otto knows are done.
+    case none
+    /// The user's own Claude Code.
+    case claudeCode
+    /// A model at an address, with the user's key or on their own computer.
+    case model
 }

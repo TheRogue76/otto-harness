@@ -98,7 +98,8 @@ commands directly. The first time each agent uses Otto, you're asked to allow it
   them in CI on macOS and Linux runners.
 - **Stay in your control**: one approval per agent, a stop button and shortcut, real input
   that waits for you and stops when you move, a policy file to block apps, and a journal of
-  everything agents asked for. It makes no network connections.
+  everything agents asked for. It makes no network
+  connections, unless you pick an AI for [the talk bar](docs/ask.md).
 
 ## Guides
 

@@ -22,6 +22,10 @@ public final class TalkModel {
         case listening(String)
         /// Running a request, as its lines.
         case working([String])
+        /// A request being worked out by what is named, with the lines it has written so far.
+        case thinking(String, [String])
+        /// A request that was worked out, and what the user is told.
+        case answered(String)
         /// A request that was done, and how long it took, in seconds.
         case done([String], seconds: Double)
         /// A request that didn't work, and why.
@@ -32,6 +36,13 @@ public final class TalkModel {
 
     /// Runs a request in an app, given by its process, until the closure says it is cancelled.
     public typealias Runner = @Sendable (SpokenRequest, String, @escaping @Sendable () -> Bool) async -> TalkSession.Outcome
+
+    /// Works out a request in an app, telling each line as it starts, until the second closure says it
+    /// is cancelled.
+    public typealias Thinking = @Sendable (String, String, @escaping @Sendable (String) -> Void, @escaping @Sendable () -> Bool) async -> TalkSession.Outcome
+
+    /// What works out the requests Otto doesn't know, by its name; nil for nothing.
+    @ObservationIgnored public var thinking: (name: String, run: Thinking, cancel: () -> Void)?
 
     /// What the user is typing.
     public var text = ""
@@ -51,7 +62,10 @@ public final class TalkModel {
 
     /// Whether a request is running.
     public var isWorking: Bool {
-        if case .working = phase { true } else { false }
+        switch phase {
+        case .working, .thinking: true
+        default: false
+        }
     }
 
     /// Gets ready for a request for the app with this process, the one in front.
@@ -67,8 +81,7 @@ public final class TalkModel {
         let asked = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !asked.isEmpty, !isWorking else { return }
         guard let request = SpokenRequest.understood(asked, after: last) else {
-            phase = .unknown(asked)
-            return
+            return think(asked)
         }
         guard let target = request.app ?? app else {
             phase = .failed("No app is in front to do it in.")
@@ -86,6 +99,34 @@ public final class TalkModel {
             if outcome.succeeded { self.last = request }
             let took = (ContinuousClock.now - started) / .seconds(1)
             self.phase = outcome.succeeded ? .done(request.lines, seconds: took) : .failed(outcome.reply)
+        }
+    }
+
+    /// Has a request Otto doesn't know worked out, when something is there to do it.
+    private func think(_ asked: String) {
+        guard let thinking else {
+            phase = .unknown(asked)
+            return
+        }
+        guard let app else {
+            phase = .failed("No app is in front to do it in.")
+            return
+        }
+        phase = .thinking(thinking.name, [])
+        let cancellation = Cancellation()
+        self.cancellation = cancellation
+        let step: @Sendable (String) -> Void = { [weak self] line in
+            Task { @MainActor in
+                guard let self, !cancellation.isCancelled, case .thinking(let name, let lines) = self.phase else { return }
+                self.phase = .thinking(name, lines + [line])
+            }
+        }
+        task = Task { [weak self] in
+            let outcome = await thinking.run(asked, app, step) { cancellation.isCancelled }
+            guard let self, !cancellation.isCancelled else { return }
+            self.last = nil
+            if outcome.succeeded { self.text = "" }
+            self.phase = outcome.succeeded ? .answered(outcome.reply) : .failed(outcome.reply)
         }
     }
 
@@ -116,6 +157,7 @@ public final class TalkModel {
     public func stop() {
         guard isWorking else { return }
         cancellation.cancel()
+        if case .thinking = phase { thinking?.cancel() }
         phase = .failed("Stopped.")
     }
 
