@@ -5,63 +5,60 @@ vars:
   otto: otto-dev
 setup:
   - shell: "case '${profile}' in /tmp/macos-harness-*) rm -rf '${profile}' && mkdir -p '${profile}';; *) exit 1;; esac"
-  - launch:
-      app: Google Chrome
-      new_instance: true
-      as: test-chrome
-      arguments:
-        - "--user-data-dir=${profile}"
-        - --no-first-run
-        - --no-default-browser-check
-        - --force-renderer-accessibility
-        - "file://${flow_dir}/pages/outcomes.html"
-  - wait: { role: heading, text: Outcomes, timeout: 20 }
+  - do: >-
+      launch new arg="--user-data-dir=${profile}" arg=--no-first-run
+      arg=--no-default-browser-check arg=--force-renderer-accessibility
+      arg="file://${flow_dir}/pages/outcomes.html"
+    app: Google Chrome
+    as: test-chrome
+  - wait heading "Outcomes" within 20
 steps:
-  - set-value: { role: incrementor, text: Price, value: "0.80" }
-  - expect: { role: text, text: "Price is 0.80", exact: true }
-  - set-value: { role: textfield, text: Phone, value: "12345" }
-  - expect: { role: textfield, text: Phone, value: "123-45" }
+  - set incrementor "Price" 0.80
+  - expect text "Price is 0.80" "Price is 0.80"
+  - set textfield "Phone" 12345
+  - expect textfield "Phone" "123-45"
   - shell: |
       pid=$(pgrep -o -f -- '--user-data-dir=${profile}')
-      refuses() { ! ${otto} set-value -a "$pid" --role "$1" --text "$2" --value "$3" > "${profile}/reply" 2>&1 && grep -q "didn't take the value" "${profile}/reply"; }
-      refuses incrementor Fixed 9
-  - expect: { role: incrementor, text: Fixed, value: "7" }
-  - set-value: { role: checkbox, text: Agree, value: "on" }
-  - expect: { role: checkbox, text: Agree, checked: true }
-  - set-value: { role: checkbox, text: Agree, value: "off" }
-  - expect: { role: checkbox, text: Agree, checked: false }
-  - set-value: { role: slider, text: Volume, value: "8" }
-  - expect: { role: slider, text: Volume, value: "8" }
-  - set-value: { role: popup, text: Size, value: Medium }
-  - expect: { role: popup, text: Size, value: Medium }
-  - set-value: { role: combobox, text: Country, value: Japan }
-  - expect: { role: combobox, text: Country, value: Japan }
+      ! ${otto} do -a "$pid" 'set incrementor "Fixed" 9' > "${profile}/reply" 2>&1 && grep -q "didn't take the value" "${profile}/reply"
+  - expect incrementor "Fixed" "7"
+  - set checkbox "Agree" on
+  - expect checkbox "Agree" on
+  - set checkbox "Agree" off
+  - expect checkbox "Agree" off
+  - set slider "Volume" 8
+  - expect slider "Volume" "8"
+  - set popup "Size" Medium
+  - expect popup "Size" "Medium"
+  - set combobox "Country" Japan
+  - expect combobox "Country" "Japan"
+  - select popup "Size" large
   - shell: |
       pid=$(pgrep -o -f -- '--user-data-dir=${profile}')
-      ${otto} select -a "$pid" --role popup --text Size --option large > /dev/null || exit 1
-      ! ${otto} select -a "$pid" --role popup --text Size --option Huge > "${profile}/reply" 2>&1 && grep -q 'it has “Small”, “Medium”, “Large”' "${profile}/reply" || exit 2
-      ! ${otto} find -a "$pid" --role menuitem Small | grep -q menuItemSelected || exit 3
-      ${otto} select -a "$pid" --role popup --text More --option Archive > /dev/null || exit 4
-      ! ${otto} select -a "$pid" --role popup --text More --option Delete > "${profile}/reply" 2>&1 && grep -q 'it has “Copy link”, “Archive”' "${profile}/reply" || exit 5
-      ${otto} find -a "$pid" "Copy link" | grep -q "No matches"
-  - expect: { role: text, text: "Chose Archive" }
-  - expect: { role: popup, text: Size, value: Large }
+      refuses() { ! ${otto} do -a "$pid" "$2" > "${profile}/reply" 2>&1 && grep -q "$1" "${profile}/reply"; }
+      refuses 'it has “Small”, “Medium”, “Large”' 'select popup "Size" Huge' || exit 1
+      ! ${otto} do -a "$pid" 'find menuitem "Small"' | grep -q menuItemSelected || exit 2
+      ${otto} do -a "$pid" 'select popup "More" Archive' || exit 3
+      refuses 'it has “Copy link”, “Archive”' 'select popup "More" Delete' || exit 4
+  - expect "Copy link" gone
+  - expect text "Chose Archive"
+  - expect popup "Size" "Large"
   - shell: |
       pid=$(pgrep -o -f -- '--user-data-dir=${profile}')
-      says() { ${otto} set-value -a "$pid" --role "$1" --text "$2" --value "$3" --json > "${profile}/reply" && grep -q "\"effect\" : \"$4\"" "${profile}/reply" && grep -q "$5" "${profile}/reply"; }
-      says incrementor Limited 150 unverifiable 'now holds “100”' && says textfield Secret hunter2 confirmed performed && ! grep -q hunter2 "${profile}/reply"
-  - set-value: { role: textfield, text: Restless, value: new }
-  - expect: { role: textfield, text: Restless, value: old }
+      says() { ${otto} do -a "$pid" "$1" --json > "${profile}/reply" && grep -q "\"effect\" : \"$2\"" "${profile}/reply" && grep -q "$3" "${profile}/reply"; }
+      says 'set incrementor "Limited" 150' unverifiable 'now holds “100”' && says 'set textfield "Secret" hunter2' confirmed performed || exit 1
+      ! ${otto} do -a "$pid" 'set textfield "Secret" hunter2' 'read textfield "Secret"' | grep -q hunter2
+  - set textfield "Restless" new
+  - expect textfield "Restless" "old"
   - shell: |
       pid=$(pgrep -o -f -- '--user-data-dir=${profile}')
-      do='{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"do","arguments":{"app":"'$pid'","lines":"set textfield \"Restless\" newer\nread textfield \"Restless\""}}}'
-      echo "$do" | ${otto} mcp > "${profile}/reply" && grep -q '~ .*held “old” again' "${profile}/reply" && grep -q '= old' "${profile}/reply"
-  - expect: { role: checkbox, text: Agree, checked: false }
+      ${otto} do -a "$pid" 'set textfield "Restless" newer' 'read textfield "Restless"' > "${profile}/reply" && grep -q '~ .*held “old” again' "${profile}/reply" && grep -q '= old' "${profile}/reply"
+  - expect checkbox "Agree" off
   - shell: |
       pid=$(pgrep -o -f -- '--user-data-dir=${profile}')
-      ref=$(${otto} find "Row One" -a "$pid" --role button | grep -oE '[a-z][0-9]+ button' | head -1 | cut -d' ' -f1)
-      test -n "$ref" && ${otto} press -a "$pid" --role button --text "New Tab" --exact || exit 1
-      ! ${otto} press "$ref" -a "$pid" > "${profile}/reply" 2>&1 && grep -q "no longer exists" "${profile}/reply"
+      ref=$(${otto} do -a "$pid" 'find button "Row One"' | grep -oE '[a-z]+[0-9]+ button' | head -1 | cut -d' ' -f1)
+      test -n "$ref" && ${otto} do -a "$pid" 'press button "New Tab"' || exit 1
+      ! ${otto} do -a "$pid" "press $ref" > "${profile}/reply" 2>&1 && grep -q "no longer exists" "${profile}/reply"
 teardown:
-  - quit: { app: test-chrome, if_launched: true }
+  - do: quit
+    if_launched: true
   - shell: "case '${profile}' in /tmp/macos-harness-*) rm -rf '${profile}';; esac"

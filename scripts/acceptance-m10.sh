@@ -21,38 +21,39 @@ check() {
 now() { python3 -c 'import time; print(time.time())'; }
 # between <low> <high> <seconds>: whether low <= seconds <= high.
 between() { python3 -c "import sys; sys.exit(0 if $1 <= $3 <= $2 else 1)"; }
-# mcp_do <json arguments>: calls the MCP server's do tool and prints its text result.
-mcp_do() {
-  printf '%s\n' \
-    '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"acceptance","version":"1"}}}' \
-    '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
-    "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"do\",\"arguments\":$1}}" \
-    | (cat; sleep 5) | $H mcp 2>/dev/null | tail -1 \
-    | python3 -c 'import json,sys; print(json.loads(sys.stdin.read())["result"]["content"][0]["text"])'
+# run <app> <line…>: runs the lines in the app, quietly.
+run() { local app="$1"; shift; $H do -a "$app" "$@" >/dev/null 2>&1; }
+# window <app> <title>: the ID of the app's window with this in its title, or of its first.
+window() {
+  $H do -a "$1" windows --json | python3 -c '
+import json, sys
+windows = json.load(sys.stdin)[0]["result"]["windows"]
+print(next((w["id"] for w in windows if sys.argv[1] in w["title"]), ""))' "${2:-}"
 }
-textedit_was_running=$($H apps 2>/dev/null | grep -c '^TextEdit ')
+textedit_was_running=$($H look 2>/dev/null | grep -c '^TextEdit')
 
 echo "== Sessions told apart"
 check "doctor names this session by its folder" bash -c "$H doctor | grep -q 'Caller: .* · '"
 check "a made-up second session of this agent joins the panel" $H spike session-demo
 
 echo "== Window claims"
-$H quit "$FIXTURE" >/dev/null 2>&1
+run "$FIXTURE" quit
 open -g "$HOME/Applications/$FIXTURE.app"
-$H wait --id increment-button -a "$FIXTURE" --timeout 10 >/dev/null
-fixture=$($H windows -a "$FIXTURE" | awk 'NR == 1 { print $1 }')
+sleep 2
+run "$FIXTURE" 'wait #increment-button'
+fixture=$(window "$FIXTURE")
 claimed=$(now)
 $H spike claim-demo "$fixture" >/dev/null
-check "windows marks the window another session holds" bash -c "$H windows -a '$FIXTURE' | grep -q 'in use by Demo Agent · demo-project'"
-check "reading that window still works" $H snapshot -a "$FIXTURE" --max-nodes 5
+check "windows marks the window another session holds" bash -c "$H do -a '$FIXTURE' windows | grep -q 'in use by Demo Agent · demo-project'"
+check "reading that window still works" $H look -a "$FIXTURE"
 started=$(now)
-$H press --id increment-button -a "$FIXTURE" --json > "$OUT/claimed.json" 2>&1
+$H do -a "$FIXTURE" 'press #increment-button' --json > "$OUT/claimed.json" 2>&1
 waited=$(python3 -c "print($(now) - $started)")
 check "acting there is refused with error 1006" grep -q '"code" : 1006' "$OUT/claimed.json"
 check "…after waiting about 5 s for the claim to end" between 4 9 "$waited"
 check "…naming who works there" grep -q 'Demo Agent · demo-project is working in' "$OUT/claimed.json"
 sleep "$(python3 -c "print(max(0, 31 - ($(now) - $claimed)))")"
-check "once the claim lapses, acting works" $H press --id increment-button -a "$FIXTURE"
+check "once the claim lapses, acting works" run "$FIXTURE" 'press #increment-button'
 check "and this session's claim now refuses the made-up one" bash -c "! $H spike claim-demo $fixture"
 
 echo "== Keys and menu commands in another session's window"
@@ -62,46 +63,46 @@ open -g -a TextEdit "$MINE"
 sleep 2
 open -g -a TextEdit "$THEIRS"
 sleep 2
-mine=$($H windows -a TextEdit | awk '/"m10-mine.txt"/ { print $1 }')
-theirs=$($H windows -a TextEdit | awk '/"m10-theirs.txt"/ { print $1 }')
-field=$($H find -a TextEdit -w "$mine" --role textarea | awk 'NR == 2 { print $1 }')
+mine=$(window TextEdit m10-mine.txt)
+theirs=$(window TextEdit m10-theirs.txt)
+field=$($H do -a TextEdit -w "$mine" 'expect textarea' | awk '{ print $2 }')
 $H spike claim-demo "$theirs" >/dev/null
-mcp_do "{\"app\":\"TextEdit\",\"window\":\"$mine\",\"lines\":\"key cmd+a\"}" > "$OUT/key.txt" 2>&1
+$H do -a TextEdit -w "$mine" 'key cmd+a' > "$OUT/key.txt" 2>&1
 check "a key aimed at this session's window, which would land in theirs, is refused" grep -q 'would go to TextEdit' "$OUT/key.txt"
-check "a menu command acting on their focused window is refused" bash -c "! $H menu-select -a TextEdit Edit 'Select All'"
-check "typing into a field of this session's own window works" $H type " ok" --into "$field" -a TextEdit -w "$mine"
-check "…and their document is untouched" bash -c "$H find -a TextEdit -w $theirs --role textarea | grep -q '\"Theirs'"
+check "a menu command acting on their focused window is refused" bash -c "! $H do -a TextEdit 'menu Edit > Select All'"
+check "setting a field of this session's own window works" $H do -a TextEdit -w "$mine" "set $field Mine ok"
+check "…and their document is untouched" $H do -a TextEdit -w "$theirs" 'expect textarea "Theirs"'
 
 echo "== Taking turns with the mouse and keyboard"
 $H spike turn-demo >/dev/null
 started=$(now)
-$H click --id increment-button -a "$FIXTURE" > "$OUT/turn.txt" 2>&1
+$H do -a "$FIXTURE" 'click #increment-button' > "$OUT/turn.txt" 2>&1
 waited=$(python3 -c "print($(now) - $started)")
 check "a click waits its turn behind another session" grep -q 'Waited .* for Demo Agent · demo-project' "$OUT/turn.txt"
 check "…for most of that session's 10 s" between 6 25 "$waited"
-check "…and then clicks" grep -q 'clicked button “Increment”' "$OUT/turn.txt"
-check "the front goes back to the app that had it" grep -q 'Gave the front back to' "$OUT/turn.txt"
+check "…and then clicks" grep -q '^= ' "$OUT/turn.txt"
+check "the front goes back to the app that had it" bash -c "! $H look | grep -q '^$FIXTURE.*in front'"
 
 echo "== A context menu stays open and keeps the turn"
-$H click --right --role textarea -a TextEdit -w "$mine" > "$OUT/menu.txt" 2>&1
-copy=$(awk '/menuItem "Copy"/ { print $2; exit }' "$OUT/menu.txt")
+$H do -a TextEdit -w "$mine" "click right $field" > "$OUT/menu.txt" 2>&1
+copy=$(grep -oE '[a-z]+[0-9]+ menuItem "Copy"' "$OUT/menu.txt" | head -1 | cut -d' ' -f1)
 check "right-click lists the context menu as refs" test -n "$copy"
 sleep 5
-check "an item can still be chosen 5 s later" $H press "$copy" -a TextEdit -w "$mine"
+check "an item can still be chosen 5 s later" $H do -a TextEdit -w "$mine" "press $copy"
 started=$(now)
-$H click --id increment-button -a "$FIXTURE" >/dev/null 2>&1
+$H do -a "$FIXTURE" 'click #increment-button' >/dev/null 2>&1
 check "once the menu closed, the next click didn't wait for it" between 0 8 "$(python3 -c "print($(now) - $started)")"
 
 echo "== Cleaning up"
-$H window close -a TextEdit -w "$theirs" >/dev/null 2>&1
-$H window close -a TextEdit -w "$mine" >/dev/null 2>&1
+$H do -a TextEdit -w "$theirs" 'window close' >/dev/null 2>&1
+$H do -a TextEdit -w "$mine" 'window close' >/dev/null 2>&1
 sleep 1
-for button in $($H find Delete -a TextEdit --role button 2>/dev/null | awk '/DontSaveButton/ { print $1 }'); do
-  $H press "$button" -a TextEdit >/dev/null 2>&1
+for button in $($H do -a TextEdit 'find button "Delete"' 2>/dev/null | grep -o '[a-z]*[0-9]* button "[^"]*"[^|]*#DontSaveButton' | cut -d' ' -f1); do
+  run TextEdit "press $button"
 done
-[[ "$textedit_was_running" == 0 ]] && $H quit TextEdit >/dev/null 2>&1
+[[ "$textedit_was_running" == 0 ]] && run TextEdit quit
 rm -f "$MINE" "$THEIRS"
-$H quit "$FIXTURE" >/dev/null 2>&1
+run "$FIXTURE" quit
 rm -rf "${OUT:?}"
 
 echo

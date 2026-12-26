@@ -75,8 +75,9 @@ jobs:
           .build/debug/otto doctor
           ln -sf "$PWD/.build/debug/otto" "$RUNNER_TEMP/macos-harness"
           "$RUNNER_TEMP/macos-harness" doctor
-          if .build/debug/otto apps; then
-            echo "apps should refuse on Linux until desktop support exists"
+          .build/debug/otto do 'help press'
+          if .build/debug/otto look; then
+            echo "look should refuse on Linux until desktop support exists"
             exit 1
           fi
 

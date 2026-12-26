@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# M1 acceptance: snapshot, find and screenshot every tier A app, then summarize.
+# M1 acceptance: list what is in every tier A app's window and take a picture of it, then summarize.
 # Needs the dev helper installed with both permissions granted (`otto-dev doctor`).
 # OTTO (or MACOS_HARNESS, its name before 2.0) picks another CLI, such as the release `otto`.
 set -euo pipefail
@@ -24,11 +24,11 @@ sleep 5
 printf '%-16s %8s %6s %6s %9s %10s %s\n' app shown read ms visible-ui screenshot notes
 for app in "${APPS[@]}"; do
   file="$OUT/$(echo "$app" | tr ' ' '-').png"
-  snapshot=$($H snapshot -a "$app" --json 2>&1) || { printf '%-16s FAILED: %s\n' "$app" "$snapshot"; continue; }
-  shot=$($H screenshot -a "$app" --labels --out "$file" --json 2>&1) || shot='{"result":{"width":0,"height":0}}'
-  python3 - "$app" "$snapshot" "$shot" <<'PY'
+  listing=$($H do -a "$app" look --json 2>&1) || { printf '%-16s FAILED: %s\n' "$app" "$listing"; continue; }
+  shot=$($H see -a "$app" --out "$file" --json 2>&1) || shot='[{"result":{"width":0,"height":0}}]'
+  python3 - "$app" "$listing" "$shot" <<'PY'
 import json, sys
-app, snap, shot = sys.argv[1], json.loads(sys.argv[2]), json.loads(sys.argv[3])
+app, snap, r = sys.argv[1], *(json.loads(text)[0]["result"] for text in sys.argv[2:])
 interactive = {"AXButton","AXCheckBox","AXRadioButton","AXTextField","AXTextArea","AXPopUpButton","AXMenuButton",
                "AXSlider","AXComboBox","AXLink","AXIncrementor","AXDisclosureTriangle","AXSearchField","AXTabGroup"}
 def walk(n):
@@ -39,8 +39,7 @@ ui = [n for n in nodes if n["role"] in interactive or [a for a in n["actions"] i
 missing = [n for n in ui if not n.get("hit") and n["role"] != "AXWindow"]
 notes = [x["kind"] for x in snap["notices"] if x["kind"] not in ("notFrontmost",)]
 if missing: notes.append(f"{len(missing)} without click point")
-r = shot["result"]
 print(f'{app:<16} {snap["shownCount"]:>8} {snap["readCount"]:>6} {snap["milliseconds"]:>6} {len(ui):>9} {r["width"]:>5}x{r["height"]:<5} {",".join(notes)}')
 PY
 done
-echo "Labeled screenshots: $OUT"
+echo "Pictures: $OUT"

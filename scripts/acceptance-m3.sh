@@ -14,52 +14,49 @@ check() {
   if "$@" >/dev/null 2>&1; then echo "PASS  $name"; else echo "FAIL  $name"; failures=$((failures + 1)); fi
 }
 
+# run <app> <line…>: runs the lines in the app, quietly.
+run() { local app="$1"; shift; $H do -a "$app" "$@" >/dev/null; }
+# expect <what> <line>: checks a line in the fixture.
+expect() { check "$1" $H do -a "$FIXTURE" "$2"; }
+
 echo "== Fixture: click, drag, hover, right-click, scroll, real typing"
-$H quit "$FIXTURE" >/dev/null 2>&1
+run "$FIXTURE" quit 2>&1
 open "$HOME/Applications/$FIXTURE.app"
-$H wait --id click-canvas -a "$FIXTURE" --timeout 10 >/dev/null
-$H click --id click-canvas -a "$FIXTURE" >/dev/null
-check "Click lands on the canvas center (y 35 of 70)" bash -c "$H find --id click-result -a '$FIXTURE' | grep -Eq 'Clicked at [0-9]+,3[45]'"
-$H drag --id drag-source --to-id drop-target -a "$FIXTURE" >/dev/null
-check "Drag and drop delivers the token" bash -c "$H find --id drop-target -a '$FIXTURE' | grep -q 'Dropped: token'"
-$H hover --id hover-target -a "$FIXTURE" >/dev/null
-check "Hover is seen" bash -c "$H find --id hover-target -a '$FIXTURE' | grep -q 'Hovering: yes'"
-$H click --id context-target --right -a "$FIXTURE" > "$OUT/menu.txt" 2>&1
-item=$(awk '/menuItem "Mark as done"/ { print $2; exit }' "$OUT/menu.txt")
+sleep 2
+run "$FIXTURE" 'wait #click-canvas' 'click #click-canvas'
+check "Click lands on the canvas center (y 35 of 70)" bash -c "$H do -a '$FIXTURE' 'read #click-result' | grep -Eq 'Clicked at [0-9]+,3[45]'"
+run "$FIXTURE" 'drag #drag-source to #drop-target'
+expect "Drag and drop delivers the token" 'expect #drop-target holds "Dropped: token"'
+run "$FIXTURE" 'hover #hover-target'
+expect "Hover is seen" 'expect #hover-target holds "Hovering: yes"'
+$H do -a "$FIXTURE" 'click right #context-target' > "$OUT/menu.txt" 2>&1
+item=$(grep -oE '[a-z]+[0-9]+ menuItem "Mark as done"' "$OUT/menu.txt" | head -1 | cut -d' ' -f1)
 check "Right-click lists the context menu as refs" test -n "$item"
-[[ -n "$item" ]] && $H press "$item" -a "$FIXTURE" >/dev/null
-check "Context menu item works" bash -c "$H find --id context-result -a '$FIXTURE' | grep -q 'Chosen: done'"
-check "Row 1 starts in view" bash -c "$H snapshot -a '$FIXTURE' | grep -q 'id=row-1 '"
-$H scroll --id rows-scroll --down 200 -a "$FIXTURE" >/dev/null
-check "Scrolling moves the rows" bash -c "! $H snapshot -a '$FIXTURE' | grep -q 'id=row-1 '"
-$H focus --id name-field -a "$FIXTURE" >/dev/null
-$H type "first" --real -a "$FIXTURE" >/dev/null
-$H key cmd+a --real -a "$FIXTURE" >/dev/null
-$H type "Real keys" --real -a "$FIXTURE" >/dev/null
-check "Real typing replaces a ⌘A selection" bash -c "$H find --id name-field -a '$FIXTURE' | grep -q '\"Real keys\"'"
+[[ -n "$item" ]] && run "$FIXTURE" "press $item"
+expect "Context menu item works" 'expect #context-result holds "Chosen: done"'
+expect "Row 1 starts in view" 'expect #row-1 visible'
+run "$FIXTURE" 'scroll #rows-scroll down 200'
+expect "Scrolling moves the rows" 'expect #row-1 not visible'
+run "$FIXTURE" 'focus #name-field' 'type real "first"' 'key real cmd+a' 'type real "Real keys"'
+expect "Real typing replaces a ⌘A selection" 'expect #name-field "Real keys"'
 
 echo "== Finder: move a file between sandbox folders by dragging"
 mkdir -p "$FINDER_TEST/done"
 rm -f "$FINDER_TEST/done/move-me.txt" "$FINDER_TEST/inbox/move-me.txt"
 echo "moved by macos-harness" > "$FINDER_TEST/move-me.txt"
-$H launch Finder --open "$FINDER_TEST" >/dev/null
-sleep 1
-$H menu-select -a Finder View "as List" >/dev/null
-$H wait --text move-me.txt -a Finder --timeout 5 >/dev/null
-$H drag --text move-me.txt --role textfield --to-text done --to-role textfield -a Finder >/dev/null
+run Finder "launch \"$FINDER_TEST\"" 'wait 1' 'menu View > as List' 'wait "move-me.txt" within 5' 'drag textfield "move-me.txt" to textfield "done"'
 sleep 0.5
 check "move-me.txt is in done/" test -f "$FINDER_TEST/done/move-me.txt"
 check "…and no longer at the top level" test ! -f "$FINDER_TEST/move-me.txt"
-$H click --text done --role textfield --exact --right -a Finder > "$OUT/finder-menu.txt" 2>&1
+$H do -a Finder 'click right textfield "done"' > "$OUT/finder-menu.txt" 2>&1
 check "Finder's context menu lists Get Info" grep -q 'menuItem "Get Info"' "$OUT/finder-menu.txt"
-check "…without separators or ⌥ alternates" bash -c "! grep -Eq 'menuItem disabled actions|Paste Item Exactly' '$OUT/finder-menu.txt'"
-$H key escape --real -a Finder >/dev/null
-$H window close -a Finder >/dev/null
+check "…without separators or ⌥ alternates" bash -c "! grep -Eq 'menuItem disabled|Paste Item Exactly' '$OUT/finder-menu.txt'"
+run Finder 'key real escape' 'window close'
 
 echo "== Stop hotkey halts a gesture partway (leaves all agents stopped)"
 open "$HOME/Applications/$FIXTURE.app"
-$H wait --id drag-source -a "$FIXTURE" --timeout 5 >/dev/null
-$H drag --id drag-source --to-id drop-target --duration 4 -a "$FIXTURE" > "$OUT/stop.txt" 2>&1 &
+run "$FIXTURE" 'wait #drag-source within 5'
+$H do -a "$FIXTURE" 'drag #drag-source to #drop-target hold 4' > "$OUT/stop.txt" 2>&1 &
 drag=$!
 sleep 1.5
 $H spike press-stop-hotkey >/dev/null

@@ -2,17 +2,17 @@ name: Fixture menu bar extra opened with a real click
 platforms: [macos]
 app: Harness Fixture
 setup:
-  - quit: { app: Harness Fixture, force: true }
-  - launch: { app: Harness Fixture, arguments: [--menu-extra] }
-  - wait: { id: increment-button }
+  - quit force
+  - launch arg=--menu-extra
+  - wait #increment-button
 steps:
-  - menu: { path: [Favorite], extras: true, real: true }
-  - wait: { id: extra-title }
-  - press: { id: extra-button }
-  - expect: { id: extra-count, value: "Panel presses: 1" }
-  - key: escape
-  - menu: { path: [Favorite], extras: true, real: true }
-    only_if: { id: extra-title }
-  - wait: { id: extra-title, gone: true }
+  - menu real extras > Favorite
+  - wait #extra-title
+  - press #extra-button
+  - expect #extra-count "Panel presses: 1"
+  - key escape
+  - do: menu real extras > Favorite
+    only_if: #extra-title
+  - wait gone #extra-title
 teardown:
-  - quit: Harness Fixture
+  - quit

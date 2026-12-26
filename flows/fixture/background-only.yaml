@@ -4,22 +4,22 @@ app: Harness Fixture
 policy:
   background_only: true
 setup:
-  - quit: Harness Fixture
-  - launch: { app: Harness Fixture }
-  - wait: { id: click-canvas }
+  - quit
+  - launch
+  - wait #click-canvas
 steps:
-  - expect: { id: count-value, value: "0" }
-  - press: { id: increment-button }
-  - expect: { id: count-value, value: "1" }
-  - click: { id: click-canvas }
-  - expect: { id: click-result, text: "Clicked at" }
-  - click: { id: click-canvas, real: true }
+  - expect #count-value "0"
+  - press #increment-button
+  - expect #count-value "1"
+  - click #click-canvas
+  - expect #click-result holds "Clicked at"
+  - do: click real #click-canvas
     refused: true
-  - hover: { id: hover-target }
+  - do: hover #hover-target
     refused: true
-  - window: activate
+  - do: window activate
     refused: true
-  - type: { text: "x", real: true }
+  - do: type real "x"
     refused: true
 teardown:
-  - quit: Harness Fixture
+  - quit

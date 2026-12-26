@@ -5,34 +5,31 @@ vars:
   text: "Grüße ä ö å é ñ 東京 👍"
 setup:
   - shell: "case '${profile}' in /tmp/macos-harness-*) rm -rf '${profile}' && mkdir -p '${profile}';; *) exit 1;; esac"
-  - launch:
-      app: Google Chrome
-      new_instance: true
-      as: test-chrome
-      arguments:
-        - "--user-data-dir=${profile}"
-        - --no-first-run
-        - --no-default-browser-check
-        - --force-renderer-accessibility
-        - "file://${flow_dir}/pages/typing.html"
-  - wait: { role: heading, text: Typing, timeout: 20 }
+  - do: >-
+      launch new arg="--user-data-dir=${profile}" arg=--no-first-run
+      arg=--no-default-browser-check arg=--force-renderer-accessibility
+      arg="file://${flow_dir}/pages/typing.html"
+    app: Google Chrome
+    as: test-chrome
+  - wait heading "Typing" within 20
 steps:
-  - focus: { role: textfield, text: Line, exact: true }
-  - type: "${text}"
-  - expect: { text: "Line: ${text}", exact: true }
-  - focus: { role: textarea, text: Note, exact: true }
-  - type: "${text}"
-  - expect: { text: "Note: ${text}", exact: true }
-  - focus: { role: textarea, text: Rich, exact: true }
-  - type: "${text}"
-  - expect: { text: "Rich: ${text}", exact: true }
-  - focus: { role: textfield, text: Line, exact: true }
-  - key: { combo: cmd+a, real: true }
-  - type: { text: "${text} real", real: true }
-  - expect: { text: "Line: ${text} real", exact: true }
-  - focus: { role: textfield, text: Filtered, exact: true }
-  - type: "Mästare"
-  - expect: { text: "Filtered: Mstare", exact: true }
+  - focus textfield "Line"
+  - type ${text}
+  - expect "Line: ${text}" "Line: ${text}"
+  - focus textarea "Note"
+  - type ${text}
+  - expect "Note: ${text}" "Note: ${text}"
+  - focus textarea "Rich"
+  - type ${text}
+  - expect "Rich: ${text}" "Rich: ${text}"
+  - focus textfield "Line"
+  - key real cmd+a
+  - type real "${text} real"
+  - expect "Line: ${text} real" "Line: ${text} real"
+  - focus textfield "Filtered"
+  - type Mästare
+  - expect "Filtered: Mstare" "Filtered: Mstare"
 teardown:
-  - quit: { app: test-chrome, if_launched: true }
+  - do: quit
+    if_launched: true
   - shell: "case '${profile}' in /tmp/macos-harness-*) rm -rf '${profile}';; esac"

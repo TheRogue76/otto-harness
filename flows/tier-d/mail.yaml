@@ -4,9 +4,9 @@ private: true
 policy:
   read_only: [Mail, Messages, FaceTime]
 setup:
-  - launch: Mail
+  - launch
 steps:
-  - expect: { id: MailboxesOutlineView }
-  - expect: { id: Mail.messageList }
-  - window: minimize
+  - expect #MailboxesOutlineView
+  - expect #Mail.messageList
+  - do: window minimize
     refused: true

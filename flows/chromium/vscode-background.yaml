@@ -16,38 +16,32 @@ setup:
         '"workbench.secondarySideBar.defaultVisibility": "hidden",' '"chat.disableAIFeatures": true,' \
         '"telemetry.telemetryLevel": "off",' '"update.mode": "none",' '"extensions.autoCheckUpdates": false,' \
         '"git.enabled": false,' '"window.restoreWindows": "none"' '}' > '${dir}/user-data/User/settings.json'
-  - launch:
-      app: Visual Studio Code
-      new_instance: true
-      as: test-code
-      arguments:
-        - "--user-data-dir=${dir}/user-data"
-        - "--extensions-dir=${dir}/extensions"
-        - --disable-workspace-trust
-        - --skip-welcome
-        - --skip-release-notes
-        - --force-renderer-accessibility
-        - --disable-backgrounding-occluded-windows
-        - --new-window
-        - "${dir}/harness-bg-work"
-  - wait: { role: row, text: notes.md, timeout: 30 }
+  - do: >-
+      launch new arg="--user-data-dir=${dir}/user-data" arg="--extensions-dir=${dir}/extensions"
+      arg=--disable-workspace-trust arg=--skip-welcome arg=--skip-release-notes
+      arg=--force-renderer-accessibility arg=--disable-backgrounding-occluded-windows
+      arg=--new-window arg="${dir}/harness-bg-work"
+    app: Visual Studio Code
+    as: test-code
+  - wait row "notes.md" within 30
 steps:
-  - click: { role: tab, text: Search }
-  - expect: { role: tab, text: Search, selected: true }
-  - click: { role: tab, text: Explorer }
-  - expect: { role: tab, text: Explorer, selected: true }
-  - click: { role: row, text: docs, exact: true }
-  - wait: { role: row, text: readme.md }
-  - click: { role: row, text: scroll.txt }
-  - wait: { role: window, text: scroll.txt }
-  - expect: { text: landmark, ocr: true, gone: true }
-  - scroll: { x: 900, y: 500, down: 600 }
-  - expect: { text: landmark, ocr: true }
-  - double-click: { role: row, text: notes.md }
-  - wait: { role: window, text: notes.md }
+  - click tab "Search"
+  - expect tab "Search" selected
+  - click tab "Explorer"
+  - expect tab "Explorer" selected
+  - click row "docs"
+  - wait row "readme.md"
+  - click row "scroll.txt"
+  - wait window "scroll.txt"
+  - expect ocr "landmark" gone
+  - scroll 900,500 down 600
+  - expect ocr "landmark"
+  - click twice row "notes.md"
+  - wait window "notes.md"
 teardown:
-  - quit: { app: test-code, if_launched: true }
-    only_if: { role: window, text: harness-bg-work }
+  - do: quit
+    if_launched: true
+    only_if: window "harness-bg-work"
   - shell: |
       case '${dir}' in */macos-harness-sandbox/*) ;; *) exit 0;; esac
       [ -f '${dir}/.created-by-macos-harness-flow' ] || exit 0
