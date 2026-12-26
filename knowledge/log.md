@@ -2,6 +2,7 @@
 
 ## 2026-12-26
 
+* **Update**: after a review of step 6: [Actions](/design/actions.md) (when borrowed keys go back, the front given back once and to the app that had it last, the user's own input told from Otto's in one place, launching by path and by process ID, what counts as formatting) and [Chromium apps](/design/chromium-and-canvas.md) (which field is the address bar and how it is typed into, windows without tabs, notices that wait for the next call).
 * **New**: [Address bars in the background](/research/address-bars-in-the-background.md): a set address and a background Return load a page in Chrome and Safari without the front, which corrects what [Apple Events](/research/apple-events.md) said.
 * **Update**: step 6 of 3.0 on the Mac: [Chromium apps](/design/chromium-and-canvas.md) (when a page counts as missing, the address bar, the profile and the suggestions in `tabs`, what a session is told of a browser's window), [Actions](/design/actions.md) (launching a running app and one that is closing, apps that come forward by themselves, keys while the user works in another window, clicks on menu items, sets that would flatten formatted text), [Several agents](/design/several-agents.md) (the window a launch opens an address in), [The lines](/design/lines.md) and [Interface contract](/design/interface-contract.md) (`tabChanged`, `coveredPage`, `userInWindow`, `addressNotLoaded`).
 * **Update**: the Linux check of step 5 of 3.0: [The command line](/design/command-line.md): temporary pictures and films on Linux are in a folder only the user can open.

@@ -48,8 +48,8 @@ decides where Return goes; setting the value does tell it.
 
 # What came of it
 
-- `type` in an address bar sets the value once more, so `key return` loads it
-  as it does after `set` ([the address bar](/design/chromium-and-canvas.md)).
+- `type` in an address bar sets the bar's value, so `key return` loads it as it
+  does after `set` ([the address bar](/design/chromium-and-canvas.md)).
 - An address can be gone to in the background with what Otto has, without
   Apple Events, their entitlement or their prompt. They still have what
   accessibility lacks: every tab's address, and a tab opened behind the one

@@ -52,14 +52,16 @@ there, waited 4 s and advised quitting the browser. Now:
 - Only the window named by the call is looked at, and what can't hold a page
   (sheets, menus, lists, buttons) isn't looked into, so a dialog with
   hundreds of files doesn't use up the look.
-- A window with neither a page, nor tabs, nor a toolbar is a dialog, and
-  nothing is said of it.
+- A dialog or a file panel is none of this. Another window with neither a page
+  nor tabs nor a toolbar, as one that a page opened, is asked for its page like
+  any other, but nothing is said when it has none.
 - A browser started with `--force-renderer-accessibility` gives every page, so
   an empty one is blank or still loading: no wait, no notice.
 - In a browser that has given a page before, an empty one gets half a second
   and is mentioned only once it has been empty for 2 s.
-- The notice says what is so and to look again or work from pictures. It never
-  advises quitting the browser: it is the user's.
+- The notice says what is so and to look again or work from pictures, once for
+  each session while it lasts. It never advises quitting the browser: it is the
+  user's.
 
 A page that is there costs one look at about sixty elements, at most every 3 s.
 `flows/chromium/chrome-started-by-hand.yaml` starts Chrome without Otto's
@@ -176,14 +178,23 @@ Safari, without bringing the browser forward, but not in a minimized window; see
 [address bars in the background](/research/address-bars-in-the-background.md).
 
 In Chrome that holds for a value that is set, not for a text that is inserted
-at the cursor, which is how `type` puts it there. So after typing in an address
-bar the helper sets what the bar then holds as its value once more, and return
-loads it as well.
+at the cursor. So `type` in an address bar sets the bar's whole value, with the
+text in place of what is selected in it, and puts the cursor after it. A
+completion the browser had offered is selected, so it goes as it does when it is
+typed over. The notice names what the bar holds then, not the text that was
+typed, and an emptied bar gets none.
+
+The bar is a text field with a toolbar above it and no page: a field in a
+toolbar that a page draws has the page above it as well. Only Chromium browsers
+and Safari are known; Firefox's address bar isn't, and a text put there reads
+as done.
 
 # What a session is told of a browser's window
 
 Each is said when it is true, once per situation, to the session it is about.
-A call carries at most one of them and of the notices on hidden pages.
+A call carries at most one of them and of the notices on hidden pages. When the
+call fails, or its answer has no place for notices (`tabs`, a bare `wait`), the
+session is told with its next one.
 
 - **`tabChanged`**: the tab showing isn't the one that showed after this
   session's last action in the window. Remembered by the tab's element, when

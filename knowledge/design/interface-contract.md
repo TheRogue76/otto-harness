@@ -153,7 +153,7 @@ no `effect`.
 | `incompleteRows` | read | Some of a table's rows came back without all their cells, left empty in place (2.2) |
 | `tableItems` | collect | The items are cells or text inside a table; `--role row` returns whole rows (2.2) |
 | `keyWindow` | action | The named window was made the app's focused window before keys went to it, or (with no window named) keys went to another window of the app |
-| `userInWindow` | action | The user was working in another window of the app in front, so the keys waited for a pause, and that window got them back (3.0) |
+| `userInWindow` | action | The user was working in another window of the app in front, so the keys waited for a pause; it says whether that window got them back or they had gone elsewhere since (3.0) |
 | `addressNotLoaded` | action | The text stands in a browser's address bar, but no page was loaded; the action is `unverifiable` (3.0) |
 | `panel` | action | Keys went to an open file panel's process |
 | `editing` | action | A text field holds the value `set-value` gave it and nothing outside it changed, so the app may save it only when editing ends. Before 3.0 it came with every set |

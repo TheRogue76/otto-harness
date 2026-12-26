@@ -769,17 +769,33 @@ which one a dialog belongs to. Firefox's own file dialog is untried.
   all the same: a new Chrome activates itself about 300 ms after it starts,
   with `activates` off, launched hidden or with `--no-startup-window` alike,
   so it can't be prevented. While a launch lasts the helper watches the front
-  every 25 ms and gives it back to the app that had it, which took 25 to 50 ms
-  for Chrome; not when the user has clicked meanwhile, since that may have
-  brought the app forward (3.0).
+  and gives it back, to the last app that had it and wasn't the launched one,
+  which took 25 to 50 ms for Chrome (3.0). Only within a second of the app
+  first coming forward, since Chrome does so twice. It stops at any key or
+  click of the user's, who may have brought the app forward themselves, and
+  stands by while a session has the real mouse and keyboard. So someone who
+  types while Chrome starts gets it in front, as before.
 - **Keys for one window while the user works in another of the same app**
   (3.0). Background keys go to the app's focused window, so keys for a named
   window make that the focused one first. When the app is in front with
   another of its windows focused and the user touched the mouse or keyboard in
   the last minute, that would take the window away from under them. The helper
-  waits for a pause of 1.5 s, up to 8 s, and refuses if there is none;
-  otherwise it sends the keys, gives the user's window its keys back when the
-  action ends, and says so with `userInWindow`. `choose-file` does the same.
+  waits for a pause of 1.5 s, up to 8 s, and refuses if there is none; Stop
+  ends the wait. The keys go back as soon as the app has taken the agent's:
+  once the field holds the text, or the app has answered twice, not when the
+  window has settled, or the user would type into the agent's window for a
+  second or two. They go back only while the window they were taken for still
+  has them: the user may have clicked elsewhere, or the keys may have opened a
+  window. `userInWindow` says which it was and names windows by ID alone, since
+  the title of the one the user is in is none of the agent's business;
+  `userTyped` says when they typed meanwhile. The reply says nothing of where
+  the focus went either.
+- **The user's own input is told from Otto's in one place**, `UserInput` (3.0).
+  macOS gives only the time of the latest event of each kind, whoever made it,
+  so after Otto's own real input nothing was known of the user and they counted
+  as idle for good. Now Otto's events are remembered as stretches of time for
+  the keyboard and for the mouse, an event within 0.25 s of one of them is
+  Otto's, and the user's last of each kind is kept.
 - `window activate` raises with `AXRaise`; when the window doesn't support
   it, it makes the window main and focused instead and adds a
   `raisedByFocus` notice. Either way it succeeds only once the window is in
@@ -919,11 +935,13 @@ hidden behind an item. `press` on one picks it. Commands run after the menu
 fades out, so settling starts once the menu is gone, and a closing menu
 shows as one change, not one per item.[^m3]
 
-A `click` on an item of an open menu is done as a `press` (3.0). Sent as a
-click it went to the window the menu is over, which closed the menu and chose
+A plain `click` on an item of an open menu is done as a `press` (3.0). Sent as
+a click it went to the window the menu is over, which closed the menu and chose
 nothing, and the reply still read as fine: this is how refs from a right-click
 menu failed on the next call. Pressed, they work on later calls too, after a
-look, a picture or more than 30 s with the menu open.
+look, a picture or more than 30 s with the menu open. A click with the real
+mouse or with modifiers stays one, and so does one on a menu item that a web
+page draws, which is part of the page.
 
 Selectors also look in the app's open menus when nothing in the window
 matches, so `press --role menuitem --text "Mark as done"` picks a context
@@ -1038,13 +1056,20 @@ or the background wheel, so the mouse is rarely needed.
 # Launching a running app
 
 - **With no window** it is asked to open one, for every caller (3.0); an app
-  with a window, or one that is hidden, is left as it is.
+  with a window, or one that is hidden, is left as it is. That is acting in the
+  app, so it is refused where the policy makes the app read-only.
 - **While it is closing** it counted as running, and the launch came back with
   nothing started: `launch` sent 0 to 300 ms into a `quit` did so in five
   tries of six before this. The helper now remembers what it asked to quit, waits
-  up to 5 s for that to be gone, and starts it afresh; an app that has ended is
-  never taken for a running one though macOS still lists it for a moment.
-  After those 5 s it is probably asking to save, and counts as running.
+  up to 5 s for that to be gone, and then looks for the app again, since another
+  copy may run; an app that has ended is never taken for a running one though
+  macOS still lists it for a moment. After those 5 s it is probably asking to
+  save, and counts as running.
+- **By its path** a running app is known as well as by its name, so claims and
+  the check for several copies hold then too.
+- **By a process ID** that copy alone is meant. When it has ended and another
+  copy runs, that is an error rather than a launch in the other.
+- Stop ends each of these waits, and nothing is started or opened after it.
 
 # Text fields
 
@@ -1061,12 +1086,13 @@ window has settled. Inline rename fields
 it; don't send ⌘A first, which can end the edit.
 
 A set replaces all of a field's value with plain text, so one that would
-flatten a formatted editor is refused (3.0): a web editor with two or more
-blocks of text, a list, a link, an image or a table in it, or a text view of
-the Mac's own with links, images or a list. The error says what it holds and
-to select what is to be replaced and `type` or `paste` over it. Emptying the
-field (`""`) and an editor with a single plain paragraph are let through. Fonts and
-colours don't count, since a code editor's colouring is made of them.
+flatten a formatted editor is refused (3.0): a web editor with a heading, a
+list, a link, a table or an image in it, or a text view of the Mac's own with an
+image or a list. The error says what it holds and to select what is to be
+replaced and `type` or `paste` over it. Emptying the field (`""`) is let
+through. Several plain paragraphs don't count, since a code editor's lines and a
+chat's are blocks as well; nor do fonts and colours; nor links in a native text
+view, which may be ones the app found by itself.
 
 # Key combinations
 
