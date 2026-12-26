@@ -232,6 +232,8 @@ final class LineSession {
         case .closeTab(let tab): closeTab(tab)
         case .reload:
             act(ActMethod.self, .init(target: target, element: nil, action: .key, value: Lines.shortcutKey + "+r"))
+        case .go(let address, let tab): navigate(address, in: tab)
+        case .open(let address): navigate(address, newTab: true)
         case .launch: fail("launch runs before the lines after it, not among them")
         case .quit(let force): quit(force: force)
         case .clipboard: clipboard()

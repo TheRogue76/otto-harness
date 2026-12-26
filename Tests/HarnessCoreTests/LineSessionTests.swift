@@ -254,6 +254,15 @@ private func registerMore(_ router: Router, _ requests: Requests) {
         let tabs = [("t8", "Inbox"), ("t9", "Other")].map { UINode(ref: $0.0, role: "AXRadioButton", subrole: "AXTabButton", label: $0.1, selected: $0.0 == "t9") }
         return TabsMethod.Result(window: window, tabs: tabs, url: "https://example.com")
     }
+    router.register(NavigateMethod.self) { params, _ in
+        requests.record(NavigateMethod.name, params)
+        guard params.target.app == "Fixture" else { throw NavigateMethod.unsupported(params.target.app) }
+        var result = result()
+        let state: LoadedPage.State = params.url.contains("slow") ? .loading : params.url.contains("zip") ? .stayed : .loaded
+        let url = state == .stayed ? "https://example.com/list" : params.url.replacingOccurrences(of: "old", with: "new")
+        result.page = LoadedPage(state: state, asked: params.url, url: url, title: state == .loaded ? "The “page”" : nil, isNewTab: params.newTab == true)
+        return result
+    }
     router.register(MenuMethod.self) { params, _ in
         requests.record(MenuMethod.name, params)
         let item = MenuMethod.Item(title: "New", enabled: true, shortcut: "⌘N", mark: nil, isSeparator: false, hasSubmenu: false, children: [])
@@ -536,6 +545,29 @@ private func failedTimes(_ count: Int) -> String {
         #expect(run.lines == ["! No element x1. Take a new listing.", "! not run: the line before it failed", "! not run: the line before it failed"])
         #expect(requests.methods == [ActMethod.name])
         #expect(!run.succeeded)
+    }
+
+    @Test func anAddressIsLoadedInATabOrANewOne() async throws {
+        let requests = Requests()
+        let run = try await session(
+            ["go example.com", "go https://example.com/old in \"inb\"", "open https://example.com/slow", "go https://example.com/a.zip in t9"], requests
+        )
+        #expect(run.lines == [
+            "= loaded \"The “page”\" at https://example.com", "= loaded \"The “page”\" at https://example.com/new, where https://example.com/old led",
+            "= opened a tab; loading https://example.com/slow; it hasn't finished, and a line that reads waits for it",
+            "= sent https://example.com/a.zip, but the tab is still at https://example.com/list: the address may be a file that was downloaded, or one another app opens",
+        ])
+        let sent = requests.params(NavigateMethod.self)
+        #expect(sent.map(\.tab) == [nil, "t8", nil, "t9"])
+        #expect(sent.map(\.newTab) == [nil, nil, true, nil])
+        #expect(sent.first?.url == "https://example.com")
+    }
+
+    @Test func aTabThatIsNotThereAndABadAddressSendNothing() async throws {
+        let requests = Requests()
+        #expect(try await session(["go example.com in \"Archive\""], requests).lines.first?.hasPrefix("! no tab matches") == true)
+        #expect(try await session(["go javascript:alert(1)"], requests).succeeded == false)
+        #expect(requests.params(NavigateMethod.self).isEmpty)
     }
 
     @Test func anUnknownWordIsAFailedLine() async throws {

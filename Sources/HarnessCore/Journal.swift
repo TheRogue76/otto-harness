@@ -140,6 +140,12 @@ public actor Journal {
                 fields["arguments"] = .number(Double(fields["arguments"]?.arrayValue?.count ?? 0))
                 entry.params = .object(fields)
             }
+        case NavigateMethod.name:
+            entry.action = params?["newTab"]?.boolValue == true ? "open" : "go"
+            if case .object(var fields) = params, let address = fields["url"]?.stringValue {
+                fields["url"] = .string(WebAddress.withoutCredentials(address))
+                entry.params = .object(fields)
+            }
         case AndroidMethod.name:
             entry.action = params?["action"]?.stringValue
         case SimulatorMethod.name:

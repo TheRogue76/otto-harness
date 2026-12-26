@@ -75,6 +75,18 @@ struct JournalTests {
         }
     }
 
+    @Test func anAddressIsKeptWithoutANameAndPasswordInIt() throws {
+        func entry(_ url: String, newTab: Bool? = nil) -> JournalEntry {
+            var params: [String: JSONValue] = ["target": .object(["app": .string("Browser")]), "url": .string(url)]
+            if let newTab { params["newTab"] = .bool(newTab) }
+            let request = RPCRequest(id: 1, method: NavigateMethod.name, params: .object(params))
+            return Journal.entry(for: request, response: RPCResponse(id: 1, result: .object([:])), caller: caller, session: "s", milliseconds: 1, at: Date())
+        }
+        #expect(entry("https://ada:hunter2@example.com/a?b=c").params?["url"]?.stringValue == "https://example.com/a?b=c")
+        #expect(entry("https://example.com/").action == "go" && entry("https://example.com/", newTab: true).action == "open")
+        #expect(entry("https://example.com/").app == "Browser" && entry("https://example.com/").redactedLength == nil)
+    }
+
     @Test func anErrorAboutTheAgentOrTheWindowKeepsItsMessage() {
         let stopped = RPCError(code: RPCErrorCode.stoppedByUser, message: "The user stopped this agent.")
         let entry = Journal.entry(
