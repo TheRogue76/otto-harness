@@ -3,6 +3,7 @@
 Start with `otto doctor`: it shows the versions, the helper's permissions, the
 policy, the menu bar panel's settings, and whether the caller is paired or stopped. Errors
 carry a code, which `--json` prints; without it, and over MCP, they come as the message alone.
+Something that worked in 2.x and doesn't now is probably in [Moving to Otto 3](moving-to-3.md).
 
 ## Setup
 
@@ -91,12 +92,7 @@ the window is covered or on another Space. Agents work the same either way.
 
 **A click reports `backgroundUnconfirmed`.** It went to the window in the background and
 nothing visible changed. It may have worked out of sight (an effect scrolled away), so it
-wasn't repeated. If it didn't take, repeat it with `click real`.
-
-**Chrome shows "Aw, Snap!" (error code 5) after a click.** Versions 0.9.0 to 1.0.0-rc.1
-sent background clicks with an event field that crashes Chrome's page renderer, mostly on
-clicks that rebuild the page. Update; on those versions, turn off **Clicks and scrolls in
-the background** in the menu bar panel's settings, or use `click real`.
+wasn't repeated. If it didn't take, repeat it with `click real <el>`.
 
 **An app's menu bar extra isn't listed.** When the menu bar is full, macOS 27 hides the newest
 extras behind its « button. `menus` and `menu` show them, reach the one you asked for, and
@@ -117,12 +113,12 @@ often saves only when editing ends: send `key tab` or `key return` after `set` o
 
 **"… is on another display, where macOS doesn't show that part of the window".** The
 window spans two displays, and macOS draws it only on the one holding most of it. Move it
-onto one display (`window move`) and try again.
+onto one display (`window move <x>,<y>`) and try again.
 
 **"… is on another Space (desktop) that isn't showing".** Reading, accessibility actions,
 screenshots and clicks, scrolls and keys in the background reach a window on another
 desktop (an `otherSpace` notice says so), but the real mouse and keyboard don't, so steps
-that need them (drags, hovers, `click real`) fail with this message. It also comes when the
+that need them (drags, hovers, `click real <el>`) fail with this message. It also comes when the
 harness can't reach the window there at all: it gets an app's main or focused window, or a
 window read before it moved, but not a background window nothing has read. Switch to that
 desktop, or write `launch activate`, which takes you there.
@@ -151,9 +147,8 @@ stayed hidden, quit the app and launch it again with
 `launch arg=--force-renderer-accessibility`. `launch` adds that flag itself to
 Chrome and other Chromium browsers that it starts.
 
-**Chrome's toolbar and tabs show up but not the page.** Up to 1.1.0, the harness said it
-had switched Chrome's tree on when only the toolbar's part had appeared. It now checks the
-page and switches it on, or says with `treeHidden` that the page has shown nothing for two
+**Chrome's toolbar and tabs show up but not the page.** Otto switches the page's part on
+when it is missing, or says with `treeHidden` that the page has shown nothing for two
 seconds: a blank page, one still loading, or one Chrome hasn't given yet. Look again in a
 moment. If it lasts, ticking the boxes in chrome://accessibility helps until Chrome restarts.
 
@@ -177,11 +172,6 @@ that were running when it started. Boot with the line `device boot`; if Device H
 already open with other simulators running, quit it yourself once they can be shut down,
 then boot again. Never quit Device Hub while an agent is using a simulator: it shuts them
 all down.
-
-**Device Hub fills up with windows showing the same simulator.** Up to 1.0.0, a command
-on a screen whose elements run past its edges (a row of cards, a long page) opened a new
-Device Hub window each time. Upgrade, then close all but the newest of those windows; the
-harness opens another itself if it needs one.
 
 **`device button home` says the screen didn't change.** Device Hub didn't pass the press on,
 which happens on a heavily loaded Mac. Try again once the load drops.

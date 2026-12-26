@@ -8,17 +8,18 @@ are all welcome.
 Open an issue with the bug template. The most useful thing you can attach is the
 file `otto doctor --report` writes: the versions, permissions, pairing,
 policy, recent errors and what the agent asked for lately, with no typed text,
-screenshots or window titles (`--include-titles` keeps titles). If an agent did something odd, `otto journal` lists its
-sessions and `otto journal <session>` what it asked for (typed text is
-never recorded). Check screenshots and journal entries for personal data before
+screenshots or window titles (`--include-titles` keeps titles). If an agent did
+something odd, `otto journal` lists its sessions and `otto journal <session>`
+what it asked for (typed text is never recorded). Check screenshots and journal entries for personal data before
 you attach them.
 
 Security problems go through [SECURITY.md](SECURITY.md) instead, not public issues.
 
 ## Building
 
-You need macOS 15 or later, Xcode 16 or later, and an Apple Development signing
-identity (a free Apple account is enough).
+You need macOS 15 or later, Xcode 26 or later, and an Apple Development signing
+identity (a free Apple account is enough). On Linux you need Swift 6.2 or later
+and the libraries in the [Linux guide](docs/linux.md#from-a-checkout).
 
 ```bash
 swift build && swift test              # build and run the unit tests
@@ -39,16 +40,18 @@ and journal, so both can be installed at once. Releases are built with
 | `Sources/HarnessMac` | The helper's macOS side: accessibility, capture, input, windows, menus, apps, simulators, process inspection. Builds on macOS only |
 | `Sources/HarnessHelperCore` | The helper's state, shared by both helpers: sessions and stops, pairing, settings, the request observer. Builds on macOS and Linux |
 | `Sources/HarnessImaging` | PNG reading and writing, scaling, cropping and the label and grid markup, in Swift with zlib (`Sources/CZlib`). Builds on Linux only for now |
-| `Sources/HarnessLinux` | The helper's Linux side, growing as Linux support is built: process inspection, and screenshots and text recognition (Tesseract) for Android. Builds on Linux only |
-| `Sources/HarnessLinuxHelper` | The headless Linux helper (`otto-helper`): Android targets, pairing through desktop notifications, `doctor`. Builds on Linux only |
-| `Sources/HarnessClient` | Finds, starts and talks to the helper; text rendering; the MCP server |
+| `Sources/HarnessLinux` | The helper's Linux side: apps through AT-SPI, the desktops' compositors and portals, input, screenshots, recording, process inspection. Builds on Linux only |
+| `Sources/HarnessDBus`, `Sources/HarnessWayland` | The D-Bus and Wayland clients the Linux side uses, in Swift. Build on Linux only |
+| `Sources/HarnessLinuxHelper` | The Linux helper (`otto-helper`): its tray icon and the notifications that ask to pair an agent. Builds on Linux only |
+| `Sources/HarnessTower` | The Control Tower panel on Linux (`otto-tower`), with GTK 4 and libadwaita |
+| `Sources/HarnessClient` | Finds, starts and talks to the helper; the lines, the MCP server and flows |
 | `Sources/macos-harness` | The CLI (the `otto` command) |
 | `Sources/MacosHarnessHelper` | The menu bar helper app |
 | `Sources/HarnessFixture` | A small app with predictable state for the harness's own tests |
 | `fixtures/ios` | The same for iOS: an Xcode project the iOS flows build and run on a simulator |
 | `fixtures/android` | The same for Android: a plain-Java app `scripts/build-android-fixture.sh` builds without Gradle |
 | `skills/otto` | The agent skill `setup pi` installs |
-| `packaging/` | The Homebrew cask template |
+| `packaging/` | The Homebrew cask and formula templates, and the Linux packages |
 | `docs/` | The user guides; `docs/reference` is generated |
 | `knowledge/` | Project knowledge in [Open Knowledge Format](knowledge/references/okf-spec.md); start at [knowledge/index.md](knowledge/index.md) |
 
@@ -71,8 +74,10 @@ Flows that delete or close things must only touch what they created.
 ## Documentation
 
 The guides are in [`docs/`](docs/README.md). The reference in `docs/reference` is generated from
-`--help`, the tools and the line `help`: after changing a command, an option or a line, run `python3 scripts/gen_reference.py`. CI fails when the
-reference is out of date. Names agents and scripts rely on change only as the
+`--help`, the tools and the line `help`: after changing a command, an option or a line, run
+`python3 scripts/gen_reference.py`. `python3 scripts/check_examples.py` reads every command, line
+and flow the guides show with the built `otto`, without running them. CI fails when the reference
+is out of date or an example can't be read. Names agents and scripts rely on change only as the
 [interface contract](knowledge/design/interface-contract.md) allows.
 
 ## Code style

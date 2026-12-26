@@ -30,15 +30,17 @@ otto see -a Notes                    # a picture, saved to the file it prints
 
 ## The lines
 
-```
-look [<el>]              find <text>              read <el>, read page     see [<el>]
-press <el>               set <el> <value>         select <el> [<option>]   focus <el>
-type <text>              key cmd+s                paste <text>             choose-file <path>
-scroll-to <el>           click [twice|right] <el> hover <el>               drag <el> to <el>
-scroll <el> down         swipe <el> up            long-press <el>          menu File > Save
-menus [<path>]           windows                  window activate          tabs, tab <el>, close-tab <el>
-wait [gone] <text>       expect <el> <state>      launch [<file or url>]   quit
-clipboard                record start, stop       build [<scheme>] [run]   device boot, install …
+```lines
+look [<el>]         find <text>            read <el>                 see [<el>]
+read page           press <el>             set <el> <value>          select <el> [<option>]
+focus <el>          type <text>            key cmd+s                 paste <text>
+choose-file <path>  scroll-to <el>         click [twice|right] <el>  hover <el>
+drag <el> to <el>   scroll <el> down       swipe <el> up             long-press <el>
+menu File > Save    menus [<path>]         windows                   window activate
+tabs                tab <el>               close-tab <el>            reload
+wait [gone] <text>  expect <el> <state>    launch [<file or url>]    quit
+clipboard           record start [<file>]  record stop               build [<scheme>] [run]
+device boot         device install <path>  help [<command>]
 ```
 
 `otto do 'help'` says what each does, and `otto do 'help set'` everything about one. Lines that
@@ -54,7 +56,9 @@ read wait for the window to settle first, so no pauses are needed.
 
 ## When it can't
 
-- **The user stopped you** (error 1004): stop, and ask them to resume. Never restart Otto to get
+The numbers are the codes `--json` gives with an error.
+
+- **The user stopped you** (1004): stop, and ask them to resume. Never restart Otto to get
   around it.
 - **The policy blocks an app or makes it read-only** (1005): tell the user; don't look for another way.
 - **A window is in use by another agent** (1006): work in another, or try again when it is quiet.

@@ -37,8 +37,9 @@ around them and no Screen Recording permission needed.
 
 ## The `device` line
 
-`device list|boot|shutdown|install|uninstall|launch|quit|open|button|permission|location|appearance|rotate|status-bar|push|pasteboard`
-works on the device named as the app; `otto do 'help device'` says what each takes. For example,
+`device` works on the device named as the app: `list`, `boot`, `shutdown`, `install`, `uninstall`,
+`launch`, `quit`, `open`, `button`, `permission`, `location`, `appearance`, `rotate`, `status-bar`,
+`push` and `pasteboard`. `otto do 'help device'` says what each takes. For example,
 `device status-bar time=9:41 battery=100` gives clean pictures, and `device permission grant
 photos <bundle ID>` skips a permission prompt. `device list` needs no app. Creating, erasing and
 deleting simulators stays with you (`xcrun simctl`).

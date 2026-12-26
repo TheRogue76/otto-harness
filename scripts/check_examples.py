@@ -8,7 +8,8 @@ AGENTS.md and the skill:
 - each `otto` command in a ```bash block or in the text, which the hidden command `otto parse`
   reads, with the lines a `do` is given;
 - each line in the text (`press "Save"`) and in a ```lines block;
-- each flow, or list of steps, in a ```yaml block, which `otto flow check` reads.
+- each flow, or list of steps, in a ```yaml block, and each step in the text (`- press "Save"`),
+  which `otto flow check` reads.
 
 A placeholder such as <pid> or <el> stands for something, what is in square brackets is tried both
 ways, and a command the text only names, such as `otto see`, has to be one there is. Old commands belong in the first column of a table under a heading `2.x`, which is left
@@ -41,7 +42,7 @@ STANDS_FOR = {
     "el": '"Save"', "n": "2", "seconds": "2", "dir": "down", "x": "10", "y": "20", "w": "900", "h": "600",
     "url": "https://example.com", "file or url": "https://example.com", "file or address": "https://example.com",
     "path": "/tmp/example", "file": "/tmp/example.mov", "state": "on", 'state or "text"': "on", "keys": "cmd+s",
-    "agent": "claude", "latitude": "37.33", "longitude": "-122.03",
+    "agent": "claude", "command": "press", "verb": "press", "latitude": "37.33", "longitude": "-122.03",
 }
 
 
@@ -92,12 +93,9 @@ def shell_commands(block):
                 words.append(word)
 
 
-def asked(words):
-    """The words of a command as the text gives them: one that is only named asks for its help, and
-    an ellipsis is left out."""
-    if all(re.fullmatch(r"[a-z-]+", word) for word in words):
-        return [*words, "--help"]
-    return [word for word in words if word != "…"]
+def named(words):
+    """Whether the text only names a command, as in `otto see`, and gives nothing with it."""
+    return all(re.fullmatch(r"[a-z][a-z-]*", word) for word in words)
 
 
 def is_flow(block):
@@ -113,7 +111,7 @@ def flow(block):
 
 
 def examples(text, verbs):
-    """The examples in `text`: `command` with its words, `line` or `flow` with its text."""
+    """The examples in `text`: `command` or `name` with its words, `line` or `flow` with its text."""
     text = without_old_columns(text)
     for match in FENCE.finditer(text):
         language, block = match[2], re.sub("^" + match[1], "", match[3], flags=re.MULTILINE)
@@ -128,7 +126,9 @@ def examples(text, verbs):
         code = " ".join(match[1].split()).replace("\\|", "|")
         first, _, rest = code.partition(" ")
         if first in COMMANDS and rest:
-            yield from (("command", asked(words)) for words in shell_commands(code))
+            yield from (("name" if named(words) else "command", words) for words in shell_commands(code))
+        elif first == "-" and rest:
+            yield "flow", flow(filled(code))
         elif first in verbs and rest:
             yield from (("line", form) for form in forms(filled(code)))
 
@@ -154,11 +154,16 @@ def problem(cli, kind, example):
         code, output = run(cli, "parse", "do", "-a", "Example", "--", example)
     else:
         code, output = run(cli, "parse", *example)
-    return None if code == 0 else output.split("\n")[0]
+    if code == 0 or (kind == "name" and output.startswith("Error: Missing expected argument")):
+        return None
+    return output.split("\n")[0]
 
 
 def shown(kind, example):
-    return shlex.join(["otto", *example]) if kind == "command" else example
+    """An example on one line: a command as it is typed, and a flow by its last step."""
+    if kind in ("command", "name"):
+        return shlex.join(["otto", *example])
+    return example.strip().split("\n")[-1].strip()
 
 
 def main():

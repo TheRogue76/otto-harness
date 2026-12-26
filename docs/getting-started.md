@@ -126,7 +126,7 @@ its role when two share a label (`button "Save"`), by its identifier (`#save`), 
 
 An action answers as soon as its own outcome is known. Whatever reads the window next (`look`,
 `find`, `read`, `see`, `expect`) first waits for it to settle, also in a command of its own, so
-`otto do … 'press "Next"'` and then `otto look …` shows the page after the press.
+`otto do -a Notes 'press "Next"'` and then `otto look -a Notes` shows the page after the press.
 
 `-w` names a window by its ID or part of its title, and `--json` gives a result for each line.
 The code is 0 when every line ran, 1 when one failed and 64 when one couldn't be read.
@@ -138,7 +138,7 @@ The code is 0 when every line ran, 1 when one failed and 64 when one couldn't be
 | Look | `look`, `find <text>`, `read <el>` (a list or table to its end), `read page`, `see`, `menus`, `windows`, `tabs` (with the window's profile when the browser names it), `clipboard` |
 | Act on an element | `press`, `select <el> [<option>]`, `set <el> <value>`, `focus`, `type`, `key`, `paste`, `choose-file`, `scroll-to` |
 | Choose from a menu | `menu File > Save`; `menu extras > <name>` for an icon on the right of the menu bar |
-| Use the pointer | `click` (`twice`, `right`, `real`), `hover`, `drag … to …`, `scroll`, `swipe`, `long-press` |
+| Use the pointer | `click` (`twice`, `right`, `real`), `hover`, `drag <el> to <el>`, `scroll`, `swipe`, `long-press` |
 | Wait and check | `wait <text>`, `wait gone <text>`, `wait` alone until the window is still, `expect <el> <state or "text">` |
 | Manage windows and tabs | `window activate`, `move`, `resize`, `minimize`, `close` and more; `tab`, `close-tab`, `reload` |
 | Start and end an app | `launch [<file or address>]`, `quit` |

@@ -95,7 +95,7 @@ there.
 
 Accessibility actions and background clicks and scrolls don't move your cursor or change
 the front app, so a job using them doesn't interrupt you. Some steps need the real mouse
-and keyboard, such as drags, hovers, `click real`, and clicks the background route can't send
+and keyboard, such as drags, hovers, `click real <el>`, and clicks the background route can't send
 (text fields in some apps, sheets). These wait until
 you've stopped using the mouse and keyboard, bring the app forward briefly, then give the
 front back.
