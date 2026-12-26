@@ -282,6 +282,74 @@ to the action and how it was sent; the text output prints both in place of
 the old "No visible change" line. Elements scrolled out of view aren't
 compared, so a press that changed one reads as `noChange`.
 
+What the action itself was for is checked first; see the next section.
+
+# Checking the action's own result
+
+Accessibility calls report success for things that didn't happen, so three
+actions are checked before their effect is judged. A check that fails is an
+error (1003), not a quiet `noChange`. The Mac helper does this; simulators,
+Android and Linux are as before.
+
+- **`set-value` reads the value back.** Chrome 157 answers success to a set
+  on a checkbox, a slider, a `<select>` and a combobox built from divs, and
+  changes nothing; so does a number field whose page puts its own value
+  back. The value is read every 10 ms (40 ms after the first 200) until it
+  is what was asked, for up to a second: a Chrome text field shows the new
+  value 10 to 12 ms after the set, and only a set that fails waits the
+  second. What was asked matches ignoring surrounding whitespace, the kind
+  of line break and how a number is written (`0.8` for `0.80`, but not `12`
+  for `0012`, which may be a code), and is then `confirmed` even when it
+  was there before. A value that stayed, or was emptied, fails with what the
+  element holds and what to try. One that became something else, as when a
+  page formats a phone number, is `confirmed` and the result says what it
+  holds now. The value is read once more after the window settles, because a
+  page can take a value and put its own back a moment later; that isn't an
+  error, since a field that empties itself after taking its text (a tag
+  field) did its work, but the result says so and the window's changes
+  decide the effect. Password fields and values that can't be read are
+  judged by the window alone.
+- **A web number field is set with text.** Chrome shows
+  `<input type=number>` as an `AXIncrementor`, and a number sent to it
+  emptied the field, reporting success. It takes text, so an incrementor
+  whose `AXSelectedText` can be set gets text, and other steppers and
+  sliders a number.
+- **A ref's element must still be in a window.** A re-rendered or hidden
+  element in Chrome and a re-rendered one in Safari stop answering at once,
+  which the check that a ref still exists catches. Two others still give
+  their role, enabled state and actions: everything in a Chrome tab that
+  isn't showing, and the contents of a sheet for a moment after it closed. A
+  press on the first did what it does, unseen, and read as confirmed.
+  Neither has an `AXWindow` any more. Menu items have none either while
+  they work, so when it's missing the parents are followed up: a chain that
+  ends below a window, sheet, menu bar or the application means the element
+  is gone, unless it has the app's keyboard focus (a field like the ones
+  behind the `outsideTree` notice). `AXWindow` takes 0.05 to 0.25 ms, once
+  1 ms in Safari; the parents, only read when it's missing, 0.2 to 0.6 ms.
+  Reading a ref in a hidden tab (`read`) still works. Not caught: Safari
+  keeps the window of an element hidden with `display: none` and its press
+  still runs the page's handler. Its parent no longer lists it, but apps
+  whose parents and children disagree are common, so that isn't checked.
+- **`window activate` is checked on every route.** The app must be
+  frontmost with the window as its main or focused one, looked at every
+  50 ms for 0.5 s; if it isn't, the app is activated through
+  `NSRunningApplication`, the window raised and focused again and looked at
+  for 1.5 s more, and then the call fails saying what is in front. Main
+  counts as well as focused because a sheet or panel can hold the focus. A
+  window that comes forward passes the first look, so it costs nothing.
+
+The other `window` actions carry an effect too, read from the window 300 ms
+later: where it is, its size, minimized, full screen or gone.
+
+What an element holds is left out of the journal: the failure message ends
+with it, and the journal keeps the message up to there.
+
+`steps` and flows show the effect of each step: `✓` when it was seen, `→`
+when the step was delivered with nothing seen, saying whether nothing
+changed or it can't be told, and `✗` for a failure. Only `✗` fails a flow.
+For a helper that gives no effect (Android, Linux) a result that lists a
+change counts as seen and one that doesn't as can't be told.
+
 # Focus and the user
 
 - `menu-select` and `window activate` bring the app to the front (menu items
@@ -293,8 +361,9 @@ compared, so a press that changed one reads as `noChange`.
   carries a `userTyped` notice.
 - `launch` doesn't activate unless asked.
 - `window activate` raises with `AXRaise`; when the window doesn't support
-  it, it makes the window main and focused instead and succeeds with a
-  `raisedByFocus` notice once the app is frontmost with that window focused
+  it, it makes the window main and focused instead and adds a
+  `raisedByFocus` notice. Either way it succeeds only once the window is in
+  front (see Checking the action's own result)
   ([#6](https://github.com/TheRogue76/macos-harness/issues/6)).
 
 # Real input guard rails

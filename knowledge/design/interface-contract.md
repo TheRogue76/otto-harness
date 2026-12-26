@@ -90,7 +90,18 @@ How an action reached the app.
 ## effect
 
 Whether the action's result was seen ([actions](/design/actions.md)):
-`confirmed`, `noChange`, `unverifiable`.
+
+| Value | Meaning |
+| --- | --- |
+| `confirmed` | The window changed, or the action's own result was read back: the value a `set-value` left, the window a `window` action was for |
+| `noChange` | It was delivered and nothing changed |
+| `unverifiable` | It was delivered and may have worked without anything to see |
+
+An action whose own result turns out not to be there (a value that didn't
+take, a window that didn't come forward) is an error with code 1003, not
+`noChange`. In the JSON of `steps` and `flow run`, an action step that was
+delivered has `status` `passed` and the action's `effect`; other steps have
+no `effect`.
 
 ## Change kinds
 
