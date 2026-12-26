@@ -40,7 +40,10 @@ extension LinuxDesktop {
             performed = "focused \(name), which had the focus already"
         case .focus:
             let asked = (try? await element.focus()) != nil
-            if await element.isFocused(within: asked ? .milliseconds(300) : .zero) {
+            if asked, takesFocusUnseen(item, in: place) {
+                setOutcome = .took
+                performed = "focused \(name), which shows it once its window is in front"
+            } else if await element.isFocused(within: asked ? .milliseconds(300) : .zero) {
                 setOutcome = .took
                 performed = "focused \(name)"
             } else if !context.backgroundOnly, await Compositors.current() != nil, place.placed != nil, let frame = target.frame {
@@ -129,6 +132,13 @@ extension LinuxDesktop {
         }
         judge(&result, step: .element(params.action), compared: isCompared, outcome: setOutcome)
         return result
+    }
+
+    /// Whether an element that was asked to take the focus has it without saying so, as those of a
+    /// Firefox behind another window do.
+    static func takesFocusUnseen(_ item: ATSPIItem, in place: Place) -> Bool {
+        guard item.states.contains(.focusable), place.placed?.focused == false, let pid = place.app.pid else { return false }
+        return LinuxBrowser.engine(of: pid) == .gecko
     }
 
     /// Sets a result's effect and suggestion once its wait has ended. `compared` says whether the
