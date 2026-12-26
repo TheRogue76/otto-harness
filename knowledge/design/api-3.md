@@ -293,10 +293,12 @@ They are fixed in 3.0 and not in a 2.4.1, by the owner's decision.
 
 # Order of the work
 
-Each step is one pull request, checked on the Mac (unit tests, the
-fixture, app, Mac and Catalyst flows, `flows/ios` on a test simulator,
-`flows/android` when Android code changed) and green in CI before the
-next begins. Where a step changes the helper, the Linux session writes
+Each step is one pull request on top of the one before, checked on
+the Mac as it is built (unit tests, the fixture, app, Mac and Catalyst
+flows, `flows/ios` on a test simulator, `flows/android` when Android
+code changed). The next step starts without waiting for a merge, and
+the whole stack merges in one go when every layer is green, so CI
+isn't rerun for a rebase after each merge. Where a step changes the helper, the Linux session writes
 the Linux helper's half on the same pull request and checks it there.
 
 1. **Truthful outcomes.** An action's own result is checked before its

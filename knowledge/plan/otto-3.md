@@ -131,9 +131,12 @@ named browser profile.
 ## Who does what
 
 - An Opus agent writes the code on the development Mac; a second
-  session there tests and merges. A pull request that has passed the
-  Mac's checks, the iOS flows included, and is green in CI merges
-  without asking.
+  session there tests and merges, without asking once the Mac's checks,
+  the iOS flows included, and CI are green.
+- **The steps are a stack of pull requests, each on top of the one
+  before, and the whole stack merges in one go** when every layer is
+  ready, so CI isn't spent on a rebase after every merge. Each layer is
+  still checked on the Mac as it is built.
 - The Linux session is told when a change affects it and checks it
   there, and writes the Linux helper's half of a change on the same
   pull request. It is left alone otherwise.
