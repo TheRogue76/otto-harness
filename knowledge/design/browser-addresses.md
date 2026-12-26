@@ -201,6 +201,17 @@ the browsers take](/research/browser-addresses-on-linux.md).
   window that is named is refused; a private window's `open` lands in an
   ordinary one, which the reply says. It also works in a Chrome without an
   accessibility tree, where the reply can give only the window's title.
+- **The front in KDE.** KWin gives a browser the front up to a moment after it
+  was handed an address, where Sway and GNOME leave it. `FrontWindow` notes the
+  window that had it, waits up to 0.6 s for KWin's switch and brings that window
+  forward again before the reply, for `launch <url>` and `go` in Firefox as
+  well. Later would take
+  the front from the agent's next line. Otto's own marker, which KWin gives the
+  focus for an instant when it comes up, doesn't count as that window. 37 of 40
+  lines ended with the user's window in front; the browser shows in between.
+  Otto's driving panel sometimes keeps KWin's focus for seconds, though (seen in
+  3 of 32 actions, cause unknown); the window before it isn't known then, and the
+  browser stays in front, which is probably what the other three were.
 - **`go` in Firefox** sets the bar and presses the row below it that return
   would take, in the background. The row must load just the address asked for:
   its address is compared, and one without an address counts only with a
@@ -214,7 +225,15 @@ the browsers take](/research/browser-addresses-on-linux.md).
   `open`, for an agent kept to the background, where the desktop hasn't allowed
   real input, and in a Chrome without a tree, where the bar can't be checked.
 - **What came of it** is told as on the Mac. Firefox gives its own error page
-  the address asked for, so it is known by what the page is made of.
+  the address asked for, so it is known by what the page is made of together
+  with what the site button in the toolbar says: a website can copy the first,
+  not the second.
+- **Whose tab it is.** The tab that shows when the line replies is the one the
+  session left. One that comes up while the window still settles is someone
+  else's, so the next `go` without a tab doesn't replace it. After other
+  actions, such as a press on a link that opens a tab, the tab showing once the
+  window is still counts: whether the press or the user brought it up in that
+  moment can't be told.
 
 10 each in Sway with another window in front (Chrome 159, Firefox 161):[^linux]
 

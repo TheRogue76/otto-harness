@@ -43,6 +43,7 @@ struct LinuxOpening {
         var result = LaunchMethod.Result(app: ref, windows: (try? await LinuxApps.windows(of: ref)) ?? windows, alreadyRunning: true, milliseconds: 0)
         result.notices = [await opened(in: landing.window)] + [landing.others].compactMap(\.self)
         if let window = landing.window { await remember(window) }
+        await landing.front?.takeBackWhenTaken()
         return result
     }
 
@@ -74,6 +75,8 @@ struct LinuxOpening {
         var before: [LaunchWindow]
         /// The window it will use, which is claimed; nil when that can't be told.
         var place: LaunchWindow?
+        /// The window of another app that is in front.
+        var front: FrontWindow?
     }
 
     /// Chooses and claims the window `browser` opens its next tab in, which must be the one `named`
@@ -81,7 +84,7 @@ struct LinuxOpening {
     func aim(at named: UInt32?, in browser: LinuxBrowser) async throws -> Aim {
         let before = try await openWindows(whenActive: named, in: browser)
         let place = try await claim(LaunchWindow.choose(among: before, named: named, of: ref))
-        return Aim(before: place == nil ? await countingTabs(before) : before, place: place)
+        return Aim(before: place == nil ? await countingTabs(before) : before, place: place, front: await FrontWindow(besides: ref.pid))
     }
 
     /// Has `browser` open `items`; the launch of a copy of its own when the one that ran has quit
@@ -100,6 +103,8 @@ struct LinuxOpening {
         var window: LaunchWindow?
         /// What to say when another session works in that window.
         var others: Notice?
+        /// The window that had the front, while the browser hasn't taken it.
+        var front: FrontWindow?
     }
 
     /// Finds the window that a tab went in after `aim`, looking every `interval` or until `isIn` says
@@ -115,8 +120,9 @@ struct LinuxOpening {
             }
         }
         var others: Notice?
+        let isBack = await aim.front?.takeBack() == true
         if let landed, landed.id != aim.place?.id { others = try await claim(landedIn: landed) }
-        return Landing(window: landed, others: others)
+        return Landing(window: landed, others: others, front: isBack ? nil : aim.front)
     }
 
     /// Asks the app, which has no window, to open one and waits for it.

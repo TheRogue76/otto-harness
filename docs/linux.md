@@ -82,7 +82,8 @@ Some things differ from the Mac:
   given any.
 - **`go` and `open`** work in Firefox and in Chrome and the browsers made from its source.
   `open` stays in the background in both, and opens the tab in the window you used last. `go`
-  stays in the background in Firefox. In Chrome it takes the real keyboard for about a second
+  stays in the background in Firefox. (On KDE the browser may come forward for a moment, and your
+  window then gets the front back.) In Chrome it takes the real keyboard for about a second
   and brings the window forward, so it needs the permission for input on GNOME and KDE, isn't
   available to an agent kept to the background, and needs a Chrome that shows its accessibility
   tree. Use `open` there instead.

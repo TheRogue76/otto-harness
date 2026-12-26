@@ -61,10 +61,12 @@ extension LinuxDesktop {
         var window = known?.window ?? BrowserWindow(place.window.path, of: app, engine: engine, on: connection)
         window.isOutOfSight = place.placed?.visible == false
         guard await window.state() != nil, window.hasTree else {
+            await landing.front?.takeBackWhenTaken()
             return await openedUnseen(address, before: aim.before.first { $0.id == landed.id }?.title, window: window, place: place, notices: notices)
         }
         var line = AddressLine(verdict: TabVerdict(asked: address, isNewTab: true, before: known?.state ?? BrowserState()), window: window, place: place, context: context, via: "command")
         line.sent = sent
+        line.front = landing.front
         return try await line.outcome(notices)
     }
 
@@ -108,6 +110,7 @@ extension LinuxDesktop {
         var line = AddressLine(verdict: TabVerdict(asked: address, isNewTab: false, before: begun), window: window, place: place, context: context, via: "at-spi")
         try await line.check(begun)
         beginWait(context.early?.wait, in: place)
+        if engine == .gecko, let pid = app.pid { line.front = await FrontWindow(besides: pid) }
         if let tab = params.tab { try await line.show(tab) }
         try await line.send()
         return try await line.outcome(place.notices)
@@ -134,6 +137,8 @@ struct AddressLine {
     var via: String
     /// When the address was sent.
     var sent = ContinuousClock.now
+    /// The window that had the front, when the browser may take it by itself.
+    var front: FrontWindow?
     /// The tab named, when one was.
     private var named: UINode?
     /// The tab the address went to, once a reply has told of it.
@@ -416,6 +421,8 @@ struct AddressLine {
                 if let dialog { said.append(await shown(dialog)) }
                 let result = result(page, notices: notices + said)
                 await remember(state)
+                await front?.takeBackWhenTaken()
+                front = nil
                 context.early?.reply(result)
                 guard page.state == .loading, !isLoading, let wait, !wait.isCut else {
                     return await settled(result, besides: known, saw: dialog, page)
