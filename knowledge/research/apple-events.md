@@ -22,9 +22,10 @@ sources:
 
 Agents' feedback asked for things `tabs` can't do: open a tab, go to an
 address, close a tab. Through accessibility a browser's address bar
-takes a value but doesn't navigate (seen again on 2.4.0 with Chrome
-159: setting or typing the address through accessibility does nothing,
-and only a paste and Return in the key window does). Apple Events, what
+takes a value but doesn't navigate by itself. It was thought that only a
+paste and Return in the key window did; a value that is set and then a
+background Return does too, without the front, see
+[address bars in the background](/research/address-bars-in-the-background.md). Apple Events, what
 AppleScript sends, have verbs for all of it.
 
 The questions: how much trouble is the entitlement, what do Apple

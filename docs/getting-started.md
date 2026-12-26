@@ -155,7 +155,7 @@ The code is 0 when every line ran, 1 when one failed and 64 when one couldn't be
 
 | To | Lines of `do` |
 |---|---|
-| Look | `look`, `find <text>`, `read <el>` (a list or table to its end), `read page`, `see`, `menus`, `windows`, `tabs`, `clipboard` |
+| Look | `look`, `find <text>`, `read <el>` (a list or table to its end), `read page`, `see`, `menus`, `windows`, `tabs` (with the window's profile when the browser names it), `clipboard` |
 | Act on an element | `press`, `select <el> [<option>]`, `set <el> <value>`, `focus`, `type`, `key`, `paste`, `choose-file`, `scroll-to` |
 | Choose from a menu | `menu File > Save`; `menu extras > <name>` for an icon on the right of the menu bar |
 | Use the pointer | `click` (`twice`, `right`, `real`), `hover`, `drag … to …`, `scroll`, `swipe`, `long-press` |

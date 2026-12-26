@@ -102,6 +102,13 @@ so acting in a Mac window claims it for the session:
   same way: `act`, `pointer`, and the `sim` and `android` commands that
   change it (install, launch, buttons, settings, boot and shut down; not
   `list`).
+- **Launching with a file or an address** (3.0). A browser opens it in the
+  window that was used last, whoever works there. So `launch` picks the window
+  first and claims it: the one named; else one this session works in; else the
+  one the browser would take, unless another session works there; else another
+  that is free. When every window is another session's it waits and refuses
+  like an action. The window that was used last before is made that again
+  afterwards.
 - **Menus.** `menu-select` claims the app's focused window, since a menu
   item acts on it, and is refused like a keystroke when another session
   holds that window.

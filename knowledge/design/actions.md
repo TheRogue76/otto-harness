@@ -765,7 +765,21 @@ which one a dialog belongs to. Firefox's own file dialog is untried.
   testing.[^acceptance]
 - If the user types anyway while an agent has the app in front, the result
   carries a `userTyped` notice.
-- `launch` doesn't activate unless asked.
+- `launch` doesn't activate unless asked. Some apps come forward by themselves
+  all the same: a new Chrome activates itself about 300 ms after it starts,
+  with `activates` off, launched hidden or with `--no-startup-window` alike,
+  so it can't be prevented. While a launch lasts the helper watches the front
+  every 25 ms and gives it back to the app that had it, which took 25 to 50 ms
+  for Chrome; not when the user has clicked meanwhile, since that may have
+  brought the app forward (3.0).
+- **Keys for one window while the user works in another of the same app**
+  (3.0). Background keys go to the app's focused window, so keys for a named
+  window make that the focused one first. When the app is in front with
+  another of its windows focused and the user touched the mouse or keyboard in
+  the last minute, that would take the window away from under them. The helper
+  waits for a pause of 1.5 s, up to 8 s, and refuses if there is none;
+  otherwise it sends the keys, gives the user's window its keys back when the
+  action ends, and says so with `userInWindow`. `choose-file` does the same.
 - `window activate` raises with `AXRaise`; when the window doesn't support
   it, it makes the window main and focused instead and adds a
   `raisedByFocus` notice. Either way it succeeds only once the window is in
@@ -905,6 +919,12 @@ hidden behind an item. `press` on one picks it. Commands run after the menu
 fades out, so settling starts once the menu is gone, and a closing menu
 shows as one change, not one per item.[^m3]
 
+A `click` on an item of an open menu is done as a `press` (3.0). Sent as a
+click it went to the window the menu is over, which closed the menu and chose
+nothing, and the reply still read as fine: this is how refs from a right-click
+menu failed on the next call. Pressed, they work on later calls too, after a
+look, a picture or more than 30 s with the menu open.
+
 Selectors also look in the app's open menus when nothing in the window
 matches, so `press --role menuitem --text "Mark as done"` picks a context
 menu item without its ref.
@@ -1015,6 +1035,17 @@ the background where the window takes that and otherwise with the real mouse,
 as a click on an off-screen element does. SwiftUI forms take the scroll bar
 or the background wheel, so the mouse is rarely needed.
 
+# Launching a running app
+
+- **With no window** it is asked to open one, for every caller (3.0); an app
+  with a window, or one that is hidden, is left as it is.
+- **While it is closing** it counted as running, and the launch came back with
+  nothing started: `launch` sent 0 to 300 ms into a `quit` did so in five
+  tries of six before this. The helper now remembers what it asked to quit, waits
+  up to 5 s for that to be gone, and starts it afresh; an app that has ended is
+  never taken for a running one though macOS still lists it for a moment.
+  After those 5 s it is probably asking to save, and counts as running.
+
 # Text fields
 
 `set-value` on a text field focuses it first. Written without an editing
@@ -1028,6 +1059,14 @@ a reaction. It is decided when the action answers, and again when the
 window has settled. Inline rename fields
 (Notes, Finder) select their text when editing starts, so typing replaces
 it; don't send ⌘A first, which can end the edit.
+
+A set replaces all of a field's value with plain text, so one that would
+flatten a formatted editor is refused (3.0): a web editor with two or more
+blocks of text, a list, a link, an image or a table in it, or a text view of
+the Mac's own with links, images or a list. The error says what it holds and
+to select what is to be replaced and `type` or `paste` over it. Emptying the
+field (`""`) and an editor with a single plain paragraph are let through. Fonts and
+colours don't count, since a code editor's colouring is made of them.
 
 # Key combinations
 
