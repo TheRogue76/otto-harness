@@ -88,6 +88,19 @@ public enum CommandLineVerbs {
         text.split(whereSeparator: \.isNewline).map(String.init).filter { !$0.allSatisfy(\.isWhitespace) }
     }
 
+    /// Why the first of `lines` that can't be read, or that needs an app when none is given, can't
+    /// run; nil when they all can.
+    public static func problem(in lines: [String], hasApp: Bool) -> String? {
+        for line in lines {
+            switch Lines.parse(line) {
+            case .problem(let message): return "\(line): \(message)"
+            case .command(let command) where command.needsApp && !hasApp: return "\(line): it works in an app's window, and no app is given."
+            case .blank, .command: continue
+            }
+        }
+        return nil
+    }
+
     /// What to say after `answer` to a caller who gave each word as a line of its own, as a shell
     /// does with a line that isn't in quotes; nil when that isn't what went wrong.
     public static func quotingAdvice(for answer: Answer, to lines: [String]) -> String? {

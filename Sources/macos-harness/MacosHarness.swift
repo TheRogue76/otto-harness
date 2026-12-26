@@ -12,19 +12,24 @@ struct MacosHarness: ParsableCommand {
         version: HarnessVersion.string,
         subcommands: [
             Look.self, DoLines.self, See.self, FlowCommand.self, JournalCommand.self, Doctor.self, Setup.self, PermissionsCommand.self, Stop.self,
-            Resume.self, MCP.self, Spike.self,
+            Resume.self, MCP.self, Spike.self, Parse.self,
         ]
     )
 
     /// Runs the command, or explains one the CLI doesn't have.
     static func main() {
-        let names = configuration.subcommands.map { $0.configuration.commandName ?? $0._commandName }
         let arguments = Array(CommandLine.arguments.dropFirst())
-        if let message = UnknownCommand.message(for: arguments, commands: names) {
+        if let message = unknownCommand(in: arguments) {
             Output.error(message)
             Foundation.exit(64)
         }
         main(arguments)
+    }
+
+    /// What to say when `arguments` start with a command the CLI doesn't have; nil when they don't.
+    static func unknownCommand(in arguments: [String]) -> String? {
+        let names = configuration.subcommands.map { $0.configuration.commandName ?? $0._commandName }
+        return UnknownCommand.message(for: arguments, commands: names)
     }
 }
 
