@@ -2,6 +2,7 @@
 
 ## 2026-12-26
 
+* **New**: [Loading an address in a Linux browser without the keyboard](/research/browser-addresses-on-linux.md): what Chrome and Firefox take through AT-SPI and through their own command, with the focus, behind another window and hidden, tried in Sway.
 * **Update**: [Platform quirks](/research/implementation-notes.md): where an app's places start against its window on Wayland, measured for Chrome, Firefox, GTK 3, GTK 4 and Qt in Sway, KWin and GNOME, how the helper finds it out so that real clicks, element pictures and labels are right, and what is still off in GTK 4, in GTK 3's menus and in Chrome's context menus.
 * **Update**: after a review of step 6: [Actions](/design/actions.md) (when borrowed keys go back, the front given back once and to the app that had it last, the user's own input told from Otto's in one place, launching by path and by process ID, what counts as formatting) and [Chromium apps](/design/chromium-and-canvas.md) (which field is the address bar and how it is typed into, windows without tabs, notices that wait for the next call).
 * **New**: [Address bars in the background](/research/address-bars-in-the-background.md): a set address and a background Return load a page in Chrome and Safari without the front, which corrects what [Apple Events](/research/apple-events.md) said.
