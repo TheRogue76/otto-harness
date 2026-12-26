@@ -226,9 +226,12 @@ public enum AppControl {
 
     /// Starts an app, or opens files and addresses with it when it runs, in a window no other session
     /// works in and with the user's app left in front unless asked for the front; one that runs with
-    /// no window is asked to open one, and one that is closing is waited for and started afresh.
+    /// no window is asked to open one, unless `refusal` says why this caller may not act in it, and
+    /// one that is closing is waited for and started afresh.
     @MainActor
-    public static func launch(_ params: LaunchMethod.Params, context: ActionContext = .unattended) async throws -> LaunchMethod.Result {
+    public static func launch(
+        _ params: LaunchMethod.Params, context: ActionContext = .unattended, refusal: @Sendable () async -> RPCError? = { nil }
+    ) async throws -> LaunchMethod.Result {
         if let device = Target.simulatorDevice(in: params.app) {
             throw RPCError(
                 code: RPCErrorCode.invalidParams,
@@ -246,8 +249,8 @@ public enum AppControl {
             LaunchMethod.isURL(item) ? URL(string: item) ?? URL(fileURLWithPath: item) : URL(fileURLWithPath: (item as NSString).expandingTildeInPath)
         }
         let newInstance = params.newInstance == true
-        var running = newInstance ? nil : try? AppResolver.resolve(params.app)
-        if let leaving = running, await Departures.shared.hasLeft(leaving.pid) { running = nil }
+        let found = newInstance ? LaunchTarget() : try await LaunchTarget.find(params.app, context: context)
+        let running = found.running
         let presets = try LaunchArguments.presets(params)
         var notices: [Notice] = []
         if let running, !params.arguments.isEmpty || !params.environment.isEmpty || !presets.isEmpty {
@@ -277,11 +280,12 @@ public enum AppControl {
             )
         }
 
+        if reopening, let refused = await refusal() { throw refused }
         if running == nil, params.window != nil {
             throw RPCError(code: RPCErrorCode.invalidParams, message: "A window to open in only applies when \(params.app) is already running.")
         }
         if let running, !files.isEmpty, let bundle = running.bundleIdentifier {
-            let copies = NSRunningApplication.runningApplications(withBundleIdentifier: bundle).map(\.processIdentifier)
+            let copies = LaunchTarget.copies(of: bundle)
             if copies.count > 1 {
                 throw RPCError(
                     code: RPCErrorCode.failed,
@@ -289,14 +293,16 @@ public enum AppControl {
                 )
             }
         }
-        let runningBundle = running.flatMap { NSRunningApplication(processIdentifier: $0.pid)?.bundleURL }
-        let isBrowser = LaunchWindow.isBrowser(runningBundle)
+        let isBrowser = running != nil && LaunchWindow.isBrowser(found.bundle)
         let front = await FrontKeeper()
         var place: (window: WindowService.Window, before: UInt32?)?
         if let running, !files.isEmpty {
             place = try await LaunchWindow.prepare(running, named: params.window, isBrowser: isBrowser, context: context)
         }
-        guard let url = runningBundle ?? appURL(for: params.app) else {
+        defer {
+            if let running, let before = place?.before { LaunchWindow.giveBack(before, of: running) }
+        }
+        guard let url = found.bundle ?? appURL(for: params.app) else {
             throw RPCError(code: RPCErrorCode.failed, message: "Can't find an app called “\(params.app)”. Give its name as shown in /Applications, its bundle ID, or a path to the .app.")
         }
         let engine = HiddenTrees.detect(bundle: url)
@@ -318,6 +324,7 @@ public enum AppControl {
         var runningBefore: Set<pid_t> = []
         for attempt in 0..<3 where launchedApp == nil {
             if attempt > 0 { try? await Task.sleep(for: .milliseconds(500)) }
+            try await context.throwIfStopped()
             if napStage == .firstStart { runningBefore = Set(NSWorkspace.shared.runningApplications.map(\.processIdentifier)) }
             let outcome = LaunchOutcome()
             Task { @MainActor in
@@ -399,12 +406,11 @@ public enum AppControl {
             }
             try? await Task.sleep(for: .milliseconds(200))
         }
-        if reopening, Departures.isGone(app.pid) { return try await launch(params, context: context) }
+        if reopening, Departures.isGone(app.pid) { return try await launch(params, context: context, refusal: refusal) }
         if running != nil, isBrowser || files.contains(where: { !$0.isFileURL }), let opened = await TabsService.opened(by: app, in: place?.window.info.id) {
             notices.append(opened)
         }
         await BrowserWatch.shared.acted(in: place?.window.info)
-        if let before = place?.before { LaunchWindow.giveBack(before, of: app) }
         return LaunchMethod.Result(
             app: app, windows: windows, alreadyRunning: running != nil,
             milliseconds: Int(Date().timeIntervalSince(started) * 1000), notices: notices.isEmpty ? nil : notices
@@ -537,7 +543,7 @@ public enum AppControl {
                 throw RPCError(code: RPCErrorCode.invalidParams, message: "Say what is to go: a ref, a label in double quotes or an identifier.")
             }
             let (app, window) = try await TargetResolver.resolve(params.target)
-            _ = try await Snapshotter.prepare(window, app: app)
+            try await Snapshotter.ready(window, app: app)
             let isStill = await Settle.untilStill(params.target, limit: .seconds(params.timeout))
             if isStill, !window.isSimulator { await Settle.untilPixelsHoldStill(params.target, limit: .seconds(1)) }
             let now = (try? await TargetResolver.resolve(params.target))?.window.info

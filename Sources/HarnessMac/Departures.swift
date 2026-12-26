@@ -37,12 +37,14 @@ final class Departures: @unchecked Sendable {
     }
 
     /// Returns true once macOS no longer lists the app `pid`, waiting up to `patience` for one that
-    /// has ended or was asked to quit; false when it runs on.
+    /// has ended or was asked to quit; false when it runs on. Throws when the user stops the agent
+    /// of `context` meanwhile.
     @MainActor
-    func hasLeft(_ pid: pid_t, patience: TimeInterval = Departures.patience) async -> Bool {
+    func hasLeft(_ pid: pid_t, patience: TimeInterval = Departures.patience, context: ActionContext) async throws -> Bool {
         guard Self.isGone(pid) || isAsked(pid) else { return false }
         let deadline = Date().addingTimeInterval(patience)
         while Date() < deadline {
+            try await context.throwIfStopped()
             if Self.isGone(pid), !Self.isListed(pid) { return true }
             try? await Task.sleep(for: .milliseconds(50))
         }

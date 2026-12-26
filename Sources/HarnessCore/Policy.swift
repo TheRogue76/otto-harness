@@ -237,6 +237,13 @@ public enum PolicyEnforcer {
         return refusal(access: policy.access(dropNames), appName: dropNames.compactMap { $0 }.first ?? destination, method: request.method)
     }
 
+    /// Why the policy, plus the connection's own restrictions, refuses acting in `app`, for a request
+    /// that turns out to act in it only once it is being handled; nil when it's allowed.
+    public static func refusalToAct(in app: String, store: PolicyStore, restrictions: PolicyRestrictions = .init()) async -> RPCError? {
+        let acting = RPCRequest(id: 0, method: ActMethod.name, params: .object(["app": .string(app)]))
+        return await refusal(for: acting, store: store, restrictions: restrictions)
+    }
+
     /// Whether agents work in the background only, by the policy file or a connection's restrictions.
     public static func isBackgroundOnly(store: PolicyStore, restrictions: PolicyRestrictions) -> Bool {
         if restrictions.backgroundOnly == true { return true }

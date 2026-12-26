@@ -44,7 +44,7 @@ public final class AppHistory: @unchecked Sendable {
 }
 
 public enum AppResolver {
-    /// Finds a running app by pid, bundle ID or name (case-insensitive).
+    /// Finds a running app by pid, bundle ID, name (case-insensitive) or the path of its bundle.
     @MainActor
     public static func resolve(_ query: String) throws -> AppRef {
         let apps = NSWorkspace.shared.runningApplications.filter { !Departures.isGone($0.processIdentifier) }
@@ -56,6 +56,7 @@ public enum AppResolver {
         } else {
             match = apps.first { $0.bundleIdentifier?.lowercased() == needle }
                 ?? apps.first { $0.localizedName?.lowercased() == needle }
+                ?? apps.first { LaunchTarget.isPath(query, of: $0.bundleURL) }
         }
         if let app = match, app.processIdentifier <= 0, app.bundleIdentifier == SimulatorScreens.deviceHubBundleID,
            let hub = SimulatorScreens.runningHub() {

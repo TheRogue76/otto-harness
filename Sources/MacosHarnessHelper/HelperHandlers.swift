@@ -188,7 +188,10 @@ enum HelperHandlers {
             }
         }
         router.register(LaunchMethod.self) { params, context in
-            let launched = try await AppControl.launch(params, context: actionContext(context))
+            let restrictions = context.connection.restrictions
+            let launched = try await AppControl.launch(params, context: actionContext(context)) {
+                await PolicyEnforcer.refusalToAct(in: params.app, store: policy, restrictions: restrictions)
+            }
             AppControl.settle(launched, by: params, owner: context.caller.instanceKey)
             return launched
         }

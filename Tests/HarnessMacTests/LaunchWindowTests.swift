@@ -1,4 +1,6 @@
 import Foundation
+import HarnessCore
+import HarnessProtocol
 import Testing
 @testable import HarnessMac
 
@@ -18,14 +20,51 @@ struct LaunchWindowTests {
         #expect(LaunchWindow.choose(among: [window(1, next: true), window(2, own: true)]) == 2)
         #expect(LaunchWindow.choose(among: [window(1, own: true), window(2, next: true, own: true)]) == 2)
     }
+}
 
-    @Test func theFrontGoesBackOnlyWhenTheAppTookIt() {
-        #expect(FrontKeeper.takesBack(previous: 5, frontmost: 9, launched: 9, clicked: false))
-        #expect(!FrontKeeper.takesBack(previous: 5, frontmost: 9, launched: 9, clicked: true))
-        #expect(!FrontKeeper.takesBack(previous: 5, frontmost: 5, launched: 9, clicked: false))
-        #expect(!FrontKeeper.takesBack(previous: 5, frontmost: 7, launched: 9, clicked: false))
-        #expect(!FrontKeeper.takesBack(previous: 9, frontmost: 9, launched: 9, clicked: false))
-        #expect(!FrontKeeper.takesBack(previous: nil, frontmost: 9, launched: 9, clicked: false))
+struct FrontKeeperTests {
+    private let start = Date(timeIntervalSinceReferenceDate: 1000)
+    private typealias Watch = FrontKeeper.Watch
+
+    @Test func theFrontGoesToTheAppThatHadItLast() {
+        var watch = Watch(last: 5, launched: 9)
+        #expect(watch.look(front: 5, at: start, userActed: false, isTaken: false) == .wait)
+        #expect(watch.look(front: 7, at: start, userActed: false, isTaken: false) == .wait)
+        #expect(watch.look(front: 9, at: start, userActed: false, isTaken: false) == .giveBack(7))
+    }
+
+    @Test func anAppThatComesForwardTwiceIsGivenBackTwiceAndThenLeft() {
+        var watch = Watch(last: 5, launched: 9)
+        #expect(watch.look(front: 9, at: start, userActed: false, isTaken: false) == .giveBack(5))
+        #expect(watch.look(front: 5, at: start.addingTimeInterval(0.1), userActed: false, isTaken: false) == .wait)
+        #expect(watch.look(front: 9, at: start.addingTimeInterval(0.2), userActed: false, isTaken: false) == .giveBack(5))
+        #expect(watch.look(front: 9, at: start.addingTimeInterval(1.2), userActed: false, isTaken: false) == .stop)
+    }
+
+    @Test func aUserWhoDoesSomethingIsLeftAlone() {
+        var watch = Watch(last: 5, launched: 9)
+        #expect(watch.look(front: 9, at: start, userActed: true, isTaken: false) == .stop)
+    }
+
+    @Test func anotherSessionsRealInputKeepsTheFront() {
+        var watch = Watch(last: 5, launched: 9)
+        #expect(watch.look(front: 9, at: start, userActed: false, isTaken: true) == .wait)
+        #expect(watch.look(front: 9, at: start.addingTimeInterval(3), userActed: false, isTaken: false) == .giveBack(5))
+    }
+
+    @Test func anAppThatWasInFrontAlreadyStaysThere() {
+        var watch = Watch(last: 9, launched: 9)
+        #expect(watch.look(front: 9, at: start, userActed: false, isTaken: false) == .stop)
+    }
+}
+
+struct LaunchTargetTests {
+    @Test func aPathMeansTheAppThatRunsFromIt() {
+        let bundle = URL(fileURLWithPath: "/Applications/Plan.app")
+        #expect(LaunchTarget.isPath("/Applications/Plan.app", of: bundle) && LaunchTarget.isPath("/Applications/Plan.app/", of: bundle))
+        #expect(!LaunchTarget.isPath("Plan", of: bundle) && !LaunchTarget.isPath("/Applications/Other.app", of: bundle) && !LaunchTarget.isPath("/x", of: nil))
+        let home = URL(fileURLWithPath: ("~/Applications/Plan.app" as NSString).expandingTildeInPath)
+        #expect(LaunchTarget.isPath("~/Applications/Plan.app", of: home))
     }
 }
 
@@ -44,10 +83,12 @@ struct DeparturesTests {
         try process.run()
         process.waitUntilExit()
         #expect(Departures.isGone(process.processIdentifier) && !Departures.isGone(getpid()))
-        #expect(await Departures().hasLeft(process.processIdentifier))
-        #expect(await !Departures().hasLeft(getpid()))
+        #expect(try await Departures().hasLeft(process.processIdentifier, context: .unattended))
+        #expect(try await !Departures().hasLeft(getpid(), context: .unattended))
         let asked = Departures()
         asked.note(getpid())
-        #expect(await !asked.hasLeft(getpid(), patience: 0.1))
+        #expect(try await !asked.hasLeft(getpid(), patience: 0.1, context: .unattended))
+        let stopped = ActionContext(owner: "a#1", ownerName: "A") { true }
+        await #expect(throws: RPCError.self) { try await asked.hasLeft(getpid(), context: stopped) }
     }
 }
