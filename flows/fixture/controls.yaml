@@ -1,0 +1,80 @@
+name: Fixture controls set, chosen from and answered in the background
+platforms: [macos]
+app: Harness Fixture
+vars:
+  otto: otto-dev
+  files: /tmp/macos-harness-controls
+setup:
+  - shell: "case '${files}' in /tmp/macos-harness-*) rm -rf '${files}' && mkdir -p '${files}' && echo hello > '${files}/my letter.txt';; *) exit 1;; esac"
+  - quit: { app: Harness Fixture, force: true }
+  - launch: { app: Harness Fixture, arguments: [--controls, "--panel-folder=${files}"] }
+  - wait: { id: size-popup }
+steps:
+  - set-value: { id: agree-box, value: "on" }
+  - expect: { id: agree-box, checked: true }
+  - set-value: { id: agree-box, value: "true" }
+  - expect: { id: agree-box, checked: true }
+  - set-value: { id: airplane-switch, value: "on" }
+  - expect: { id: airplane-switch, checked: true }
+  - set-value: { role: radio, text: Green, value: "on" }
+  - expect: { id: color-value, value: "Color is Green" }
+  - set-value: { id: level-slider, value: "70" }
+  - expect: { id: level-value, value: "Level is 70" }
+  - set-value: { id: copies-stepper, value: "4" }
+  - expect: { id: copies-value, value: "Copies are 4" }
+  - set-value: { id: copies-stepper, value: "99" }
+  - expect: { id: copies-value, value: "Copies are 5" }
+  - set-value: { id: size-popup, value: Large }
+  - expect: { id: size-value, value: "Size is Large" }
+  - shell: |
+      PATH="$HOME/.local/bin:$PATH"
+      act() { ${otto} "$@" -a "Harness Fixture" > '${files}/reply' 2>&1; }
+      refuses() { said=$1; shift; ! act "$@" && grep -q "$said" '${files}/reply' && ! ${otto} find -a "Harness Fixture" --role menuitem | grep -q "Medium\|Date"; }
+      act select --id size-popup --option medium || exit 1
+      refuses 'it has “Small”, “Medium”, “Large”, “Huge”' select --id size-popup --option Tiny || exit 2
+      refuses 'is disabled' select --id size-popup --option Huge || exit 3
+      refuses 'isn.t one' set-value --id level-slider --value nan || exit 4
+      act select --id sort-menu --option Date || exit 5
+      act select --role combobox --text City --option Sunnyvale || exit 6
+      refuses 'has no option “Paris”' select --role combobox --text City --option Paris || exit 7
+  - expect: { id: size-value, value: "Size is Medium" }
+  - expect: { id: sort-value, value: "Sorted by date" }
+  - expect: { id: city-value, value: "City is Sunnyvale" }
+  - shell: |
+      PATH="$HOME/.local/bin:$PATH"
+      list=$(${otto} find -a "Harness Fixture" --id groceries --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["matches"][0]["node"]["ref"])')
+      ${otto} read "$list" -a "Harness Fixture" --json | grep -q partialList || exit 1
+      ! ${otto} read --id short-list -a "Harness Fixture" --json | grep -q partialList || exit 2
+      ${otto} collect --role text --within "$list" --max 20 -a "Harness Fixture" > /dev/null || exit 3
+      ${otto} collect --role text --within "$list" --max 100 -a "Harness Fixture" --json | python3 -c '
+      import json, sys
+      result = json.load(sys.stdin)
+      texts = [item["text"] for item in result["items"]]
+      sys.exit(0 if result["started"] == "top" and texts == ["Milk", "Bread", "Milk", "Eggs", "Milk", "Milk"] * 10 else "read %d from %s" % (len(texts), result["started"]))'
+  - press: { id: choose-file-button }
+  - wait: { id: OKButton }
+  - shell: |
+      PATH="$HOME/.local/bin:$PATH"
+      ! ${otto} choose-file '${files}/none.txt' -a "Harness Fixture" > '${files}/reply' 2>&1 && grep -q "There is no file" '${files}/reply' || exit 1
+      ${otto} choose-file '${files}/my letter.txt' -a "Harness Fixture" || exit 2
+  - expect: { id: chosen-value, value: "Chose my letter.txt" }
+  - press: { id: choose-window-button }
+  - wait: { id: OKButton }
+  - shell: PATH="$HOME/.local/bin:$PATH"; ${otto} choose-file '${files}/my letter.txt' -a "Harness Fixture"
+  - press: { id: choose-folder-button }
+  - wait: { id: OKButton }
+  - shell: PATH="$HOME/.local/bin:$PATH"; ${otto} choose-file '${files}' -a "Harness Fixture"
+  - expect: { id: chosen-value, value: "Chose macos-harness-controls" }
+  - press: { id: save-button }
+  - wait: { id: OKButton }
+  - shell: |
+      PATH="$HOME/.local/bin:$PATH"
+      ! ${otto} choose-file '${files}/my letter.txt' -a "Harness Fixture" > '${files}/reply' 2>&1 && grep -q "for saving" '${files}/reply'
+  - press: { id: CancelButton }
+  - expect: { id: chosen-value, value: Cancelled }
+  - shell: |
+      PATH="$HOME/.local/bin:$PATH"
+      ! ${otto} choose-file '${files}/my letter.txt' -a "Harness Fixture" > '${files}/reply' 2>&1 && grep -q "no file dialog open" '${files}/reply'
+teardown:
+  - quit: Harness Fixture
+  - shell: "case '${files}' in /tmp/macos-harness-*) rm -rf '${files}';; esac"

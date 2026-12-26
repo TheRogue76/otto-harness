@@ -24,8 +24,28 @@ steps:
   - shell: |
       pid=$(pgrep -o -f -- '--user-data-dir=${profile}')
       refuses() { ! ${otto} set-value -a "$pid" --role "$1" --text "$2" --value "$3" > "${profile}/reply" 2>&1 && grep -q "didn't take the value" "${profile}/reply"; }
-      refuses incrementor Fixed 9 && refuses checkbox Agree on && refuses popup Size Medium && refuses combobox Country Japan
+      refuses incrementor Fixed 9
   - expect: { role: incrementor, text: Fixed, value: "7" }
+  - set-value: { role: checkbox, text: Agree, value: "on" }
+  - expect: { role: checkbox, text: Agree, checked: true }
+  - set-value: { role: checkbox, text: Agree, value: "off" }
+  - expect: { role: checkbox, text: Agree, checked: false }
+  - set-value: { role: slider, text: Volume, value: "8" }
+  - expect: { role: slider, text: Volume, value: "8" }
+  - set-value: { role: popup, text: Size, value: Medium }
+  - expect: { role: popup, text: Size, value: Medium }
+  - set-value: { role: combobox, text: Country, value: Japan }
+  - expect: { role: combobox, text: Country, value: Japan }
+  - shell: |
+      pid=$(pgrep -o -f -- '--user-data-dir=${profile}')
+      ${otto} select -a "$pid" --role popup --text Size --option large > /dev/null || exit 1
+      ! ${otto} select -a "$pid" --role popup --text Size --option Huge > "${profile}/reply" 2>&1 && grep -q 'it has “Small”, “Medium”, “Large”' "${profile}/reply" || exit 2
+      ! ${otto} find -a "$pid" --role menuitem Small | grep -q menuItemSelected || exit 3
+      ${otto} select -a "$pid" --role popup --text More --option Archive > /dev/null || exit 4
+      ! ${otto} select -a "$pid" --role popup --text More --option Delete > "${profile}/reply" 2>&1 && grep -q 'it has “Copy link”, “Archive”' "${profile}/reply" || exit 5
+      ${otto} find -a "$pid" "Copy link" | grep -q "No matches"
+  - expect: { role: text, text: "Chose Archive" }
+  - expect: { role: popup, text: Size, value: Large }
   - shell: |
       pid=$(pgrep -o -f -- '--user-data-dir=${profile}')
       says() { ${otto} set-value -a "$pid" --role "$1" --text "$2" --value "$3" --json > "${profile}/reply" && grep -q "\"effect\" : \"$4\"" "${profile}/reply" && grep -q "$5" "${profile}/reply"; }
