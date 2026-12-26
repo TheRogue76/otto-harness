@@ -277,6 +277,20 @@ the names of the test areas.
 | Go to an address, open a tab at one | `go` and `open`, through Apple Events |
 | "Quit Chrome and relaunch" false alarm; an address typed into the bar never loads; the four notices; `launch` respecting claims; `tabs` showing the profile | fixes in the helper, in step 6 |
 
+# The faults the head-to-head found
+
+They are fixed in 3.0 and not in a 2.4.1, by the owner's decision.
+
+| Fault in 2.4.0 | Where |
+|---|---|
+| Claude Code cuts Otto's instructions at 4,096 characters; they are 4,873 | step 3: the instructions become a few sentences |
+| "The field is still being edited" after every `set`, costing a trip where the change had landed | step 1: said only when the read-back shows the value hasn't reached the rest of the window |
+| "No effect" for focusing a field that already has the focus | step 1: an own result that already holds is done |
+| `find` gives a table cell without its row | step 2: a match inside a row comes with the row's text |
+| `scroll-to` can't scroll the test app's scroll view | step 2: fall back to scrolling its scroll area, as a click already does |
+| `--json` fails with `EncodingError` when a frame's x is infinite | step 2: non-finite frames are left out, as NaN frames already are |
+| Chrome's file dialog ignores background keys | step 2, with `choose-file` |
+
 # Order of the work
 
 Each step is one pull request, checked on the Mac (unit tests, the

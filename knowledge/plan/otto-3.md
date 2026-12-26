@@ -101,6 +101,10 @@ Each of these is the owner's.
   bump if it is the right call."[^interview]
 - When it is released, and anything about the release itself, he
   decides when the work has landed.[^interview]
+- **No 2.4.1.** The faults the head-to-head found in 2.4.0 are fixed
+  in 3.0 and not released earlier: "So no 2.4.1. We're just gonna do
+  three. Not that many users. It's fine. That's also why the 3.0 is
+  not that big of an issue."[^call]
 
 ## The agents' feedback
 
@@ -182,10 +186,7 @@ named browser profile.
 
 # Still open
 
-- Whether the faults the head-to-head found in 2.4.0, the first being
-  that Claude Code cuts Otto's instructions at 4,096 characters where
-  they are 4,873, go out earlier in a 2.4.1.
-- The release date.
+- The release date, which he sets when the work has landed.
 
 The design that follows from these decisions, with the lines, what
 each old tool becomes and the order of the work, is in
