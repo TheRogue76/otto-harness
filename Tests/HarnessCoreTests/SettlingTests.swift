@@ -321,15 +321,26 @@ private func settling(
 
         /// The lines taken, once there are `count` or 5 s have passed.
         func lines(_ count: Int) -> [LaterChanges] {
+            lines { $0.count >= count }
+        }
+
+        /// The lines taken, once the last of a request is among them or 5 s have passed.
+        func linesToTheLast() -> [LaterChanges] {
+            lines { $0.last.flatMap(Self.line)?.done == true }
+        }
+
+        private func lines(once isEnough: ([Data]) -> Bool) -> [LaterChanges] {
             let deadline = Date().addingTimeInterval(5)
             let data = condition.withLock {
-                while taken.count < count, condition.wait(until: deadline) {}
+                while !isEnough(taken), condition.wait(until: deadline) {}
                 return taken
             }
-            return data.compactMap { line in
-                let notification = try? HarnessJSON.decoder.decode(RPCNotification.self, from: line)
-                return try? notification?.params?.decode(as: LaterChanges.self)
-            }
+            return data.compactMap(Self.line)
+        }
+
+        private static func line(_ data: Data) -> LaterChanges? {
+            let notification = try? HarnessJSON.decoder.decode(RPCNotification.self, from: data)
+            return try? notification?.params?.decode(as: LaterChanges.self)
         }
     }
 
@@ -349,8 +360,7 @@ private func settling(
         #expect(Date().timeIntervalSince(started) < 2)
         #expect(outbox.count <= Outbox.limit)
         gate.open()
-        let kept = outbox.count
-        let lines = gate.lines(kept)
+        let lines = gate.linesToTheLast()
         #expect(lines.last?.done == true && lines.last?.notices == [late])
         let told = lines.reduce(0) { $0 + $1.changes.count + $1.moreChanges }
         #expect(told == 100)
