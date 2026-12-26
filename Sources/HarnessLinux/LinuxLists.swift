@@ -36,6 +36,35 @@ enum LinuxLists {
         return .none
     }
 
+    /// The path of the scroll pane or web page that the element at `path` shows in; nil when none is
+    /// around it, or a menu or window of its own is in between.
+    static func holder(of path: String, in items: [ATSPIItem]) -> String? {
+        let byPath = Dictionary(items.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
+        var current = byPath[path].flatMap { byPath[$0.parent] }
+        for _ in 0..<500 {
+            guard let item = current, !surfaces.contains(item.role) else { return nil }
+            if item.role == scrollPane || ATSPIRoles.ax(item.role, states: item.states)?.role == "AXWebArea" { return item.path }
+            current = byPath[item.parent]
+        }
+        return nil
+    }
+
+    /// AT-SPI roles that show above what holds them: alerts, dialogs, frames, menus, pop-up menus
+    /// and windows.
+    private static let surfaces: Set<UInt32> = [2, 16, 23, 33, 41, 69]
+
+    /// Whether the app marks the element at `path` as showing, or marks none.
+    static func isShowing(_ path: String, in items: [ATSPIItem]) -> Bool {
+        items.first { $0.path == path }?.states.contains(.showing) == true || !items.contains { $0.states.contains(.showing) }
+    }
+
+    /// The middle of the part of `frame` that lies in `view`, or of all of it with no view; nil for
+    /// what isn't showing or has no part there.
+    static func middle(of frame: CGRect, isShowing: Bool, in view: CGRect?) -> CGPoint? {
+        guard isShowing, let part = view.map({ frame.visiblePart(in: $0) }) ?? frame else { return nil }
+        return CGPoint(x: part.midX, y: part.midY)
+    }
+
     /// The vertical scroll bar a scroll pane shows; GTK 4 leaves one that isn't needed out of the
     /// tree, and GTK 3 keeps it without showing it.
     static func verticalBar(of pane: String, in items: [ATSPIItem]) -> ATSPIItem? {

@@ -18,8 +18,8 @@
 # and PipeWire, which GNOME's remote desktop needs, when it's installed), or kwin_wayland (KDE's
 # compositor, with XDG_CURRENT_DESKTOP=KDE so KDE's portals answer, PipeWire, which its remote
 # desktop needs, and its checks of privileged clients off, as nobody's there to approve them).
-# GNOME's file system service is kept from looking for Windows computers on the network: AppArmor
-# lets nobody but root end the wsdd it starts for that, which would outlive the desktop.
+# GNOME's file system service is kept from looking for Windows computers on the network: the wsdd it
+# starts for that takes no signal from a program AppArmor confines, and would outlive the desktop.
 # When the command fails, the logs of the harness's helper are copied to a new folder in
 # ${TMPDIR:-/tmp}, which is named on standard error with the last 40 lines of each.
 # The compositor's log is copied to $HEADLESS_DESKTOP_LOG when that's set, and PipeWire's next to it.

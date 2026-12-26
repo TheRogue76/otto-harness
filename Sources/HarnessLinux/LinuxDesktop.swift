@@ -106,7 +106,7 @@ public enum LinuxDesktop {
             let matches = found.prefix(params.limit).enumerated().map { FindMethod.Match(node: $1.node(index: $0 + 1), path: []) }
             return FindMethod.Result(window: place.info, matches: Array(matches), notices: place.notices)
         }
-        let raw = try await tree(of: place, limit: 8000)
+        let raw = try await tree(of: place, limit: 8000, outOfView: true)
         var shaper = TreeShaper(window: place.frame, maxNodes: 1, maxDepth: 0, ref: registrar(place))
         shaper.links = params.links == true
         let selector = ElementSelector(text: params.text, role: params.role, identifier: params.identifier, exact: params.exact)
@@ -172,11 +172,25 @@ public enum LinuxDesktop {
         }
         let raw = if let tree { tree } else { try await self.tree(of: place, limit: 8000) }
         let registrar = registrar(place)
-        let hits = ElementSearch.search(raw, for: selector, clip: place.frame, limit: 60)
+        var hits = ElementSearch.search(raw, for: selector, clip: place.frame, limit: 60)
+        if !namesOneInView(selector, hits: hits) {
+            hits = ElementSearch.search(try await self.tree(of: place, limit: 8000, outOfView: true), for: selector, clip: place.frame, limit: 60)
+        }
         return try ElementSearch.single(hits, selector: selector, purpose: purpose) { hit in
             let label = hit.raw.label ?? hit.raw.value ?? ""
             return "\(registrar(hit.raw)) \(hit.raw.role.dropFirst(2).lowercased()) \"\(label.prefix(40))\""
         }.raw
+    }
+
+    /// Whether what was found among the elements in view is what `selector` names, so that those
+    /// scrolled out of view needn't be read: something was, and when it names a text, one element
+    /// has just that for its label, or for its value when it has no label.
+    static func namesOneInView(_ selector: ElementSelector, hits: [ElementSearch.Hit]) -> Bool {
+        guard let text = selector.text?.lowercased() else { return !hits.isEmpty }
+        return hits.contains { hit in
+            let label = hit.raw.label.flatMap { $0.isEmpty ? nil : $0 }
+            return (label ?? hit.raw.value)?.lowercased() == text
+        }
     }
 
     /// The tree of the window, or of what is below the element at `start`; with `outOfView` also

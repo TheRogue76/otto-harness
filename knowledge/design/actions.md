@@ -519,6 +519,14 @@ AT-SPI alone, with no key or pointer. What a toolkit allows differs:
 - **`scroll-to` in GTK**, which refuses AT-SPI's `ScrollTo`, moves the scroll
   bars around the element, the inner first, as little as shows it.
 
+What is scrolled out of view is found on Linux as on the Mac: `find` and
+`wait` read a page or list whole, and a name is looked for there when nothing
+in view has exactly that name. The real mouse goes to the middle of the part
+of an element that shows. One that doesn't show is scrolled into view first,
+and refused when that fails, since the pointer would land outside the page or
+the window. Both ends of a drag have to show at once. What lies in a menu or
+window of its own isn't held to the scroll area around it.
+
 `choose-file` answers the app's own dialog, or the one a desktop portal shows
 for it in another process, which is found by the bus connection that made the
 portal's request:
@@ -529,7 +537,9 @@ portal's request:
 | KDE's portal, Qt's | any |
 | GNOME's portal, GTK 4's | in the folder shown or one above it |
 
-The last two take a path only from the keyboard, and the error says how.
+The last two take a path only from the keyboard, and the error says how. A
+folder of several thousand files is looked through for 12 s, and the error
+says so when the file wasn't come to by then.
 Open is pressed only when the path field holds exactly the path asked for, or
 the one selected item is that file in a folder known by its whole path. A
 file that a type filter hides or dims is refused, but KDE's filter can't be

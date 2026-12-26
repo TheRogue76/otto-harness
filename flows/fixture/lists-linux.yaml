@@ -19,7 +19,7 @@ steps:
       result = json.load(sys.stdin)
       texts = [item["text"] for item in result["items"]]
       sys.exit(0 if result["started"] == "top" and texts == ["Milk", "Bread", "Milk", "Eggs", "Milk", "Milk"] * 10 else "read %d from %s" % (len(texts), result["started"]))' || exit 4
-      printf 'read #groceries\n' | ${otto} live -a "Harness Fixture" | grep -q "= 60 rows, to the end of the list" || exit 5
+      echo '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"do","arguments":{"app":"Harness Fixture","lines":"read #groceries"}}}' | ${otto} mcp | grep -q "= 60 rows, to the end of the list" || exit 5
   - shell: |
       list=$(${otto} find -a "Harness Fixture" --id below-list --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["matches"][0]["node"]["ref"])')
       for start in top end; do

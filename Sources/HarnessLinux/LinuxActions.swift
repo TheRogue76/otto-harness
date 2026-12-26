@@ -676,7 +676,7 @@ extension LinuxDesktop {
             var found: UINode?
             if params.element.ocr == true {
                 found = try await recognizeText(params.element.text, exact: params.element.exact, in: place).first?.node(index: 1)
-            } else if let raw = try? await tree(of: place, limit: 8000) {
+            } else if let raw = try? await tree(of: place, limit: 8000, outOfView: true) {
                 let shaper = TreeShaper(window: place.frame, maxNodes: 1, maxDepth: 0, ref: registrar(place))
                 if params.element.ref != nil {
                     found = (try? await resolve(params.element, in: place, tree: raw, purpose: .reading)).map { shaper.makeNode($0, visible: $0.frame) }

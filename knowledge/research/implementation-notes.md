@@ -958,8 +958,9 @@ the API facts behind it, checked on macOS 27 with the installed layouts
   It reads them with `read(2)` now; the same reads gave nothing wrong 20
   million times.
 - **`wsdd` outlives a private desktop.** gvfs starts it to look for Windows
-  computers as soon as a file dialog opens, and AppArmor lets only root end
-  it, so `scripts/headless-desktop.sh` leaves its mount out through
+  computers as soon as a file dialog opens, and its AppArmor profile takes no
+  signal from a program that is itself confined, root's included, so
+  `scripts/headless-desktop.sh` leaves its mount out through
   `GVFS_MOUNTABLE_DIR`. It keeps the helper's log when its command fails.
 
 # The 2.0 folder rename

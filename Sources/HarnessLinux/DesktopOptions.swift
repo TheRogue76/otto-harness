@@ -194,11 +194,14 @@ actor DesktopOptions: OptionControl {
             return shown
         }
         var byPosition = Dictionary(shown.compactMap { option in option.position.map { ($0, option) } }, uniquingKeysWith: { first, _ in first })
-        try await pager.run(bar: bar.path, aborted: aborted) {
+        let sawAll = try await pager.run(bar: bar.path, aborted: aborted) {
             let lists = await lists()
             let options = await options(lists.options(in: list), in: lists)
             for option in options { if let position = option.position { byPosition[position] = option } }
             return (options.compactMap(\.position).sorted(), options.contains { OptionChoice.find(wanted, in: [$0.label]) != .none })
+        }
+        guard sawAll else {
+            throw RPCError(code: RPCErrorCode.failed, message: "“\(wanted)” wasn't among the first of its \(count) options, and the rest weren't looked through, so nothing was chosen.")
         }
         return byPosition.sorted { $0.key < $1.key }.map(\.value)
     }
@@ -316,16 +319,17 @@ struct ListPager {
 
     /// Scrolls from the top a page at a time until `read` says twice in a row that it found what it
     /// looks for at the same place, or the last item was seen. `read` gives the positions of the
-    /// items there are now, and is called again while they are those of the page before.
+    /// items there are now, and is called again while they are those of the page before. False when
+    /// the time ran out with items still unseen.
     func run(
         bar: String, isolation: isolated (any Actor)? = #isolation, aborted: () async -> Bool,
         read: () async throws -> (positions: [Int], found: Bool)
-    ) async throws {
+    ) async throws -> Bool {
         let started = ContinuousClock.now
         func value(_ name: String) async -> Double? {
             (try? await connection.property(bus, bar, LinuxDesktop.Element.value, name, timeout: ATSPI.timeout))?.double
         }
-        guard let top = await value("MinimumValue"), let bottom = await value("MaximumValue"), bottom > top else { return }
+        guard let top = await value("MinimumValue"), let bottom = await value("MaximumValue"), bottom > top else { return true }
         var next = top
         var seen: (positions: [Int], found: Bool) = ([], false)
         while ContinuousClock.now - started < limit {
@@ -342,13 +346,14 @@ struct ListPager {
             if page.found {
                 try await Task.sleep(for: .milliseconds(80))
                 let again = try await read()
-                if again.found, again.positions == page.positions { return }
+                if again.found, again.positions == page.positions { return true }
                 page = again
             }
             seen = page
-            guard let first = page.positions.min(), let last = page.positions.max(), last < count - 1 else { return }
+            guard let first = page.positions.min(), let last = page.positions.max(), last < count - 1 else { return true }
             next = Self.next(after: next, first: first, last: last, count: count, top: top, bottom: bottom)
         }
+        return false
     }
 
     /// Where to scroll to from `value` to show the items after `last`, when those from `first` are

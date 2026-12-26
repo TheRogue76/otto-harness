@@ -280,7 +280,8 @@ def anchor(path):
 
 
 def mcp_replies(cli, *calls):
-    """What `otto mcp` answers each JSON-RPC call, a method and its params, after saying hello."""
+    """What `otto mcp` answers each JSON-RPC call, a method and its params, after saying hello, with
+    the Mac's shortcut key in its examples wherever this runs."""
     hello = ("initialize", {
         "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "gen_reference", "version": "1"},
     })
@@ -289,6 +290,8 @@ def mcp_replies(cli, *calls):
         for index, (method, params) in enumerate((hello, *calls))
     ]
     output = run(cli, ["mcp"], stdin="".join(json.dumps(request) + "\n" for request in requests))
+    if sys.platform != "darwin":
+        output = re.sub(r"\bctrl\+(?=[a-z]\b)", "cmd+", output)
     replies = {reply["id"]: reply["result"] for reply in map(json.loads, output.splitlines()) if "result" in reply}
     return [replies[index] for index in range(len(requests))]
 
