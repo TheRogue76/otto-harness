@@ -861,12 +861,13 @@ extension Lines {
             + [there].compactMap { $0 }
     }
 
-    /// The reply to an action: its `items`, or with none of them, the verdict on its effect: that
-    /// nothing has shown yet for one whose window is still settling, or `ok`.
+    /// The reply to an action: its `items`, and that nothing has shown yet for one whose window is
+    /// still settling; with neither, the verdict on its effect, or `ok`.
     public static func reply(_ result: ActionResult) -> String {
-        let parts = items(result)
+        let hasShownNothing = result.following == true && result.effect != "confirmed" && result.changes.isEmpty && result.focus == nil
+            && HeldValue.stated(in: result.performed) == nil
+        let parts = items(result) + (hasShownNothing ? ["sent; nothing has shown yet"] : [])
         if !parts.isEmpty { return parts.joined(separator: "; ") }
-        if result.following == true, result.effect != "confirmed" { return "sent; nothing has shown yet" }
         return verdict(result.effect) ?? "ok"
     }
 

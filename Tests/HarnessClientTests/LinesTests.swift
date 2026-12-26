@@ -246,6 +246,12 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
         early.effect = "unverifiable"
         early.following = true
         #expect(Lines.reply(early) == "sent; nothing has shown yet")
+        early.notices = [Notice(kind: "focusUnknown", message: "Unknown.")]
+        #expect(Lines.reply(early).hasSuffix("; sent; nothing has shown yet"))
+        early.changes = [changed("e7", from: "0", to: "1")]
+        #expect(!Lines.reply(early).contains("nothing has shown yet"))
+        early.changes = []
+        early.notices = []
         early.effect = "confirmed"
         #expect(Lines.reply(early) == "ok")
         var changedOnce = action(changes: [changed("e7", from: "0", to: "1")])

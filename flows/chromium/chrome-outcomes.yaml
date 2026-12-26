@@ -49,7 +49,13 @@ steps:
   - shell: |
       pid=$(pgrep -o -f -- '--user-data-dir=${profile}')
       says() { ${otto} set-value -a "$pid" --role "$1" --text "$2" --value "$3" --json > "${profile}/reply" && grep -q "\"effect\" : \"$4\"" "${profile}/reply" && grep -q "$5" "${profile}/reply"; }
-      says incrementor Limited 150 unverifiable 'now holds “100”' && says textfield Restless new noChange valueReverted && says textfield Secret hunter2 confirmed performed && ! grep -q hunter2 "${profile}/reply"
+      says incrementor Limited 150 unverifiable 'now holds “100”' && says textfield Secret hunter2 confirmed performed && ! grep -q hunter2 "${profile}/reply"
+  - set-value: { role: textfield, text: Restless, value: new }
+  - expect: { role: textfield, text: Restless, value: old }
+  - shell: |
+      pid=$(pgrep -o -f -- '--user-data-dir=${profile}')
+      do='{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"do","arguments":{"app":"'$pid'","lines":"set textfield \"Restless\" newer\nread textfield \"Restless\""}}}'
+      echo "$do" | ${otto} mcp > "${profile}/reply" && grep -q '~ .*held “old” again' "${profile}/reply" && grep -q '= old' "${profile}/reply"
   - expect: { role: checkbox, text: Agree, checked: false }
   - shell: |
       pid=$(pgrep -o -f -- '--user-data-dir=${profile}')

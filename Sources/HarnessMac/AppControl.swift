@@ -206,7 +206,11 @@ public enum AppControl {
         let target = Target(app: String(app.pid), window: params.action == .close ? nil : window.info.id)
         _ = await Settle.untilStill(target, limit: .seconds(2), wait: early.wait)
         early.wait.markSettled()
-        return outcome()
+        var settled = outcome()
+        if params.action == .close, (try? WindowService.windows(of: app))?.isEmpty ?? true, let quit = await Settle.quitNotice(app, wait: early.wait) {
+            settled.notices.append(quit)
+        }
+        return settled
     }
 
     /// Has requests that read the app a launch started, or opened something in, wait until its
