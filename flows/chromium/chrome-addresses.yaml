@@ -1,0 +1,34 @@
+name: Chrome's tabs go to addresses and open at them, and the front stays where it was
+app: test-chrome
+vars:
+  profile: /tmp/macos-harness-chrome-addresses
+  otto: otto-dev
+setup:
+  - shell: "case '${profile}' in /tmp/macos-harness-*) rm -rf '${profile}' && mkdir -p '${profile}';; *) exit 1;; esac"
+  - launch:
+      app: Google Chrome
+      new_instance: true
+      as: test-chrome
+      arguments:
+        - "--user-data-dir=${profile}"
+        - --no-first-run
+        - --no-default-browser-check
+        - --force-renderer-accessibility
+        - "file://${flow_dir}/pages/outcomes.html"
+  - wait: { role: heading, text: Outcomes, timeout: 20 }
+  - launch: { app: Harness Fixture, activate: true }
+steps:
+  - shell: |
+      pid=$(pgrep -o -f -- '--user-data-dir=${profile}')
+      lines() { "${flow_dir}/lines.sh" ${otto} "$pid" "$@" > "${profile}/reply" 2>&1; }
+      pages="file://${flow_dir}/pages"
+      lines "go $pages/typing.html" look && grep -q '^= loaded "' "${profile}/reply" && grep -q 'webArea' "${profile}/reply" || exit 1
+      lines "open $pages/outcomes.html" tabs && grep -q '^= opened a tab; loaded "Outcomes"' "${profile}/reply" && test "$(grep -o ' tab "' "${profile}/reply" | wc -l)" -eq 2 || exit 2
+      lines "go $pages/rebuild.html in \"Outcomes\"" tabs && ! grep -q 'tab "Outcomes' "${profile}/reply" || exit 3
+      ! lines "go $pages/no-such-page.html" && grep -q "didn't load: ERR_FILE_NOT_FOUND" "${profile}/reply" || exit 4
+      ! lines "go javascript:alert(1)" && grep -q "isn't opened" "${profile}/reply" || exit 5
+      ! lines "go $pages/typing" && grep -q "didn't load" "${profile}/reply" || exit 6
+      test "$(lsappinfo info -only name "$(lsappinfo front)" | grep -c 'Harness Fixture')" -eq 1
+teardown:
+  - quit: { app: test-chrome, if_launched: true }
+  - quit: { app: Harness Fixture, if_launched: true }

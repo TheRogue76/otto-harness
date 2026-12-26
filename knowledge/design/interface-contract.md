@@ -176,6 +176,7 @@ no `effect`.
 | `cursor` | action | The cursor stays over a hover target |
 | `backgroundOnly` | action | Agents work in the background only, so `menu-select` didn't bring the app forward (1.0) |
 | `waitedForInput` | action | Waited for another session's real input |
+| `pageLoaded` | `go`, `open` | After a reply that the page was still loading: it has loaded, or the tab kept what it had (3.0) |
 | `modifiers` | action | A stuck modifier was released first |
 | `frontRestored` | action | The front app was given back |
 | `menuOpen`, `menuStayedOpen`, `noMenu`, `windowNotMenu`, `userTyped` | menu bar extras | What a menu bar extra did |

@@ -12,6 +12,10 @@ sources:
     resource: "`set`, `type` and `key return` through the dev helper on a throwaway Chrome 159 started without Otto's flags and on Safari, macOS 27.2, with pages from a local server and from disk, the front sampled every 10 ms, 2026-12-26"
     title: Address bar trials
     author: claude-code/claude-opus-5-6
+  - id: step7
+    resource: "Trials through the dev helper of step 7 on throwaway Chrome 159 profiles and Safari, macOS 27.2, the front sampled every millisecond, 2026-12-26"
+    title: Trials for `go` and `open`
+    author: claude-code/claude-opus-5-6
 ---
 
 # Question
@@ -58,6 +62,25 @@ Safari held the address as it was set.[^trials]
 Chrome's insertion changes the text of the bar without telling the part that
 decides where Return goes; setting the value does tell it.
 
+# What was found later
+
+While `go` and `open` were built:[^step7]
+
+| | Chrome 159 | Safari |
+|---|---|---|
+| ⌥Return in the bar | a new tab that shows, without the front | |
+| ⌘Return in the bar | a new tab behind the one showing, without the front | |
+| ⌘T, the New Tab button or menu item, in the background | a new tab, and Chrome comes to the front each time | a new tab, without the front (menu item) |
+| `AXConfirm` on the field | not offered | loads, without a key |
+| `AXFocused` set on the bar of a window without the keys | Chrome comes to the front | no effect on the front |
+| `AXMain` and `AXFocused` set on that window first | it has the keys, without the front | the same |
+
+- Both browsers complete a value that is set to a longer address they know, as
+  when it is typed. A space after it prevents that, unless the address in the
+  history goes on with a space as well.
+- Chrome searches the web for `https://name.invalid` and for
+  `http://999.1.1.1`, scheme or not.
+
 # What came of it
 
 - `type` in an address bar sets the bar's value, so `key return` loads it as it
@@ -65,9 +88,9 @@ decides where Return goes; setting the value does tell it.
 - After a set or a `type` the helper looks for a completion for 160 ms, and sets
   the address with a space after it and the cursor before the space when there
   is one.
-- An address can be gone to in the background with what Otto has, without
-  Apple Events, their entitlement or their prompt. They still have what
-  accessibility lacks: every tab's address, and a tab opened behind the one
-  showing.
+- The lines `go` and `open` load addresses this way, without Apple Events, their
+  entitlement or their prompt ([design](/design/browser-addresses.md)). Every
+  tab's address is what only they have.
 
 [^trials]: Address bar trials
+[^step7]: Trials for `go` and `open`

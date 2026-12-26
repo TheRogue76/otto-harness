@@ -158,7 +158,11 @@ seconds: a blank page, one still loading, or one Chrome hasn't given yet. Look a
 moment. If it lasts, ticking the boxes in chrome://accessibility helps until Chrome restarts.
 
 **An address was put in the address bar and the page stayed.** It is loaded by return: send
-`key return`, which works in the background in Chrome and Safari.
+`key return`, which works in the background in Chrome and Safari. The line `go <url>` does
+both, and `open <url>` does it in a new tab.
+
+**`go` or `open` says the window shows no address bar.** Chrome hides it from accessibility
+while its find bar is open: close that. In a window of a web app there is none.
 
 **A picture is blank.** The window is minimized.
 

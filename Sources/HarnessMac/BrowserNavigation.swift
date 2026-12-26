@@ -66,6 +66,10 @@ public enum BrowserNavigation {
         if window.info.minimized {
             throw RPCError(code: RPCErrorCode.failed, message: "\(app.name) loads nothing in a minimized window, and \(name) is minimized. `window restore` brings it back.")
         }
+        let isDialog = AppControl.dialogNotice(role: "AXWindow", subrole: window.info.subrole, title: nil, appName: app.name) != nil
+        if isDialog, AX.element(window.element, "AXMinimizeButton") == nil {
+            throw RPCError(code: RPCErrorCode.failed, message: "\(app.name) shows a dialog\(Notices.systemDialog(pid: app.pid).map { ": \($0)" } ?? ""). Answer it first.")
+        }
         if window.info.hasSheet || AppControl.dialogInFront(of: window, app: app) != nil {
             throw RPCError(code: RPCErrorCode.failed, message: "\(app.name) shows a dialog in front of \(name)\(dialog(of: app, besides: window).map { ": \($0)" } ?? ""). Answer it first.")
         }
@@ -74,7 +78,7 @@ public enum BrowserNavigation {
     private static func noBar(_ window: WindowInfo) -> RPCError {
         RPCError(
             code: RPCErrorCode.failed,
-            message: "\(window.app.name)'s window \(window.id) “\(window.title)” shows no address bar to accessibility, so nothing was opened. `launch <url>` opens an address with it."
+            message: "\(window.app.name)'s window \(window.id) “\(window.title)” shows no address bar to accessibility, so nothing was opened. An open find bar hides it: press the button that closes that. `launch <url>` opens an address with it."
         )
     }
 
@@ -131,13 +135,12 @@ public enum BrowserNavigation {
         }
     }
 
-    /// Makes the window the one its app sends keys to, without bringing the app to the front or the
-    /// window above others; when it is that window already, only `anyway`.
+    /// Makes the window the one its app sends keys to, without bringing the app to the front; when it
+    /// is that window already, only `anyway`.
     private static func takeKeys(for window: WindowService.Window, of app: AppRef, anyway: Bool = false) {
         guard anyway || WindowService.focusedWindowID(of: app) != window.info.id else { return }
         AX.set(window.element, "AXMain", kCFBooleanTrue)
-        _ = SkyLight.focusWithoutRaise(pid: app.pid, window: window.info.id)
-        _ = SkyLight.makeKey(pid: app.pid, window: window.info.id)
+        AX.set(window.element, "AXFocused", kCFBooleanTrue)
     }
 
     /// Gives the app's keys back to the window `had` that had them, unless `window` no longer has
@@ -151,27 +154,31 @@ public enum BrowserNavigation {
     /// field, and in a Chromium browser with return, or option and return for a new tab, for which
     /// the window has the app's keys for a moment. They go back to the window that had them once the
     /// key has arrived. The space after the address keeps the browser from completing it to a longer
-    /// one it knows; the bar no longer holds it when the browser has taken the address, and until
-    /// then it is tried again.
+    /// one it knows, and one more is added when it completes that; the bar no longer holds them when
+    /// the browser has taken the address, and until then it is tried again.
     private static func load(
         _ address: WebAddress, inNewTab: Bool, controls: BrowserControls, window: WindowService.Window, app: AppRef, context: ActionContext
     ) async throws {
         let bar = controls.bar
-        let text = address.text + " "
         let stood = AX.value(bar)
         let key = try KeyCombo.parse(inNewTab ? "opt+return" : "return", layout: .us)
         let had = WindowService.focusedWindowID(of: app)
         defer { giveKeysBack(to: had, from: window, of: app) }
         for attempt in 0..<3 {
             try await context.throwIfStopped()
+            let text = address.text + String(repeating: " ", count: attempt + 1)
+            if !controls.isSafari {
+                takeKeys(for: window, of: app, anyway: attempt > 0)
+                guard await waitUntil(within: .milliseconds(600), { WindowService.focusedWindowID(of: app) == window.info.id }) else { continue }
+            }
             AX.set(bar, "AXFocused", kCFBooleanTrue)
             AX.set(bar, "AXValue", text as CFString)
-            guard await waitUntil(within: .milliseconds(400), { AX.value(bar) == text }) else { continue }
+            _ = await waitUntil(within: .milliseconds(400)) { AX.value(bar)?.hasPrefix(text) == true }
+            guard AX.value(bar) == text else { continue }
             if controls.isSafari {
                 AX.perform(bar, "AXConfirm")
             } else {
-                takeKeys(for: window, of: app, anyway: attempt > 0)
-                guard await waitUntil(within: .milliseconds(600), { WindowService.focusedWindowID(of: app) == window.info.id && isFocused(bar) }) else { continue }
+                guard await waitUntil(within: .milliseconds(400), { isFocused(bar) }), WindowService.focusedWindowID(of: app) == window.info.id else { continue }
                 try await context.throwIfStopped()
                 ActionService.post(key, to: app.pid)
             }

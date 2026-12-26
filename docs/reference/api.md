@@ -91,7 +91,7 @@ flowchart TB
     end
     subgraph g4["Manage a window"]
         direction TB
-        n11["tab, close-tab"]:::acts
+        n11["tab, close-tab, go, open"]:::acts
         n12["window, reload"]:::takes
     end
     subgraph g5["Film and automate"]
