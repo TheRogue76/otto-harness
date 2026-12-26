@@ -136,6 +136,8 @@ struct AddressLine {
     var sent = ContinuousClock.now
     /// The tab named, when one was.
     private var named: UINode?
+    /// The tab the address went to, once a reply has told of it.
+    private var tab: String?
 
     init(verdict: TabVerdict, window: BrowserWindow, place: LinuxDesktop.Place, context: ActionContext, via: String) {
         (self.verdict, self.window, self.place, self.context, self.via) = (verdict, window, place, context, via)
@@ -388,33 +390,37 @@ struct AddressLine {
     mutating func outcome(_ notices: [Notice]) async throws -> ActionResult {
         let wait = context.early?.wait
         let known = Set(verdict.before.dialogs)
-        var isLoading = false
+        var early: (result: ActionResult, page: LoadedPage)?
+        var isLoading: Bool { early != nil }
         var state = verdict.before
         while true {
             let read = await window.state(besides: verdict.before.pages)
             state = read ?? state
             let elapsed = ContinuousClock.now - sent
+            if let early, state.tab != tab, !state.isHidden { return await settled(early.result, besides: known, saw: nil, early.page) }
             if read != nil, window.item == nil { throw Self.failed("\(name)'s \(windowName) closed before \(WebAddress.recorded(asked.text)) had loaded.") }
             var come = read == nil ? nil : verdict.of(state, elapsed: elapsed)
             if come == .loaded, window.engine == .gecko, asked.text != "about:blank", window.isEmpty(state), elapsed < .milliseconds(600) { come = nil }
             let dialog = come != nil || elapsed >= Self.dialogPatience ? state.dialogs.first { !known.contains($0) } : nil
             if let dialog, come != .loaded {
+                await remember(state)
                 throw Self.failed("\(name) shows a dialog before \(WebAddress.recorded(asked.text)) has loaded: \(await words(of: dialog)). It is left open; press one of its buttons, then look.")
             }
             if come != nil || elapsed >= (isLoading ? Self.loadPatience : Self.titlePatience) || wait?.isCut == true {
                 let page = verdict.page(state, come)
                 if page.state == .loaded, let said = await window.errorPage(state) {
+                    await remember(state)
                     throw Self.failed("\(WebAddress.recorded(asked.text)) didn't load\(ErrorPage.words(of: said).map { ": \($0)" } ?? ""). The tab shows \(name)'s own page about it.")
                 }
                 var said = isLoading ? [Self.later(page)].compactMap(\.self) : []
                 if let dialog { said.append(await shown(dialog)) }
                 let result = result(page, notices: notices + said)
-                await remember()
+                await remember(state)
                 context.early?.reply(result)
                 guard page.state == .loading, !isLoading, let wait, !wait.isCut else {
                     return await settled(result, besides: known, saw: dialog, page)
                 }
-                isLoading = true
+                early = (result, page)
             }
             try? await Task.sleep(for: .milliseconds(30))
         }
@@ -429,14 +435,17 @@ struct AddressLine {
         if let state = await window.state(besides: verdict.before.pages) {
             if page.state == .loaded { window.learnRest(from: state) }
             if dialog == nil, let late = state.dialogs.first(where: { !known.contains($0) }) { settled.notices.append(await shown(late)) }
-            await remember()
+            await remember(state)
         }
         early.wait.markSettled()
         return settled
     }
 
-    /// Remembers the tab showing as the one this session left there.
-    private func remember() async {
+    /// Remembers the tab `state` shows as the one this session left there, unless it is another than
+    /// the one that a reply told of: someone else has opened or chosen that.
+    private mutating func remember(_ state: BrowserState) async {
+        guard tab == nil || tab == state.tab || state.isHidden else { return }
+        tab = state.tab
         await BrowserWatch.shared.acted(in: place.info.id, showing: LinuxDesktop.showingTab(in: window.path, of: place.app, items: window.items))
     }
 
