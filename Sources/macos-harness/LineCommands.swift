@@ -80,6 +80,44 @@ struct See: ParsableCommand {
     }
 }
 
+struct Ask: ParsableCommand {
+    static let configuration = CommandConfiguration(
+        abstract: "Do what a plain request says, such as scroll down or press Save.",
+        discussion: """
+            It knows short requests of common forms and runs them as lines of `do`, with no AI: scrolling, tabs, going back, copying \
+            and saving, pressing a control by its name, setting a field or a switch, typing, menus, and opening or quitting an \
+            app. Each line it runs is written to standard error, and answered as `do` answers. A request it doesn't know runs \
+            nothing and exits with 64.
+
+              \(HarnessProduct.commandName) ask open Safari
+              \(HarnessProduct.commandName) ask -a Safari scroll down a bit
+              \(HarnessProduct.commandName) ask -a Notes "type hello and press return"
+            """
+    )
+
+    @Argument(help: "The request, in quotes or not.")
+    var request: [String]
+    @Option(name: .shortAndLong, help: "The app it is for, as for do; not needed when the request names one, as in open Safari.")
+    var app: String?
+    @Option(name: .shortAndLong, help: windowHelp)
+    var window: String?
+    @OptionGroup var output: OutputOptions
+
+    func run() throws {
+        let said = request.joined(separator: " ")
+        guard let understood = SpokenRequest.understood(said) else {
+            Output.error("“\(said)” isn't a request \(HarnessProduct.displayName) knows, so nothing was done. It knows ones like \(SpokenRequest.examples.joined(separator: ", ")).")
+            throw ExitCode(64)
+        }
+        guard let target = understood.app ?? app else {
+            Output.error("Say which app it is for with -a, like \(HarnessProduct.commandName) ask -a Safari \(said).")
+            throw ExitCode(64)
+        }
+        for line in understood.lines { Output.note("> \(line)") }
+        try output.show(CommandLineVerbs.run(understood.lines, app: target, window: understood.app == nil ? window : nil, note: Output.note))
+    }
+}
+
 extension OutputOptions {
     /// Prints an answer, as lines or as one JSON result for each line, and exits with its code.
     func show(_ answer: CommandLineVerbs.Answer) throws {

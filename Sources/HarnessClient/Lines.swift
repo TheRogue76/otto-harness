@@ -50,14 +50,16 @@ public enum Lines {
     public enum PointerTarget: Equatable, Sendable {
         case element(Target)
         case point(Point)
+        /// The window the lines are for, over its middle.
+        case window
 
-        /// The selector the helper takes for it; nil for a point.
+        /// The selector the helper takes for it; nil for a point and for the window.
         public var selector: ElementSelector? {
             guard case .element(let target) = self else { return nil }
             return target.selector
         }
 
-        /// The point the helper takes for it; nil for an element.
+        /// The point the helper takes for it; nil for an element and for the window.
         public var point: Point? {
             guard case .point(let point) = self else { return nil }
             return point
@@ -133,6 +135,8 @@ public enum Lines {
         case tabs
         /// Shows a tab.
         case tab(Target)
+        /// Shows the tab after the one that shows, or before it, going round at either end.
+        case tabBeside(after: Bool)
         /// Presses the Close button inside a tab.
         case closeTab(Target)
         /// Loads the page again.
@@ -169,7 +173,7 @@ public enum Lines {
             case .look, .find, .findDrawn, .see, .read, .readPage, .readEvery, .waitFor, .waitForDrawn, .waitUntilSettled, .pause, .expect, .expectItems, .menus, .windows, .tabs,
                  .clipboard, .buildStatus, .help: true
             case .device(let line): line.action == .list
-            case .act, .choose, .chooseFile, .real, .pressKey, .click, .hold, .scroll, .swipe, .drag, .menu, .window, .tab, .closeTab, .reload, .go, .open, .launch, .quit,
+            case .act, .choose, .chooseFile, .real, .pressKey, .click, .hold, .scroll, .swipe, .drag, .menu, .window, .tab, .tabBeside, .closeTab, .reload, .go, .open, .launch, .quit,
                  .build, .recordStart, .recordStop, .recordFrames: false
             }
         }
@@ -354,6 +358,7 @@ public enum Lines {
         case "windows": return alone("windows", trimmed, .windows)
         case "window": return window(trimmed)
         case "tabs": return alone("tabs", trimmed, .tabs)
+        case "tab" where ["next", "previous"].contains(trimmed.lowercased()): return .command(.tabBeside(after: trimmed.lowercased() == "next"))
         case "tab": return element(trimmed, for: "tab").map { .command(.tab($0)) }
         case "close-tab": return element(trimmed, for: "close-tab").map { .command(.closeTab($0)) }
         case "reload": return alone("reload", trimmed, .reload)
@@ -645,13 +650,14 @@ public enum Lines {
         var amount: Double
     }
 
-    /// `<target> <direction> [amount]`, from what follows `verb`.
-    private static func movement(_ argument: Substring, for verb: String) throws -> Movement {
+    /// `<target> <direction> [amount]`, from what follows `verb`, or with `windowAlone` only the
+    /// direction and the amount, for the window.
+    private static func movement(_ argument: Substring, for verb: String, windowAlone: Bool = false) throws -> Movement {
         let start = argument.drop { $0.isWhitespace }
         let example = "like \(verb) \"Notes\" down"
         guard !start.isEmpty else { throw LineProblem("\(verb) needs a target, then a direction, \(example)") }
-        guard let (target, after) = pointerTarget(start) else {
-            let first = start.prefix { !$0.isWhitespace }.lowercased()
+        let first = start.prefix { !$0.isWhitespace }.lowercased()
+        guard let (target, after) = windowAlone && directions.contains(first) && pointerTarget(start.dropFirst(first.count).drop { $0.isWhitespace }) == nil ? (PointerTarget.window, Substring(" " + start)) : pointerTarget(start) else {
             if directions.contains(first) { throw LineProblem("\(verb) needs a target before the direction, \(example)") }
             throw LineProblem("\(verb) takes \(pointerTargets)")
         }
@@ -668,14 +674,14 @@ public enum Lines {
         return Movement(target: target, direction: direction, amount: amount)
     }
 
-    /// `scroll [real] <target> <direction> [amount]`, from what follows the command word.
+    /// `scroll [real] [<target>] <direction> [amount]`, from what follows the command word.
     private static func scroll(_ argument: String) -> Parsed {
         var rest = Substring(argument).drop { $0.isWhitespace }
         let first = rest.prefix { !$0.isWhitespace }
         let real = first.lowercased() == "real"
         if real { rest = rest.dropFirst(first.count) }
         return parsed {
-            let moved = try movement(rest, for: "scroll")
+            let moved = try movement(rest, for: "scroll", windowAlone: true)
             switch moved.direction {
             case "up": return .scroll(moved.target, dx: 0, dy: moved.amount, real: real)
             case "down": return .scroll(moved.target, dx: 0, dy: -moved.amount, real: real)

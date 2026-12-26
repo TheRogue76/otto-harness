@@ -206,10 +206,11 @@ long-press "Photo" 2
 
 - `scroll <el> <dir>`: scroll over it: up, down, left or right
 
-It goes 300 points or as many as follow the direction, in the background where the window takes that; scroll real uses the user's own mouse. A point x,y works too.
+It goes 300 points or as many as follow the direction, in the background where the window takes that; scroll real uses the user's own mouse. A point x,y works too, and with no element, scroll down, it scrolls over the middle of the window.
 
 ```text
 scroll "Messages" down 600
+scroll down
 ```
 
 ## swipe
@@ -290,10 +291,11 @@ tabs
 
 - `tab <el>`: show a tab, named by its title or ref
 
-Part of the title will do when no other tab holds it.
+Part of the title will do when no other tab holds it. tab next and tab previous show the one beside it; for a tab called that, put the title in double quotes.
 
 ```text
 tab "Inbox"
+tab next
 ```
 
 ## close-tab

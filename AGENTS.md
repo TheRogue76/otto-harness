@@ -12,7 +12,8 @@ tools and 44 commands of 2.x. What each release brought is in
 [roadmap](knowledge/plan/roadmap.md).
 
 Commands: `look`, `do` and `see` for apps, the same as the MCP server's three
-tools ([design](knowledge/design/command-line.md)), and beside them `doctor`,
+tools ([design](knowledge/design/command-line.md)), `ask` for a plain request
+([design](knowledge/design/talk.md)), and beside them `doctor`,
 `setup`, `permissions`, `stop`, `resume`, `journal`, `flow` and `mcp` (and the
 hidden `spike` and `parse`). What is done in an app is a
 [line](knowledge/design/lines.md) of `do`; `otto do 'help'` lists them. What

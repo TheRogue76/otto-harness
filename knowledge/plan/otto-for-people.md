@@ -84,10 +84,12 @@ The comparison is in [voice agents compared](/research/voice-agents-compared.md)
    through a line Otto knows, through a model by API and through a coding
    agent that is kept running, timed to the first action and to the end.
    Done for the line and the coding agent: [the loop, timed](/research/talk-loop-timings.md).
-   A kept agent does a simple request in under 2 s; the API route is
-   still to be measured.
+   A kept agent does a simple request in under 2 s, and so does a local
+   model behind an API; a hosted model is still to be measured.
 2. The part with no model: the talk key, speech to text on the Mac, the
-   matcher from spoken phrases to lines, and the bar.
+   matcher from spoken phrases to lines, and the bar. In three pieces: the
+   matcher as a command, `otto ask`, which needs no microphone (done); the
+   bar and the talk key; the speech.
 3. The model loop and its kinds of thinking.
 4. The app window and the setup.
 5. The options: hidden passwords in pictures, dry run, the pointing
@@ -100,8 +102,8 @@ The design as it stands is in [talking to Otto](/design/talk.md).
 
 # Open
 
-- The names of the new command and lines, which the
-  [interface contract](/design/interface-contract.md) then keeps.
+- The names of the lines for a dry run and for pointing. The command for a
+  plain request is `ask`.
 - Which version carries it.
 - Whether each coding agent's terms allow being run this way.
 

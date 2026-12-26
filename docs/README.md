@@ -4,6 +4,8 @@
   pairing, and a first look at what agents can do.
 - [Moving to Otto 3](moving-to-3.md): what to write in place of the commands, tools and flows of
   2.x, and what to do once after updating.
+- [Asking in plain words](ask.md): `otto ask`, which requests it knows, and what it does with one it
+  doesn't.
 - [Flows](flows.md): repeatable UI checks in YAML, turning an agent's session into one,
   and running them in CI.
 - [Linux](linux.md): installing on GNOME, KDE Plasma and Sway, what works there, and

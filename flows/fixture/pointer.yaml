@@ -22,6 +22,8 @@ steps:
   - expect #row-1 visible
   - scroll #rows-scroll down 300
   - expect #row-1 not visible
+  - scroll down 100
+  - scroll up 100
   - focus #name-field
   - type real "first"
   - key real cmd+a

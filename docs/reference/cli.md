@@ -2,11 +2,12 @@
 
 # CLI reference
 
-Every command, as `--help` prints it. `look`, `do` and `see` are for apps, and `do` takes [the lines](lines.md); the others set Otto up and control it. With `--json` the three print a result for each line: the `line`, its `status` (`ran`, `failed` or `notRun`), the `reply` or the `error` with its code, and the helper's `result`. They exit with 0 when every line ran, 64 when the first that failed couldn't be read, and 1 when it failed. The values that stay stable are in the [interface contract](../../knowledge/design/interface-contract.md).
+Every command, as `--help` prints it. `look`, `do` and `see` are for apps, and `do` takes [the lines](lines.md); `ask` turns a plain request into lines and runs them; the others set Otto up and control it. With `--json` these print a result for each line: the `line`, its `status` (`ran`, `failed` or `notRun`), the `reply` or the `error` with its code, and the helper's `result`. They exit with 0 when every line ran, 64 when the first that failed couldn't be read, and 1 when it failed. The values that stay stable are in the [interface contract](../../knowledge/design/interface-contract.md).
 
 - [`otto look`](#otto-look)
 - [`otto do`](#otto-do)
 - [`otto see`](#otto-see)
+- [`otto ask`](#otto-ask)
 - [`otto flow`](#otto-flow)
 - [`otto flow run`](#otto-flow-run)
 - [`otto flow check`](#otto-flow-check)
@@ -40,6 +41,7 @@ SUBCOMMANDS:
   do                      Run lines in an app's window: press, set, type, menu and the others.
   see                     Save a picture of an app's window, or of one element, and print where it
                           is.
+  ask                     Do what a plain request says, such as scroll down or press Save.
   flow                    Run and check UI flows: YAML files whose steps are lines, as `do` takes
                           them.
   journal                 List agent sessions from the journal, or show one session's requests
@@ -122,6 +124,34 @@ OPTIONS:
   -w, --window <window>   Window ID or part of its title; by default the focused window.
   --on <on>               Picture only this element: its ref, or its label.
   -o, --out <out>         The PNG to write; by default a temporary file, deleted after an hour.
+  --json                  Print JSON instead of text.
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## otto ask
+
+```text
+OVERVIEW: Do what a plain request says, such as scroll down or press Save.
+
+It knows short requests of common forms and runs them as lines of `do`, with no AI: scrolling,
+tabs, going back, copying and saving, pressing a control by its name, setting a field or a switch,
+typing, menus, and opening or quitting an app. Each line it runs is written to standard error, and
+answered as `do` answers. A request it doesn't know runs nothing and exits with 64.
+
+  otto ask open Safari
+  otto ask -a Safari scroll down a bit
+  otto ask -a Notes "type hello and press return"
+
+USAGE: otto ask <request> ... [--app <app>] [--window <window>] [--json]
+
+ARGUMENTS:
+  <request>               The request, in quotes or not.
+
+OPTIONS:
+  -a, --app <app>         The app it is for, as for do; not needed when the request names one, as
+                          in open Safari.
+  -w, --window <window>   Window ID or part of its title; by default the focused window.
   --json                  Print JSON instead of text.
   --version               Show the version.
   -h, --help              Show help information.
