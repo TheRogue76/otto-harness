@@ -1,5 +1,11 @@
 # Knowledge log
 
+## 2026-12-26
+
+* **New**: [Three shapes of the API, head to head](/research/api-shapes-head-to-head.md): the 2.4.0 MCP API against a 17-tool and a 3-tool design on 14 checked tasks, 314 runs through headless Claude with Sonnet and Haiku, with definitions up front and held back; the results, what Claude Code does to a server's text, where the stand-ins depart from the designs, and the faults in 2.4.0 the runs turned up.
+* **New**: [How agents really use Otto: a month of the journal](/research/real-sessions-in-the-journal.md): 220 real sessions split into turns; one action a turn in four acting turns of five, a look-only turn after an action 64% of the time, the model's pauses 85% of a session and Otto's own work 14%.
+* **New**: [Apple Events](/research/apple-events.md): the two spikes of 25 December: a browser's tabs opened, navigated, reloaded and closed with one entitlement and one consent, Chrome coming forward on a navigation, an Apple Event at 6 to 8 ms against 0.1 to 0.3 ms for an accessibility read, and which installed apps answer.
+
 ## 2026-12-25
 
 * **New**: [The API map](/design/api-map.md): `docs/reference/api.md`, drawn by `scripts/gen_reference.py` from the tools, actions, commands and live lines the build reports and from the script's tables of groups and tiers, which fail the reference check when the API changes without them; the calls behind the tiers, and the Mermaid settings that keep the two diagrams the same in Mermaid 11 and 12.
