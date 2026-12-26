@@ -6,3 +6,4 @@
 * [Release process](release-process.md) - How a version is built, signed, notarized, published to GitHub Releases and the Homebrew tap, and what a user's install looks like.
 * [Otto (2.0)](otto.md) - Finishing the Mac work in flight as 1.2.0, then renaming macos-harness to Otto as 2.0.0, whose headline is Linux, complete; what changes, what keeps working, and how users move across.
 * [Linux support](linux.md) - Decisions, architecture seams and stacked milestones for adding GNOME, KDE and wlroots Wayland support in Swift without breaking macOS.
+* [Otto 3.0: the decisions](otto-3.md) - What the owner decided for 3.0 on 25 and 26 December 2026: the three-tool line API replaces the 24-tool MCP API and otto live, an action answers as soon as its own result is known, the live approval goes, the agents' feedback is taken in scope, browser tabs get Apple Events, and it ships as one major release; with his words, the reasons and what is still open.

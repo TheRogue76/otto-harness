@@ -459,6 +459,15 @@ likely 1.1 then, but 1.1.0 went to a Mac release first, so a later 1.x. Decision
 [Linux port audit](/research/linux-port-audit.md). Work lands on `main` as
 one PR per step, merged only when the owner says so and CI is green.
 
+# 3.0 (one small API) — planned 2026-12-26
+
+The three-tool line API in place of the 24-tool MCP API and `otto live`,
+the early reply for every caller, the agents' feedback of December, and
+Apple Events for a browser's tabs. The owner's decisions are in
+[Otto 3.0: the decisions](/plan/otto-3.md); the design and the eight steps
+of the work are in [the 3.0 API](/design/api-3.md). The release date is
+his to set when the work has landed.
+
 # Risks
 
 | Risk | Mitigation |
