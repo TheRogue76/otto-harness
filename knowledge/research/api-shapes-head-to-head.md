@@ -9,7 +9,7 @@ verified: { by: claude-code/claude-fable-5-2, at: 2026-12-26T00:22:00Z }
 stale_after: 2027-06-26T00:00:00Z
 sources:
   - id: rig
-    resource: "`~/otto-live-rig/api-shapes/v3` on the owner's MacBook Pro (M3 Pro, macOS 27.2): `designs.md` (the two designs as written before building), `backend.py`, `server_full.py`, `server_slim.py`, `proxy.py`, `guard.py`, `tasks.py`, `run.py`, `sums.py`, the metrics files `full.jsonl`, `deferred.jsonl`, `haiku.jsonl`, `look.jsonl`, and `runs/` with a transcript and a proxy log per run. Run on 25 and 26 December 2026 with the dev helper at 2.4.0 and Claude Code 2.1.354 headless, on battery (91% falling to 70%)"
+    resource: "A rig kept outside the repository on the development Mac (M3 Pro, macOS 27.2): `designs.md` (the two designs as written before building), `backend.py`, `server_full.py`, `server_slim.py`, `proxy.py`, `guard.py`, `tasks.py`, `run.py`, `sums.py`, the metrics files `full.jsonl`, `deferred.jsonl`, `haiku.jsonl`, `look.jsonl`, and `runs/` with a transcript and a proxy log per run. Run on 25 and 26 December 2026 with the dev helper at 2.4.0 and Claude Code 2.1.354 headless, on battery (91% falling to 70%)"
     title: The head-to-head rig and its 314 runs
     author: claude-code/claude-fable-5-2
   - id: claude-code-mcp
@@ -24,9 +24,9 @@ With 2.4.0 Otto had three ways for a model to drive it over MCP or a
 pipe: the full profile of 24 tools, and the experimental `otto live`
 lines and slim profile. The owner's rule for 3.0: compare them on
 merit, keep the better one, and don't keep an experiment or an old
-default for its own sake. He asked for the full API and the slim one to
-be drawn up as they would be if designed new, and run against the old
-one on the same tasks.
+default for its own sake. So the full API and the slim one were drawn
+up as they would be if designed new, and run against the old one on
+the same tasks.
 
 # The three contenders
 

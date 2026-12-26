@@ -8,7 +8,7 @@ generated: { by: claude-code/claude-opus-5-5, at: 2026-10-14T22:40:00Z }
 stale_after: 2027-10-15T00:00:00Z
 sources:
   - id: run
-    resource: "The dev helper (main after #17 plus these fixes) on the owner's MacBook Pro (built-in 1728×1117 pt at 2×) with an ASUS VG27AQ1A (2560×1440 at 1×) to its right, top edges aligned, “Displays have separate Spaces” on; macOS 27.2; Harness Fixture, the Catalyst build of the iOS fixture and TextEdit on sandbox files; 2026-10-15"
+    resource: "The dev helper (main after #17 plus these fixes) on the development Mac (built-in 1728×1117 pt at 2×) with an external 2560×1440 display (1×) to its right, top edges aligned, “Displays have separate Spaces” on; macOS 27.2; Harness Fixture, the Catalyst build of the iOS fixture and TextEdit on sandbox files; 2026-10-15"
     title: Second-display run
     author: claude-code/claude-opus-5-5
   - id: spaces

@@ -139,10 +139,10 @@ Increment twice, builds again with `mac: true` and checks that the count is
 back to 0 in the new copy. It needs only Xcode and the fixture, nothing of
 the owner's, so CI runs it in the `flows` job.
 
-Measured on the owner's Mac (macOS 27.2, Xcode 27.1, 15 October 2026): an
-up-to-date `build --run` takes 4–8 s, of which the build is about 1 s and
-the launch 0.3–3.4 s; the flow passes in 7.6 s. The first build of the
-fixture took 15 s.
+Measured on the development Mac (macOS 27.2, Xcode 27.1, 15 October
+2026): an up-to-date `build --run` takes 4–8 s, of which the build is
+about 1 s and the launch 0.3–3.4 s; the flow passes in 7.6 s. The first
+build of the fixture took 15 s.
 
 [^issue]: Build and run your own Mac app (#21)
 [^ios]: iOS Simulator targets, the `build` command

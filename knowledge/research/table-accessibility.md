@@ -21,9 +21,9 @@ sources:
 
 The fixture's `--tables` window (`--tables appkit|table|list` shows one)
 holds an NSTableView with view-based cells, a SwiftUI `Table` and a SwiftUI
-`List`, each of 200 rows of a keyword and two numbers, 15 or 16 of them on
-screen.[^spike] It stands in for Astro's keyword table, where `collect`
-returned 250 garbled items for about 29 rows and `find` took 5 s.[^issue]
+`List`, each of 200 rows of a word and two numbers, 15 or 16 of them on
+screen.[^spike] It stands in for a third-party app's table, where `collect`
+returned 250 garbled items for about 30 rows and `find` took 5 s.[^issue]
 
 # What each exposes
 
@@ -44,12 +44,12 @@ tables beside it never appeared.
 # Rows out of view are unreliable
 
 Rows on screen always came back whole, over four reads of 15 rows each. Rows
-out of view didn't, in the SwiftUI table: the same row read three times in
-a row came back with all three cells, then with two, then with three again,
+out of view didn't, in the SwiftUI table: the same row read three times in a
+row came back with all three cells, then with two, then with three again,
 and a full read of the table had 67 to 100 of its 200 rows missing a cell or
-a cell's text. That's what made `collect` in Astro return rows each holding
-a different subset of their cells. The AppKit table's rows out of view came
-back whole, but slowly.
+a cell's text. That's what made `collect` in that app return rows each
+holding a different subset of their cells. The AppKit table's rows out of
+view came back whole, but slowly.
 
 # Scrolling
 

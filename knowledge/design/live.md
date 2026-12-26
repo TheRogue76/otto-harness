@@ -6,98 +6,98 @@ tags: [design, live, protocol, settle, performance, local-models, experimental]
 status: draft
 generated: { by: claude-code/claude-fable-5-2, at: 2026-12-22T18:30:00Z }
 sources:
-  - id: interview
-    resource: "The owner's decisions in an interview with his Mac session on 22 December 2026, sent on by that session; he started step 1 from the Linux session the same day"
+  - id: owner
+    resource: "The owner's decisions, 22 December 2026"
     title: The owner's decisions on otto live
-    author: human:parsa.nasirimehr (relayed by claude-code, the owner's Mac session)
+    author: human:parsa.nasirimehr
   - id: mac-runs
-    resource: "The owner's Mac session on a MacBook Pro (M3 Pro), macOS 27.2, Otto 2.3.0 at 42f14c6, Qwen4-35B-A3B through oMLX, 22 December 2026: the five-action fixture task through `otto mcp` and through one-line commands, and Calculator, TextEdit and a Finder rename three times each in both"
+    resource: "The Mac session on the development Mac (M3 Pro), macOS 27.2, Otto 2.3.0 at 42f14c6, Qwen4-35B-A3B through oMLX, 22 December 2026: the five-action fixture task through `otto mcp` and through one-line commands, and Calculator, TextEdit and a Finder rename three times each in both"
     title: Model runs on the Mac
-    author: claude-code (the owner's Mac session)
+    author: claude-code (the Mac session)
   - id: pc-runs
-    resource: "The same fixture task on the owner's PC (Ryzen 7 9800X3D, RTX 5080, Ubuntu 26.04), Otto 2.3.0's debug build in a headless Sway desktop, Qwen4-35B-A3B served by basalt 0.7.3, 22 December 2026, once per mode"
+    resource: "The same fixture task on a PC with a GPU (Ubuntu 26.04), Otto 2.3.0's debug build in a headless Sway desktop, Qwen4-35B-A3B from a local server, 22 December 2026, once per mode"
     title: Model runs on the PC
     author: claude-code/claude-fable-5-2
   - id: batch-runs
-    resource: "The owner's Mac session, 22 December 2026: the fixture task with Qwen4-35B-A3B through oMLX, thinking off, no stop sequence and up to 200 tokens a turn, App Nap off; 2 runs told to write one command a turn and 3 told it may write several, each line executed in order, stopping at the first error"
+    resource: "The Mac session, 22 December 2026: the fixture task with Qwen4-35B-A3B through oMLX, thinking off, no stop sequence and up to 200 tokens a turn, App Nap off; 2 runs told to write one command a turn and 3 told it may write several, each line executed in order, stopping at the first error"
     title: Several commands in one turn, on the Mac
-    author: claude-code (the owner's Mac session)
+    author: claude-code (the Mac session)
   - id: step2-linux
-    resource: "`live/command-lines` on the PC, 22 December 2026, the debug build in a headless Sway desktop on the GTK 4 fixture: scripted `otto live` sessions with each line's arrival timed, and the fixture task with Qwen4-35B-A3B through basalt 0.7.3 (thinking off) driving `otto live` from a 140-line host whose prompt is `--describe` and one sentence on how to finish: 24 runs on the final build (8 with one command a turn, 8 with several sent one by one, 8 with several sent at once), after 52 runs on earlier wordings and on a press that replied before GTK clicked"
+    resource: "`live/command-lines` on the PC, 22 December 2026, the debug build in a headless Sway desktop on the GTK 4 fixture: scripted `otto live` sessions with each line's arrival timed, and the fixture task with Qwen4-35B-A3B through a local server (thinking off) driving `otto live` from a 140-line host whose prompt is `--describe` and one sentence on how to finish: 24 runs on the final build (8 with one command a turn, 8 with several sent one by one, 8 with several sent at once), after 52 runs on earlier wordings and on a press that replied before GTK clicked"
     title: Step 2 measured on Linux
     author: claude-code/claude-fable-5-2
   - id: step2-mac
-    resource: "`live/command-lines` at 9d145e7 and then 934e2c2 on the owner's MacBook Pro (M3 Pro, macOS 27.2), 22 December 2026, the dev helper built from each, apps launched with App Nap off: scripted `otto live` sessions on the fixture with each line timed; the change lists of ten fixture actions and a menu choice against the released 2.3.0; the journal's times; the fixture, app, Mac, Catalyst and iOS flows; Qwen4-35B-A3B through oMLX (thinking off) driving `otto live` from a 110-line host with `--describe` as its prompt, on the fixture, Calculator and TextEdit, 3 runs each with one command a turn and with several; a Finder rename by hand in a test folder"
+    resource: "`live/command-lines` at 9d145e7 and then 934e2c2 on the development Mac (M3 Pro, macOS 27.2), 22 December 2026, the dev helper built from each, apps launched with App Nap off: scripted `otto live` sessions on the fixture with each line timed; the change lists of ten fixture actions and a menu choice against the released 2.3.0; the journal's times; the fixture, app, Mac, Catalyst and iOS flows; Qwen4-35B-A3B through oMLX (thinking off) driving `otto live` from a 110-line host with `--describe` as its prompt, on the fixture, Calculator and TextEdit, 3 runs each with one command a turn and with several; a Finder rename by hand in a test folder"
     title: Step 2 measured on the Mac
-    author: claude-code (the owner's Mac session)
+    author: claude-code (the Mac session)
   - id: finder-facts
-    resource: "The owner's Mac session on main at 6d46ad7, 23 December 2026 (macOS 27.2): a Finder window in list view, then icon view, on a test folder of three files it made and removed, read with `otto-dev`'s commands and the helper's `axtree` and `axattrs` spikes, with a row selected, the rename editor open, and after a rename"
+    resource: "The Mac session on main at 6d46ad7, 23 December 2026 (macOS 27.2): a Finder window in list view, then icon view, on a test folder of three files it made and removed, read with `otto-dev`'s commands and the helper's `axtree` and `axattrs` spikes, with a row selected, the rename editor open, and after a rename"
     title: How Finder's list, selection and rename editor look to accessibility
-    author: claude-code (the owner's Mac session)
+    author: claude-code (the Mac session)
   - id: step3-linux
-    resource: "`live/honest-replies` on the PC, 23 December 2026, the debug build in a headless Sway desktop on the GTK 4 fixture (and the sheet under KWin): scripted `otto live` sessions, and the fixture task 18 times with Qwen4-35B-A3B through basalt 0.7.3 driving `otto live`"
+    resource: "`live/honest-replies` on the PC, 23 December 2026, the debug build in a headless Sway desktop on the GTK 4 fixture (and the sheet under KWin): scripted `otto live` sessions, and the fixture task 18 times with Qwen4-35B-A3B through a local server driving `otto live`"
     title: Step 3 measured on Linux
     author: claude-code/claude-fable-5-2
   - id: step3-mac
-    resource: "`live/honest-replies` at 851b492, b35bdd9 and then 49e2a0f on the owner's MacBook Pro (M3 Pro, macOS 27.2), 23 December 2026, the dev helper built from each: the build and unit tests; ten fixture change lists against 2.3.0; `set-value` on the fixture's field, TextEdit's font-size combo box and fields on a web page in Chrome; Finder by hand in a test folder through `otto live` with and without `-w`, in list and icon view; the Finder rename 9 times and the fixture, Calculator and TextEdit tasks 3 times each with Qwen4-35B-A3B through oMLX driving `otto live`, one command a turn; the fixture, app, Mac, Catalyst and iOS flows"
+    resource: "`live/honest-replies` at 851b492, b35bdd9 and then 49e2a0f on the development Mac (M3 Pro, macOS 27.2), 23 December 2026, the dev helper built from each: the build and unit tests; ten fixture change lists against 2.3.0; `set-value` on the fixture's field, TextEdit's font-size combo box and fields on a web page in Chrome; Finder by hand in a test folder through `otto live` with and without `-w`, in list and icon view; the Finder rename 9 times and the fixture, Calculator and TextEdit tasks 3 times each with Qwen4-35B-A3B through oMLX driving `otto live`, one command a turn; the fixture, app, Mac, Catalyst and iOS flows"
     title: Step 3 measured on the Mac
-    author: claude-code (the owner's Mac session)
+    author: claude-code (the Mac session)
   - id: step4-mac
-    resource: "`live/notice` at 9c70e20, 67daccd and then 40f456c on the owner's MacBook Pro (M3 Pro, macOS 27.2), 23 December 2026, the dev helper built from it: the build and unit tests; the panel captured with the helper's own `spike screen` at 2x, in light and dark, for `pairing-demo`, `live-demo` and `session-demo live`, with widths measured on the pictures; ten fixture change lists against 2.3.0; the fixture, app, Mac, Catalyst and iOS flows"
+    resource: "`live/notice` at 9c70e20, 67daccd and then 40f456c on the development Mac (M3 Pro, macOS 27.2), 23 December 2026, the dev helper built from it: the build and unit tests; the panel captured with the helper's own `spike screen` at 2x, in light and dark, for `pairing-demo`, `live-demo` and `session-demo live`, with widths measured on the pictures; ten fixture change lists against 2.3.0; the fixture, app, Mac, Catalyst and iOS flows"
     title: Step 4 seen on the Mac
-    author: claude-code (the owner's Mac session)
+    author: claude-code (the Mac session)
   - id: pointer-use
-    resource: "The owner's Mac session, 23 December 2026: the pointer requests in the released helper's journal on the owner's Mac from 27 November to 23 December 2026, about a hundred agent sessions, most of them Claude Code"
+    resource: "The Mac session, 23 December 2026: the pointer requests in the released helper's journal over about a hundred agent sessions, 27 November to 23 December 2026"
     title: What agents used the pointer for on the Mac
-    author: claude-code (the owner's Mac session)
+    author: claude-code (the Mac session)
   - id: step5-linux
-    resource: "`live/pointer` on the PC, 23 December 2026, the debug build in a headless Sway desktop on the GTK 4 fixture: scripted `otto live` sessions with the pointer lines, each line timed; a click timed by default, with `quick` and with `--live`; the fixture task 12 times with Qwen4-35B-A3B through basalt 0.7.3 driving `otto live` with the longer `--describe`"
+    resource: "`live/pointer` on the PC, 23 December 2026, the debug build in a headless Sway desktop on the GTK 4 fixture: scripted `otto live` sessions with the pointer lines, each line timed; a click timed by default, with `quick` and with `--live`; the fixture task 12 times with Qwen4-35B-A3B through a local server driving `otto live` with the longer `--describe`"
     title: Step 5 measured on Linux
     author: claude-code/claude-fable-5-2
   - id: step5-mac
-    resource: "`live/pointer` at c066fb6, 6b140b2, 6422ccf and then 594b13a on the owner's MacBook Pro (M3 Pro, macOS 27.2), 23 December 2026, the dev helper built from it, apps launched with App Nap off: the build and unit tests; pointer actions without `live` against 2.3.0; each pointer action 3 to 7 times by default and with `quick` through `otto mcp` and with `--live --json`, taken in turn; the lines by hand through `otto live` on the fixture; four `click real` lines in one live session with Chrome in front and the front app sampled every 20 ms, at three paces; the fixture, app, Mac, Catalyst and iOS flows with no model in memory"
+    resource: "`live/pointer` at c066fb6, 6b140b2, 6422ccf and then 594b13a on the development Mac (M3 Pro, macOS 27.2), 23 December 2026, the dev helper built from it, apps launched with App Nap off: the build and unit tests; pointer actions without `live` against 2.3.0; each pointer action 3 to 7 times by default and with `quick` through `otto mcp` and with `--live --json`, taken in turn; the lines by hand through `otto live` on the fixture; four `click real` lines in one live session with Chrome in front and the front app sampled every 20 ms, at three paces; the fixture, app, Mac, Catalyst and iOS flows with no model in memory"
     title: Step 5 measured on the Mac
-    author: claude-code (the owner's Mac session)
+    author: claude-code (the Mac session)
   - id: step9-mac-views
-    resource: "The owner's Mac session, 23 December 2026, before step 9's code: the 122 apps on the owner's Mac sorted by what their main executable loads (`otool -L`); a reading of AppControl.launch, AppBuilder and SimulatorScreens for where apps are started; the Catalyst fixture started by hand with `-NSAppSleepDisabled YES`; `open -g -a TextEdit` on a TextEdit with no window"
+    resource: "The Mac session, 23 December 2026, before step 9's code: about 120 Mac apps sorted by what their main executable loads (`otool -L`); a reading of AppControl.launch, AppBuilder and SimulatorScreens for where apps are started; the Catalyst fixture started by hand with `-NSAppSleepDisabled YES`; `open -g -a TextEdit` on a TextEdit with no window"
     title: Where apps are started on the Mac and which take the argument
-    author: claude-code (the owner's Mac session)
+    author: claude-code (the Mac session)
   - id: step9-mac
-    resource: "`live/app-nap` at 64cf61e, 68ae0c5 and then 22fc9bb on the owner's MacBook Pro, on mains, 23 December 2026: the dev helper built from each; the unit tests and the fixture, app, Mac, Catalyst and iOS flows; launches of Calculator, the fixtures, TextEdit, a throwaway Chrome and made-up bundles with the arguments read off each process with `ps -o args=`; `build --run` of the Mac and Catalyst fixtures; three apps left behind another window for 85 s with a usual and a live press every 4 s, with and without the argument, two runs each in turn; four test apps of the session's own for the net (one that exits on any argument, one that dies 0.3 s into every start, a launcher and the app it starts); the slim profile's `launch` on TextEdit with and without a window, hidden apps and menu bar apps"
+    resource: "`live/app-nap` at 64cf61e, 68ae0c5 and then 22fc9bb on the development Mac, on mains, 23 December 2026: the dev helper built from each; the unit tests and the fixture, app, Mac, Catalyst and iOS flows; launches of Calculator, the fixtures, TextEdit, a throwaway Chrome and made-up bundles with the arguments read off each process with `ps -o args=`; `build --run` of the Mac and Catalyst fixtures; three apps left behind another window for 85 s with a usual and a live press every 4 s, with and without the argument, two runs each in turn; four test apps of the session's own for the net (one that exits on any argument, one that dies 0.3 s into every start, a launcher and the app it starts); the slim profile's `launch` on TextEdit with and without a window, hidden apps and menu bar apps"
     title: Step 9 measured on the Mac
-    author: claude-code (the owner's Mac session)
+    author: claude-code (the Mac session)
   - id: step9-mac-rule
-    resource: "The owner's Mac session, 23 December 2026, on battery and before building f545f18: the rule of `NapArgument` written out as a script and run over the 122 installed apps, each beside `otool -L` of its main executable"
-    title: The App Nap rule against every app on the Mac
-    author: claude-code (the owner's Mac session)
+    resource: "The Mac session, 23 December 2026, on battery and before building f545f18: the rule of `NapArgument` written out as a script and run over the same apps, each beside `otool -L` of its main executable"
+    title: The App Nap rule against a sample of Mac apps
+    author: claude-code (the Mac session)
   - id: step7-mac
-    resource: "`live/slim-mcp` at aa79b62 and then fc97a9e on the owner's MacBook Pro, 23 December 2026: the dev helper built from it; the slim profile driven by hand through an MCP client on the fixture, Calculator and TextEdit; the fixture task three times each through `otto-dev mcp`, `otto-dev mcp --slim` and `otto-dev live` with Qwen 4 through oMLX, thinking off; the three picture tasks through `--slim`, three runs each"
+    resource: "`live/slim-mcp` at aa79b62 and then fc97a9e on the development Mac, 23 December 2026: the dev helper built from it; the slim profile driven by hand through an MCP client on the fixture, Calculator and TextEdit; the fixture task three times each through `otto-dev mcp`, `otto-dev mcp --slim` and `otto-dev live` with Qwen 4 through oMLX, thinking off; the three picture tasks through `--slim`, three runs each"
     title: Step 7 measured on the Mac
-    author: claude-code (the owner's Mac session)
+    author: claude-code (the Mac session)
   - id: step7-linux
-    resource: "`live/slim-mcp` on the PC, 23 December 2026, the debug build in a headless Sway desktop on the GTK 4 fixture: the fixture task three times through `otto mcp` and three through `otto mcp --slim` with Qwen4-35B-A3B through basalt 0.7.3, thinking off, the tools given to the model as an OpenAI-style tools list; and a scripted client calling the three tools"
+    resource: "`live/slim-mcp` on the PC, 23 December 2026, the debug build in a headless Sway desktop on the GTK 4 fixture: the fixture task three times through `otto mcp` and three through `otto mcp --slim` with Qwen4-35B-A3B through a local server, thinking off, the tools given to the model as an OpenAI-style tools list; and a scripted client calling the three tools"
     title: Step 7 measured on Linux
     author: claude-code/claude-fable-5-2
   - id: step6-linux
-    resource: "`live/pictures` on the PC, 23 December 2026, the debug build in a headless Sway desktop on the GTK 4 fixture: a scripted `otto live` session taking pictures of the window and of the canvas and clicking points worked out from the canvas's known place; three runs of a task that needs a picture with Qwen4-35B-A3B through basalt 0.7.3, the pictures attached by the host as data URLs"
+    resource: "`live/pictures` on the PC, 23 December 2026, the debug build in a headless Sway desktop on the GTK 4 fixture: a scripted `otto live` session taking pictures of the window and of the canvas and clicking points worked out from the canvas's known place; three runs of a task that needs a picture with Qwen4-35B-A3B through a local server, the pictures attached by the host as data URLs"
     title: Step 6 measured on Linux
     author: claude-code/claude-fable-5-2
   - id: step6-mac-sketch
-    resource: "The owner's Mac session on 594b13a, 23 December 2026, before step 6's code: pictures of a window taken through the socket at set times after one live press and compared with one taken 3 s later, on a web page that repaints late, the fixture's switch, a button and a sheet; a click at a point read off a picture of a Chrome window larger than 768 points; pictures of single elements cut by the window's edge, in a sheet, out of view and in a large window"
+    resource: "The Mac session on 594b13a, 23 December 2026, before step 6's code: pictures of a window taken through the socket at set times after one live press and compared with one taken 3 s later, on a web page that repaints late, the fixture's switch, a button and a sheet; a click at a point read off a picture of a Chrome window larger than 768 points; pictures of single elements cut by the window's edge, in a sheet, out of view and in a large window"
     title: What a picture shows and when, measured on the Mac
-    author: claude-code (the owner's Mac session)
+    author: claude-code (the Mac session)
   - id: step6-mac
-    resource: "`live/pictures` at ddf52e8, ccbb40c and then a12736f on the owner's MacBook Pro, 23 December 2026: the dev helper built from each; scripted `otto-dev live` sessions clicking points named in pictures of the fixture and of a canvas on a web page in a throwaway Chrome that reports where each click landed; pictures of single elements through `screenshot --element`; a press and a `see` written together on the fixture and on a page that repaints 450 ms late; a test simulator and a test Android emulator; Qwen 4 through oMLX on three tasks, three runs each, its host attaching each picture to the next turn"
+    resource: "`live/pictures` at ddf52e8, ccbb40c and then a12736f on the development Mac, 23 December 2026: the dev helper built from each; scripted `otto-dev live` sessions clicking points named in pictures of the fixture and of a canvas on a web page in a throwaway Chrome that reports where each click landed; pictures of single elements through `screenshot --element`; a press and a `see` written together on the fixture and on a page that repaints 450 ms late; a test simulator and a test Android emulator; Qwen 4 through oMLX on three tasks, three runs each, its host attaching each picture to the next turn"
     title: Step 6 measured on the Mac
-    author: claude-code (the owner's Mac session)
+    author: claude-code (the Mac session)
   - id: step1-linux
     resource: "`live/reply-early` on the PC, 22 December 2026, the debug build in a headless Sway desktop: each action 7 times by default and with `quick` through `otto mcp`, and with `--live --json` through the CLI's own clock; a throwaway GTK 4 app whose buttons change one label at once and another after 0 to 300 ms, pressed 20 times at 0, 50 and 100 ms and 4 times at every delay, by default and with `--live`"
     title: Step 1 measured on Linux
     author: claude-code/claude-fable-5-2
   - id: step1-mac
-    resource: "`live/reply-early` at 37744cf and then a7a844d on the owner's MacBook Pro (M3 Pro, macOS 27.2), 22 December 2026, the dev helper built from each, on the charger: each action 7 times by default and with `quick` through `otto mcp` and with `--live --json`, at a7a844d taken in turn on apps launched with `-NSAppSleepDisabled YES`; a native app and a Chrome page that change one thing at once and another after a delay, 3 to 10 presses per delay; a pop-up menu closed with Escape 6 times; a window that closes; a button that only changes colour; two requests on one connection through a small socket client (37744cf only); the change lists of ten fixture actions against the released 2.3.0; the fixture, app, Mac, Catalyst and iOS flows on both commits"
+    resource: "`live/reply-early` at 37744cf and then a7a844d on the development Mac (M3 Pro, macOS 27.2), 22 December 2026, the dev helper built from each, on the charger: each action 7 times by default and with `quick` through `otto mcp` and with `--live --json`, at a7a844d taken in turn on apps launched with `-NSAppSleepDisabled YES`; a native app and a Chrome page that change one thing at once and another after a delay, 3 to 10 presses per delay; a pop-up menu closed with Escape 6 times; a window that closes; a button that only changes colour; two requests on one connection through a small socket client (37744cf only); the change lists of ten fixture actions against the released 2.3.0; the fixture, app, Mac, Catalyst and iOS flows on both commits"
     title: Step 1 measured on the Mac
-    author: claude-code (the owner's Mac session)
+    author: claude-code (the Mac session)
 ---
 
 # What it is
@@ -118,9 +118,9 @@ tab, turn a switch on, report two values), every run correct:
 |---|---|---:|---:|---:|
 | Mac, oMLX[^mac-runs] | MCP tool calls | 21.9 s | 1.2 to 3.0 s | about 20% |
 | Mac, oMLX[^mac-runs] | one line per command | 6.3 to 6.5 s | 0.3 to 0.8 s | 36 to 39% |
-| PC, basalt[^pc-runs] | MCP tool calls | 4.8 s | 0.2 to 0.9 s | 44% |
-| PC, basalt[^pc-runs] | one line per command | 2.9 s | 0.06 to 0.25 s | 73% |
-| PC, basalt[^pc-runs] | one line, `quick` | 2.5 s | 0.04 to 0.14 s | 71% |
+| PC, local server[^pc-runs] | MCP tool calls | 4.8 s | 0.2 to 0.9 s | 44% |
+| PC, local server[^pc-runs] | one line per command | 2.9 s | 0.06 to 0.25 s | 73% |
+| PC, local server[^pc-runs] | one line, `quick` | 2.5 s | 0.04 to 0.14 s | 71% |
 
 - MCP's transport is not the cost: a call takes 18 ms on the Mac and 2
   to 13 ms on the PC. Its cost is tokens: about 10,400 for the 24 tool
@@ -138,7 +138,7 @@ tab, turn a switch on, report two values), every run correct:
 
 # Decisions
 
-The owner's, from 22 December 2026:[^interview]
+The owner's, from 22 December 2026:[^owner]
 
 - The name is otto live.
 - Guard rails are today's and no more: pairing, the policy file, stop,
@@ -164,9 +164,8 @@ The owner's, from 22 December 2026:[^interview]
 - The journal records each live command's start to the millisecond and
   its duration; today's entries carry a start to the second, too coarse
   to read the model's time from.
-- Otto turns App Nap off for the apps it launches, in this release: the
-  owner's words to his Mac session after it measured what App Nap costs
-  (step 1, below), "yes, turn App Nap off for apps otto launches". It is
+- Otto turns App Nap off for the apps it launches, in this release,
+  because of what App Nap was measured to cost (step 1, below). It is
   step 9.
 
 # The lines, as a draft
@@ -336,7 +335,7 @@ an open connection, medians of 7 in milliseconds:[^step1-linux]
 
 ## Measured on the Mac
 
-On the owner's MacBook Pro at a7a844d, the three ways taken in turn on
+On the development Mac at a7a844d, the three ways taken in turn on
 an app launched with App Nap off (see the last point). Usual and `quick`
 are whole `otto mcp` calls, live is `--live --json` on an open
 connection, medians of 7 in milliseconds:[^step1-mac]
@@ -764,7 +763,7 @@ the new wording:[^step2-mac]
   One failure was a setup step timing out while the model was still
   loaded and the Mac had 23% of its memory free; two were the
   long-press step stopped by the guard rail when Device Hub lost the
-  front, the owner using the Mac. Nothing the flow runs had changed
+  front, the Mac being in use. Nothing the flow runs had changed
   since 9d145e7, where it passed first time.
 
 For step 3, from the Mac's runs:
@@ -1040,7 +1039,7 @@ pressing wrong refs one at a time (refs had four digits by then).
   Calculator presses the button.
 - Flows: Mac, Catalyst and iOS passed first time; of the fixture and
   app flows one, the pointer flow with real input, failed at its first
-  real click while the owner was using the mouse and passed three times
+  real click while the mouse was in use and passed three times
   alone.
 - A caution for any Finder test: the Mac session's host script quit the
   task's app as cleanup, which for this task was Finder itself. Never
@@ -1111,7 +1110,7 @@ At 49e2a0f, with the set refused:[^step3-mac]
 The owner's decision: the first live session from a host shows a prompt
 that explains live mode and waits for approval, as pairing does; later
 sessions show a live badge in the menu bar panel, and on Linux a desktop
-notification.[^interview]
+notification.[^owner]
 
 ## Who is asked about, and when
 
@@ -1131,7 +1130,7 @@ notification.[^interview]
 - Refused, the request fails with pairing's error and a message that
   names live mode and says that starting a live session again asks
   again; the agent can still work the usual way. This is the one new
-  refusal in otto live, and it is the owner's own.
+  refusal in otto live, and it is the owner's decision.
 - An agent that isn't paired yet and starts with a live session is
   asked about pairing first, and about live mode only once that is
   allowed.
@@ -1221,7 +1220,7 @@ passed its 661 unit tests.[^step4-mac]
 - Ten fixture actions report what 2.3.0 reports, and a plain press
   raises no prompt.
 - Flows: Mac, Catalyst and iOS passed first time; the pointer flow's
-  hover step stopped once because the owner moved the mouse, and passed
+  hover step stopped once because the mouse was moved, and passed
   alone.
 
 At 67daccd, with the label moved:[^step4-mac]
@@ -1230,15 +1229,14 @@ At 67daccd, with the label moved:[^step4-mac]
   tall and the button where they were. The caption wasn't: it was drawn
   across the button's own word, an alignment guide inside an overlay
   not having moved it. It is moved by an offset in the commit after.
-- The real prompt, with the owner at the Mac: `otto live` wrote
-  "Waiting for you to allow live mode for “Claude Code” in the Otto
-  prompt (up to 2 minutes)…" at once, he chose Allow within a few
-  seconds, and the session went on from there. `doctor` then says
-  "(paired, live mode allowed)", Settings "Allowed 6 Oct · live mode ·
-  team Q…", the row carried the caption while the session was open and
-  lost it when it ended, and the panel's recent list says "started a
-  live session". A second session raised no prompt and wrote nothing
-  to wait for.
+- The real prompt, answered by hand: `otto live` wrote "Waiting for you
+  to allow live mode for “Claude Code” in the Otto prompt (up to 2
+  minutes)…" at once, and after Allow the session went on from there.
+  `doctor` then says "(paired, live mode allowed)", Settings "Allowed 6
+  Oct · live mode · team <ID>", the row carried the caption while the
+  session was open and lost it when it ended, and the panel's recent
+  list says "started a live session". A second session raised no prompt
+  and wrote nothing to wait for.
 - Not tried on the real card: Deny, "This session only", and an agent
   that isn't paired yet; the unit tests cover those.
 - Flows: fixture and apps 8 passed, 3 skipped; Mac, Catalyst and iOS
@@ -1270,8 +1268,8 @@ At 40f456c, with the caption moved by an offset of 15 points:[^step4-mac]
 
 ## What the pointer is used for
 
-A month of agent sessions on the owner's Mac made 215 pointer requests,
-a few per cent of all requests:[^pointer-use]
+A month of agent sessions made 215 pointer requests, a few per cent of
+all requests:[^pointer-use]
 
 | Action | Requests | Notes |
 |---|---:|---|
@@ -1349,9 +1347,8 @@ in one live session, each sent as soon as the last had answered, the
 owner's app came back in front for about a quarter of a second between
 every two clicks.[^step5-mac]
 
-The owner's decision, asked by his Mac session with those numbers:
-"keep the target app in front, go ahead". What is built is the smaller
-of the two versions that session proposed:
+The owner's decision: the target app stays in front during such a run.
+What is built is the smaller of two versions considered:
 
 - When a live wait is cut by a request that itself asks for real input,
   the front isn't given back: the app that had it is remembered for the
@@ -1365,8 +1362,8 @@ of the two versions that session proposed:
 - If the remembered app isn't taken over within a second and a half
   (the next request failed before it reached the mouse, or the
   connection dropped), the front is given back then.
-- If the owner brings another app forward himself during the run, the
-  front is his: nothing is given back over him, and the remembered app
+- If the user brings another app forward during the run, the front is
+  theirs: nothing is given back over them, and the remembered app
   is dropped.
 - Without `live` every step gives the front back as it always did.
 
@@ -1467,8 +1464,8 @@ back for a quarter of a second between every two clicks: four flips in
 3.2 s. The Mac session's smaller proposal, after measuring: keep the
 front when a live wait is cut by another real-input command on the same
 connection, and still release the turn after every click, so that no
-other session waits longer than today. The owner said to keep the target
-app in front, and that version is what was built (above).
+other session waits longer than today. Following the decision above,
+that version is what was built.
 
 With it, at 6b140b2:[^step5-mac]
 
@@ -1966,10 +1963,10 @@ What the Mac's run changed:
   always the element. A `wait` with a bare number is a plain `wait`.
   A line `do` inside `do`'s lines, twice, stays refused.
 - **`look` with no app** listed each app's window titles, up to 85
-  characters each of the owner's notes, pages and commands, at the
-  head of every session. It gives names and a count now, as the other
-  profile's `apps` does, and `look` of an app with several windows
-  names the others, cut short, so one can be asked for.
+  characters each and often personal, at the head of every session. It
+  gives names and a count now, as the other profile's `apps` does, and
+  `look` of an app with several windows names the others, cut short, so
+  one can be asked for.
 - **An app running with no window**, as TextEdit is with its window
   closed. `look` says it has no windows, and `launch` answered
   `= already running` and opened none, because the helper's launch
@@ -1996,7 +1993,7 @@ At fc97a9e, the head that merged, with those changes in:[^step7-mac]
   example in the prompt. Five of the six runs were two calls: a
   `look`, and one `do` with the reads in it. That is as fast as
   `otto live` itself on this model (5.7 to 7.9 s the same hour).
-- On the owner's desktop `look` with no app is 9 lines and 180
+- In one run `look` with no app is 9 lines and 180
   characters, where it was 554 with titles; `look` of an app with two
   windows names the other, cut to 30 characters, and that cut title
   given as `window` finds it.
@@ -2076,10 +2073,11 @@ like it and nothing changes there.
 
 An app that doesn't read its arguments as settings may take the bare
 word YES for a file or an address to open: Firefox and the JetBrains
-IDEs do. Of the 122 apps on the owner's Mac, 96 load AppKit, SwiftUI,
-UIKit or Cocoa directly from their main executable, 11 are Chromium,
-Electron or CEF, and 15 load none of those directly, the chokers among
-them.[^step9-mac-views] So the argument goes to an app when:
+IDEs do. Of about 120 Mac apps looked at, four in five load AppKit,
+SwiftUI, UIKit or Cocoa directly from their main executable; the rest
+are Chromium, Electron or CEF, or load none of those directly, the
+chokers among them.[^step9-mac-views] So the argument goes to an app
+when:
 
 - its bundle ID starts with `com.apple.` (Safari loads AppKit through
   a framework of its own), or
@@ -2098,22 +2096,21 @@ app gets no argument, whatever it loads, when its bundle holds
 `Contents/Frameworks`. This part is from knowing how such apps are
 built more than from runs.[^step9-mac-views]
 
-The Mac ran the rule as a script over its 122 apps, beside `otool -L`,
+The rule was run as a script over the same apps, beside `otool -L`,
 before any of it was built:[^step9-mac-rule]
 
-- The byte search and `otool` agree on all 120 that have an
+- The byte search and `otool` agree on every app that has an
   executable: nothing matched that shouldn't, and nothing was missed.
-- 75 of Apple's apps get the argument, six of them by their bundle ID
-  alone; 27 others get it for naming Cocoa; 11 have an engine and keep
-  their own switch; 9 name none of the four frameworks and are started
-  as before, Firefox, the JetBrains IDEs and Chrome's app shims among
-  them; 2 are iPhone or iPad apps.
-- Two of the 27 were on the wrong side, and the list above grew by
-  them: JetBrains Toolbox, a Java app whose runtime is `Contents/jre`
-  and whose small launcher names Cocoa, and Microsoft Teams, a native
-  shell around `MSWebView2.framework`, which is Edge's engine and one
-  the engine test doesn't know.
-- Docker is a third worth knowing: a native launcher with flags of its
+- Apple's apps get the argument, a few of them by their bundle ID
+  alone; most other native apps get it for naming Cocoa; apps with an
+  engine keep their own switch; an app that names none of the four
+  frameworks is started as before, as Chrome's app shims are.
+- Two kinds of app were on the wrong side, and the list above grew by
+  them: a Java app whose runtime is `Contents/jre` and whose small
+  launcher names Cocoa, and a native shell around
+  `MSWebView2.framework`, which is Edge's engine and one the engine test
+  doesn't know.
+- A third kind is worth knowing: a native launcher with flags of its
   own, which gets the argument. If it refuses it the net catches it.
 
 Everything else is started as before: a script as the main executable
@@ -2235,7 +2232,7 @@ to open the app again, which is what makes such an app show a window.
   has never changed anything on screen, models write it as a harmless
   first step (the Mac's did, unasked, in 3 of about 20 slim runs), and
   for Mail, Messages or Finder with every window closed the cure opens
-  the owner's main window behind what they're doing. Behind the slim
+  the user's main window behind what they're doing. Behind the slim
   profile that is what the model needs to do anything at all; for
   `otto launch` and the full MCP tool it would be a change to what
   they have always done, which is the owner's to decide with the
@@ -2264,7 +2261,7 @@ to open the app again, which is what makes such an app show a window.
   "no change seen in the window" because there was no window to
   compare with. With `launch` opening one, the case is rarer still.
 
-[^interview]: The owner's decisions on otto live
+[^owner]: The owner's decisions on otto live
 [^mac-runs]: Model runs on the Mac
 [^pc-runs]: Model runs on the PC
 [^batch-runs]: Several commands in one turn, on the Mac
@@ -2278,7 +2275,7 @@ to open the app again, which is what makes such an app show a window.
 [^step5-linux]: Step 5 measured on Linux
 [^step5-mac]: Step 5 measured on the Mac
 [^step9-mac]: Step 9 measured on the Mac
-[^step9-mac-rule]: The App Nap rule against every app on the Mac
+[^step9-mac-rule]: The App Nap rule against a sample of Mac apps
 [^step9-mac-views]: Where apps are started on the Mac and which take the argument
 [^step7-mac]: Step 7 measured on the Mac
 [^step7-linux]: Step 7 measured on Linux

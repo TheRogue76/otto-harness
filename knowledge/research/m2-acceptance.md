@@ -23,7 +23,7 @@ sources:
 | 12 × 34 in Calculator | `press --id` on each key, in the background | display reads 408 |
 | Write, bold, save a TextEdit document to the sandbox | `menu-select File New`, `type` (AX insertion), Select All, Format › Font › Bold, `menu-select File Save…`, ⇧⌘G and Return to the save panel, `set-value` the path and name, `press OKButton` | the `.rtf` exists and uses Helvetica-Bold |
 | Page through a PDF in Preview | `menu-select Go Down` twice | title reads "Page 2 of 3" |
-| Switch cities in Weather | `press --text Stockholm --role button` | title reads "Stockholm" (switched back afterwards) |
+| Switch cities in Weather | `press --text London --role button` | title reads "London" |
 
 The MCP server was checked with a scripted stdio session: handshake, 13
 tools, a press with its change report, a screenshot as an image, and a

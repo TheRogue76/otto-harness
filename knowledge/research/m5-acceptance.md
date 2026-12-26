@@ -22,7 +22,7 @@ sources:
 | CI runs flows on every push | `UI flows` workflow: fixture basics, fixture pointer (real input), the recorded session and Calculator, 4 passed |
 | Tier B | Notes (12.3 s), Reminders (11.3 s), Calendar (14.2 s): create the test area, create, edit and delete an item, remove the area |
 | Tier C | Safari opens a local file in a private window, fills a field, checks the result (7.8 s); closes only its window |
-| Tier D | Mail, Messages and FaceTime are read under a read-only policy, and a minimize is refused in each. On this Mac user none of the three is signed in, so there was no personal data to read |
+| Tier D | Mail, Messages and FaceTime are read under a read-only policy, and a minimize is refused in each. No personal data was read |
 | Recording | `--record failures` keeps a movie of the app with the failure artifacts; `record frames` extracts stills |
 
 # Findings

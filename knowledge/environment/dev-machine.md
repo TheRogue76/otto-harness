@@ -26,7 +26,7 @@ sources:
 # Tools[^probe]
 
 - Installed: Homebrew, Swift (`/usr/bin/swift`), Python 3.14 (no PyYAML),
-  git 2.54, fastlane.
+  git 2.54.
 - Not installed: ffmpeg, cliclick, idb, AXe, maestro.
 
 # Permissions

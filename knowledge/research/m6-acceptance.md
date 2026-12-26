@@ -18,10 +18,10 @@ sources:
 
 | App | Flow | Result |
 |---|---|---|
-| Chrome, throwaway profile | `flows/chromium/chrome-throwaway.yaml`: a second Chrome with a temporary profile opens the local test page, fills it and checks the greeting | Pass, 3.9 s; the owner's Chrome kept running untouched[^run] |
-| Slack | `flows/chromium/slack.yaml`: read-only policy, web content and links readable, minimize refused | Pass, 0.2 s. Slack isn't signed in on this Mac user, so it read the sign-in screen |
+| Chrome, throwaway profile | `flows/chromium/chrome-throwaway.yaml`: a second Chrome with a temporary profile opens the local test page, fills it and checks the greeting | Pass, 3.9 s; a Chrome already open kept running untouched[^run] |
+| Slack | `flows/chromium/slack.yaml`: read-only policy, web content and links readable, minimize refused | Pass, 0.2 s. It read the sign-in screen |
 | Spotify | `flows/chromium/spotify.yaml`: search, play the top result, pause | Pass, 12.0 s, with the app launched with `--force-renderer-accessibility` |
-| VS Code | `flows/chromium/vscode.yaml`: opens a sandbox folder in a new window, edits and saves a file (checked on disk), runs a command from the palette, closes only its window | Pass, 15.7 s; the owner's four windows untouched |
+| VS Code | `flows/chromium/vscode.yaml`: opens a sandbox folder in a new window, edits and saves a file (checked on disk), runs a command from the palette, closes only its window | Pass, 15.7 s; windows already open untouched |
 
 Accessibility tree sizes (first window):
 
@@ -30,7 +30,7 @@ Accessibility tree sizes (first window):
 | Slack (Electron) | 12 | 42 | `AXManualAccessibility`; sign-in screen |
 | Spotify (CEF) | 17 | 18 | Neither attribute works |
 | Spotify, launched with the flag | – | 4,428 | Read in 0.7 s |
-| VS Code (Electron) | 2,502 | – | Already on (3 windows) |
+| VS Code (Electron) | 2,502 | – | Already on |
 
 Text recognition read Calculator's result ("408") and its expression line
 with click points, and `click --ocr --text 7` pressed the 7 key.
@@ -57,7 +57,7 @@ with click points, and `click --ocr --text 7` pressed the 7 key.
 6. **A second Chrome never finished launching on GitHub's runner**, and
    the request hung until the client gave up. Launches now time out with a
    clear error; that flow runs locally only.
-7. **Slack and Spotify are signed-in apps.** Exploration printed only
+7. **Slack and Spotify can show personal data.** Exploration printed only
    roles, counts and control labels; Slack's flow is private and
    read-only.
 

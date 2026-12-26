@@ -85,7 +85,7 @@ that's a different problem from the ones here, now explained in
 The local check confirmed the new order works (pre-build 25 s, the
 flow's build 11 s on the second run, Home took on the first press and the
 app was gone 2 s later), but the machine was too loaded to compare speeds,
-and the real-input steps stopped because the owner was using the Mac.
+and the real-input steps stopped because the Mac was in use.
 Whether the runner passes more often has to be measured there.
 
 # Still open

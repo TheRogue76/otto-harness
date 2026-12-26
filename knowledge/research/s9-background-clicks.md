@@ -123,8 +123,8 @@ by the user's.[^spike]
 Drags (Cua reports no background drag on macOS),[^cua-macos] hover,
 Java/Tk and OpenGL or Metal viewports (Cua reports these need real input),
 modifier clicks, windows on other Spaces or displays, a Catalyst context
-menu (the fixture has none), and Slack (it would open the owner's
-workspace). Electron and Catalyst were covered later; see below.
+menu (the fixture has none), and Slack (its flow is read-only). Electron
+and Catalyst were covered later; see below.
 
 # Next
 
@@ -222,7 +222,7 @@ pt with either alone, also on a fresh launch; in the Catalyst `List` 160,
 From 0.9.0, an agent clicking in Chrome sometimes turned the page into
 "Aw, Snap!" with error code 5, a renderer `CHECK` failure.[^issue37]
 
-- **The crashes followed background clicks.** The owner's Chrome had 35
+- **The crashes followed background clicks.** Chrome had left a set of
   renderer crash dumps (`EXC_BREAKPOINT` on the renderer's main thread, two
   crash sites, Chrome 155.0.8059.40), the first on the day background clicks
   first reached it. A crash came within 4 s after 26 of 132 background
@@ -244,7 +244,7 @@ From 0.9.0, an agent clicking in Chrome sometimes turned the page into
   times and fails at the first click when the field is set.
 - **A throwaway Chrome still writes its crash dumps** into the default
   profile's `Crashpad/completed`, not the `--user-data-dir`, so tests that
-  crash it add dumps to the owner's folder.
+  crash it add dumps to the user's folder.
 
 [^spike]: S9 spike output
 [^cua]: Cua Driver's macOS input (skylight.rs, mouse.rs), MIT

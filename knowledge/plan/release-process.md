@@ -13,20 +13,18 @@ sources:
 
 # Cutting a release
 
-0. Validate locally, since CI doesn't cover everything: it has no iOS job
-   (dropped on 4 November 2026 as too slow, after failing on GitHub's loaded
-   runners, [#35](https://github.com/TheRogue76/macos-harness/issues/35)),
-   and its Android job runs on Linux and doesn't block. Every PR also gets
-   `flows/ios` run locally before it's merged (see AGENTS.md). With the dev helper installed from the release commit:
-   `swift build && swift test`; `flow run flows/fixture flows/apps flows/mac
-   flows/catalyst`; `flows/ios` on a simulator created for the run; and
-   `flows/android` on an emulator created for the run. The owner asked for
-   this before every commit and release (2026-10-15).
-   Run `flows/ios` with nothing heavy in memory: on the owner's MacBook
-   it failed three times in December 2026 only while a local model was
-   loaded and under a quarter of memory was free, at a setup step that
-   timed out or at the long press, which ran and didn't register, and
-   passed first time each time once the model was unloaded.
+0. Validate locally, since CI doesn't cover everything: it has no iOS job (dropped on 4
+   November 2026 as too slow, after failing on GitHub's loaded runners,
+   [#35](https://github.com/TheRogue76/macos-harness/issues/35)), and its Android job runs
+   on Linux and doesn't block. Every PR also gets `flows/ios` run locally before it's merged
+   (see AGENTS.md). With the dev helper installed from the release commit: `swift build &&
+   swift test`; `flow run flows/fixture flows/apps flows/mac flows/catalyst`; `flows/ios` on
+   a simulator created for the run; and `flows/android` on an emulator created for the run.
+   This is required before every commit and release (since 2026-10-15). Run `flows/ios` with
+   nothing heavy in memory: on the development Mac it failed three times in December 2026
+   only while a local model was loaded and under a quarter of memory was free, at a setup
+   step that timed out or at the long press, which ran and didn't register, and passed first
+   time each time once the model was unloaded.
 1. Bump `HarnessVersion.string` and add a `## <version>` section to
    `CHANGELOG.md` (it becomes the release notes).
 2. Commit and push `main`; wait for CI.
@@ -40,14 +38,13 @@ The script refuses to publish from a dirty tree, from a branch other than
 # What the script does
 
 - `scripts/build-app.sh release`: a universal (arm64 + x86_64) release
-  build of **Otto.app** only (no fixture), minimum macOS 15.0. The
-  helper and the CLI inside it are signed with hardened runtime and a
-  secure timestamp, using the Developer ID certificate that expires last
+  build of **Otto.app** only (no fixture), minimum macOS 15.0. The helper
+  and the CLI inside it are signed with hardened runtime and a secure
+  timestamp, using the Developer ID certificate that expires last
   (`scripts/pick-identity.py`; the keychain holds two with the same
   name).[^roadmap] No entitlements are needed. Each signature is tried up
   to five times: on 17 October 2026 Apple's timestamp server failed about
-  half the requests from the owner's network ("A timestamp was expected but
-  was not found").
+  half the requests ("A timestamp was expected but was not found").
 - Zips the app with `ditto`, submits it with `xcrun notarytool submit
   --keychain-profile macos-harness-notary --wait`, staples the ticket to the
   app, checks it with `spctl`, and zips it again
@@ -93,7 +90,7 @@ by hand with the cask to try) installs the published cask on fresh GitHub
 runners (macOS 15 and 26, Apple silicon and Intel), as a user would, and
 runs `doctor`, `setup`, the app and Mac app flows and `doctor --report`
 with the installed CLI and helper. It stands in for clean machines;
-macOS 27 has no hosted runner, so that's the owner's Mac.
+macOS 27 has no hosted runner, so that's the development Mac.
 
 The notary profile holds the owner's app-specific password in their
 keychain; it was stored by the owner with `xcrun notarytool

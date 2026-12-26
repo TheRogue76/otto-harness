@@ -8,7 +8,7 @@ generated: { by: claude-code/claude-opus-5-5, at: 2026-10-06T15:48:51Z }
 sources:
   - id: requirements
     resource: /project/requirements.md
-    title: Requirements from the kickoff interview
+    title: Requirements
 ---
 
 # Two kinds of target
@@ -27,7 +27,7 @@ sources:
 |---|---|---|
 | A: no personal data | Calculator, TextEdit, Preview, Font Book, Chess, Clock, Weather, Maps, Stocks (a Catalyst app) | Free to use. TextEdit and Preview only open and save files inside the sandbox folder. Font Book is read-only (never install or remove fonts) |
 | B: personal data, test areas | Notes, Reminders, Calendar, Finder, Stickies | Only inside a test area the harness creates and removes: a `macos-harness tests` folder, list or calendar (on the local "On My Mac" account where possible, so nothing syncs to iCloud), and `~/macos-harness-sandbox` in Finder. Stickies moved here from tier A because it can hold the user's own notes |
-| C: Safari | Safari | Free to use since 25 December 2026: the owner doesn't use Safari and said anything may be done in it, with no private window or separate profile ("i do not use it, so you can go ham"). Before that: local test pages in a private window, never signed-in sites |
+| C: Safari | Safari | Safari may be used freely for tests since 25 December 2026, with no private window or separate profile. Before that: local test pages in a private window, never signed-in sites |
 | D: communication | Mail, Messages, FaceTime | Read and navigate only. The test policy blocks Send, Reply-send, Call and similar controls, so a bug can't send anything |
 
 Setup and teardown for tier B run before and after each suite, and teardown
@@ -54,4 +54,4 @@ also runs when a suite fails partway.
   afterwards. Never start, stop, wipe or change the owner's emulators, and
   never act on a connected phone without asking.
 
-[^requirements]: Requirements from the kickoff interview
+[^requirements]: Requirements

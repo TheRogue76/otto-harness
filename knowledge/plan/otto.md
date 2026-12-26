@@ -7,10 +7,10 @@ status: draft
 generated: { by: claude-code/claude-opus-5-5, at: 2026-11-05T00:30:00Z }
 sources:
   - id: owner
-    resource: conversation with human:parsa.nasirimehr, 2026-11-04 and 05
+    resource: The owner's decisions, 2026-11-04 and 05
     title: The owner's decisions on the name, the order of releases and the logo
   - id: macSession
-    resource: report from the owner's macOS Claude session, 2026-11-05
+    resource: the Mac session's report, 2026-11-05
     title: What the Mac side has in flight, and what a rename means for TCC, defaults, setup and Homebrew
 ---
 
@@ -137,9 +137,9 @@ The owner picked "G1 · Pincers" on 2026-11-05, from rounds the Mac session
 designed in Claude Design: the agent's terminal (`>_`, the `>` orange) as a
 head over four jellyfish arms that keep their thickness, show faint segment
 lines and end in round two-finger pincers with an orange light in each hub.
-The owner steered it towards a happy helper robot, away from anything
-menacing; it keeps clear of Marvel's artwork, likeness and the name Doctor
-Octopus.[^owner] The sources are in `Resources/branding/otto/`:
+It is a happy helper robot, not a menacing one; it keeps clear of Marvel's
+artwork, likeness and the name Doctor Octopus.[^owner] The sources are in
+`Resources/branding/otto/`:
 
 - `otto-icon.svg`, the app icon on a 64-unit grid (tile `rx` 13.5, #1A1A1A
   with an 8% white hairline; strokes #F4F4F4, accent #FF450F). The segment
@@ -278,11 +278,11 @@ Decided by the owner on 2026-11-05: the Mac bundle ID stays, so 1.x installs
 update in place; the cask is `otto-harness`; Linux is the headline of
 2.0.0 and ships fully functional in it.[^owner]
 
-Still open: the logo. The owner's Mac session designs it in Claude Design
+Still open: the logo. The Mac session designs it in Claude Design
 and the owner picks; the result replaces the placeholder description under
 Branding.
 
-[^owner]: Owner's decisions in conversation, 2026-11-04 and 05: the name,
+[^owner]: The owner's decisions, 2026-11-04 and 05: the name,
     1.2.0 before the rename, 2.0.0 for it with Linux as its headline and
     fully functional, keeping the Mac bundle ID so updates work, the cask
     `otto-harness`, and a logo for Otto designed by the Mac session.

@@ -61,10 +61,10 @@ python3 scripts/gen_reference.py          # regenerate docs/reference, API map i
 - Testing on the owner's Mac: Notes, Reminders and Calendar only inside a
   `macos-harness tests` folder, list or calendar you create and remove;
   Finder only in `~/macos-harness-sandbox`; Mail, Messages and FaceTime read
-  only; Safari freely, since the owner doesn't use it; Chrome only as a
-  throwaway profile you start and address by pid. Prefer `find` and `screenshot --element` over full snapshots of those
-  apps, which show personal data. See
-  [test targets](knowledge/plan/test-targets.md).
+  only; Safari may be used freely for tests; Chrome only as a throwaway
+  profile you start and address by pid. Prefer `find` and `screenshot
+  --element` over full snapshots of those apps, which show personal data.
+  See [test targets](knowledge/plan/test-targets.md).
 - `flows/tier-b`, `tier-c`, `tier-d` and `chromium` touch the owner's apps
   and only run locally, never in CI. Every teardown step that deletes or closes
   something needs an `only_if` guard naming what the flow created.
@@ -195,6 +195,13 @@ matter to the current task.
 - Cite external material under `sources` with an `id`, and attribute specific
   claims with footnotes `[^id]`.
 - Link concepts with bundle-relative links: `[permissions](/research/macos-permissions.md)`.
+- Write a decision as a decision ("the bundle ID stays") with its reasons.
+  Don't quote the owner or anyone else, and don't say how or where it was
+  said.
+- Keep personal details out: don't name the owner's other projects, apps,
+  tools or accounts, and don't record where he lives, what is installed on
+  his machines, or his hardware beyond what a measurement needs. Examples
+  use made-up names and a neutral place (Cupertino).
 - Never delete superseded knowledge: set `status: deprecated` and link to its
   replacement.
 - After any change: update the folder's `index.md`, add an entry to

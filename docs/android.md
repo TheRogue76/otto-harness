@@ -5,7 +5,7 @@ With the Android SDK installed (adb), every command that takes `-a` also takes
 `android:booted` for the only running device.
 
 ```bash
-otto android boot Pixel_9_Pro_XL
+otto android boot Medium_Phone
 otto android install booted app-debug.apk
 otto android launch booted com.example.app
 otto snapshot -a android:booted

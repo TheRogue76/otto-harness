@@ -7,7 +7,7 @@ status: draft
 generated: { by: claude-code/claude-fable-5-2, at: 2026-12-26T01:00:00Z }
 sources:
   - id: tested
-    resource: "`~/otto-live-rig/api-shapes/v3/designs.md` and `server_slim.py` on the owner's MacBook Pro: the three-tool design as it was written and run in the head-to-head of 25 and 26 December 2026"
+    resource: "The three-tool design, kept outside the repository on the development Mac, as it was written and run in the head-to-head of 25 and 26 December 2026"
     title: The three-tool design as tested
     author: claude-code/claude-fable-5-2
 ---
@@ -17,8 +17,8 @@ sources:
 [The 3.0 decisions](/plan/otto-3.md) are the owner's: three tools, the
 old API and `otto live` removed, an early reply for everyone, no live
 approval, the feedback in scope, one release. This note is the design
-his Mac session drew from them. Where it goes beyond what he decided it
-says so, and those parts are his to change.
+drawn from them. Where it goes beyond what was decided it says so, and
+those parts are open to change.
 
 The shape is the one that ran in the
 [head-to-head](/research/api-shapes-head-to-head.md),[^tested] itself
@@ -256,7 +256,7 @@ coming from macos-harness is removed.
 
 Someone still on 1.x installs 3.0 fresh.
 
-What does not change, also his decision: the Mac app's bundle ID,
+What does not change, also the owner's decision: the Mac app's bundle ID,
 `io.github.therogue76.macos-harness`, so that no user grants
 permissions or pairs agents again; and the places the name lives where
 no client meets it, the Swift targets, the test app's bundle ID and

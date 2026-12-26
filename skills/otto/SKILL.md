@@ -135,7 +135,7 @@ device's own points:
   window.
 - `sim button booted home` (also lock, siri, app-switcher, rotate-left…),
   `sim open-url booted <url>`, `sim privacy booted grant photos <bundle-id>`,
-  `sim appearance booted dark`, `sim location booted 59.33,18.07`.
+  `sim appearance booted dark`, `sim location booted 37.33,-122.03`.
 - `screenshot -a sim:booted` and `record start -a sim:booted` come straight
   from the simulator.
 

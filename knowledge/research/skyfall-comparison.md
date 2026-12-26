@@ -25,17 +25,17 @@ sources:
     title: Late second changes on Linux
     author: claude-code/claude-fable-5-2
   - id: mac
-    resource: "The owner's Mac session on a MacBook Pro (M3 Pro), macOS 27.2, Swift 6.4.4, 2026-12-22: `flows/fixture` and `flows/apps` twice on each commit, change lists compared with 2.2.0's, a throwaway Chrome page and a throwaway SwiftUI app whose buttons change a text again after a set delay"
+    resource: "The Mac session on the development Mac (M3 Pro), macOS 27.2, Swift 6.4.4, 2026-12-22: `flows/fixture` and `flows/apps` twice on each commit, change lists compared with 2.2.0's, a throwaway Chrome page and a throwaway SwiftUI app whose buttons change a text again after a set delay"
     title: Checks on the Mac
-    author: claude-code (the owner's Mac session)
+    author: claude-code (the Mac session)
   - id: read
-    resource: "The owner's Mac session on a MacBook Pro (M3 Pro), macOS 27.2, Swift 6.4.4, 2026-12-22: `perf/shared-read` at 1512d92 and 61297c9 against `main` at 4cb560d, each installed as the dev helper; `spike sharedread` five or ten rounds per window on the fixture, Calculator, Finder (a sandbox folder of 70 files in list view, at the top and the middle of the list, with and without a pause between rounds) and a long local page in Chrome; five presses by selector and by ref, alternating, on the fixture and Calculator; `flows/fixture` and `flows/apps` twice on each; nine fixture actions' change lists and twelve Finder selections compared"
+    resource: "The Mac session on the development Mac (M3 Pro), macOS 27.2, Swift 6.4.4, 2026-12-22: `perf/shared-read` at 1512d92 and 61297c9 against `main` at 4cb560d, each installed as the dev helper; `spike sharedread` five or ten rounds per window on the fixture, Calculator, Finder (a sandbox folder of 70 files in list view, at the top and the middle of the list, with and without a pause between rounds) and a long local page in Chrome; five presses by selector and by ref, alternating, on the fixture and Calculator; `flows/fixture` and `flows/apps` twice on each; nine fixture actions' change lists and twelve Finder selections compared"
     title: One read for an action given a selector, on the Mac
-    author: claude-code (the owner's Mac session)
+    author: claude-code (the Mac session)
   - id: pictures
-    resource: "The owner's Mac session on the same MacBook Pro (M3 Pro, display scale 2), macOS 27.2, 2026-12-22: `otto-dev spike picture-timing` on the fixture and a TextEdit window, 10 to 25 timed runs a side of `key tab` and `wait --ocr` on the fixture, on 4cb560d and on perf/picture-reuse, JSON compared, and the Mac, Catalyst, fixture, app and iOS flows"
+    resource: "The Mac session on the same Mac (M3 Pro, display scale 2), macOS 27.2, 2026-12-22: `otto-dev spike picture-timing` on the fixture and a TextEdit window, 10 to 25 timed runs a side of `key tab` and `wait --ocr` on the fixture, on 4cb560d and on perf/picture-reuse, JSON compared, and the Mac, Catalyst, fixture, app and iOS flows"
     title: Picture reuse measured on the Mac
-    author: claude-code (the owner's Mac session)
+    author: claude-code (the Mac session)
 ---
 
 # What Skyfall is
@@ -319,16 +319,16 @@ keeps. A simulator's search waits for its screen and pages through it,
 after the picture. Linux always read once for both.
 
 What it saves is one picture's read per action by selector, timed on the
-owner's Mac by a hidden spike (`spike sharedread`) that reads a window both
-ways and cuts one from the other:[^read] about 24 ms on the fixture, 13 ms in
-Calculator, 75 to 93 ms in a Finder list of 70 files and 220 ms on a long
-page in Chrome (2,441 elements). Where no rows are put off the search's
+development Mac by a hidden spike (`spike sharedread`) that reads a window
+both ways and cuts one from the other:[^read] about 24 ms on the fixture, 13
+ms in Calculator, 75 to 93 ms in a Finder list of 70 files and 220 ms on a
+long page in Chrome (2,441 elements). Where no rows are put off the search's
 read costs what the picture's did; in the Finder list it took 0.5 to 0.85 s,
-since it reads the rows out of view, and the picture's own read was saved
-on top. Cutting takes 0.1 to 3 ms. No action starts paying for that longer
-read: one by ref, on the focused element or by text recognition still
-reads only the picture's limits, and one by selector read with the
-search's limits before too, for the search.
+since it reads the rows out of view, and the picture's own read was saved on
+top. Cutting takes 0.1 to 3 ms. No action starts paying for that longer read:
+one by ref, on the focused element or by text recognition still reads only
+the picture's limits, and one by selector read with the search's limits
+before too, for the search.
 
 Over the action steps of `flows/fixture` and
 `flows/apps` that came to 31.7 and 31.4 s against 32.8 and 32.7 s on

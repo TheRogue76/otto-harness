@@ -1,7 +1,7 @@
 ---
 type: Environment
 title: Linux dev machine
-description: OS, desktop, Swift toolchain and Linux libraries on the owner's Linux desktop used for the Linux work.
+description: OS, desktop, Swift toolchain and Linux libraries on the Linux desktop used for the Linux work.
 tags: [environment, linux, wayland, gnome, swift, swiftly]
 status: stable
 generated: { by: claude-code/claude-opus-5-5, at: 2026-10-25T15:45:00Z }
@@ -14,9 +14,9 @@ sources:
 
 # Machine
 
-- Ubuntu 26.04.1 LTS, kernel 7.0, x86_64, 16 cores, 59 GB RAM.[^probe]
+- Ubuntu 26.04.1 LTS, x86_64, with a GPU that runs the local model.[^probe]
 - GNOME Shell 50.1 on Wayland (`XDG_SESSION_TYPE=wayland`).
-- No passwordless sudo: system packages need the owner.
+- No passwordless sudo: an agent can't install system packages.
 
 # Swift
 

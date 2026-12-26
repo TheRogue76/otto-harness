@@ -1,7 +1,7 @@
 ---
 type: Analysis
 title: "How agents really use Otto: a month of the journal"
-description: Otto's journal of 220 real agent sessions (27 November to 25 December 2026) read for how often an agent goes back to its model; four in five acting turns carry a single action, the turn after an action is only a look 64% of the time, and the model's pauses are 85% of a session against 14% for Otto's own work, so the trips to the model are what cost.
+description: The journal of a month of agent sessions on the development Mac (220 of them, 27 November to 25 December 2026) read for how often an agent goes back to its model; four in five acting turns carry a single action, the turn after an action is only a look 64% of the time, and the model's pauses are 85% of a session against 14% for Otto's own work, so the trips to the model are what cost.
 tags: [journal, measurement, usage, round-trips, performance, api]
 status: stable
 generated: { by: claude-code/claude-fable-5-2, at: 2026-12-26T00:22:00Z }
@@ -9,21 +9,21 @@ verified: { by: claude-code/claude-fable-5-2, at: 2026-12-26T00:22:00Z }
 stale_after: 2027-06-26T00:00:00Z
 sources:
   - id: journal
-    resource: "`~/Library/Logs/otto/journal/*.jsonl` on the owner's MacBook Pro, the release helper's journal as it stood on 25 December 2026: 220 sessions from 27 November to 25 December, 14,379 entries, read with the scripts kept in `~/otto-live-rig/api-shapes/journal` (`load.py`, `turns.py`). Only counts and times were taken; no label, value, search text or app name was copied out"
+    resource: "`~/Library/Logs/otto/journal/*.jsonl` on the development Mac, the release helper's journal as it stood on 25 December 2026: 220 sessions from 27 November to 25 December, 14,379 entries, read with scripts kept outside the repository on the development Mac. Only counts and times were taken; no label, value, search text or app name was copied out"
     title: Otto's release journal, 27 November to 25 December 2026
     author: claude-code/claude-fable-5-2
 ---
 
 # What was asked
 
-The owner, weighing a new shape for the API: how much back and forth is
+Before a new shape for the API was chosen: how much back and forth is
 there in real use? How often does a run go back to the agent, which has
 to think and then write the next thing?
 
 The [journal](/design/journal-and-policy.md) holds every request the
-release helper handled for an agent in the last 30 days, so it can
-answer for the agents that have used Otto on the owner's Mac: 204
-sessions from Claude Code, 13 from Distill, 3 from opencode.[^journal]
+release helper handled for an agent in the last 30 days, so it
+can answer for a month of agent sessions on the development Mac: 204
+from Claude Code and 16 from two other hosts.[^journal]
 
 # How a turn is counted
 

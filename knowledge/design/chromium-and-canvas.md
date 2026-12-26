@@ -18,7 +18,7 @@ sources:
 
 Chromium-based apps build their accessibility tree only when an assistive
 app asks. The helper recognizes them by the framework in their bundle:
-`Electron Framework` (VS Code, Slack, Notion…), `Chromium Embedded
+`Electron Framework` (VS Code, Slack…), `Chromium Embedded
 Framework` (Spotify) or a Chromium browser framework (Chrome, Edge, Brave,
 Arc…).
 
@@ -56,16 +56,16 @@ the tab is open, wherever it moves. Other tabs' addresses would need
 AppleScript (an Automation permission prompt per browser), so they're left
 out.
 
-In a browser window (one with an `AXWebArea`), a `wait` for text counts
-only matches inside the page: an agent's wait for "DMARC" returned at once
-because the address bar's URL contained "dmarc"
+In a browser window (one with an `AXWebArea`), a `wait` for text counts only
+matches inside the page: an agent's wait for a word on a settings page
+returned at once because the address bar's URL contained it
 ([#139](https://github.com/TheRogue76/macos-harness/issues/139)). When the
 text is only in the toolbar, tabs or address bar, the timeout says so with a
 `toolbarOnly` notice. `find` lists matches in the page first and gives the
 same notice when every match is in the toolbar. Selectors by role or id
-search the whole window as before, and so does text with role `window`:
-the window's title is its own, and Electron apps like VS Code have a web
-area, so flows waiting for a VS Code window by title timed out from 1.3 on
+search the whole window as before, and so does text with role `window`: the
+window's title is its own, and Electron apps like VS Code have a web area,
+so flows waiting for a VS Code window by title timed out from 1.3 on
 ([#191](https://github.com/TheRogue76/otto-harness/issues/191)).
 
 Reading a page took agents many calls
@@ -75,25 +75,23 @@ Reading a page took agents many calls
 matches as they appear on screen (rows top to bottom, tops within 4
 points making one row, left to right), since web trees often differ from
 what's shown; and `read` runs a group with no label around one line of
-inline text into its neighbours' line, since Gmail wraps highlighted
-search words in such groups and a sentence came back in four pieces.
-Only groups whose frames show one line count: without frames a group
-might be a block, like a feed post's text, which must keep its own line.
+inline text into its neighbours' line, since a web mail page wraps
+highlighted search words in such groups and a sentence came back in four
+pieces. Only groups whose frames show one line count: without frames a
+group might be a block, like a feed post's text, which must keep its own
+line.
 
 Agents couldn't tell where a URL went or keep hold of a browser window
-([#182](https://github.com/TheRogue76/otto-harness/issues/182)), so:
-`launch --open` with a URL in a running browser ends with an `opened`
-notice naming the window and the showing tab's ref (read from the focused
-window 0.6 s after opening); `launch -w` makes that window the browser's
-main window first, since browsers open URLs in their last active window;
-`-w` (and MCP `window`) takes part of a window's title as well as an ID,
-which the client turns into an ID with `windows`, exact titles first,
-refusing when no window or several match, since IDs don't survive a
-restart. With URLs to open, `launch` uses the running copy's own bundle, and
-refuses when several copies of the app run (the owner's Chrome beside a
-throwaway one), since macOS picks which copy opens them. `tabs` reads the tab strip until two reads 250 ms apart
-agree (up to a second), since Chrome kept listing a tab it had just
-closed.
+([#182](https://github.com/TheRogue76/otto-harness/issues/182)), so: `launch --open` with a
+URL in a running browser ends with an `opened` notice naming the window and the showing
+tab's ref (read from the focused window 0.6 s after opening); `launch -w` makes that window
+the browser's main window first, since browsers open URLs in their last active window; `-w`
+(and MCP `window`) takes part of a window's title as well as an ID, which the client turns
+into an ID with `windows`, exact titles first, refusing when no window or several match,
+since IDs don't survive a restart. With URLs to open, `launch` uses the running copy's own
+bundle, and refuses when several copies of the app run (the user's Chrome beside a throwaway
+one), since macOS picks which copy opens them. `tabs` reads the tab strip until two reads
+250 ms apart agree (up to a second), since Chrome kept listing a tab it had just closed.
 
 Once a browser's page has shown its elements, the helper looks at its web
 area again at most every 3 s, since an agent found the page empty again

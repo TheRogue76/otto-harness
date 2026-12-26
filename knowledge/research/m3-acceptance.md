@@ -26,15 +26,13 @@ the CLI.[^run]
 | Move a file between sandbox folders (Finder) | list view, `drag --text move-me.txt --to-text done` | the file is in `done/` and gone from where it was |
 | Right-click menus (Finder) | `click --right` on a folder | items as refs, without separators or ⌥ alternates; Escape closes it |
 | A move in Chess by dragging | AX press e2 → e4 (background), then a real drag g1 → f3 from screenshot coordinates | "white knight, f3" |
-| Notes test area | File › New Folder on "On My Mac", right-click › Rename Folder, File › New Note, `type --real`, `type` (AX) to edit, right-click › Delete, right-click › Delete Folder | folder and note come and go; the user's 11 notes untouched |
+| Notes test area | File › New Folder on "On My Mac", right-click › Rename Folder, File › New Note, `type --real`, `type` (AX) to edit, right-click › Delete, right-click › Delete Folder | folder and note come and go; existing notes were left untouched |
 | Reminders test area | Add List sheet (`set-value` + OK), Add Reminder + `type --real`, edit (focus, `set-value`, Tab), right-click › Delete on the reminder and the list | list and reminder come and go |
 | Calendar test area | File › New Calendar › On My Mac, rename (`set-value` + Return), File › New Event (lands in the selected test calendar), retitle with real ⌘A + typing + Return, right-click › Delete, delete the calendar (Delete, not Merge) | calendar and event come and go |
 | Stop hotkey halts a task | a 4 s drag in the background, ⌃⌥⌘. posted 1.5 s in | "The user stopped this agent partway through the action." |
 
-All three apps hold only local accounts on this Mac, so nothing synced.
-First-run prompts were dismissed without changing settings: Notes'
-"What's New" and "Turn On iCloud" (Cancel), Reminders' welcome and "Enable
-iCloud Syncing?" (Not Now), Calendar's splash. Notes keeps deleted notes in
+The test areas were local, so nothing synced. First-run prompts were
+dismissed without changing settings. Notes keeps deleted notes in
 Recently Deleted for 30 days; the run left them there rather than delete
 them permanently.
 
@@ -99,8 +97,9 @@ them permanently.
 12. **SwiftUI apps launched in the background may not open a window.** The
     fixture needs `launch --activate` (or `open`).
 13. **Full snapshots and screenshots of tier B apps show personal data.**
-    One full Notes screenshot showed the user's note titles. Use `find` for
-    specific elements and `screenshot --element` to crop to the test area.
+    A full Notes screenshot includes the titles of the user's notes. Use
+    `find` for specific elements and `screenshot --element` to crop to the
+    test area.
 14. **No clipboard to restore.** The roadmap listed clipboard restore, but
     typing goes through AX or key events and never through the clipboard.
     It becomes relevant only if a paste path is added.
