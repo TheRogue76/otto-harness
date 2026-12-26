@@ -22,8 +22,13 @@ public struct SpokenRequest: Equatable, Sendable {
         let said = plain(text)
         guard !said.isEmpty, !said.contains(where: \.isNewline) else { return nil }
         let bare = withoutEnd(said)
-        return typing(said) ?? fixed[bare.lowercased()] ?? scrolling(bare) ?? keys(bare) ?? menu(bare)
-            ?? setting(bare) ?? address(bare) ?? apps(bare) ?? pressing(bare)
+        if let typed = typing(said) { return typed }
+        if let known = fixed[bare.lowercased()] { return known }
+        let forms: [(String) -> SpokenRequest?] = [scrolling, keys, menu, setting, address, apps, pressing]
+        for form in forms {
+            if let request = form(bare) { return request }
+        }
+        return nil
     }
 
     /// How far each way of saying it scrolls, in points.
@@ -171,8 +176,10 @@ public struct SpokenRequest: Equatable, Sendable {
             "up": "up", "down": "down", "left": "left", "right": "right",
         ]
         let isShortcut = !held.isEmpty || asked.named != nil
-        guard let key = always[last] ?? (isShortcut ? asKeys[last] : nil) ?? (isShortcut && last.count == 1 ? last : nil)
-            ?? (isShortcut ? last.wholeMatch(of: /f\d{1,2}/).map { String($0.0) } : nil) else { return nil }
+        var key = always[last]
+        if key == nil, isShortcut { key = asKeys[last] }
+        if key == nil, isShortcut, last.count == 1 || last.wholeMatch(of: /f\d{1,2}/) != nil { key = last }
+        guard let key else { return nil }
         return SpokenRequest("key " + (held + [key]).joined(separator: "+"))
     }
 
