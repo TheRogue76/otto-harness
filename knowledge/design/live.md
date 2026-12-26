@@ -100,6 +100,11 @@ sources:
     author: claude-code (the Mac session)
 ---
 
+> `otto live` and the slim MCP profile were removed in step 3 of 3.0:
+> [three tools](/design/three-tools.md) are the MCP server now, and run the
+> lines this note began. What it says of the helper's early replies, the
+> approval and the badge still holds until step 4.
+
 # What it is
 
 Otto live is a second way for a model to drive Otto, beside today's MCP
@@ -2011,8 +2016,9 @@ At fc97a9e, the head that merged, with those changes in:[^step7-mac]
 
 # Step 8: the guide and the example loop
 
-[`docs/live.md`](../../docs/live.md) is the user's guide and
-`docs/examples/live_host.py` the example it links to: one Python file
+`docs/live.md` was the user's guide and
+`docs/examples/live_host.py` the example it linked to, until 3.0 replaced both
+([the guide now](../../docs/any-model.md)): one Python file
 on the standard library, for any endpoint that speaks the OpenAI chat
 API. The guide says what the measurements taught and no more:
 
