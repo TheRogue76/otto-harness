@@ -186,20 +186,20 @@ struct MacBuildFlowTests {
             name: Mac
             app: fixture
             setup:
-              - build: { project: App.xcodeproj, mac: true, launch: true, as: fixture }
+              - do: build project=App.xcodeproj mac run
+                as: fixture
             steps:
-              - press: { id: increment-button }
+              - press #increment-button
             """)
-        guard case let .build(request, _, launch, alias) = flow.setup[0].action else {
+        guard case .line(_, .build(let line))? = flow.setup.first?.action else {
             Issue.record("not a build")
             return
         }
-        #expect(request.mac && request.device == nil && launch && alias == "fixture")
-        #expect(flow.setup[0].summary == "build App.xcodeproj for this Mac and launch it as fixture")
+        #expect(line.mac && line.run && line.request(for: Target(app: "fixture")).device == nil && flow.setup[0].name == "fixture")
+        #expect(flow.setup[0].summary == "build project=App.xcodeproj mac run as fixture")
     }
 
-    @Test func rejectsContradictoryBuildSteps() {
-        #expect(throws: FlowError.self) { try FlowParser.parse("name: x\nsteps:\n  - build: { mac: true, device: booted }\n") }
-        #expect(throws: FlowError.self) { try FlowParser.parse("name: x\nsteps:\n  - build: { mac: true, as: fixture }\n") }
+    @Test func onlyABuildThatRunsHasACopyToName() {
+        #expect(throws: FlowError.self) { try FlowParser.parse("app: x\nsteps:\n  - do: build mac\n    as: fixture\n") }
     }
 }

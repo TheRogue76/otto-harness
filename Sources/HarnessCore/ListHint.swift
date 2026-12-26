@@ -30,8 +30,8 @@ public enum ListHint {
         return Notice(
             kind: "partialList",
             message: isSure
-                ? "This reads a scrolling list, and only part of its items; `collect` scrolls it and returns each item once."
-                : "This reads a scrolling list that may have more items; `collect` scrolls it and returns each item once."
+                ? "This reads a scrolling list, and only part of its items."
+                : "This reads a scrolling list that may have more items."
         )
     }
 

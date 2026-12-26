@@ -103,14 +103,15 @@ otto setup claude
 `setup` shows what it will change and asks first. Use `codex`, `cursor`, `gemini` or
 `opencode` for those agents, or `pi` to install the skill for pi; `otto setup`
 alone shows what's connected. All but pi get an MCP server; pi and other shell-based
-agents use the CLI directly. For Cursor and opencode, which have no command to add a
+agents use the command line directly. For Cursor and opencode, which have no command to add a
 server, `setup` edits their config file (`~/.cursor/mcp.json`,
 `~/.config/opencode/opencode.json`), keeps a copy of the old one beside it, and won't
 touch a file with comments.
 
 Any other MCP host can run the server itself: the command is `otto mcp`
 (stdio), and it has three tools, `look`, `do` and `see`; see
-[Connect any model](any-model.md). Any agent that can run shell commands can use the CLI.
+[Connect any model](any-model.md). An agent that can run shell commands can use `otto look`,
+`otto do` and `otto see`, which take and answer the same.
 
 ## Pairing
 
@@ -123,55 +124,50 @@ next session asks again with its folder on the card. An unanswered prompt is ref
 
 ## A first look
 
+Three commands work in apps, and an MCP server's three tools are the same ones:
+
 ```bash
-otto apps                                  # running apps, frontmost first
-otto snapshot -a Calculator                # the window's UI as refs (k12) with click points
-otto press -a Calculator --id Seven        # press through accessibility
-otto steps '[{press: {id: Multiply}}, {press: {id: Six}}, {press: {id: Equals}}]' -a Calculator
-otto screenshot -a Calculator -o calc.png
+otto look                            # the running apps
+otto look -a Calculator              # what is in the window, each element with a ref (k12)
+otto do -a Calculator 'press "7"' 'press "×"' 'press "6"' 'press "="' look
+otto see -a Calculator -o calc.png   # a picture of the window
 ```
 
-An action answers as soon as its own outcome is known, with what has changed in the window
-by then, and says whether its effect was seen: `confirmed`, or `unverifiable` when it was
-sent and nothing has shown yet. Whatever reads the window next (`snapshot`, `find`, `read`,
-`screenshot`, `wait`…) first waits for it to settle, also as a command of its own, so
-`otto press …` and then `otto snapshot …` shows the window after the press. `otto wait -a app`
-alone waits until the window has stopped changing. Every command takes `--json`.
+`otto do` runs lines, one an argument, or one a line of its standard input. Each gets one line
+back:
+
+- `= …` it ran, and what changed in the window;
+- `! …` it failed, and why; the lines after it aren't run;
+- `~ …` something that changed after the reply of the line before.
+
+An element is named the way `look` prints it: by its label in double quotes (`"Save"`), with
+its role when two share a label (`button "Save"`), by its identifier (`#save`), or by its ref
+(`k12`). `exactly "Save"` is that label and no longer one, such as "Save All".
+
+An action answers as soon as its own outcome is known. Whatever reads the window next (`look`,
+`find`, `read`, `see`, `expect`) first waits for it to settle, also in a command of its own, so
+`otto do … 'press "Next"'` and then `otto look …` shows the page after the press.
+
+`-w` names a window by its ID or part of its title, and `--json` gives a result for each line.
+The code is 0 when every line ran, 1 when one failed and 64 when one couldn't be read.
 
 ## What agents can do
 
-| Command | What it does |
+| To | Lines of `do` |
 |---|---|
-| `doctor` | Check the helper, its permissions, the policy and who's calling |
-| `apps` | Running apps, frontmost first |
-| `windows [-a app]` | Windows with the IDs other commands take |
-| `snapshot -a app [--since last] [--query text]` | The window's UI as a tree of refs (`k12`) with click points; `--since last` shows only what changed since your last snapshot, `--query` only matching elements |
-| `find text -a app` | Elements by text, `--role` or `--id`, including scrolled-out ones; `--ocr` reads text from the window's pixels; `--links` shows where links go |
-| `collect --role article -a app` | Every item of a long list (a web timeline, a table, an iOS or Android list), scrolled through without your mouse, each once with its text and links; `--max`, `--until`, `--continue`. On a Mac table, `--role row` gives each row's cells on one line and names the columns |
-| `read ref -a app` | One element in full: its whole label and value, all the text inside it, and its links with where they go; without a ref, the whole window. A table comes back as its columns and rows; `--visible` reads only the rows on screen |
-| `tabs -a browser` | A browser window's tabs as refs (press one to switch to it), and the address of the page showing |
-| `screenshot -a app` | One window as PNG (to `-o`, or a temporary file deleted after an hour); `--labels` draws refs, `--grid 100` draws coordinates, `--element k12` crops |
-| `menu -a app [File …]`, `menu --extras -a app [extra …]` | Menus with shortcuts and enabled state; `--extras` lists the app's menu bar extras (status items) or reads one's menu |
-| `press`, `set-value`, `type`, `key`, `focus`, `select`, `scroll-to`, `increment`, `decrement` | Act on an element by ref or `--text`/`--role`/`--id`, through accessibility; reports what changed. `set-value` takes a field's text, `on` or `off` for a switch, a slider's or stepper's number or a pop-up's option |
-| `select … --option name` | Choose in a pop-up button, menu button or combo box; an option that isn't there is refused with the ones that are |
-| `choose-file path -a app` | Answer the app's open file dialog, in the background where it takes that |
-| `steps '[…]' -a app` | Several steps in one call, written like a flow's steps; stops at the first failure and reports what changed |
-| `click [--right] [--count 2]`, `hover`, `drag --to … [--to-app app] [--to-window id]`, `scroll --down 200`, `swipe --left 200`, `long-press` | The mouse, on an element or a window point (`--x --y`): clicks and scrolls try the window in the background first (`--real` skips that), the rest use the real mouse; a drag can end in another window or app; a right-click lists the menu's items as refs |
-| `type --real`, `key --real` | Real keystrokes, for apps that ignore background ones |
-| `paste text -a app [--into k12]`, `clipboard` | Paste through the clipboard, for apps that ignore typing (your clipboard is put back); read what's on the clipboard |
-| `menu-select -a app File "Save…"`, `menu-select --extras -a app [extra] item` | Choose a menu item, or one from a menu bar extra's menu (the system's Wi‑Fi, Sound, clock and so on belong to MenuBarAgent, or Control Center on older macOS, and SystemUIServer); `--real` clicks an extra that opens only on a click, such as a SwiftUI window-style one |
-| `window activate\|move\|resize\|minimize\|restore\|fullscreen\|close -a app` | Manage windows |
-| `launch app [--open file-or-url] [--new-instance] [--appearance dark] [--language fr]`, `quit app`, `wait [--text …] [--gone]` | App lifecycle and waiting, for an element or, naming none, for the window to stop changing; `--new-instance` starts a second copy, such as a Chrome with its own profile; `--appearance`, `--language` and `--locale` apply to that app only |
-| `journal [session]` | What agents did, per session |
-| `record start -a app`, `record stop`, `record frames file.mov` | Record an app's windows to a movie; pull stills out of it |
-| `flow run`, `flow check`, `flow export <session>` | Repeatable UI checks in YAML ([flows](flows.md)) |
-| `build [--mac] [--run]` | Build your own app with xcodebuild; for a Mac app, `--run` replaces the running copy with the new build and prints its pid and windows ([below](#your-own-mac-app)) |
-| `sim …`, `build --device sim [--run]` | iOS Simulators ([guide](ios-simulators.md)) |
-| `android …` | Android emulators and phones ([guide](android.md)) |
-| `setup [claude\|codex\|pi]`, `mcp` | Connect agents; run as an MCP server |
+| Look | `look`, `find <text>`, `read <el>` (a list or table to its end), `read page`, `see`, `menus`, `windows`, `tabs`, `clipboard` |
+| Act on an element | `press`, `select <el> [<option>]`, `set <el> <value>`, `focus`, `type`, `key`, `paste`, `choose-file`, `scroll-to` |
+| Choose from a menu | `menu File > Save`; `menu extras > <name>` for an icon on the right of the menu bar |
+| Use the pointer | `click` (`twice`, `right`, `real`), `hover`, `drag … to …`, `scroll`, `swipe`, `long-press` |
+| Wait and check | `wait <text>`, `wait gone <text>`, `wait` alone until the window is still, `expect <el> <state or "text">` |
+| Manage windows and tabs | `window activate`, `move`, `resize`, `minimize`, `close` and more; `tab`, `close-tab`, `reload` |
+| Start and end an app | `launch [<file or address>]`, `quit` |
+| Build, film, use devices | `build`, `record`, `device` ([simulators](ios-simulators.md), [Android](android.md)) |
 
-Every option of every command is in the [CLI reference](reference/cli.md), and the three
-MCP tools and their lines are in the [MCP reference](reference/mcp.md).
+`otto do 'help'` lists every line and `otto do 'help press'` explains one; both are in the
+[reference of the lines](reference/lines.md). The other commands set Otto up and control it:
+`doctor`, `setup`, `permissions`, `stop`, `resume`, `journal`, `mcp`, and `flow` for
+[repeatable checks](flows.md) ([command line reference](reference/cli.md)).
 
 ## How agents act
 
@@ -185,27 +181,27 @@ the mouse or keyboard, and put your cursor and front app back
 ## Apps without a full tree
 
 Electron, Chrome and other Chromium-based apps hide most of their accessibility tree until
-asked; the harness switches it on the first time an agent reads one, and says so. For text
-no tree has (canvases, images), `find --ocr` and `click --ocr --text …` use on-device text
-recognition, and `screenshot --grid 100` draws coordinates to aim by. Details:
+asked; Otto switches it on the first time an agent reads one, and says so. For text no tree has
+(canvases, images), `find ocr <text>` and `click ocr "<text>"` use on-device text recognition,
+and a point such as `click 120,45` is a pixel of the last picture of the window. Details:
 [Chromium apps, text recognition and grids](../knowledge/design/chromium-and-canvas.md).
 
 ## Your own Mac app
 
 ```bash
 cd ~/Code/MyApp
-otto build --run            # build the scheme, replace the running copy, print its pid and windows
-otto snapshot -a <pid>      # then look at it and act on it as usual
+otto do 'build run'      # build the scheme, replace the running copy, say its pid and windows
+otto look -a <pid>       # then look at it and work in it as usual
 ```
 
-`build` finds the `.xcworkspace` or `.xcodeproj` in the folder (or `--project`,
-`--workspace`, `--scheme`) and asks xcodebuild where the scheme can run. A scheme without
+`build` finds the `.xcworkspace` or `.xcodeproj` in the folder (or `project=`, `workspace=`, and
+the scheme's name after `build`) and asks xcodebuild where the scheme can run. A scheme without
 an iOS Simulator builds for this Mac; one with both builds for the simulator unless you add
-`--mac`, which builds it natively or as Mac Catalyst, whichever the scheme supports.
+`mac`, which builds it natively or as Mac Catalyst, whichever the scheme supports.
 
-With `--run`, a copy of the app that's already running (the same bundle ID, no other app)
-is asked to quit first; one that asks to save stops the run instead of losing your work.
-The new build then opens in the background, like `launch`, and the command waits for its
-first window. Over MCP it's the line `build <scheme> mac run`, then `build status <id>`; in
-a flow, `build: { mac: true, launch: true, as: myapp }` and `app: myapp`. Details:
+With `run`, a copy of the app that's already running (the same bundle ID, no other app) is asked
+to quit first; one that asks to save stops the run instead of losing your work. The new build
+then opens in the background, like `launch`. The command, and a step of a flow, waits for the
+build and the app's first window; over MCP the line answers at once and `build status <id>` says
+how it goes. Details:
 [building and running your own Mac app](../knowledge/design/mac-app-builds.md).

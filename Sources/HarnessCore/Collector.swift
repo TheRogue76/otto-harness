@@ -73,11 +73,11 @@ package struct Collector {
     }
 
     /// What tells an item apart: the URL of its first link containing `key`, else a table row's
-    /// position in its table, the `table`th of those read, else its text and its element.
+    /// position in its table, the `table`th of those read, else its text, whatever its line breaks, and its element.
     package func identity(of found: Found, table: Int = 0) -> ItemTracker.Identity {
         if let key, let link = found.links.first(where: { $0.url.contains(key) }) { return .unique("url " + link.url) }
         if countsRows, let index = found.raw.index, found.raw.role == "AXRow" { return .unique("row \(table) \(index)") }
-        return .text(found.text, keepsElements ? found.raw.key.map(ItemTracker.Key.init) : nil)
+        return .text(found.text.split(whereSeparator: \.isWhitespace).joined(separator: " "), keepsElements ? found.raw.key.map(ItemTracker.Key.init) : nil)
     }
 
     /// The items in a read that have a text or a link, each with what tells it apart.
@@ -182,7 +182,7 @@ package struct Collector {
                     items = Self.items(in: root, matching: selector)
                 }
                 guard !items.isEmpty else {
-                    throw RPCError(code: RPCErrorCode.notFound, message: "Nothing in the list matches the items' role, text or identifier. Try `find` or `snapshot` to see what's there.")
+                    throw RPCError(code: RPCErrorCode.notFound, message: "Nothing in the list matches the items' role, text or identifier. look lists what is there.")
                 }
             }
             first = false

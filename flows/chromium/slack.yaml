@@ -4,9 +4,9 @@ private: true
 policy:
   read_only: [Slack]
 setup:
-  - launch: Slack
+  - launch
 steps:
-  - expect: { role: webarea, timeout: 15 }
-  - expect: { role: link }
-  - window: minimize
+  - expect webarea within 15
+  - expect link
+  - do: window minimize
     refused: true

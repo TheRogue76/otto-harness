@@ -23,7 +23,7 @@ enum ControlActions {
     static func setSwitch(_ value: String, on target: ResolvedElement, name: String, patience: TimeInterval, notices: inout [Notice]) async throws -> Done {
         let asked = try ControlValue.isOn(value, for: name) ? "1" : "0"
         guard var held = AX.value(target.element) else {
-            throw RPCError(code: RPCErrorCode.failed, message: "\(name) doesn't say whether it is on, so it wasn't pressed; look at it, then `press` it.")
+            throw RPCError(code: RPCErrorCode.failed, message: "\(name) doesn't say whether it is on, so it wasn't pressed; look at it, then press it.")
         }
         if held == asked { return Done(asked: asked, outcome: .took, wasSo: true) }
         if target.raw.role == "AXRadioButton", asked == "0" { throw ControlValue.radioStaysOn(name) }
@@ -46,12 +46,14 @@ enum ControlActions {
 
     /// Gives a slider or stepper a number: directly where it takes one, and else a step at a time
     /// until it holds it or the nearest its steps and limits allow.
-    static func setNumber(_ value: String, on target: ResolvedElement, name: String, context: ActionContext) async throws -> Done {
+    static func setNumber(
+        _ value: String, on target: ResolvedElement, name: String, onSimulator: Bool, context: ActionContext
+    ) async throws -> Done {
         let number = try ControlValue.number(value, for: name)
         let element = target.element
         let before = AX.value(element)
         let isText = target.raw.role != "AXSlider" && ActionService.isSettable(element, "AXSelectedText")
-        if ActionService.isSettable(element, "AXValue") {
+        if !onSimulator, ActionService.isSettable(element, "AXValue") {
             let error = AX.set(element, "AXValue", isText ? value as CFString : NSNumber(value: number))
             if error == .success {
                 let outcome = await ActionService.outcome(ofSetting: value, on: element, before: before)
@@ -62,7 +64,7 @@ enum ControlActions {
               ControlValue.shownNumber(before) != nil else {
             return Done(asked: value, outcome: before.map(SetValue.Outcome.refused) ?? .unread)
         }
-        let stepper = ValueStepper(goal: number, deadline: Date().addingTimeInterval(steppingTime))
+        let stepper = ValueStepper(goal: number, deadline: Date().addingTimeInterval(onSimulator ? 2 * steppingTime : steppingTime))
         _ = try await stepper.run(
             read: { ControlValue.shownNumber(AX.value(element)) },
             step: { direction in
@@ -72,7 +74,7 @@ enum ControlActions {
                     throw RPCError(code: RPCErrorCode.failed, message: "Couldn't step \(name) (AX error \(error.rawValue)).")
                 }
             },
-            settled: { old in await settledNumber(of: element, from: old) }
+            settled: { old in await settledNumber(of: element, from: old, onSimulator: onSimulator) }
         )
         return Done(asked: value, outcome: SetValue.outcome(asked: value, before: before, now: AX.value(element)))
     }
@@ -83,17 +85,19 @@ enum ControlActions {
     }
 
     /// The number `element` holds once it has held still for 60 ms after changing from `old`, or
-    /// `old` when it doesn't change for 600 ms.
-    private static func settledNumber(of element: AXUIElement, from old: Double) async -> Double? {
+    /// `old` when it doesn't change for 600 ms; a simulator's tree shows a step seconds later and in
+    /// parts, so it gets ten times as long.
+    private static func settledNumber(of element: AXUIElement, from old: Double, onSimulator: Bool) async -> Double? {
+        let factor: Double = onSimulator ? 10 : 1
         let started = Date()
         var last = old
         var since = Date()
-        while Date().timeIntervalSince(started) < 1.5 {
+        while Date().timeIntervalSince(started) < 1.5 * factor {
             try? await Task.sleep(for: .milliseconds(15))
             guard let now = ControlValue.shownNumber(AX.value(element)) else { return nil }
             if now != last { (last, since) = (now, Date()) }
-            if last != old, Date().timeIntervalSince(since) >= 0.06 { return last }
-            if last == old, Date().timeIntervalSince(started) >= 0.6 { return old }
+            if last != old, Date().timeIntervalSince(since) >= 0.06 * factor { return last }
+            if last == old, Date().timeIntervalSince(started) >= 0.6 * factor { return old }
         }
         return last
     }
@@ -210,7 +214,7 @@ extension ControlActions {
     }
 
     /// The end of the message of an error after which something is still open.
-    private static let leftOpen = "; close it with `key escape`, or a click elsewhere."
+    private static let leftOpen = "; close it with key escape, or a click elsewhere."
 
     /// Whether an error has to be passed on whatever is tried next: the user stopped the agent,
     /// or something is still open.
@@ -273,7 +277,7 @@ extension ControlActions {
         } else if ActionService.isSettable(element, "AXExpanded") {
             try ActionService.check(AX.set(element, "AXExpanded", kCFBooleanTrue), doing: "open \(name)", notices: &ignored)
         } else {
-            throw RPCError(code: RPCErrorCode.failed, message: "\(name) can't be opened through accessibility; `click` it and press the option.")
+            throw RPCError(code: RPCErrorCode.failed, message: "\(name) can't be opened through accessibility; click it and press the option.")
         }
     }
 
@@ -319,7 +323,7 @@ extension ControlActions {
             if target.raw.actions.contains("AXConfirm") { AX.perform(target.element, "AXConfirm") }
             return option.label
         }
-        throw RPCError(code: RPCErrorCode.failed, message: "“\(SetValue.shortened(option.label))” in \(name) can't be chosen through accessibility; `click` it.")
+        throw RPCError(code: RPCErrorCode.failed, message: "“\(SetValue.shortened(option.label))” in \(name) can't be chosen through accessibility; click it.")
     }
 
     /// Whether the control shows `label` as its value or in its label within 300 ms.

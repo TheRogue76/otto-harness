@@ -4,7 +4,7 @@ import Foundation
 /// elements, which name the commands that help.
 public enum SelectorAdvice {
     /// Ends the message for a selector that matches nothing.
-    public static let nothingMatches = "Try `find` or `snapshot` to see what's there."
+    public static let nothingMatches = "look lists what is there."
     /// Ends the message for a selector that matches several elements.
-    public static let severalMatch = "Use one of these refs, or narrow it with --role or --id."
+    public static let severalMatch = "Use one of these refs."
 }

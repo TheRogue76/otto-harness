@@ -31,15 +31,39 @@ struct LabelMatchTests {
         #expect(chosen.raw.role == "AXButton")
     }
 
-    @Test func actingPrefersWhatCanBeActedOnAndReadingTheExactMatch() throws {
+    @Test func anExactTextBeatsAMenuItemWhoseTitleIsLonger() throws {
         let (selector, found) = hits("Count", in: [
             node("AXMenuItem", title: "Reset Count", actions: ["AXPress"], y: 10),
             node("AXStaticText", value: "Count", y: 40),
         ])
         #expect(found.count == 2)
-        #expect(try ElementSearch.single(found, selector: selector) { _ in "" }.raw.title == "Reset Count")
-        #expect(try ElementSearch.single(found, selector: selector, purpose: .acting) { _ in "" }.raw.title == "Reset Count")
-        #expect(try ElementSearch.single(found, selector: selector, purpose: .reading) { _ in "" }.raw.value == "Count")
+        for purpose in [ElementSearch.Purpose.acting, .reading] {
+            #expect(try ElementSearch.single(found, selector: selector, purpose: purpose) { _ in "" }.raw.value == "Count")
+        }
+    }
+
+    @Test func aFieldWhoseLabelHoldsTheTextBesideItIsStillTheOneToActOn() throws {
+        let (selector, found) = hits("Email", in: [node("AXStaticText", value: "Email", y: 10), node("AXTextField", title: "Email address", y: 40)])
+        #expect(try ElementSearch.single(found, selector: selector, purpose: .acting) { _ in "" }.raw.role == "AXTextField")
+        #expect(try ElementSearch.single(found, selector: selector, purpose: .reading) { _ in "" }.raw.role == "AXStaticText")
+    }
+
+    @Test func anExactButtonOutOfViewBeatsOneInViewWhoseLabelIsLonger() throws {
+        let (selector, found) = hits("Delete", in: [
+            node("AXButton", title: "Delete All", actions: ["AXPress"], y: 10), node("AXTextField", title: "Delete after", y: 40),
+            node("AXButton", title: "Delete", actions: ["AXPress"], y: 900),
+        ])
+        #expect(try ElementSearch.single(found, selector: selector, purpose: .acting) { _ in "" }.raw.title == "Delete")
+    }
+
+    @Test func anExactMatchIsFoundBehindAsManyOthersAsASearchGives() {
+        let root = RawNode(role: "AXWindow", frame: Self.window, children: (0..<100).map { node("AXButton", title: "Delete \($0)", y: Double($0)) } + [
+            node("AXButton", title: "Delete", y: 900),
+        ])
+        let selector = ElementSelector(text: "Delete")
+        #expect(ElementSearch.search(root, for: selector, clip: Self.window, limit: 60).count == 60)
+        let candidates = ElementSearch.candidates(root, for: selector, clip: Self.window)
+        #expect(candidates.count == 61 && candidates.last?.raw.title == "Delete")
     }
 
     @Test func aControlIsNamedByTheTextBesideIt() throws {
@@ -63,13 +87,13 @@ struct LabelMatchTests {
         #expect(try ElementSearch.single(found, selector: selector, purpose: .acting) { _ in "" }.raw.value == "Save")
     }
 
-    @Test func anActionablePartialMatchInViewBeatsAnExactTextOutOfView() throws {
+    @Test func anExactTextOutOfViewBeatsAButtonInViewWhoseLabelIsLonger() throws {
         let (selector, found) = hits("Save", in: [
             node("AXButton", title: "Save All", actions: ["AXPress"], y: 10),
             node("AXStaticText", value: "Save", y: 900),
         ])
         #expect(found.count == 2)
-        #expect(try ElementSearch.single(found, selector: selector, purpose: .acting) { _ in "" }.raw.title == "Save All")
+        #expect(try ElementSearch.single(found, selector: selector, purpose: .acting) { _ in "" }.raw.value == "Save")
     }
 
     @Test func amongExactMatchesActingPrefersWhatCanBeActedOn() throws {

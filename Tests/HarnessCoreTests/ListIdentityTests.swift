@@ -70,6 +70,17 @@ struct ListIdentityTests {
         #expect(try await texts(TextList(expected, keys: keys), with: &collector) == expected)
     }
 
+    @Test func aTextWhoseLinesBreakElsewhereLaterIsTheSameItem() async throws {
+        let list = TextList((1...9).map { "User \($0)\nPost \($0) says hello" }, keys: .fresh)
+        var collector = collector()
+        let items = try await collector.run(read: {
+            let root = list.read()
+            if list.reads > 1 { list.texts = list.texts.map { $0.replacingOccurrences(of: "\n", with: " ") } }
+            return root
+        }, scroll: { _ in list.scroll() }, pause: { _ in }).items
+        #expect(items.count == 9)
+    }
+
     @Test func rowsThatAreAllTheSameAreCountedByTheirElements() async throws {
         let expected = Array(repeating: "Milk", count: 11)
         for keys in [TextList.Keys.own, .recycled] {

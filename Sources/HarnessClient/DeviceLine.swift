@@ -131,10 +131,19 @@ public struct DeviceLine: Equatable, Sendable {
         )
     }
 
-    /// The request for the device `target` names, or why there is none.
-    func request(for target: Target) throws -> Request {
-        if let device = target.simulatorDevice { return .simulator(try simulator(device)) }
-        if let device = target.androidDevice { return .android(try android(device)) }
+    /// The request for the device `target` names, or why there is none. A path that isn't whole
+    /// starts from `directory`.
+    func request(for target: Target, directory: String = FileManager.default.currentDirectoryPath) throws -> Request {
+        if let device = target.simulatorDevice {
+            var params = try simulator(device)
+            params.path = params.path.map { LaunchMethod.openItem($0, relativeTo: directory) }
+            return .simulator(params)
+        }
+        if let device = target.androidDevice {
+            var params = try android(device)
+            params.path = params.path.map { LaunchMethod.openItem($0, relativeTo: directory) }
+            return .android(params)
+        }
         throw LineProblem("device works on the device named as the app: sim:<device> for an iOS Simulator, android:<device> for Android, and booted for the one running, like sim:booted")
     }
 
@@ -149,7 +158,7 @@ public struct DeviceLine: Equatable, Sendable {
         case .shutdown: params.action = .shutdown
         case .install:
             params.action = .install
-            params.path = first.map { LaunchMethod.openItem($0) }
+            params.path = first
         case .uninstall:
             params.action = .uninstall
             params.bundleIdentifier = first
@@ -210,7 +219,7 @@ public struct DeviceLine: Equatable, Sendable {
         case .shutdown: params.action = .shutdown
         case .install:
             params.action = .install
-            params.path = first.map { LaunchMethod.openItem($0) }
+            params.path = first
         case .uninstall:
             params.action = .uninstall
             params.package = first

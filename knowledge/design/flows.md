@@ -1,10 +1,10 @@
 ---
 type: Design
 title: Flows, recording and export
-description: The YAML flow format (setup, steps, teardown, variables, guards, run-scoped policy), how flow run reports and saves failures, recording app windows to movies, turning journal sessions into flows, and how CI runs them.
+description: "The YAML flow format, whose steps are lines as `do` takes them: what a step can have beside its line, how a line is taken before YAML sees it, how flow run reports and saves failures, recording app windows to movies, turning journal sessions into flows, and how CI runs them."
 tags: [design, m5, flows, recording, ci, testing]
 status: stable
-generated: { by: claude-code/claude-opus-5-5, at: 2026-10-07T01:50:00Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-26T06:10:00Z }
 sources:
   - id: roadmap
     resource: /plan/roadmap.md
@@ -18,63 +18,87 @@ sources:
 
 ```yaml
 name: Calculator multiplies
-app: Calculator            # steps act on this app unless they say `app:`
+app: Calculator            # the lines act on this app unless a step says `app:`
 vars:                      # ${name} anywhere; --var name=value overrides
   digit: "4"               # null means "must be given with --var"
-private: false             # true: artifacts go to ~/Library/Logs/otto/flow-results
+private: false             # true: artifacts go to flow-results in the logs folder
 policy:                    # added to the user's policy for this run only
   read_only: [Mail]        # and background_only: true; flows/fixture/background-only.yaml
 platforms: [macos, linux]  # where the flow runs; elsewhere it's reported as SKIP
 min_macos: 27              # the oldest macOS it runs on; on older ones it's a SKIP
 skip_if_running: [Spotify] # SKIP while the user's copy runs, for flows that launch with arguments (2.2)
 setup:
-  - launch: { app: Calculator, activate: true }
+  - launch activate
 steps:
-  - press: { id: One }
-  - type: "3${digit}"
-  - expect: { role: text, text: "408", timeout: 5 }
+  - press #One
+  - key ${digit}
+  - expect text "14" within 5
 teardown:
-  - quit: { app: Calculator, if_launched: true }
+  - do: quit
+    if_launched: true
 ```
 
-Built-in variables: `${home}`, `${flow_dir}` (absolute). Unknown keys,
-actions and variables are errors that name the step ("step 3 in steps:
-unknown key `idd`"); `flow check` reports them without running anything.
+Built-in variables: `${home}`, `${flow_dir}` (absolute). Unknown keys and
+variables, and lines that can't be read, are errors that name the step and the
+line ("step 3 in steps: `press`: press needs an element: …"); `flow check`
+reports them without running anything.
 
 # Steps
 
-Elements are selectors: a string (its text) or `{ text, role, id, exact,
-ocr }`; `ocr: true` finds the text in the window's pixels instead of the
-tree (see [text recognition](/design/chromium-and-canvas.md)). `ref` is
-accepted too, for `steps` batches that use refs from the agent's own
-snapshot, but don't put refs in flow files: they end when the app or the
-helper restarts.
+A step is [a line](/design/lines.md), as `do` takes it, or a mapping with the
+line under `do:` and beside it what a line can't say:
 
-| Step | Does |
+| Key | What for |
 |---|---|
-| `paste` | `paste: text` or `paste: { text, …selector, real }`, like `type`, through the clipboard ([#23](https://github.com/TheRogue76/macos-harness/issues/23)) |
-| `launch`, `quit` | `launch` takes `open`, `activate`, `arguments`, `new_instance`, `appearance` (light or dark), `language`, `locale`, `allow_idle_when_covered` and `as: name` (later steps target that copy by name); `quit` succeeds when the app isn't running; `if_launched: true` quits only an app this run launched |
-| `press`, `focus`, `select`, `scroll-to`, `increment`, `decrement`, `set-value`, `type`, `key` | The `act` actions; `type` and `key` take `real: true`. They answer before the window has settled, and every step that reads waits for it ([actions](/design/actions.md)) |
-| `menu: [File, Save…]`, `window: close` | Menu items and window actions; `menu: { path: [Extra, Item], extras: true }` chooses from a menu bar extra (the extra's name may be left out when the app has one), and `real: true` clicks it with the real mouse (`flows/fixture/menu-extra.yaml`) |
-| `click` (`right`, `count`), `double-click`, `right-click`, `hover` (`dwell`), `drag` (`from`, `to`), `scroll` (`down`, `up`, `left`, `right`, or `dx`/`dy` as `pointer` takes them) | The mouse, on an element or `{ x, y }`: clicks and scrolls try the window in the background first and `real: true` skips that, the rest use the real mouse; a drag's `to` can add `app` and `window` to end in another app or window (`to: { app: TextEdit, role: textarea }`), with `x`, `y` in that window |
-| `wait` | `wait: {seconds: 2}` pauses, as `sleep: 2` does ([#138](https://github.com/TheRogue76/macos-harness/issues/138)); otherwise until an element appears (or `gone: true`), default 10 s; with `ocr: true`, until text recognition finds the text in the window's pixels ([#33](https://github.com/TheRogue76/macos-harness/issues/33)) |
-| `expect` | Retries (default 5 s) until a match has `value`, `enabled`, `focused`, `selected`, `checked`, `visible`, `count`, or is `gone`; values ignore invisible formatting characters |
-| `collect` | Runs [collect](/design/collect.md) with its options (`role`/`text`/`id`, `within`, `key`, `max`, `until`, `max_seconds`, `continue`) and fails unless it returned `count` items, the first containing `first` and the last `last`; `flows/chromium/chrome-collect.yaml` and the iOS and Android fixture flows use it |
-| `screenshot: name`, `shell: "…"`, `sleep: 0.5` | Artifacts, setup commands (run in the flow's folder), pauses |
-| `build` | `project`, `workspace`, `scheme`, `configuration`, then `device` (a simulator) or `mac: true`; `launch: true` runs the app and `as: name` names a Mac app's launched copy ([iOS Simulator targets](/design/ios-simulator.md), [your own Mac app](/design/mac-app-builds.md)) |
-Any step can carry:
+| `app`, `window` | Another app than the flow's; a window by its ID or title |
+| `as` | The name of the copy a `launch` or a `build … run` starts, or of the file `see` saves |
+| `only_if` | An element, written as a line names one: run only when it is there. Teardown uses it so cleanup never touches something the flow didn't create |
+| `if_launched` | With `quit`: only an app this run launched |
+| `refused` | The step passes only if the policy blocks it, which proves a read-only policy is in force before reading (tier D) |
+| `platform` | `macos`, `linux` or a list, for steps one platform needs and the other can't do, like `key tab` to commit a SwiftUI field that GTK updates as you type |
 
-- `app:` / `window:` to act elsewhere;
-- `only_if: { … }` to run only when that element exists. Teardown uses it
-  so cleanup never touches something the flow didn't create;
-- `refused: true` to pass only if the policy blocks it, which proves a
-  read-only policy is in force before reading (tier D);
-- `platform: macos` or `linux` (or a list) to run only there, for steps one
-  platform needs and the other can't do, like `key: tab` to commit a
-  SwiftUI field that GTK updates as you type.
+`shell: "…"` runs a command in the flow's folder and takes `only_if`, with `app`
+and `window` for where that looks, and `platform`. Nothing else has a key: a pause is `wait 2`, a picture `see`, a
+device's button `device button home`.
 
-A step whose only key is `window` is the window action, not a window
-choice.
+**A step that is neither** gets one error, which says that steps are lines
+since Otto 3 and names the guide. It is what a flow of 2.x gets, whatever its
+first step; the parser knows none of the old keys.
+
+**A line is taken before YAML sees it.** In YAML ` #` starts a comment, so
+`- press #save` would read as `press`, and `: ` makes a mapping, so
+`- expect "Total: 4"` would be an error. `FlowLines` puts the lines among the
+steps in quotes first: a list item of `setup`, `steps` or `teardown` that starts
+with a word and no colon, and what follows `do:` and `only_if:`, each to the end
+of its line, unless it is in single quotes, folded (`>-`) or inside `{ … }`
+already. It follows quotation marks, brackets and blocks of text only as far as
+that takes, and where YAML would still take a ` #` among the steps for a comment
+it refuses the file with the line's number, so nothing is cut off unseen. A
+program that reads flow files with a YAML parser alone sees such lines cut; none
+does.
+
+**Values stay what they are.** Inside double quotes a variable's quotes and
+backslashes are escaped, since the line would end at the first of them; outside
+quotes, where a text is taken as written, the value goes in as it is.
+
+**A guard is never quietly false.** `only_if` takes an element as a line names one,
+and what isn't one is refused when the file is read, as a step that never runs
+looks like one that passed. Teardowns name what they delete with `exactly`.
+
+**One session runs the lines** (`LineSession`), on the flow's connection, so
+that its policy holds. It differs from a server's in this
+([the options](/design/command-line.md)): a point is one of the window's own
+and not a pixel of a picture, since who writes a flow has the window's
+measures or the journal's; `see` saves its picture among the artifacts, at
+1,600 pixels at most; `build` waits for its end; a list is given whole, since the
+20,000 characters a reply holds are for a reader, and `more` would give the
+rest of a cut one again; and paths start from the
+flow's folder. `launch` is run by `FlowRunner`, which remembers what it
+started for `as` and `if_launched`.
+
+A line that types, sets or pastes a text is shown in reports with the text's
+length in its place. Refs don't belong in flow files: they end when the app or
+the helper restarts.
 
 # Running
 
@@ -95,24 +119,29 @@ with `expect`. In the JSON such a step is `passed` with an `effect` of
 
 # Recording
 
-`record start -a App [--out file.mov] [--max-seconds 600]` records only that app's
+The line `record start [<file>] [max=600]` records only that app's
 windows (menus and popovers included, nothing else) on the display its
 window is on, at 15 fps, at most 1440 px wide, with the cursor. It stops
-on its own at `--max-seconds`. `record stop [id]` finishes the file; `record
-frames file.mov --every 1` saves PNG stills with AVFoundation. MCP agents
-have a `record` tool.
+on its own at `max`. `record stop [<id>]` finishes the file; `record
+frames <file> [every=1] [folder=<path>]` saves PNG stills with AVFoundation, or
+with GStreamer on Linux.
 
 # Export
 
-`flow export <session|last>` turns a journal session into a flow:
-successful actions in order, reads and failures left out. Elements are
-found again by identifier, then role and exact label, then the selector
-the agent used. A drag into another window keeps its destination's `app`
-and `window` (window IDs only last while the app runs, so edit them for a
-later run). Typed text wasn't journaled, so it becomes `${text_N}`
-variables set to `null` with the length as a comment; the flow won't run
-until they're filled.[^roadmap] Add `expect` steps for what should be
-true afterwards.
+`flow export <session|last>` turns a journal session into a flow of lines:
+successful actions in order, reads, waits for stillness and failures left
+out. Elements are named by identifier, then role and label, then what the
+agent named them by, and never by a ref. A drag into another window ends in
+`in <window ID>` (IDs only last while the app runs, so edit them for a later
+run). Text that was typed, set, chosen or answered wasn't journaled, so it
+becomes a variable (`${text_1}`, `${option_2}`, `${path_3}`) set to `null` with
+the length as a comment; the flow won't run until they're filled.[^roadmap] The
+arguments of a `launch` aren't recorded either, only how many there were, and
+become one too: a replay without them would open the user's own browser profile
+where the agent had a throwaway one. A copy started with `launch new` gets a
+name (`as: copy-1`), and what the agent did in it by its process ID is done in
+the copy of that name. Labels are written with `exactly`, as the journal has the
+whole of them. Add `expect` lines for what should be true afterwards.
 
 # Where flows live
 
@@ -123,7 +152,7 @@ true afterwards.
 | `flows/tier-b` | Locally only | Notes, Reminders, Calendar test areas; private |
 | `flows/tier-c` | Locally only | Safari, local file in a private window |
 | `flows/tier-d` | Locally only | Mail, Messages, FaceTime read-only; private |
-| `flows/chromium` | Locally only | VS Code (sandbox folder; a second instance with its own profile for background clicks and scrolls), a throwaway Chrome (background clicks, `collect`, typing accents, CJK and emoji, controls that refuse a set and a ref in a hidden tab), Slack read-only, Spotify |
+| `flows/chromium` | Locally only | VS Code (sandbox folder; a second instance with its own profile for background clicks and scrolls), a throwaway Chrome (background clicks, long lists, typing accents, CJK and emoji, controls that refuse a set and a ref in a hidden tab), Slack read-only, Spotify |
 | `flows/catalyst` | Locally; CI could | The iOS fixture built for Mac Catalyst by the flow's own `xcodebuild` step (into `.build/catalyst-fixture`), clicked and scrolled in the background |
 | `flows/mac` | CI and locally | The native Mac fixture built and run by `build`, then rebuilt in place of the running copy ([your own Mac app](/design/mac-app-builds.md)) |
 

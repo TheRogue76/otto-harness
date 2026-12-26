@@ -90,19 +90,23 @@ extension Lines {
     private static func unquotable(_ text: String) -> Target? {
         guard let (target, after) = elementPrefix(Substring(text)), after.allSatisfy(\.isWhitespace) else { return nil }
         switch target {
-        case .named, .identifier: return target
-        case .ref, .label: return nil
+        case .named, .identifier, .exactly: return target
+        case .ref, .label, .kind, .drawn: return nil
         }
     }
 
-    /// `read <el>` or `read page`, each with `more`, `until <text>` and `max <n>`, from what follows the
-    /// command word.
+    /// `read <el>`, `read every <el>` or `read page`, each with `more`, `until <text>` and `max <n>`,
+    /// from what follows the command word.
     static func read(_ argument: String) -> Parsed {
         let start = Substring(argument)
         let word = start.prefix { !$0.isWhitespace }
         return parsed {
             if word.lowercased() == "page", let (until, max, more) = try readOptions(start.dropFirst(word.count)) {
                 return .readPage(until: until, max: max, more: more)
+            }
+            let every = start.dropFirst(word.count).drop { $0.isWhitespace }
+            if word.lowercased() == "every", let (target, after) = elementPrefix(every) ?? kind(every), let (until, max, more) = try readOptions(after) {
+                return .readEvery(target, until: until, max: max, more: more)
             }
             if let (target, after) = elementPrefix(start), !after.allSatisfy(\.isWhitespace), let (until, max, more) = try readOptions(after) {
                 return .read(target, until: until, max: max, more: more)
@@ -177,7 +181,7 @@ extension Lines {
         if gone { wanted = wanted.dropFirst(word.count).drop { $0.isWhitespace } }
         let marker = wanted.prefix { !$0.isWhitespace }
         if marker.lowercased() == "ocr", marker.count < wanted.count {
-            guard !gone else { return .problem("wait ocr waits for a text to show in the window's pixels, not for one to go; find ocr <text> says whether it is still there") }
+            guard !gone else { return .problem(#"wait ocr waits for a text to show in the window's pixels, not for one to go; expect ocr "<text>" gone checks that"#) }
             return waitForDrawn(String(wanted.dropFirst(marker.count)).trimmingCharacters(in: .whitespaces))
         }
         let example = gone ? "like wait gone \"Loading\" within 60" : "like wait \"Saved\" within 60"
@@ -238,41 +242,57 @@ extension Lines {
         ("gone", Expectation(gone: true)),
     ]
 
-    private static let expectedForms = "a state (\(states.map(\.name).joined(separator: ", "))), count <n>, or its text in double quotes"
+    private static let expectedForms = #"a state (\#(states.map(\.name).joined(separator: ", "))), count <n>, its text in double quotes, or holds "part of its text""#
 
-    /// `expect <el> <state or "text"> [within <seconds>]`, from what follows the command word.
+    /// `expect <el> [<state>|"text"|holds "text"|count <n>] [within <seconds>]`, or `expect items <n>`,
+    /// `expect first item "text"` or `expect last item "text"`, from what follows the command word.
     static func expect(_ argument: String) -> Parsed {
         let example = #"like expect "Wi-Fi" on or expect "Name" "Ada""#
         return parsed {
-            guard let (target, after) = elementPrefix(Substring(argument)) else {
+            if let expected = try items(argument) { return .expectItems(expected) }
+            let start = Substring(argument)
+            guard let (target, after) = drawnText(start) ?? elementPrefix(start) ?? kind(start) else {
                 if isUnclosed(argument) { throw LineProblem("expect needs a closing double quote after the label") }
                 throw LineProblem("expect needs an element first, \(elementNeeded), then how it should be, \(example)")
             }
-            var rest = after.drop { $0.isWhitespace }
-            guard after.first?.isWhitespace == true, !rest.isEmpty else {
-                throw LineProblem("expect needs how the element should be after it: \(expectedForms), \(example)")
+            var rest = after.trimmingCharacters(in: .whitespaces)
+            guard after.first?.isWhitespace ?? true else { throw LineProblem("expect takes \(expectedForms), \(example)") }
+            var timeout = 5.0
+            if let range = " \(rest)".range(of: " within ", options: [.caseInsensitive, .backwards]), let seconds = within(" \(rest)"[range.lowerBound...]) {
+                timeout = seconds
+                rest = " \(rest)"[..<range.lowerBound].trimmingCharacters(in: .whitespaces)
             }
+            if rest.isEmpty { return .expect(target, Expectation(), timeout: timeout) }
             if rest.first == "\"" {
-                if let (_, end) = quotedLabel(rest), let seconds = within(end) {
-                    let text = rest[..<end.startIndex].trimmingCharacters(in: .whitespaces)
-                    return .expect(target, Expectation(value: unquoted(text)), timeout: seconds)
-                }
-                guard let text = wholeQuoted(String(rest)) else { throw LineProblem("expect needs a closing double quote after the text") }
-                return .expect(target, Expectation(value: text))
-            }
-            var timeout: Double?
-            if let range = rest.range(of: " within ", options: [.caseInsensitive, .backwards]) {
-                timeout = within(rest[range.lowerBound...])
-                if timeout != nil { rest = rest[..<range.lowerBound] }
+                guard let text = wholeQuoted(rest) else { throw LineProblem("expect needs a closing double quote after the text, and nothing after that but within <seconds>") }
+                return .expect(target, Expectation(value: text), timeout: timeout)
             }
             let words = rest.lowercased().split(whereSeparator: \.isWhitespace)
-            if let state = states.first(where: { $0.name == words.joined(separator: " ") }) {
-                return .expect(target, state.expectation, timeout: timeout ?? 5)
+            if let state = states.first(where: { $0.name == words.joined(separator: " ") }) { return .expect(target, state.expectation, timeout: timeout) }
+            if words[0] == "holds", let text = wholeQuoted(String(rest.dropFirst("holds".count))) {
+                return .expect(target, Expectation(holds: text), timeout: timeout)
             }
             if words.count == 2, words[0] == "count", let count = Int(words[1]), count > 0 {
-                return .expect(target, Expectation(count: count), timeout: timeout ?? 5)
+                return .expect(target, Expectation(count: count), timeout: timeout)
             }
             throw LineProblem("expect takes \(expectedForms), \(example)")
+        }
+    }
+
+    /// What `text` says of the last list read, as `items 40`, `first item "Milk"` or `last item
+    /// "Eggs"`; nil when it starts with none of these.
+    private static func items(_ text: String) throws -> ItemsExpectation? {
+        let words = text.split(maxSplits: 2, whereSeparator: \.isWhitespace)
+        switch words.first?.lowercased() {
+        case "items"?:
+            guard words.count == 2, let count = Int(words[1]), count >= 0 else { throw LineProblem("expect items takes how many items the last read gave, like expect items 40") }
+            return .count(count)
+        case let place? where ["first", "last"].contains(place) && words.count > 1 && words[1].lowercased() == "item":
+            guard words.count == 3, let text = wholeQuoted(String(words[2])) else {
+                throw LineProblem("expect \(place) item takes a text the item holds in double quotes, like expect \(place) item \"Total\"")
+            }
+            return place == "first" ? .first(text) : .last(text)
+        default: return nil
         }
     }
 
@@ -328,15 +348,18 @@ extension Lines {
         return .buildStatus(given.words[1].text)
     }
 
-    /// `record start` or `record stop`, from what follows the command word.
+    /// `record start`, `record stop` or `record frames`, from what follows the command word.
     static func record(_ argument: String) throws -> Command {
-        let given = try LineWords(argument, for: "record", options: ["max"])
+        let word = argument.prefix { !$0.isWhitespace }.lowercased()
+        let options = ["start": ["max"], "frames": ["every", "folder"]][word] ?? []
+        let given = try LineWords(argument, for: "record \(word)", options: options)
         let after = given.words.dropFirst().map(\.text)
-        let seconds = try given.number("max", in: 1...86_400, for: "record")
         switch given.words.first?.bare {
-        case "start"? where after.count <= 1: return .recordStart(after.first, seconds: seconds ?? 600)
-        case "stop"? where after.count <= 1 && seconds == nil: return .recordStop(after.first)
-        default: throw LineProblem("write record start [<file>] [max=<seconds>], or record stop [<id>]; put a file's name with spaces in double quotes")
+        case "start"? where after.count <= 1: return .recordStart(after.first, seconds: try given.number("max", in: 1...86_400, for: "record start") ?? 600)
+        case "stop"? where after.count <= 1: return .recordStop(after.first)
+        case "frames"? where after.count == 1:
+            return .recordFrames(after[0], every: try given.number("every", in: 0.1...3_600, for: "record frames") ?? 1, folder: given.value("folder"))
+        default: throw LineProblem("write record start [<file>] [max=<seconds>], record stop [<id>], or record frames <file> [every=<seconds>] [folder=<path>]; put a file's name with spaces in double quotes")
         }
     }
 }

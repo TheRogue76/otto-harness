@@ -101,6 +101,6 @@ enum WindowStanding: Equatable {
 
     /// The effect of an action on a window the compositor says nothing about afterwards.
     static func unknownEffect(compositor: String) -> (effect: String, suggestion: String?) {
-        ("unverifiable", "\(compositor) didn't list its windows afterwards, so the result can't be told; `windows` shows the app's windows.")
+        ("unverifiable", "\(compositor) didn't list its windows afterwards, so the result can't be told; windows shows the app's windows.")
     }
 }

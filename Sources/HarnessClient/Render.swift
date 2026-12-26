@@ -1,54 +1,15 @@
 import Foundation
 import HarnessProtocol
 
-/// Compact text views of helper results for agents: one element per line, refs first, coordinates
-/// last.
+/// Text views of helper results, and the words and quotes a listing uses.
 public enum Render {
+    /// A window as an indented tree, as the file a failed flow leaves has it.
     public static func snapshot(_ result: SnapshotMethod.Result) -> String {
-        if let changes = result.changes {
-            var lines = [windowHeader(result.window) + " · \(result.readCount) read in \(result.milliseconds) ms"]
-            lines += result.notices.map(notice)
-            guard !changes.isEmpty else {
-                lines.append("No changes since your last snapshot of this window.")
-                return lines.joined(separator: "\n")
-            }
-            lines.append(coordinatesNote(result.window))
-            lines.append("Changes since your last snapshot of this window:")
-            lines += changes.map { "  " + change($0) }
-            return lines.joined(separator: "\n")
-        }
         var lines = [windowHeader(result.window) + " · \(result.shownCount) shown of \(result.readCount) read in \(result.milliseconds) ms"]
         lines += result.notices.map(notice)
         lines.append(coordinatesNote(result.window))
         tree(result.root, depth: 0, into: &lines)
         return lines.joined(separator: "\n")
-    }
-
-    public static func find(_ result: FindMethod.Result) -> String {
-        var lines = [windowHeader(result.window)]
-        lines += result.notices.filter { $0.kind != "notFrontmost" }.map(notice)
-        if result.matches.isEmpty {
-            lines.append("No matches.")
-        }
-        for match in result.matches {
-            var line = node(match.node)
-            if match.node.hit == nil { line += " (not visible: scrolled or clipped)" }
-            if !match.path.isEmpty { line += "  in " + match.path.suffix(3).joined(separator: " › ") }
-            if let row = match.row { line += "  row: " + row.replacingOccurrences(of: "\n", with: " ") }
-            lines.append(line)
-        }
-        return lines.joined(separator: "\n")
-    }
-
-    public static func windows(_ result: WindowsMethod.Result) -> String {
-        guard !result.windows.isEmpty else { return "No windows." }
-        return result.windows.map { window in
-            if window.simulator != nil || window.android != nil { return "\(window.id)  " + windowHeader(window) }
-            let states = states(of: window)
-            let frame = window.frame
-            return "\(window.id)  \(window.app.name)  \"\(window.title)\"  \(Int(bounded: frame.width))x\(Int(bounded: frame.height)) at (\(Int(bounded: frame.x)),\(Int(bounded: frame.y)))"
-                + (states.isEmpty ? "" : "  " + states.joined(separator: ", "))
-        }.joined(separator: "\n")
     }
 
     /// What a list of windows says about `window` after its place: `focused`, `minimized`, `sheet
@@ -67,28 +28,6 @@ public enum Render {
         if let subrole = window.subrole, subrole != "AXStandardWindow" { states.append(shortRole(subrole)) }
         if let holder = window.claimedBy { states.append("in use by \(holder)") }
         return states
-    }
-
-    public static func menu(_ result: MenuMethod.Result, path: [String], extras: Bool = false) -> String {
-        let place = extras ? (path.isEmpty ? " menu bar extras" : " menu bar extra: ") : (path.isEmpty ? " menu bar" : " menu: ")
-        var lines = ["\(result.app.name)" + place + path.joined(separator: " › ")]
-        lines += result.notices.map(notice)
-        func visit(_ item: MenuMethod.Item, depth: Int) {
-            let indent = String(repeating: "  ", count: depth + 1)
-            if item.isSeparator {
-                lines.append(indent + "───")
-                return
-            }
-            var line = indent + (item.mark.map { "\($0) " } ?? "") + item.title
-            if item.hasSubmenu { line += " ›" }
-            if let shortcut = item.shortcut { line += "  \(shortcut)" }
-            if let identifier = item.identifier { line += "  id=\(identifier)" }
-            if !item.enabled { line += "  (disabled)" }
-            lines.append(line)
-            item.children.forEach { visit($0, depth: depth + 1) }
-        }
-        result.items.forEach { visit($0, depth: 0) }
-        return lines.joined(separator: "\n")
     }
 
     /// How to read the coordinates in a tree.
@@ -177,74 +116,8 @@ public enum Render {
 
     static let toggleRoles: Set<String> = ["AXCheckBox", "AXRadioButton", "AXMenuItemCheckbox"]
 
-    /// `collect`: why it stopped, then each item with its ref, text and links.
-    public static func collect(_ result: CollectMethod.Result) -> String {
-        var lines = [windowHeader(result.window)]
-        lines += result.notices.filter { $0.kind != "notFrontmost" }.map(notice)
-        let count = "\(result.items.count) item\(result.items.count == 1 ? "" : "s")"
-        let why: String
-        switch result.stopped {
-        case "max": why = "reached the most items asked for; call again with --continue (continue=true) for the next ones"
-        case "until": why = "reached the item with the --until text"
-        case "end": why = "nothing new after scrolling 3 times: the end of the list, or it stopped loading"
-        case "time": why = "ran out of time; call again with --continue (continue=true) for the next ones"
-        case "stuck": why = "couldn't scroll the list further without the real mouse: its last item can't be brought into view through accessibility here, and the list isn't where a background scroll reaches it (on screen, on the current Space, with clicks and scrolls in the background on). If it has more, scroll it into view and call again with --continue (continue=true)"
-        default: why = result.stopped
-        }
-        lines.append("Collected \(count); stopped: \(why).")
-        if let columns = result.columns, !columns.isEmpty { lines.append("Columns: " + columns.joined(separator: " | ")) }
-        for (index, item) in result.items.enumerated() {
-            if result.columns != nil, !item.text.contains("\n") {
-                lines.append("\(index + 1). \(item.ref)  \(item.text)")
-                lines += item.links.map { link in "   \(link.ref) " + (link.label.map { quote($0, limit: 80) + " " } ?? "") + "→ \(link.url)" }
-                continue
-            }
-            lines.append("\(index + 1). \(item.ref)")
-            lines += item.text.split(separator: "\n", omittingEmptySubsequences: false).map { "   " + $0 }
-            lines += item.links.map { link in "   \(link.ref) " + (link.label.map { quote($0, limit: 80) + " " } ?? "") + "→ \(link.url)" }
-        }
-        return lines.joined(separator: "\n")
-    }
-
     /// Longest URL a node's line shows; `read` and JSON give it whole.
     static let urlLimit = 100
-
-    /// `read`: the element's line, then in full whatever that line shortened, the text inside
-    /// the element, and its links.
-    public static func tabs(_ result: TabsMethod.Result) -> String {
-        var lines = ["\(result.window.app.name) window \(result.window.id) “\(result.window.title)”: \(result.tabs.count) tab\(result.tabs.count == 1 ? "" : "s")"]
-        lines += result.tabs.map { tab in "  \(tab.ref) “\(tab.label ?? "untitled")”\(tab.selected == true ? "  (showing)" : "")" }
-        if let url = result.url { lines.append("Showing: \(url)") }
-        lines.append("Switch with `press <ref>`; a tab keeps its ref while it's open, wherever it moves.")
-        return lines.joined(separator: "\n")
-    }
-
-    public static func read(_ result: ReadMethod.Result) -> String {
-        var lines = [windowHeader(result.window)]
-        lines += result.notices.filter { $0.kind != "notFrontmost" }.map(notice)
-        let element = result.element
-        lines.append(node(element))
-        func shortened(_ text: String, _ limit: Int) -> Bool { text.replacingOccurrences(of: "\n", with: " ⏎ ").count > limit }
-        if let label = element.label, shortened(label, 80) { lines.append("Label: " + label) }
-        if let value = element.value, !toggleRoles.contains(element.role), shortened(value, element.label == nil ? 120 : 80) {
-            lines.append("Value: " + value)
-        }
-        if let url = element.url, url.count > urlLimit { lines.append("URL: " + url) }
-        if let table = result.table {
-            if !table.columns.isEmpty { lines.append("Columns: " + table.columns.joined(separator: " | ")) }
-            let first = (table.first ?? 0) + 1
-            lines.append(table.rows.isEmpty ? "No rows of \(table.total)." : "Rows \(first)–\(first + table.rows.count - 1) of \(table.total):")
-            lines += table.rows.map { $0.joined(separator: " | ") }
-        } else if let text = result.text {
-            lines.append("Text:")
-            lines.append(text)
-        }
-        if !result.links.isEmpty {
-            lines.append("Links:")
-            lines += result.links.map { link in "  \(link.ref) " + (link.label.map { quote($0, limit: 80) + " " } ?? "") + "→ \(link.url)" }
-        }
-        return lines.joined(separator: "\n")
-    }
 
     static let subroleNames: [String: String] = [
         "AXOCRText": "ocr text", "iOSContentGroup": "screen", "AndroidScreen": "screen",
@@ -324,78 +197,10 @@ extension Render {
         return lines.joined(separator: "\n")
     }
 
-    /// `pressed button “7” (k11) via AX · settled in 280 ms`, or `· seen after 130 ms` when the
-    /// window was still settling, notices, then what changed, and what changed in the other window
-    /// a drag ended in.
-    public static func action(_ result: ActionResult) -> String {
-        let reading = result.following == true ? "seen after" : "settled in"
-        var lines = ["\(result.performed) via \(result.via)" + (result.settledMilliseconds > 0 ? " · \(reading) \(result.settledMilliseconds) ms" : "")]
-        lines += result.notices.filter { $0.kind != "notFrontmost" || result.via != "AX" }.map(notice)
-        if result.settledMilliseconds > 0 || !result.changes.isEmpty {
-            if result.changes.isEmpty {
-                if result.following == true, result.effect == "unverifiable", let suggestion = result.suggestion {
-                    lines.append(suggestion)
-                } else if result.effect != "confirmed" {
-                    if let verdict = verdict(result.effect, suggestion: result.suggestion) {
-                        lines.append(verdict)
-                    } else if !showsOtherChange(result) {
-                        lines.append("No visible change in the window (take a snapshot if you expected one).")
-                    }
-                }
-            } else {
-                lines.append("Changes:")
-                lines += result.changes.map { "  " + change($0) }
-                if result.moreChanges > 0 { lines.append("  (+\(result.moreChanges) more; take a snapshot)") }
-            }
-            if let destination = result.destination {
-                let place = destination.window.name(besides: result.app)
-                if destination.changes.isEmpty {
-                    lines.append("No visible change in \(place).")
-                } else {
-                    lines.append("Changes in \(place):")
-                    lines += destination.changes.map { "  " + change($0) }
-                    if destination.moreChanges > 0 { lines.append("  (+\(destination.moreChanges) more; take a snapshot)") }
-                }
-            }
-        }
-        let isVerdictShown = result.settledMilliseconds > 0 && result.changes.isEmpty
-        let states = HeldValue.stated(in: result.performed) != nil || !result.changes.isEmpty
-        if !isVerdictShown, states, result.effect != "confirmed", let suggestion = result.suggestion { lines.append(suggestion) }
-        if let focus = result.focus { lines.append(self.focus(focus)) }
-        return lines.joined(separator: "\n")
-    }
-
-    /// A window action's result: `action`, and the verdict when its effect isn't confirmed.
-    public static func windowAction(_ result: ActionResult) -> String {
-        ([action(result)] + [verdict(result.effect, suggestion: result.suggestion)].compactMap { $0 }).joined(separator: "\n")
-    }
-
     /// Whether a result says something happened outside its window's changes: a window of the
     /// app opened or closed, or the keyboard focus moved.
     static func showsOtherChange(_ result: ActionResult) -> Bool {
         result.focus != nil || result.notices.contains { $0.kind == "windowOpened" || $0.kind == "windowClosed" }
-    }
-
-    /// `Keyboard focus is now in k12 textField "notes.txt" @40,12 with “notes” selected.`
-    static func focus(_ focus: FocusMove) -> String {
-        var line = "Keyboard focus is now in " + node(focus.element)
-        if let selected = focus.selectedText, !selected.isEmpty {
-            let flat = selected.replacingOccurrences(of: "\n", with: " ⏎ ")
-            line += " with “\(flat.count > 60 ? String(flat.prefix(60)) + "…" : flat)” selected."
-        }
-        return line
-    }
-
-    /// The sentence for an effect that isn't confirmed, `unverifiable` or `noChange`, followed by
-    /// the suggestion; nil for any other effect.
-    static func verdict(_ effect: String?, suggestion: String?) -> String? {
-        let sentence: String
-        switch effect {
-        case "unverifiable": sentence = "Can't tell from the tree whether it worked."
-        case "noChange": sentence = "No change seen."
-        default: return nil
-        }
-        return sentence + (suggestion.map { " " + $0 } ?? "")
     }
 
     /// `~ k6 text "79" → "797"`, `+ k45 sheet "save"`, `- k12 button "OK"`; `escaped` as `quote` takes it.
@@ -433,20 +238,6 @@ extension Render {
         }
     }
 
-    public static func clipboard(_ result: ClipboardMethod.Result) -> String {
-        if result.items == 0 { return "The clipboard is empty." }
-        var lines = ["\(result.items) item\(result.items == 1 ? "" : "s"): \(result.types.prefix(8).joined(separator: ", "))\(result.types.count > 8 ? ", …" : "")"]
-        if result.concealed {
-            lines.append("A password manager marked it concealed, so its text isn't shown.")
-        } else if let text = result.text {
-            lines.append("Text (\(text.count) characters):")
-            lines.append(text.count > 4000 ? String(text.prefix(4000)) + "…" : text)
-        } else {
-            lines.append("No text on it.")
-        }
-        return lines.joined(separator: "\n")
-    }
-
     public static func launch(_ result: LaunchMethod.Result) -> String {
         let head = result.alreadyRunning
             ? "\(result.app.name) (pid \(result.app.pid)) was already running"
@@ -455,8 +246,7 @@ extension Render {
         if result.windows.isEmpty {
             return ([head + "; no window yet (it may still be starting, or show none until asked)."] + notes).joined(separator: "\n")
         }
-        return ([head + ". Windows:"] + windows(WindowsMethod.Result(windows: result.windows)).split(separator: "\n").map { "  " + $0 } + notes)
-            .joined(separator: "\n")
+        return ([head + "; windows: " + Lines.windows(result.windows)] + notes).joined(separator: "\n")
     }
 
     /// A Mac build's run: the older copies it quit, then the launch.
@@ -465,33 +255,9 @@ extension Render {
         return (quit + [launch(run.launch)]).joined(separator: "\n")
     }
 
-    public static func wait(_ result: WaitMethod.Result, gone: Bool) -> String {
-        let seconds = "\((Double(result.milliseconds) / 1000).fixed(1)) s"
-        guard result.satisfied else {
-            let timedOut = (["Timed out after \(seconds)."] + [lastRead(result.lastRead)].compactMap { $0 }).joined(separator: " ")
-            return ([timedOut] + (result.notices ?? []).map(notice)).joined(separator: "\n")
-        }
-        if gone { return "Gone after \(seconds)." }
-        return "Found after \(seconds): " + (result.node.map(node) ?? "")
-    }
-
-    /// The answer to a wait that named no element: whether the window stopped changing.
-    public static func stillness(_ result: WaitMethod.Result) -> String {
-        let seconds = "\((Double(result.milliseconds) / 1000).fixed(1)) s"
-        return result.satisfied ? "The window held still after \(seconds)." : "The window was still changing after \(seconds)."
-    }
 }
 
 extension Render {
-    /// What a timed-out wait for recognized text last read, at most `limit` lines; nil when it
-    /// wasn't such a wait.
-    public static func lastRead(_ lines: [String]?, limit: Int = 15) -> String? {
-        guard let lines else { return nil }
-        guard !lines.isEmpty else { return "Text recognition read nothing in the window." }
-        let shown = lines.prefix(limit).map { "  \($0)" } + (lines.count > limit ? ["  …"] : [])
-        return (["It last read:"] + shown).joined(separator: "\n")
-    }
-
     public static func isHealthy(_ report: DoctorMethod.Result) -> Bool {
         report.helperVersion == HarnessVersion.string
             && report.protocolVersion == HarnessVersion.protocolVersion

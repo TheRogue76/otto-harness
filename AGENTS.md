@@ -14,12 +14,11 @@ November, 2.1.0, for web pages and browser windows, the same day, 2.2.0, for
 tables, on 14 November, 2.3.0, for speed, on 22 December, and 2.4.0, with
 otto live for fast local models, on 23 December (see the
 [roadmap](knowledge/plan/roadmap.md)).
-CLI: `doctor`, `apps`, `windows`, `snapshot`, `find`, `read`, `tabs`, `collect`,
-`screenshot`, `menu`, `press`, `set-value`, `type`, `paste`, `key`, `focus`,
-`select`, `scroll-to`, `increment`, `decrement`, `click`, `hover`, `drag`,
-`scroll`, `swipe`, `long-press`, `menu-select`, `window`, `launch`, `quit`,
-`wait`, `steps`, `sim`, `android`, `build`, `journal`, `clipboard`, `record`,
-`flow`, `setup`, `permissions`, `stop`, `resume`, `mcp` (and hidden `spike`). Flows:
+Commands: `look`, `do` and `see` for apps, the same as the MCP server's three
+tools ([design](knowledge/design/command-line.md)), and beside them `doctor`,
+`setup`, `permissions`, `stop`, `resume`, `journal`, `flow` and `mcp` (and a
+hidden `spike`). What is done in an app is a [line](knowledge/design/lines.md)
+of `do`; `otto do 'help'` lists them. Flows:
 [format](knowledge/design/flows.md). Electron and Chromium apps, OCR:
 [design](knowledge/design/chromium-and-canvas.md). iOS Simulators:
 [design](knowledge/design/ios-simulator.md). Android:
@@ -38,7 +37,7 @@ CLI: `doctor`, `apps`, `windows`, `snapshot`, `find`, `read`, `tabs`, `collect`,
 swift build && swift test                 # build and run unit tests
 scripts/build-app.sh dev --install        # install the dev helper; CLI: otto-dev
 otto-dev doctor                           # check helper, permissions and pairing
-scripts/acceptance-m1.sh                  # snapshot + screenshot every tier A app
+scripts/acceptance-m1.sh                  # a listing and a picture of every tier A app
 scripts/acceptance-m2.sh                  # the four M2 tasks, no real input
 scripts/acceptance-m3.sh                  # real input: fixture, Finder, stop hotkey
 scripts/acceptance-m10.sh                 # several sessions: claims, turns, menus (review commands)
@@ -48,7 +47,7 @@ otto-dev flow run flows/spaces            # windows on a desktop that isn't show
 otto-dev flow run flows/ios --var "device=macos-harness tests"   # iOS fixture on a test simulator
 otto-dev flow run flows/android --var device=macos_harness_tests # Android fixture on a test emulator (local only)
 scripts/release.sh [--publish]            # notarized release; see the release process
-python3 scripts/gen_reference.py          # regenerate docs/reference, API map included, after changing commands or tools
+python3 scripts/gen_reference.py          # regenerate docs/reference, API map included, after changing commands or lines
 ```
 
 - The command is `otto` (`otto-dev` for the dev build) since 2.0;
@@ -62,8 +61,8 @@ python3 scripts/gen_reference.py          # regenerate docs/reference, API map i
   `macos-harness tests` folder, list or calendar you create and remove;
   Finder only in `~/macos-harness-sandbox`; Mail, Messages and FaceTime read
   only; Safari may be used freely for tests; Chrome only as a throwaway
-  profile you start and address by pid. Prefer `find` and `screenshot
-  --element` over full snapshots of those apps, which show personal data.
+  profile you start and address by pid. Prefer `look --find` and `see --on`
+  to whole listings and pictures of those apps, which show personal data.
   See [test targets](knowledge/plan/test-targets.md).
 - `flows/tier-b`, `tier-c`, `tier-d` and `chromium` touch the owner's apps
   and only run locally, never in CI. Every teardown step that deletes or closes
@@ -72,7 +71,7 @@ python3 scripts/gen_reference.py          # regenerate docs/reference, API map i
   "macos-harness tests" "iPhone 18 Pro"`) and delete afterwards, never on
   the owner's. Never quit Device Hub while a simulator runs: it shuts them
   all down. Device Hub only sees simulators that were running when it
-  started, so boot with `otto-dev sim boot`.
+  started, so boot with the line `device boot`.
 - Android: test on an emulator you create (`avdmanager create avd -n
   macos_harness_tests -d pixel_8` from an installed phone system image; without
   `-d` it gets a 320x640 screen that the fixture flow doesn't fit) and delete
@@ -81,9 +80,9 @@ python3 scripts/gen_reference.py          # regenerate docs/reference, API map i
   [fresh test emulators](knowledge/research/fresh-test-emulators.md). The
   emulator can't run on GitHub's macOS runners. CI runs `flows/android` on
   an Ubuntu runner with KVM, through the Linux helper, as a non-blocking job.
-- The CLI talks to the helper over a Unix socket in
+- The command line talks to the helper over a Unix socket in
   `~/Library/Application Support/otto/`. If your sandbox blocks it
-  (Codex's default one does), the CLI says so; allow that path or run outside
+  (Codex's default one does), it says so; allow that path or run outside
   the sandbox. See [agent hosts](knowledge/references/agent-hosts.md).
 - The first gated command from a new agent shows a pairing prompt that the
   user must approve.
@@ -99,7 +98,7 @@ python3 scripts/gen_reference.py          # regenerate docs/reference, API map i
 
   ```bash
   xcrun simctl create "macos-harness tests" "iPhone 18 Pro"
-  otto-dev sim boot "macos-harness tests"
+  otto-dev do -a "sim:macos-harness tests" "device boot"
   otto-dev flow run flows/ios --var "device=macos-harness tests"
   xcrun simctl shutdown "macos-harness tests"
   xcrun simctl delete "macos-harness tests"
@@ -108,15 +107,14 @@ python3 scripts/gen_reference.py          # regenerate docs/reference, API map i
   Merge only when it passes, and say in the PR which commit it passed on.
 - On Linux (see the [Linux plan](knowledge/plan/linux.md)),
   `swift build && swift test` builds and tests what runs there: the
-  protocol, client, CLI, core, helper core and the headless Linux helper.
+  protocol, client, command line, core, helper core and the headless Linux helper.
   `.build/debug/otto doctor` starts that helper and talks to it;
-  `snapshot`, `find`, `read`, `wait`, element actions, menus, `launch`
-  and `quit` work on desktop apps through AT-SPI (try
+  `look` and `do` work on desktop apps through AT-SPI (try
   GNOME Calculator, not apps showing the owner's files or terminals).
   `scripts/headless-desktop.sh .build/debug/otto flow run
   flows/fixture` runs the fixture flows in a private headless desktop (needs
   mutter and libgtk-4-dev), as CI does; `HEADLESS_DESKTOP_COMPOSITOR=sway`
-  runs them in Sway instead, where windows, positions, screenshots and real
+  runs them in Sway instead, where windows, positions, pictures and real
   input (the pointer flow) work, and `kwin_wayland` in KDE's KWin (needs
   `kwin-wayland`, `kwin-common`, `xdg-desktop-portal-kde`,
   `qml6-module-qt5compat-graphicaleffects` and PipeWire), where they work

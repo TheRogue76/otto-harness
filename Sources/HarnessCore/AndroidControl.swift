@@ -22,7 +22,7 @@ public enum AndroidControl {
             break
         }
         guard device.isRunning else {
-            throw RPCError(code: RPCErrorCode.failed, message: "\(device.name) isn't running. Start it with `\(HarnessProduct.commandName) android boot \"\(device.name)\"`.")
+            throw RPCError(code: RPCErrorCode.failed, message: "\(device.name) isn't running. Start it with the line device boot on app android:\(device.name).")
         }
         let serial = device.serial
         switch params.action {

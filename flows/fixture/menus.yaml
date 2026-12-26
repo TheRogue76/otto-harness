@@ -3,14 +3,14 @@ platforms: [linux]
 app: Harness Fixture
 setup:
   - shell: ../../scripts/build-linux-fixture.sh
-  - quit: Harness Fixture
-  - launch: { app: Harness Fixture }
-  - wait: { id: more-button }
+  - quit
+  - launch
+  - wait #more-button
 steps:
-  - press: { id: increment-button }
-  - press: { id: increment-button }
-  - expect: { id: count-value, value: "2" }
-  - menu: [More, Reset Count]
-  - expect: { id: count-value, value: "0" }
+  - press #increment-button
+  - press #increment-button
+  - expect #count-value "2"
+  - menu More > Reset Count
+  - expect #count-value "0"
 teardown:
-  - quit: Harness Fixture
+  - quit

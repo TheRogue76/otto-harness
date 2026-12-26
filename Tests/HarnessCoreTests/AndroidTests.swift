@@ -2,7 +2,7 @@
 import CoreGraphics
 #endif
 import Foundation
-import HarnessClient
+@testable import HarnessClient
 import HarnessProtocol
 import Testing
 @testable import HarnessCore
@@ -146,18 +146,17 @@ private func all(_ node: RawNode) -> [RawNode] {
             app: "android:${device}"
             vars: { device: booted }
             steps:
-              - android: { action: install, path: app.apk }
-              - android: { action: button, button: back }
-              - android: { action: rotate, orientation: landscape }
+              - device install app.apk
+              - device rotate landscape
             """)
         #expect(flow.app == "android:booted")
-        guard case let .android(install) = flow.steps[0].action, case let .android(back) = flow.steps[1].action else {
-            Issue.record("not android steps")
+        guard case .line(_, .device(let install))? = flow.steps.first?.action,
+              case .android(let params) = try install.request(for: Target(app: "android:booted"), directory: "/flows") else {
+            Issue.record("not an Android request")
             return
         }
-        #expect(install.action == .install && install.path == "app.apk" && install.device == nil)
-        #expect(back.button == .back)
-        #expect(throws: FlowError.self) { try FlowParser.parse("name: x\nsteps:\n  - android: { action: shake }\n") }
+        #expect(params.action == .install && params.path == "/flows/app.apk" && params.device == "booted")
+        #expect(throws: FlowError.self) { try FlowParser.parse("app: android:booted\nsteps:\n  - device rotate left\n") }
     }
 
     @Test func blocksAndroidAndItsAppsByName() async throws {

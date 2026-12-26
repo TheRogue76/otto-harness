@@ -4,19 +4,22 @@ vars:
   profile: /tmp/macos-harness-chrome-collect-below
 setup:
   - shell: "case '${profile}' in /tmp/macos-harness-*) rm -rf '${profile}' && mkdir -p '${profile}';; *) exit 1;; esac"
-  - launch:
-      app: Google Chrome
-      new_instance: true
-      as: test-chrome
-      arguments:
-        - "--user-data-dir=${profile}"
-        - --no-first-run
-        - --no-default-browser-check
-        - "file://${flow_dir}/pages/below.html"
-  - wait: { role: article, timeout: 20 }
+  - do: >-
+      launch new arg="--user-data-dir=${profile}" arg=--no-first-run
+      arg=--no-default-browser-check arg="file://${flow_dir}/pages/below.html"
+    app: Google Chrome
+    as: test-chrome
+  - expect article within 20
 steps:
-  - collect: { role: article, max: 100, count: 40, first: "Order 1", last: "Order 40" }
-  - collect: { role: article, max: 3, count: 3, first: "Order 1", last: "Order 3" }
+  - read every article max 100
+  - expect items 40
+  - expect first item "Order 1"
+  - expect last item "Order 40"
+  - read every article max 3
+  - expect items 3
+  - expect first item "Order 1"
+  - expect last item "Order 3"
 teardown:
-  - quit: { app: test-chrome, if_launched: true }
+  - do: quit
+    if_launched: true
   - shell: "case '${profile}' in /tmp/macos-harness-*) rm -rf '${profile}';; esac"

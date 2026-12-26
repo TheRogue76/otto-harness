@@ -87,11 +87,11 @@ public enum LinuxDesktop {
         if shaped.omitted > 0 {
             notices.append(Notice(
                 kind: "truncated",
-                message: "\(shaped.omitted) elements left out by the limits; run snapshot with --root <ref> on a node marked \"+N more\", or raise --max-nodes."
+                message: "\(shaped.omitted) elements left out by the limits; look <el> lists inside one element."
             ))
         }
         if shaped.offscreen > 0 {
-            notices.append(Notice(kind: "offscreen", message: "\(shaped.offscreen) elements are scrolled or clipped out of view; `find` still searches them."))
+            notices.append(Notice(kind: "offscreen", message: "\(shaped.offscreen) elements are scrolled or clipped out of view; find still searches them."))
         }
         return SnapshotMethod.Result(
             window: place.info, root: shaped.root, notices: notices, shownCount: shaped.shown, readCount: count,
@@ -119,7 +119,7 @@ public enum LinuxDesktop {
 
     public static func read(_ params: ReadMethod.Params) async throws -> ReadMethod.Result {
         if params.element?.ocr == true {
-            throw RPCError(code: RPCErrorCode.invalidParams, message: "Text found by OCR has no element to read; `find --ocr` lists every line it reads.")
+            throw RPCError(code: RPCErrorCode.invalidParams, message: "Text found by OCR has no element to read; find ocr <text> gives points to click.")
         }
         let place = try await place(params.target)
         var start = place.window.path
@@ -166,15 +166,15 @@ public enum LinuxDesktop {
                 throw RPCError(code: RPCErrorCode.failed, message: RefAdvice.gone(ref, in: place.ref.name))
             }
             guard let (node, _) = await ATSPITree.read(place.items, bus: place.app.bus, from: path, on: place.connection, limit: 8000) else {
-                throw RPCError(code: RPCErrorCode.failed, message: "\(ref) is no longer in \(place.ref.name); take a new snapshot.")
+                throw RPCError(code: RPCErrorCode.failed, message: "\(ref) is no longer in \(place.ref.name); look again.")
             }
             return node
         }
         let raw = if let tree { tree } else { try await self.tree(of: place, limit: 8000) }
         let registrar = registrar(place)
-        var hits = ElementSearch.search(raw, for: selector, clip: place.frame, limit: 60)
+        var hits = ElementSearch.candidates(raw, for: selector, clip: place.frame)
         if !namesOneInView(selector, hits: hits) {
-            hits = ElementSearch.search(try await self.tree(of: place, limit: 8000, outOfView: true), for: selector, clip: place.frame, limit: 60)
+            hits = ElementSearch.candidates(try await self.tree(of: place, limit: 8000, outOfView: true), for: selector, clip: place.frame)
         }
         return try ElementSearch.single(hits, selector: selector, purpose: purpose) { hit in
             let label = hit.raw.label ?? hit.raw.value ?? ""
@@ -238,11 +238,11 @@ public enum LinuxDesktop {
         let running = FileManager.default.fileExists(atPath: "/proc/\(owner)")
         let name = refApps.withLock { $0[owner] } ?? command ?? "pid \(owner)"
         if !running, name == app.name {
-            return "\(ref) was from \(app.name)'s previous run (pid \(owner)); take a new snapshot."
+            return "\(ref) was from \(app.name)'s previous run (pid \(owner)); look again."
         }
         return running
-            ? "\(ref) belongs to \(name) (pid \(owner)), not \(app.name); act on it there, or take a snapshot of \(app.name)."
-            : "\(ref) was from \(name) (pid \(owner)), which has quit; take a new snapshot."
+            ? "\(ref) belongs to \(name) (pid \(owner)), not \(app.name); act on it there, or look at \(app.name)."
+            : "\(ref) was from \(name) (pid \(owner)), which has quit; look again."
     }
 
     /// The app and window a target names, with the app's tree.
@@ -255,7 +255,7 @@ public enum LinuxDesktop {
         let window: ATSPIItem
         if let id = target.window {
             guard let match = windows.first(where: { windowID(bus: app.bus, path: $0.path) == id }) else {
-                throw RPCError(code: RPCErrorCode.notFound, message: "\(ref.name) has no window \(id); run `windows \(ref.name)` to list them.")
+                throw RPCError(code: RPCErrorCode.notFound, message: "\(ref.name) has no window \(id); windows lists them.")
             }
             window = match
         } else {

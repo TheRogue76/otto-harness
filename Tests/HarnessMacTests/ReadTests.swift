@@ -124,28 +124,4 @@ struct LinkTargetTests {
         #expect(line == "e3 link \"More\" url=\(url.prefix(100))…")
         #expect(Render.node(UINode(ref: "e4", role: "AXWebArea", label: "Example", url: "https://example.com/")) == "e4 webArea \"Example\" url=https://example.com/")
     }
-
-    @Test func readShowsWhatTheLineShortenedThenTextAndLinks() {
-        let app = AppRef(name: "Google Chrome", bundleIdentifier: "com.google.Chrome", pid: 30)
-        let window = WindowInfo(
-            id: 4163, app: app, title: "timeline", frame: Rect(x: 0, y: 0, width: 1200, height: 900), onScreen: true,
-            minimized: false, focused: true, main: true, subrole: nil, hasSheet: false
-        )
-        let label = "Post by User 0: " + String(repeating: "alpha ", count: 20)
-        let result = ReadMethod.Result(
-            app: app, window: window, element: UINode(ref: "s1", role: "AXGroup", label: label),
-            text: "User 0 · 21 hours ago\nPost 3 says: alpha",
-            links: [ReadMethod.Link(ref: "s2", label: "21 hours ago", url: "https://example.com/status/100000")], notices: []
-        )
-        let lines = Render.read(result).split(separator: "\n").map(String.init)
-        #expect(lines.dropFirst().elementsEqual([
-            Render.node(result.element),
-            "Label: " + label,
-            "Text:",
-            "User 0 · 21 hours ago",
-            "Post 3 says: alpha",
-            "Links:",
-            #"  s2 "21 hours ago" → https://example.com/status/100000"#,
-        ]))
-    }
 }

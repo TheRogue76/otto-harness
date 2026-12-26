@@ -265,7 +265,7 @@ private func registerMore(_ router: Router, _ requests: Requests) {
     }
     router.register(QuitMethod.self) { params, _ in
         requests.record(QuitMethod.name, params)
-        return QuitMethod.Result(app: app, quit: params.force, message: params.force ? "Fixture quit." : "Fixture is still running; it may be asking to save changes. Take a snapshot to see, or use --force (unsaved work is lost).")
+        return QuitMethod.Result(app: app, quit: params.force, message: params.force ? "Fixture quit." : "Fixture is still running; it may be asking to save changes. look shows what it asks; quit force kills it, and unsaved work is lost.")
     }
     router.register(ClipboardMethod.self) { params, _ in
         requests.record(ClipboardMethod.name, params)
@@ -291,7 +291,7 @@ private func registerMore(_ router: Router, _ requests: Requests) {
 
 /// What the stand-in helper answers a listing of these apps with, as when it isn't ready to work.
 private let refusals = [
-    "Unpermitted": RPCError(code: RPCErrorCode.permissionMissing, message: "Otto doesn't have Accessibility permission. Run `otto doctor`."),
+    "Unpermitted": RPCError(code: RPCErrorCode.permissionMissing, message: "Otto doesn't have Accessibility permission. Ask the user to run `otto doctor` and grant what it says is missing."),
     "Unshared": RPCError(code: RPCErrorCode.permissionMissing, message: "KDE didn't allow remote control. Run `otto permissions grant input` and allow it."),
     "Stopped": RPCError(code: RPCErrorCode.stoppedByUser, message: "The user stopped Test Agent. Ask them to resume it before trying again."),
 ]
@@ -326,6 +326,10 @@ private func startServer(
             return WindowsMethod.Result(windows: [titled(isFirst ? 11 : 12, "Report"), titled(isFirst ? 12 : 11, "Other")])
         case "Huge":
             return WindowsMethod.Result(windows: [titled(4_141_263_551, "Huge")])
+        case "Resized":
+            var resized = window
+            resized.frame.width = 500
+            return WindowsMethod.Result(windows: [resized])
         case nil, "Notes":
             return WindowsMethod.Result(windows: [window, titled(8, "Other")])
         case "Many":
@@ -466,10 +470,10 @@ private func session(calls: [[String]], _ requests: Requests = Requests(), patie
                 connection.patience = patience
                 var run = Run()
                 let started = Date()
-                let session = LineSession(connection: connection, target: Target(app: "Fixture")) { _, line in
-                    run.pictures += 1
-                    run.lines.append(line)
-                } write: { run.lines.append($0) }
+                let session = LineSession(connection: connection, target: Target(app: "Fixture")) { piece in
+                    run.pictures += piece.picture == nil ? 0 : 1
+                    run.lines.append(piece.text)
+                }
                 for lines in calls { run.succeeded = !session.perform(lines).failed }
                 session.finish()
                 run.seconds = Date().timeIntervalSince(started)
@@ -570,7 +574,7 @@ private func failedTimes(_ count: Int) -> String {
         let requests = Requests()
         let run = try await session(["see", "click e5", #"click right "Menu""#, "click real 10,20", "click twice e6", "scroll e7 down", "scroll e8 left 100", "drag e1 to 30,40"], requests)
         #expect(run.lines.dropFirst() == ArraySlice(repeating: "= ok", count: 7))
-        #expect(requests.methods.dropFirst() == ArraySlice(repeating: PointerMethod.name, count: 7))
+        #expect(requests.methods.filter { $0 == PointerMethod.name }.count == 7)
         let pointer = requests.params(PointerMethod.self)
         #expect(pointer.map(\.action) == [.click, .rightClick, .click, .doubleClick, .scroll, .scroll, .drag])
         #expect(pointer[0].element == ElementSelector(ref: "e5") && pointer[0].point == nil && pointer[0].real == nil)
@@ -697,12 +701,12 @@ private func failedTimes(_ count: Int) -> String {
 @Suite struct SelectorAdviceTests {
     @Test func theHelpersMessagesStayAsTheyWere() {
         let selector = ElementSelector(text: "Save")
-        #expect(throws: RPCError(code: RPCErrorCode.notFound, message: "Nothing matches “Save”. Try `find` or `snapshot` to see what's there.")) {
+        #expect(throws: RPCError(code: RPCErrorCode.notFound, message: "Nothing matches “Save”. look lists what is there.")) {
             try ElementSearch.single([], selector: selector) { _ in "" }
         }
         let hit = ElementSearch.Hit(raw: RawNode(role: "AXButton", title: "Save", actions: ["AXPress"]), path: [], visible: nil)
         #expect(
-            throws: RPCError(code: RPCErrorCode.ambiguous, message: "2 elements match “Save”: e3; e9. Use one of these refs, or narrow it with --role or --id.")
+            throws: RPCError(code: RPCErrorCode.ambiguous, message: "2 elements match “Save”: e3; e9. Use one of these refs.")
         ) {
             var refs = ["e3", "e9"].makeIterator()
             return try ElementSearch.single([hit, hit], selector: selector) { _ in refs.next() ?? "" }
@@ -791,7 +795,7 @@ private func failedTimes(_ count: Int) -> String {
         let requests = Requests()
         let run = try await sessionOneAtATime([#"see "Canvas""#, "click 100,50"], requests)
         #expect(run.lines == ["= picture 50x40", "= ok"])
-        #expect(requests.methods == [ReadMethod.name, ScreenshotMethod.name, PointerMethod.name])
+        #expect(requests.methods == [ReadMethod.name, ScreenshotMethod.name, WindowsMethod.name, PointerMethod.name])
         #expect(requests.params(ReadMethod.self).first?.element == ElementSelector(text: "Canvas"))
         #expect(requests.params(ScreenshotMethod.self).first?.element == "e9")
         #expect(requests.params(PointerMethod.self).first?.point == Point(x: 211, y: 121))

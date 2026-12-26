@@ -7,7 +7,7 @@ such a job needs and what it can't do.
 ## How it fits together
 
 The scheduled agent (for example `claude -p` started by `launchd`) runs `otto mcp`
-or calls the `otto` CLI. Both talk to the **Otto** menu bar app over a
+or `otto do` and its like. Both talk to the **Otto** menu bar app over a
 socket, and that app holds the Accessibility and Screen Recording permissions. The job
 itself needs no permissions of its own. If the menu bar app isn't running, the first call
 starts it.
@@ -43,21 +43,21 @@ settings.
 
 ## Where the job's windows should be
 
-- **Reading** (`snapshot`, `find`, `screenshot`) works in windows that other windows cover.
+- **Reading** (`look`, `find`, `see`) works in windows that other windows cover.
   A browser's tree can also be read while its window is minimized or the app is hidden
-  (⌘H); a minimized window's screenshot is blank.
+  (⌘H); a minimized window's picture is blank.
 - **Browsers pause minimized and hidden pages.** A scroll in a minimized Chrome window takes
   effect only once the window shows again, so a page that loads more as it scrolls stops
   loading.
 - **Clicks and scrolls** go to the window in the background, without your cursor, when the
   window is on screen on the Space you're on; being covered is fine. Otherwise they need the
   real mouse (see below).
-- **Windows on another Space (desktop)** can be read, screenshotted, and acted on through
+- **Windows on another Space (desktop)** can be read, pictured, and acted on through
   accessibility and background clicks, scrolls and keys, so a job's window can stay on a
   desktop you're not looking at. Real mouse and keyboard steps can't reach it there. The
   harness reaches its app's main or focused window, or a window it read before it moved;
   a background window nothing has read stays out of reach until its desktop shows.
-  Bringing the app forward (`launch "App" --activate`) switches your desktop, which a job
+  Bringing the app forward (`launch activate`) switches your desktop, which a job
   shouldn't do while you work.
 - **Covered Chrome and Electron windows** are throttled, so their pages and trees can lag
   or stop updating, unless the app was started with
@@ -66,7 +66,7 @@ settings.
 - **Covered Mac apps are slowed by App Nap** from about half a minute after they start:
   everything an agent does in one then takes about half as long again. `launch` starts
   Mac apps with App Nap off for that run, which lasts until the app quits; an app you
-  opened yourself doesn't have it. `launch --allow-idle-when-covered` leaves both of
+  opened yourself doesn't have it. `launch idle` leaves both of
   these off.
 
 ## Give the job a browser of its own
@@ -77,35 +77,34 @@ alone. Use a profile folder of its own, sign in to the sites it needs once by ha
 have each run start it and quit it:
 
 ```bash
-otto launch "Google Chrome" --new-instance \
-  --arg="--user-data-dir=$HOME/Library/Application Support/my-job-chrome" \
-  --arg=--force-renderer-accessibility --arg=https://example.com --json
-otto quit <pid from launch>
+otto do -a "Google Chrome" "launch new arg=\"--user-data-dir=$HOME/Library/Application Support/my-job-chrome\" \
+  arg=--force-renderer-accessibility arg=https://example.com"
+otto do -a <pid from the reply> quit
 ```
 
 ## Reading long lists
 
-`collect` reads a feed or list that shows only part of itself at a time: it scrolls by
-bringing the last item into view, or with a background scroll, never your mouse, returns
-each item once, and stops at a limit, a text such as a date (`--until`), the end of the
-list, or after `--max-seconds`; `--continue` carries on from there. `--key /status/` tells
-posts apart by their permalink, so a post whose like count changed isn't read twice.
+`read <el>` reads a list or table to its end, scrolling it in the background and never with your
+mouse, and gives each item once. `max 100` and `until "March 3"` read part of one, `read <el>
+more` goes on from there, and `read every article` reads every element of a kind in the window.
+A web page that loads more as it scrolls doesn't say that it holds more: give `max` or `until`
+there.
 
 ## Staying out of your way
 
 Accessibility actions and background clicks and scrolls don't move your cursor or change
 the front app, so a job using them doesn't interrupt you. Some steps need the real mouse
-and keyboard, such as drags, hovers, `--real`, and clicks the background route can't send
+and keyboard, such as drags, hovers, `click real`, and clicks the background route can't send
 (text fields in some apps, sheets). These wait until
 you've stopped using the mouse and keyboard, bring the app forward briefly, then give the
 front back.
 
 A job that must never take them should run in the background only: start its MCP server
 with `otto mcp --background-only`, or set `OTTO_BACKGROUND_ONLY=1` for
-CLI calls. Steps that would need the real mouse or keyboard, or bring an app to the front
-(`launch --activate`, `window activate`), are then refused: "Agents work in the background
+`otto do`. Lines that would need the real mouse or keyboard, or bring an app to the front
+(`launch activate`, `window activate`), are then refused: "Agents work in the background
 only here" (code 1005 with `--json`), and
-`menu-select` chooses without bringing the app forward. To hold every agent to this, put
+`menu` chooses without bringing the app forward. To hold every agent to this, put
 `background_only: true` in the policy file.
 
 ## Stops

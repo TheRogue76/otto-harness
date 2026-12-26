@@ -354,7 +354,7 @@ extension LinuxDesktop {
     /// up to a second.
     static func waitUntilStill(_ params: WaitMethod.Params) async throws -> WaitMethod.Result {
         guard !params.gone else {
-            throw RPCError(code: RPCErrorCode.invalidParams, message: "Say what is to go: --text, --role, --id or a ref.")
+            throw RPCError(code: RPCErrorCode.invalidParams, message: "Say what is to go: a ref, a label in double quotes or an identifier.")
         }
         let started = ContinuousClock.now
         let window = try await place(params.target).info

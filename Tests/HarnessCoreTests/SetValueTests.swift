@@ -77,9 +77,9 @@ struct SetValueTests {
     @Test func theFailureSaysWhatIsHeldAndWhatToTry() {
         let popup = SetValue.failure(name: "popupbutton “Size” (k3)", role: "AXPopUpButton", held: "Small")
         #expect(popup.code == RPCErrorCode.failed)
-        #expect(popup.message == "popupbutton “Size” (k3) didn't take the value. `select` it with the option to choose, or `press` it and then the item in its menu. It now holds “Small”.")
+        #expect(popup.message == "popupbutton “Size” (k3) didn't take the value. select it with the option to choose, or press it and then the item in its menu. It now holds “Small”.")
         #expect(SetValue.failure(name: "x", role: "AXCheckBox", held: "0").message.hasSuffix("It now holds “off”."))
-        #expect(SetValue.failure(name: "x", role: "AXCheckBox", held: "0").message.contains("`press` or `click` it to change it."))
+        #expect(SetValue.failure(name: "x", role: "AXCheckBox", held: "0").message.contains("press or click it to change it."))
         #expect(SetValue.failure(name: "x", role: "AXTextField", held: "").message.hasSuffix("It now holds nothing."))
         #expect(SetValue.failure(name: "x", role: "AXTextField", held: String(repeating: "a", count: 90)).message.contains("a…”"))
     }
@@ -148,7 +148,7 @@ struct VerifiedEffectTests {
         #expect(result.effect == "noChange")
         #expect(result.suggestion?.hasPrefix("The app put its own value back.") == true)
         #expect(result.notices[0].message == "The element took the value, then held “7” again. " + SetValue.advice(for: "AXIncrementor"))
-        #expect(SetValue.reverted(to: "", role: "AXTextField").message == "The element took the value, then was empty again. `focus` it and `type` instead.")
+        #expect(SetValue.reverted(to: "", role: "AXTextField").message == "The element took the value, then was empty again. focus it and type instead.")
     }
 
     @Test func windowActionsAreJudgedByTheWindowAfterwards() {

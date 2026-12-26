@@ -5,29 +5,30 @@ vars:
   otto: ../../.build/debug/otto
 setup:
   - shell: ../../scripts/build-linux-fixture.sh
-  - quit: Harness Fixture
-  - launch: { app: Harness Fixture, arguments: [--lists] }
-  - wait: { id: groceries }
+  - quit
+  - launch arg=--lists
+  - wait #groceries
 steps:
+  - read #short-list
+  - read #groceries max 20
+  - expect items 20
+  - read #groceries
+  - expect items 60
   - shell: |
-      list=$(${otto} find -a "Harness Fixture" --id groceries --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["matches"][0]["node"]["ref"])')
-      ${otto} read "$list" -a "Harness Fixture" --json | grep -q partialList || exit 1
-      ! ${otto} read --id short-list -a "Harness Fixture" --json | grep -q partialList || exit 2
-      ${otto} collect --role text --within "$list" --max 20 -a "Harness Fixture" > /dev/null || exit 3
-      ${otto} collect --role text --within "$list" --max 100 -a "Harness Fixture" --json | python3 -c '
+      ${otto} do -a "Harness Fixture" 'read #groceries' | grep -q "= 60 rows, to the end of the list" || exit 1
+      ${otto} do -a "Harness Fixture" 'read #short-list' 'read #groceries' --json | python3 -c '
       import json, sys
-      result = json.load(sys.stdin)
-      texts = [item["text"] for item in result["items"]]
-      sys.exit(0 if result["started"] == "top" and texts == ["Milk", "Bread", "Milk", "Eggs", "Milk", "Milk"] * 10 else "read %d from %s" % (len(texts), result["started"]))' || exit 4
-      echo '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"do","arguments":{"app":"Harness Fixture","lines":"read #groceries"}}}' | ${otto} mcp | grep -q "= 60 rows, to the end of the list" || exit 5
+      short, long = (line["result"] for line in json.load(sys.stdin))
+      if any(notice["kind"] == "partialList" for notice in short["notices"]): sys.exit("the short list says it is only part of one")
+      texts = [item["text"] for item in long["items"]]
+      sys.exit(0 if long["started"] == "top" and texts == ["Milk", "Bread", "Milk", "Eggs", "Milk", "Milk"] * 10 else "read %d from %s" % (len(texts), long["started"]))' || exit 2
   - shell: |
-      list=$(${otto} find -a "Harness Fixture" --id below-list --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["matches"][0]["node"]["ref"])')
       for start in top end; do
-        ${otto} collect --role row --within "$list" --max 100 -a "Harness Fixture" --json | python3 -c '
+        ${otto} do -a "Harness Fixture" 'read #below-list max 100' --json | python3 -c '
       import json, sys
-      result = json.load(sys.stdin)
+      result = json.load(sys.stdin)[0]["result"]
       texts = [item["text"] for item in result["items"]]
       sys.exit(0 if result["started"] == "top" and texts == ["Order %d" % n for n in range(1, 31)] else "read %s from %s" % (texts, result["started"]))' || exit 1
       done
 teardown:
-  - quit: Harness Fixture
+  - quit

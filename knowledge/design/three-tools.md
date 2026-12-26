@@ -1,7 +1,7 @@
 ---
 type: Design
 title: "Three tools: the MCP server from 3.0"
-description: "Step 3 of 3.0: `otto mcp` serves `look`, `do` and `see` in place of the 24 tools, and `otto live` is gone: the tools' parameters and limits, calls with no app, how an error says what the user has to do, how the helper's messages are put in the words of the lines and what checks that, what went, and what was left for later."
+description: "Step 3 of 3.0: `otto mcp` serves `look`, `do` and `see` in place of the 24 tools, and `otto live` is gone: the tools' parameters and limits, calls with no app, how an error says what the user has to do, what went, and what was left for later."
 tags: [design, 3.0, mcp, lines, wording, errors]
 status: draft
 generated: { by: claude-code/claude-opus-5-6, at: 2026-12-26T04:30:00Z }
@@ -81,31 +81,10 @@ error starts with `!` like a failed line's.
 
 # The helper's messages in lines
 
-The helper writes its messages for the command line, naming its commands and
-options, and the command line keeps those until step 5. So the client puts a
-message in the lines' words (`Lines+Wording.swift`), and the helper wasn't
-touched:
-
-- **A list of patterns**, tried in order, each a phrase of the helper's and
-  what lines say in its place. `` `otto sim boot "X"` `` becomes "the line
-  device boot on app sim:X", "take a snapshot" becomes "look", "with
-  `real=true`" becomes `click real`, `key real` or `type real "<text>"` by
-  where it stands, and an option no line has is left out with its sentence.
-- **What a message quotes is lifted out first** and put back unchanged, so a
-  window whose title says "take a screenshot" is still named as it is.
-- **What was wrong with a line isn't translated**, since the client wrote it
-  in lines to begin with.
-- The notices that come up most still have a wording of their own by kind.
-
-`LinesWordingTests` reads the string literals out of the helper's sources,
-puts each through the translation and fails when a command, option, tool or
-parameter of 2.x is left. So a message added to the helper with an old name
-in it fails the client's tests, and the fix is a pattern. The files whose
-texts never reach a line are listed there.
-
-Some messages tell the reader what "MCP" takes, such as "`real=true` over
-MCP". That is no longer true, and only the command line still shows it. Step
-5 rewrites them with the commands they name.
+At this step the helper still wrote its messages for the command line of 2.x,
+and the client put them in the lines' words with a table of patterns. Since
+step 5 the helper writes them in lines, and the table is gone
+([the command line](/design/command-line.md)).
 
 # Lines added here
 

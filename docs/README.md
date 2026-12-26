@@ -19,7 +19,8 @@
 - [Known limitations](limitations.md): what doesn't work, or works only partly.
 - [The API at a glance](reference/api.md): every way in and every verb on one page, by what it is
   for and what it touches on your Mac, drawn from the code.
-- Reference, generated from the code: [CLI](reference/cli.md) and [MCP tools](reference/mcp.md).
+- Reference, generated from the code: [the lines](reference/lines.md), the
+  [command line](reference/cli.md) and the [MCP server](reference/mcp.md).
   What stays stable across versions is in the
   [interface contract](../knowledge/design/interface-contract.md).
 

@@ -86,11 +86,35 @@ extension Lines {
         return result.notices.contains { $0.kind == "partialList" }
     }
 
-    /// A list to read by scrolling: the element that holds it, and the roles its items may have,
-    /// the likeliest first.
-    struct ItemList: Equatable {
-        var within: String
+    /// A list to read by scrolling: the element that holds it, nil for the whole window, the roles
+    /// its items may have, the likeliest first, and what else tells an item.
+    struct ItemList: Equatable, Encodable {
+        var within: String?
         var roles: [String]
+        var text: String?
+        var identifier: String?
+        /// Whether the text is the whole of an item's label.
+        var isExact = false
+
+        init(within: String?, roles: [String]) {
+            (self.within, self.roles) = (within, roles)
+        }
+
+        /// Every element `element` names in the window.
+        init(every element: Target) {
+            let selector = element.selector
+            self.init(within: nil, roles: [selector.role ?? Self.anyRole])
+            (text, identifier, isExact) = (selector.text, selector.identifier, selector.exact)
+        }
+
+        /// What stands for a role when any will do.
+        static let anyRole = "AXGroup"
+        private var isAnyRole: Bool { within == nil && roles == [Self.anyRole] && (text ?? identifier) != nil }
+
+        /// What an item of this role is searched by.
+        func item(_ role: String) -> ElementSelector {
+            ElementSelector(text: text, role: isAnyRole ? nil : role, identifier: identifier, exact: isExact)
+        }
     }
 
     /// The list `root` is or holds: rows when there are any, else articles, else the commonest kind
@@ -118,11 +142,12 @@ extension Lines {
 
     /// The reply to `read` for a list read by scrolling: how many items and why it stopped, where
     /// it started unless that was the top, the columns, then each item with its ref on one line,
-    /// within `readLimit` characters: the last ones when it read `until` a text, otherwise the
+    /// within `limit` characters: the last ones when it read `until` a text, otherwise the
     /// first. A helper that doesn't say where it `started` read a table that gives its columns
     /// from the top, and anything else from where it stood.
     static func items(
-        _ items: [CollectMethod.Item], stopped: String, columns: [String]?, started: String? = nil, role: String, until: String?, interrupted: String? = nil
+        _ items: [CollectMethod.Item], stopped: String, columns: [String]?, started: String? = nil, role: String, until: String?, interrupted: String? = nil,
+        limit: Int = readLimit
     ) -> String {
         let why = switch stopped {
         case _ where interrupted != nil: "until it couldn't be read on: \(interrupted ?? "")"
@@ -141,7 +166,7 @@ extension Lines {
         }
         let texts = items.map(line)
         let fromEnd = stopped == "until"
-        let kept = Array((fromEnd ? Array(texts.reversed()) : texts).prefix(fitting(items, fromEnd: fromEnd)))
+        let kept = Array((fromEnd ? Array(texts.reversed()) : texts).prefix(fitting(items, fromEnd: fromEnd, limit: limit)))
         let left = texts.count - kept.count
         var parts = [columns.flatMap { $0.isEmpty ? nil : $0.joined(separator: " | ") }].compactMap(\.self)
         if fromEnd, left > 0 { parts.append("(\(left) before these)") }
@@ -158,11 +183,11 @@ extension Lines {
     }
 
     /// How many of `items`, counted from the last when `fromEnd`, a reply has room for; one at least.
-    static func fitting(_ items: [CollectMethod.Item], fromEnd: Bool) -> Int {
+    static func fitting(_ items: [CollectMethod.Item], fromEnd: Bool, limit: Int = readLimit) -> Int {
         var length = 0
         return (fromEnd ? items.reversed() : items).enumerated().prefix { index, item in
             length += line(item).count + 2
-            return index == 0 || length <= readLimit
+            return index == 0 || length <= limit
         }.count
     }
 
@@ -195,11 +220,11 @@ extension Lines {
         (result.tabs.map(tab) + [result.url.map { "showing \($0)" }].compactMap(\.self)).joined(separator: " | ")
     }
 
-    /// The tab of `tabs` that `title` means: the one with exactly that title, else the one whose
-    /// title holds it, ignoring case.
-    static func tab(titled title: String, in tabs: [UINode]) throws -> UINode {
+    /// The tab of `tabs` that `title` means: the one with exactly that title, else, unless it has to
+    /// be `exactly` that, the one whose title holds it, ignoring case.
+    static func tab(titled title: String, exactly: Bool = false, in tabs: [UINode]) throws -> UINode {
         let exact = tabs.filter { $0.label?.caseInsensitiveCompare(title) == .orderedSame }
-        let holding = exact.isEmpty ? tabs.filter { $0.label?.range(of: title, options: .caseInsensitive) != nil } : exact
+        let holding = exact.isEmpty && !exactly ? tabs.filter { $0.label?.range(of: title, options: .caseInsensitive) != nil } : exact
         if holding.count == 1 { return holding[0] }
         guard holding.isEmpty else { throw LineProblem("\(holding.count) tabs match \"\(title)\": \(holding.map(tab).joined(separator: "; ")). Use one of these refs.") }
         throw LineProblem("no tab matches \"\(title)\"; there are \(tabs.map(tab).joined(separator: "; "))")

@@ -5,16 +5,16 @@ vars:
 setup:
   - shell: ../../scripts/build-linux-fixture.sh
     platform: linux
-  - quit: "Harness Fixture"
+  - quit
 steps:
-  - launch: { app: "Harness Fixture", activate: true }
-  - press: { id: "increment-button" }
-  - press: { id: "increment-button" }
-  - press: { id: "increment-button" }
-  - set-value: { id: "name-field", value: "${text_1}" }
-  - press: { id: "enabled-toggle" }
-  - expect: { id: "count-value", value: "3" }
-  - expect: { id: "greeting", value: "Hello, ${text_1}" }
-  - expect: { id: "enabled-toggle", checked: true }
+  - launch activate
+  - press #increment-button
+  - press #increment-button
+  - press #increment-button
+  - set #name-field ${text_1}
+  - press #enabled-toggle
+  - expect #count-value "3"
+  - expect #greeting "Hello, ${text_1}"
+  - expect #enabled-toggle on
 teardown:
-  - quit: "Harness Fixture"
+  - quit

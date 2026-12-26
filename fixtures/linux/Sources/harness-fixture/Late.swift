@@ -48,7 +48,7 @@ final class Late {
         gtk_window_set_application(window, UnsafeMutablePointer<GtkApplication>(application))
         on(object("load-button"), "clicked") { [unowned self] in count(to: 6, in: "load-value", "Loading", done: "Loaded") }
         on(object("long-button"), "clicked") { [unowned self] in count(to: 15, in: "long-value", "Working", done: "Worked") }
-        on(object("restless-button"), "clicked") { [unowned self] in count(to: 60, in: "restless-value", "Turning", done: "Turned") }
+        on(object("restless-button"), "clicked") { [unowned self] in count(to: 90, in: "restless-value", "Turning", done: "Turned") }
         on(object("later-button"), "clicked") { [unowned self] in after(300) { [unowned self] in say("Came later", in: "later-value") } }
         let send = g_simple_action_new("send", nil)!
         g_simple_action_set_enabled(send, 0)

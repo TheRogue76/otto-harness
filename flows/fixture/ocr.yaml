@@ -3,14 +3,14 @@ app: Harness Fixture
 platforms: [linux]
 setup:
   - shell: ../../scripts/build-linux-fixture.sh
-  - quit: Harness Fixture
-  - launch: { app: Harness Fixture, activate: true }
-  - wait: { id: increment-button }
+  - quit
+  - launch activate
+  - wait #increment-button
 steps:
-  - wait: { text: Basics, ocr: true }
-  - expect: { text: "Count 0", ocr: true }
-  - click: { text: Increment, ocr: true }
-  - expect: { id: count-value, value: "1" }
-  - expect: { text: "Count 1", ocr: true }
+  - wait ocr "Basics"
+  - expect ocr "Count 0"
+  - click ocr "Increment"
+  - expect #count-value "1"
+  - expect ocr "Count 1"
 teardown:
-  - quit: Harness Fixture
+  - quit

@@ -20,7 +20,7 @@ extension LinuxDesktop {
         guard !found.isEmpty else {
             throw RPCError(
                 code: RPCErrorCode.notFound,
-                message: "\(place.ref.name)'s window \(place.info.id) “\(place.info.title)” shows no tabs to accessibility; `find --role tab` searches it too."
+                message: "\(place.ref.name)'s window \(place.info.id) “\(place.info.title)” shows no tabs to accessibility."
             )
         }
         let shaper = TreeShaper(window: place.frame, maxNodes: 1, maxDepth: 0, ref: registrar(place))

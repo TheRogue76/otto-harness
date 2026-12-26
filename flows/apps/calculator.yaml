@@ -1,18 +1,18 @@
 name: Calculator multiplies
 app: Calculator
 setup:
-  - launch: Calculator
-  - press: { id: Clear }
-    only_if: { id: Clear }
-  - press: { id: AllClear }
-    only_if: { id: AllClear }
+  - launch
+  - do: press #Clear
+    only_if: #Clear
+  - do: press #AllClear
+    only_if: #AllClear
 steps:
-  - press: { id: One }
-  - press: { id: Two }
-  - press: { id: Multiply }
-  - press: { id: Three }
-  - press: { id: Four }
-  - press: { id: Equals }
-  - expect: { role: text, text: "408" }
+  - press #One
+  - press #Two
+  - press #Multiply
+  - press #Three
+  - press #Four
+  - press #Equals
+  - expect text "408"
 teardown:
-  - quit: Calculator
+  - quit

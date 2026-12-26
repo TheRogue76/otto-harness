@@ -6,14 +6,14 @@ struct RefAdviceTests {
     @Test func theMessagesStayAsTheyWere() {
         #expect(
             RefAdvice.unknown("e12", for: "Calculator")
-                == "Unknown ref e12 for Calculator. Refs come from snapshot or find on the same app and end when the app quits; take a new snapshot."
+                == "Unknown ref e12 for Calculator. Refs come from look or find on the same app and end when the app quits; look again."
         )
         #expect(
             RefAdvice.unknown("e12", for: "Pixel 8", device: true)
-                == "Unknown ref e12 for Pixel 8. Refs come from snapshot or find on the same device; take a new snapshot."
+                == "Unknown ref e12 for Pixel 8. Refs come from look or find on the same device; look again."
         )
-        #expect(RefAdvice.stale("e12", of: "Calculator") == "e12 is from before the helper restarted; take a new snapshot of Calculator.")
-        #expect(RefAdvice.gone("e12", in: "Calculator") == "e12 no longer exists in Calculator; take a new snapshot.")
+        #expect(RefAdvice.stale("e12", of: "Calculator") == "e12 is from before the helper restarted; look again at Calculator.")
+        #expect(RefAdvice.gone("e12", in: "Calculator") == "e12 no longer exists in Calculator; look again.")
     }
 
     @Test func eachIsKnownByItsFixedParts() {

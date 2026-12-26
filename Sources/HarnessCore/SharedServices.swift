@@ -202,7 +202,7 @@ public enum CollectService {
         let place = text.isEmpty ? "" : ", at “\(SetValue.shortened(text))”"
         return Notice(
             kind: "notFromTop",
-            message: "The list couldn't be scrolled up to its top, so reading started where it stood\(place). Scroll it up and collect again for anything above."
+            message: "The list couldn't be scrolled up to its top, so reading started where it stood\(place). Scroll it up and read it again for anything above."
         )
     }
 

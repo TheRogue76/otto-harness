@@ -10,14 +10,14 @@ struct MenuServiceTests {
     @Test func inTheBackgroundItSaysWhyAndWhatWorksInstead() {
         let close = MenuService.disabledMessage(["File", "Close Window"], appName: "Google Chrome", frontmost: false)
         #expect(close.contains("isn't frontmost"))
-        #expect(close.contains("`window close`"))
+        #expect(close.contains("window close"))
         let print = MenuService.disabledMessage(["File", "Print…"], appName: "Google Chrome", frontmost: false)
         #expect(print.contains("brought forward"))
         #expect(!print.contains("`window"))
     }
 
     @Test func extrasThatShowNothingPointToARealClick() {
-        #expect(MenuExtras.realHint(false).contains("--real"))
+        #expect(MenuExtras.realHint(false).contains("menu real extras"))
         #expect(MenuExtras.realHint(true).isEmpty)
     }
 

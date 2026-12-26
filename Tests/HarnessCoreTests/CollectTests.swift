@@ -190,26 +190,3 @@ struct CollectMemoryTests {
         #expect(throws: Never.self) { try CollectService.check(.init(target: Target(app: "Chrome"), item: ElementSelector(role: "row"))) }
     }
 }
-
-struct CollectRenderTests {
-    @Test func listsEachItemWithItsTextAndLinks() {
-        let app = AppRef(name: "Google Chrome", bundleIdentifier: "com.google.Chrome", pid: 30)
-        let window = WindowInfo(
-            id: 4163, app: app, title: "timeline", frame: Rect(x: 0, y: 0, width: 1200, height: 900), onScreen: true,
-            minimized: false, focused: true, main: true, subrole: nil, hasSheet: false
-        )
-        let result = CollectMethod.Result(
-            app: app, window: window,
-            items: [CollectMethod.Item(ref: "c1", text: "User 0\nPost 0", links: [ReadMethod.Link(ref: "c2", label: "0 h", url: "https://example.com/status/1")])],
-            stopped: "max", notices: []
-        )
-        let lines = Render.collect(result).split(separator: "\n").map(String.init)
-        #expect(lines.dropFirst().elementsEqual([
-            "Collected 1 item; stopped: reached the most items asked for; call again with --continue (continue=true) for the next ones.",
-            "1. c1",
-            "   User 0",
-            "   Post 0",
-            #"   c2 "0 h" → https://example.com/status/1"#,
-        ]))
-    }
-}

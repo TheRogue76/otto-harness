@@ -48,7 +48,7 @@ enum SimulatorInput {
         guard missing.isEmpty else {
             throw RPCError(
                 code: RPCErrorCode.invalidParams,
-                message: "The simulator's keyboard can't type \(missing.map { "“\($0)”" }.joined(separator: ", ")); use set-value on the field instead."
+                message: "The simulator's keyboard can't type \(missing.map { "“\($0)”" }.joined(separator: ", ")); use set on the field instead."
             )
         }
         let source = CGEventSource(stateID: .privateState)
@@ -201,7 +201,7 @@ enum SimulatorInput {
             if await screenChanges(window, from: before, picture: picture, within: 20) { return chosen }
             throw RPCError(
                 code: RPCErrorCode.failed,
-                message: "Pressed Home twice (Device Hub's button, then Controls › Home), but the simulator's screen didn't change, by its elements or its pixels; the app is probably still in front. Check with `screenshot -a sim:…`."
+                message: "Pressed Home twice (Device Hub's button, then Controls › Home), but the simulator's screen didn't change, by its elements or its pixels; the app is probably still in front. Check with see."
             )
         case .rotateLeft, .rotateRight:
             guard let rotate = SimulatorScreens.button(named: "Rotate Left", in: window.element) else {
@@ -296,7 +296,7 @@ enum SimulatorScrolling {
         }
 
         init(_ screen: RawNode, selector: ElementSelector, clip: CGRect) {
-            self.init(hits: ElementSearch.search(screen, for: selector, clip: clip, limit: 60), signature: Self.signature(of: screen))
+            self.init(hits: ElementSearch.candidates(screen, for: selector, clip: clip), signature: Self.signature(of: screen))
         }
 
         /// Reads the screen in the time left before `deadline`, but at least half a second and at
@@ -430,8 +430,8 @@ enum SimulatorScrolling {
         let what = ElementSearch.describeSelector(selector)
         let scrolled = "\(down) page\(down == 1 ? "" : "s") down and \(up) up"
         if timedOut {
-            return "Didn't find \(what) on the simulator's screen within \(Int(budget)) s (scrolled its main list \(scrolled)). Scroll closer with `scroll` or `swipe` first, or check the selector with `find`."
+            return "Didn't find \(what) on the simulator's screen within \(Int(budget)) s (scrolled its main list \(scrolled)). Scroll closer with scroll or swipe first, or check the name with find."
         }
-        return "Nothing matches \(what) on the simulator's screen, after scrolling its main list \(scrolled). Try `find` or `snapshot` to see what's there."
+        return "Nothing matches \(what) on the simulator's screen, after scrolling its main list \(scrolled). look lists what is there."
     }
 }

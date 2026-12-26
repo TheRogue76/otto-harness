@@ -4,20 +4,26 @@ vars:
   profile: /tmp/macos-harness-chrome-collect-flow
 setup:
   - shell: "case '${profile}' in /tmp/macos-harness-*) rm -rf '${profile}' && mkdir -p '${profile}';; *) exit 1;; esac"
-  - launch:
-      app: Google Chrome
-      new_instance: true
-      as: test-chrome
-      arguments:
-        - "--user-data-dir=${profile}"
-        - --no-first-run
-        - --no-default-browser-check
-        - "file://${flow_dir}/pages/timeline.html"
-  - wait: { role: article, timeout: 20 }
+  - do: >-
+      launch new arg="--user-data-dir=${profile}" arg=--no-first-run
+      arg=--no-default-browser-check arg="file://${flow_dir}/pages/timeline.html"
+    app: Google Chrome
+    as: test-chrome
+  - expect article within 20
 steps:
-  - collect: { role: article, key: /status/, max: 60, count: 60, first: "Post 0 says", last: "Post 59 says" }
-  - collect: { role: article, key: /status/, continue: true, max: 500, until: "Post 150 says", count: 91, first: "Post 60 says", last: "Post 150 says" }
-  - collect: { role: article, key: /status/, continue: true, max: 500, count: 149, first: "Post 151 says", last: "Post 299 says", max_seconds: 90 }
+  - read every article max 60
+  - expect items 60
+  - expect first item "Post 0 says"
+  - expect last item "Post 59 says"
+  - read every article more until "Post 150 says"
+  - expect items 91
+  - expect first item "Post 60 says"
+  - expect last item "Post 150 says"
+  - read every article more
+  - expect items 149
+  - expect first item "Post 151 says"
+  - expect last item "Post 299 says"
 teardown:
-  - quit: { app: test-chrome, if_launched: true }
+  - do: quit
+    if_launched: true
   - shell: "case '${profile}' in /tmp/macos-harness-*) rm -rf '${profile}';; esac"

@@ -4,8 +4,8 @@ private: true
 policy:
   read_only: [Mail, Messages, FaceTime]
 setup:
-  - launch: Messages
+  - launch
 steps:
-  - expect: { role: window }
-  - window: minimize
+  - expect window
+  - do: window minimize
     refused: true

@@ -93,7 +93,7 @@ package enum ActionEffect {
         guard !sawElsewhere else { return }
         result.notices.append(Notice(
             kind: editingKind,
-            message: "The field holds the value, but nothing else in the window took it: the app may save it only when editing ends. If it should show elsewhere, send `key tab` or `key return`."
+            message: "The field holds the value, but nothing else in the window took it: the app may save it only when editing ends. If it should show elsewhere, key tab or key return ends the editing."
         ))
     }
 
@@ -119,32 +119,32 @@ package enum ActionEffect {
     }
 
     package static func assess(step: Step, via: String, changed: Bool, notices: [String], checked: Bool) -> (effect: String, suggestion: String?) {
-        guard checked else { return ("unverifiable", "The result wasn't checked; take a snapshot to see it.") }
+        guard checked else { return ("unverifiable", "The result wasn't checked; look to see it.") }
         if changed || notices.contains(where: showing.contains) {
             return ("confirmed", nil)
         }
         if notices.contains("fieldUnreadable") {
-            return ("unverifiable", "Nothing Otto can see changed, and it can't read this field's value, so it can't tell whether the text went in; take a screenshot to check.")
+            return ("unverifiable", "Nothing Otto can see changed, and it can't read this field's value, so it can't tell whether the text went in; take a picture to check.")
         }
         if notices.contains("backgroundUnconfirmed") {
-            return ("unverifiable", "Nothing visible changed after the background click, and it wasn't repeated in case it worked out of sight. If it didn't take, repeat it with real=true (CLI --real).")
+            return ("unverifiable", "Nothing visible changed after the background click, and it wasn't repeated in case it worked out of sight. If it didn't take, repeat it with click real.")
         }
         let realMouse = via == "real input"
         switch step {
         case .element(.key):
-            return ("unverifiable", "Keys can do things the tree doesn't show, like saving or copying; take a screenshot if it matters. Some shortcuts only work in the app that is in front.")
+            return ("unverifiable", "Keys can do things the tree doesn't show, like saving or copying; take a picture if it matters. Some shortcuts only work in the app that is in front.")
         case .menu:
             return ("unverifiable", "Menu commands can change things the tree doesn't show, like the clipboard or files; check another way if it matters.")
         case .pointer(.hover):
-            return ("unverifiable", "Hover effects such as tooltips are often not in the tree; take a screenshot to see them.")
+            return ("unverifiable", "Hover effects such as tooltips are often not in the tree; take a picture to see them.")
         case .element(.scrollTo), .pointer(.scroll), .pointer(.swipe):
-            return ("unverifiable", "Scrolling moves elements without changing them, so the tree can't show it; `snapshot --since last` lists what came into view.")
+            return ("unverifiable", "Scrolling moves elements without changing them, so the tree can't show it; look lists what is in view now.")
         case .element(.press) where !realMouse:
-            return ("noChange", "The app took the press but nothing in the window changed. Look for a sheet or another window (`windows`), check it's the right element, or try `click` on it.")
+            return ("noChange", "The app took the press but nothing in the window changed. Look for a sheet or another window (windows lists them), check it's the right element, or try click on it.")
         case .element(.setValue):
-            return ("noChange", "The field may already hold that value, or save only when editing ends: send `key tab` or `key return`.")
+            return ("noChange", "The field may already hold that value, or save only when editing ends: key tab or key return ends the editing.")
         case .element(.type), .element(.paste):
-            return ("noChange", "If the text didn't appear, give the field focus first (`focus`) or type with real=true.")
+            return ("noChange", "If the text didn't appear, give the field focus first (focus <el>), or write type real \"<text>\".")
         case .element(.chooseFile):
             return ("unverifiable", "Take a look at the window to see what it made of the file.")
         case .element(.focus):
@@ -154,9 +154,9 @@ package enum ActionEffect {
         case .element(.increment), .element(.decrement):
             return ("noChange", "It may be at its limit.")
         case .pointer(.drag):
-            return ("noChange", "Nothing changed where the drag started or ended. The drop may need a longer hold (hold) or another spot; take a snapshot of the destination.")
+            return ("noChange", "Nothing changed where the drag started or ended. The drop may need to be held longer first (drag <el> to <el> hold 1) or another spot; look at the destination.")
         case .element(.press), .pointer(.click), .pointer(.doubleClick), .pointer(.rightClick), .pointer(.longPress):
-            return ("noChange", "Nothing changed after clicking. Check the point with `screenshot --grid 100`, find the target with `find --ocr`, or make sure nothing covers it.")
+            return ("noChange", "Nothing changed after clicking. Check the point with see, find the target with find ocr <text>, or make sure nothing covers it.")
         }
     }
 
@@ -168,7 +168,7 @@ package enum ActionEffect {
         if params.action == .close {
             return now == nil ? ("confirmed", nil) : ("noChange", nil)
         }
-        guard let now else { return ("unverifiable", "The window isn't listed now; `windows` shows the app's windows.") }
+        guard let now else { return ("unverifiable", "The window isn't listed now; windows shows the app's windows.") }
         func arranged(_ asked: (Double?, Double?), _ old: (Double, Double), _ new: (Double, Double)) -> (effect: String, suggestion: String?) {
             let there = abs((asked.0 ?? new.0) - new.0) <= 1 && abs((asked.1 ?? new.1) - new.1) <= 1
             return there || old != new ? ("confirmed", nil) : ("noChange", "The window stayed as it was; its app may not allow it.")
@@ -184,7 +184,7 @@ package enum ActionEffect {
             return now.minimized == (params.action == .minimize) ? ("confirmed", nil) : ("noChange", "The window stayed as it was; its app may not allow it.")
         case .fullscreen, .exitFullscreen:
             return fullScreen == (params.action == .fullscreen)
-                ? ("confirmed", nil) : ("unverifiable", "The change may still be under way; take a screenshot to check.")
+                ? ("confirmed", nil) : ("unverifiable", "The change may still be under way; take a picture to check.")
         }
     }
 }

@@ -11,9 +11,9 @@ public enum MenuService {
     static func disabledMessage(_ path: [String], appName: String, frontmost: Bool) -> String {
         let joined = path.joined(separator: " › ")
         guard !frontmost else { return "\(joined) is disabled in \(appName) right now." }
-        let reason = "\(joined) is disabled in \(appName) right now. The app isn't frontmost, and apps often enable commands for their windows only while in front: choose it with the app brought forward (leave out --no-activate; activate=true over MCP)"
+        let reason = "\(joined) is disabled in \(appName) right now. The app isn't frontmost, and apps often enable commands for their windows only while in front: choose it with the app brought forward"
         guard let action = path.last.flatMap(windowAction(for:)) else { return reason + "." }
-        return reason + ", or use `window \(action)` (the `window` tool with action=\(action)), which works without bringing it forward."
+        return reason + ", or use window \(action), which works without bringing it forward."
     }
 
     /// The `window` action that does what a menu item titled `title` does, if there is one.
@@ -49,7 +49,7 @@ public enum MenuService {
         guard let menuBar = AX.element(appElement, "AXMenuBar") else {
             throw RPCError(
                 code: RPCErrorCode.failed,
-                message: "\(app.name) has no menu bar. If it's a menu bar app, read its menu bar extras instead (`menu --extras`, or extras=true over MCP)."
+                message: "\(app.name) has no menu bar. If it's a menu bar app, read its menu bar extras instead (menus extras)."
             )
         }
         let current = try items(at: params.path, from: AX.children(menuBar), in: app.name)

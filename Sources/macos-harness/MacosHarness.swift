@@ -7,15 +7,12 @@ import HarnessProtocol
 struct MacosHarness: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: HarnessProduct.commandName,
-        abstract: "Let agents see and operate macOS apps.",
-        discussion: "Commands talk to the \(HarnessProduct.displayName) menu bar helper, which holds the Screen Recording and Accessibility permissions. The helper starts automatically.",
+        abstract: "Let agents see and operate the apps on this computer, and simulators and phones.",
+        discussion: "look, do and see are for apps: look lists what is in a window, do runs lines in it (`do 'help'` lists them), and see gives a picture. The rest set \(HarnessProduct.displayName) up and control it. Commands talk to the \(HarnessProduct.displayName) menu bar helper, which holds the Screen Recording and Accessibility permissions. The helper starts automatically.",
         version: HarnessVersion.string,
         subcommands: [
-            Doctor.self, Apps.self, Windows.self, Snapshot.self, Find.self, Read.self, Tabs.self, Collect.self, Screenshot.self, Menu.self,
-            Press.self, SetValue.self, TypeText.self, Paste.self, Key.self, Focus.self, Select.self, ChooseFile.self, ScrollTo.self,
-            Increment.self, Decrement.self, MenuSelect.self, WindowCommand.self, Launch.self, Quit.self, Wait.self,
-            Click.self, Hover.self, Drag.self, Scroll.self, Swipe.self, LongPress.self, SimCommand.self, AndroidCommand.self, BuildCommand.self, JournalCommand.self,
-            Steps.self, ClipboardCommand.self, FlowCommand.self, RecordCommand.self, Setup.self, PermissionsCommand.self, Stop.self, Resume.self, MCP.self, Spike.self,
+            Look.self, DoLines.self, See.self, FlowCommand.self, JournalCommand.self, Doctor.self, Setup.self, PermissionsCommand.self, Stop.self,
+            Resume.self, MCP.self, Spike.self,
         ]
     )
 
@@ -24,14 +21,13 @@ struct MacosHarness: ParsableCommand {
     /// the helper starts; then runs the command.
     static func main() {
         HarnessPaths.migrateLegacyFolders()
-        let names = configuration.subcommands.flatMap { [$0.configuration.commandName ?? $0._commandName] + $0.configuration.aliases }
-        switch CommandAliases.resolve(Array(CommandLine.arguments.dropFirst()), commands: names) {
-        case .run(let arguments):
-            main(arguments)
-        case .explain(let message):
+        let names = configuration.subcommands.map { $0.configuration.commandName ?? $0._commandName }
+        let arguments = Array(CommandLine.arguments.dropFirst())
+        if let message = UnknownCommand.message(for: arguments, commands: names) {
             Output.error(message)
             Foundation.exit(64)
         }
+        main(arguments)
     }
 }
 

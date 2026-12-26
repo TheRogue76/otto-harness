@@ -222,12 +222,12 @@ struct KWinCompositor: Compositor {
             data = try await GnomeCompositor.screenshot(on: connection)
         } catch let error as RPCError where error.code == RPCErrorCode.permissionMissing {
             throw await LinuxPermissions.missing(
-                "screenshots", "KDE didn't allow the screenshot. Run `\(HarnessProduct.commandName) permissions grant screenshots` and allow it."
+                "screenshots", "KDE didn't allow the picture. Run `\(HarnessProduct.commandName) permissions grant screenshots` and allow it."
             )
         } catch let error as RPCError where error.code == RPCErrorCode.failed {
             throw RPCError(
                 code: RPCErrorCode.failed,
-                message: "KDE couldn't take the screenshot (\(error.message)). KWin takes screenshots only while it composites with OpenGL, so in a session it paints in software, such as a virtual machine without 3D acceleration, it can't."
+                message: "KDE couldn't take the picture (\(error.message)). KWin takes pictures only while it composites with OpenGL, so in a session it paints in software, such as a virtual machine without 3D acceleration, it can't."
             )
         }
         return try GnomeCompositor.crop(data, to: window, stageWidth: stageWidth)

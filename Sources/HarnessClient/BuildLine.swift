@@ -33,15 +33,12 @@ public struct BuildLine: Equatable, Sendable {
     }
 
     /// The build for a session on `target`: for its simulator when it is one, unless the line says
-    /// `mac`.
-    func request(for target: Target) -> AppBuilder.Request {
-        AppBuilder.Request(
-            project: project.map(Self.path), workspace: workspace.map(Self.path), scheme: scheme, configuration: configuration,
-            device: mac ? nil : target.simulatorDevice, mac: mac, directory: directory.map(Self.path) ?? FileManager.default.currentDirectoryPath
+    /// `mac`. A path that isn't whole starts from `directory`.
+    func request(for target: Target, directory: String = FileManager.default.currentDirectoryPath) -> AppBuilder.Request {
+        func path(_ text: String) -> String { AppBuilder.expand(text, in: directory) }
+        return AppBuilder.Request(
+            project: project.map(path), workspace: workspace.map(path), scheme: scheme, configuration: configuration,
+            device: mac ? nil : target.simulatorDevice, mac: mac, directory: self.directory.map(path) ?? directory
         )
-    }
-
-    private static func path(_ text: String) -> String {
-        (text as NSString).expandingTildeInPath
     }
 }

@@ -228,8 +228,8 @@ public enum AppBuilder {
         throw RPCError(
             code: RPCErrorCode.invalidParams,
             message: found.isEmpty
-                ? "No .xcodeproj or .xcworkspace in \(request.directory); pass --project or --workspace."
-                : "Several projects here (\(found)); pass --project or --workspace."
+                ? "No .xcodeproj or .xcworkspace in \(request.directory); add project= or workspace=."
+                : "Several projects here (\(found)); add project= or workspace=."
         )
     }
 
@@ -251,7 +251,7 @@ public enum AppBuilder {
         guard schemes.count == 1 else {
             throw RPCError(
                 code: RPCErrorCode.invalidParams,
-                message: schemes.isEmpty ? "xcodebuild found no schemes." : "Name a scheme with --scheme: \(schemes.joined(separator: ", "))."
+                message: schemes.isEmpty ? "xcodebuild found no schemes." : "Name a scheme, like build MyApp: \(schemes.joined(separator: ", "))."
             )
         }
         return schemes[0]
@@ -292,7 +292,7 @@ public enum AppBuilder {
                 guard result.quit else {
                     throw RPCError(
                         code: RPCErrorCode.failed,
-                        message: "An older copy of \(copy.name) (pid \(copy.pid)) is still running; it may be asking to save changes. Quit it (`quit \(copy.pid) --force` loses unsaved work) and run again."
+                        message: "An older copy of \(copy.name) (pid \(copy.pid)) is still running; it may be asking to save changes. Quit it and run again; quit force on app \(copy.pid) kills it, and unsaved work is lost."
                     )
                 }
                 replaced.append(AppRef(name: copy.name, bundleIdentifier: copy.bundleIdentifier, pid: copy.pid))
@@ -300,6 +300,66 @@ public enum AppBuilder {
         }
         let launch = try caller.call(LaunchMethod.self, .init(app: path, timeout: timeout), timeout: timeout + 60)
         return MacRun(replaced: replaced, launch: launch)
+    }
+
+    /// A build that has ended and, when it was run, the launch that followed.
+    struct Report: Encodable {
+        var build: Outcome
+        /// The launch on a simulator.
+        var launch: SimulatorMethod.Result?
+        /// The launch on this Mac: the app's process and windows.
+        var macLaunch: LaunchMethod.Result?
+        /// Running copies of the app quit before the launch on this Mac.
+        var replaced: [AppRef]?
+
+        /// The report in words, a line for each thing there is to say.
+        var text: String {
+            guard build.succeeded else {
+                return (["\(build.scheme) didn't build, after \(build.seconds.short) s:"] + build.errors.prefix(5) + ["Log: \(build.logPath)"]).joined(separator: "\n")
+            }
+            let app = [build.appPath, build.bundleIdentifier.map { "(\($0))" }].compactMap(\.self).joined(separator: " ")
+            var lines = ["built \(build.scheme) for \(build.platform.displayName) in \(build.seconds.short) s: \(app)"]
+            if let launch { lines.append(Render.simulator(launch)) }
+            if let macLaunch { lines.append(Render.macRun(MacRun(replaced: replaced ?? [], launch: macLaunch))) }
+            return lines.joined(separator: "\n")
+        }
+    }
+
+    /// The refusal to run a build for the iOS Simulator when no simulator was named.
+    static func check(_ plan: Plan, runs: Bool) throws {
+        guard runs, !plan.canRun else { return }
+        throw RPCError(
+            code: RPCErrorCode.invalidParams,
+            message: "\(plan.scheme) builds for the iOS Simulator, so run needs one to run it on: write the line with app sim:<device>, or add mac to build for this Mac."
+        )
+    }
+
+    /// Builds to the end and, when it is `running` it after a build that succeeded, installs and
+    /// launches it on its simulator, or launches it on this Mac in place of any older copy.
+    static func run(_ request: Request, running: Bool, caller: any HarnessCalling) throws -> Report {
+        let plan = try plan(request)
+        try check(plan, runs: running)
+        var report = Report(build: try build(plan))
+        guard running, report.build.succeeded else { return report }
+        try launch(&report, caller: caller)
+        return report
+    }
+
+    /// Launches what `report` says was built, and adds the launch to it.
+    static func launch(_ report: inout Report, caller: any HarnessCalling) throws {
+        let outcome = report.build
+        if outcome.platform.isMac {
+            let run = try runOnMac(outcome, caller: caller)
+            (report.macLaunch, report.replaced) = (run.launch, run.replaced)
+            return
+        }
+        guard let app = outcome.appPath, let bundle = outcome.bundleIdentifier, let device = outcome.device else {
+            throw RPCError(code: RPCErrorCode.failed, message: "The build didn't say which app it made or which simulator it was for.")
+        }
+        _ = try caller.call(SimulatorMethod.self, .init(action: .install, device: device.udid, path: app), timeout: 360)
+        report.launch = try caller.call(
+            SimulatorMethod.self, .init(action: .launch, device: device.udid, bundleIdentifier: bundle), timeout: 180
+        )
     }
 
     /// The running apps a new build replaces: those with its bundle ID.
@@ -410,12 +470,7 @@ final class BuildJobs: @unchecked Sendable {
         Thread.detachNewThread { [self] in
             do {
                 let plan = try AppBuilder.plan(request)
-                if run, !plan.canRun {
-                    throw RPCError(
-                        code: RPCErrorCode.invalidParams,
-                        message: "\(plan.scheme) builds for the iOS Simulator, so run needs one to run it on: write the line with app sim:<device>, or add mac to build for this Mac."
-                    )
-                }
+                try AppBuilder.check(plan, runs: run)
                 let outcome = try AppBuilder.build(plan) { line in
                     let trimmed = line.trimmingCharacters(in: .whitespaces)
                     guard !trimmed.isEmpty else { return }
@@ -437,30 +492,19 @@ final class BuildJobs: @unchecked Sendable {
     }
 
     private func launch(_ outcome: AppBuilder.Outcome, job id: String) {
-        let report: String
-        let doing = outcome.platform.isMac ? "launch" : "install and launch"
+        var said: String
         do {
-            let connection = try HarnessConnection.open()
-            if outcome.platform.isMac {
-                report = Render.macRun(try AppBuilder.runOnMac(outcome, caller: connection))
-            } else {
-                guard let app = outcome.appPath, let bundle = outcome.bundleIdentifier, let device = outcome.device else {
-                    throw RPCError(code: RPCErrorCode.failed, message: "the build didn't say which app it made or which simulator it was for.")
-                }
-                _ = try connection.call(SimulatorMethod.self, .init(action: .install, device: device.udid, path: app), timeout: 360)
-                let launched = try connection.call(
-                    SimulatorMethod.self, .init(action: .launch, device: device.udid, bundleIdentifier: bundle), timeout: 180
-                )
-                report = Render.simulator(launched)
-            }
-        } catch let error as RPCError {
-            report = "Couldn't \(doing) it: \(error.message)"
+            var report = AppBuilder.Report(build: outcome)
+            try AppBuilder.launch(&report, caller: try HarnessConnection.open())
+            said = report.launch.map(Render.simulator) ?? ""
+            if let launch = report.macLaunch { said = Render.macRun(AppBuilder.MacRun(replaced: report.replaced ?? [], launch: launch)) }
         } catch {
-            report = "Couldn't \(doing) it: \(error)"
+            let doing = outcome.platform.isMac ? "launch" : "install and launch"
+            said = "Couldn't \(doing) it: \((error as? RPCError)?.message ?? String(describing: error))"
         }
         lock.withLock {
             jobs[id]?.launching = false
-            jobs[id]?.launch = report
+            jobs[id]?.launch = said
         }
     }
 

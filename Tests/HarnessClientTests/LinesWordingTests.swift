@@ -3,8 +3,8 @@ import Foundation
 import HarnessProtocol
 import Testing
 
-/// What the lines never say: the command line's commands and options, and the tools and parameters
-/// the MCP server had before 3.0.
+/// What no message says: the commands and options the command line had before 3.0, and the tools and
+/// parameters the MCP server had.
 private let oldNames = [
     #"\b[Ss]napshots?\b"#, #"\b[Ss]creenshots?\b"#, #"\bset[-_]value\b"#, #"\bmenu[-_]select\b"#, #"\bbuild_status\b"#, #"\bcollect\b"#,
     #"\b[a-z_]+=(true|false|last)\b"#, #"(^|[\s(`])--[a-z]"#, #"\bMCP\b"#, #"\bCLI\b"#, #"\botto live\b"#, #"\blive (session|line)"#, #"\(act\)"#,
@@ -14,12 +14,19 @@ private let oldNames = [
 
 /// What holds an old name and may: options of Otto's server and of browsers, a permission of
 /// Linux desktops by the name `otto permissions` takes, and a portal's name.
-private let allowed = ["--force-renderer-accessibility", "--background-only", "otto permissions grant screenshots", "The Screenshot portal"]
+private let allowed = ["--force-renderer-accessibility", "--background-only", "otto permissions grant screenshots", "The Screenshot portal", "Allow screenshots…"]
 
 /// The first old name in `text`, or nil when it has none.
 private func oldName(in text: String) -> String? {
     let rest = allowed.reduce(text) { $0.replacingOccurrences(of: $1, with: "…") }
     return oldNames.lazy.compactMap { rest.range(of: $0, options: .regularExpression).map { String(rest[$0]) } }.first
+}
+
+/// A text of several lines on one, its interpolations written as `literals` writes them.
+private func plain(_ text: String) -> String {
+    let joined = text.replacingOccurrences(of: "\\\n", with: "").split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " ")
+    let named = joined.replacingOccurrences(of: #"\\\([^()]*commandName\)"#, with: "otto", options: .regularExpression)
+    return named.replacingOccurrences(of: #"\\\([^()]*displayName\)"#, with: "Otto", options: .regularExpression).replacingOccurrences(of: #"\\\([^()]*\)"#, with: "x", options: .regularExpression)
 }
 
 /// The string literals of Swift source, an interpolation written `x`, or `otto` and `Otto` for the
@@ -67,8 +74,13 @@ private func literals(in source: String) -> [String] {
             while index < characters.count, characters[index] != "\n" { index += 1 }
         } else if has("\"\"\"") {
             index += 3
-            while index < characters.count, !has("\"\"\"") { index += 1 }
+            var text = ""
+            while index < characters.count, !has("\"\"\"") {
+                text.append(characters[index])
+                index += 1
+            }
             index += 3
+            found.append(plain(text))
         } else if characters[index] == "\"" {
             index += 1
             _ = literal()
@@ -87,16 +99,13 @@ private let unread: Set<String> = [
     "TrayController.swift", "PairingCoordinator.swift", "Simctl.swift", "AgentClassifier.swift",
 ]
 
-/// Texts that are only parts of a message, which the tests below give whole, or no message at all.
-private let parts: Set<String> = [
-    " --real", "extras=true and real=true", "It was closed again; open it with menu-select --extrasx and just “x” as the path (menu_select with x over MCP) to get its elements as refs to press.",
-    RefAdvice.appSource, RefAdvice.deviceSource, "pipewiresrc fd=3 path=x do-timestamp=true keepalive-time=1000 always-copy=true",
-]
+/// A text that names something of another program's by a word of Otto's before 3.0.
+private let parts: Set<String> = ["pipewiresrc fd=3 path=x do-timestamp=true keepalive-time=1000 always-copy=true"]
 
 /// The sentences the helper, and the client's builds, answer a request with, as the source has them.
 private func messages() throws -> [(file: String, text: String)] {
     let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Sources")
-    let folders = ["HarnessProtocol", "HarnessCore", "HarnessHelperCore", "HarnessMac", "HarnessLinux", "HarnessLinuxHelper", "HarnessImaging", "HarnessWayland"]
+    let folders = ["HarnessProtocol", "HarnessCore", "HarnessHelperCore", "HarnessMac", "HarnessLinux", "HarnessLinuxHelper", "HarnessImaging", "HarnessWayland", "HarnessTower", "MacosHarnessHelper"]
     var files = [sources.appendingPathComponent("HarnessClient/AppBuilder.swift"), sources.appendingPathComponent("HarnessClient/WindowTitles.swift")]
     for folder in folders {
         files += try FileManager.default.contentsOfDirectory(at: sources.appendingPathComponent(folder), includingPropertiesForKeys: nil)
@@ -107,15 +116,12 @@ private func messages() throws -> [(file: String, text: String)] {
 }
 
 @Suite struct LinesWordingTests {
-    @Test func noMessageOfTheHelpersNamesAnOldCommandInALine() throws {
+    @Test func noMessageOfTheHelpersNamesAnOldCommand() throws {
         let messages = try messages()
         #expect(messages.count > 500)
-        #expect(messages.contains { oldName(in: $0.text) != nil })
         for (file, text) in messages where !text.hasPrefix("cmd ") {
-            for said in [Lines.failure(message: text), Lines.message(Notice(kind: "other", message: text))] {
-                let name = oldName(in: said)
-                #expect(name == nil, "\(file): “\(said)” names \(name ?? "")")
-            }
+            let name = oldName(in: text)
+            #expect(name == nil, "\(file): “\(text)” names \(name ?? "")")
         }
     }
 
@@ -135,48 +141,11 @@ private func messages() throws -> [(file: String, text: String)] {
         }
     }
 
-    @Test func theHelpersAdviceIsInLines() {
-        let said = [
-            "No simulator is booted. Boot one with `otto sim boot \"<name>\"`; `otto sim list` shows them.":
-                "No simulator is booted. Boot one with the line device boot on app sim:<name>; device list shows them.",
-            "To start an app on a simulator, use `sim launch iPhone 18 <bundle-id>` (MCP: simulator with action launch).":
-                "To start an app on a simulator, use device launch <app id>.",
-            "Notes is hidden (⌘H), so it shows no windows. `launch \"Notes\" --activate` shows it.":
-                "Notes is hidden (⌘H), so it shows no windows. launch activate shows it.",
-            "Notes is still running; it may be asking to save changes. Take a snapshot to see, or use --force (unsaved work is lost).":
-                "Notes is still running; it may be asking to save changes. look shows what it asks; quit force kills it, and unsaved work is lost.",
-            "Notes has no focused element; name one with a ref or --text.": "Notes has no focused element; focus <el> puts the focus in one.",
-            "It was closed again; open it with menu-select --extras --real and just “Timer” as the path (menu_select with extras=true and real=true over MCP) to get its elements as refs to press.":
-                "It was closed again; open it with menu real extras > Timer to get its elements as refs to press.",
-            "It was closed again; open it with menu-select --extras and just “Timer” as the path (menu_select with extras=true over MCP) to get its elements as refs to press.":
-                "It was closed again; open it with menu extras > Timer to get its elements as refs to press.",
-            RefAdvice.unknown("k4", for: "Notes"): "Unknown ref k4: look again for the refs there are now.",
-            "field “Name” (k3) doesn't take text through accessibility; type into it with the real keyboard (`type --real`, real=true).":
-                #"field “Name” (k3) doesn't take text through accessibility; focus it, then write type real "<text>"."#,
-            "Keys would go to Notes's focused window, where Codex is working. Name the field to type into, bring your own window forward first (`window activate`), or use `press` or `menu-select`.":
-                "Keys would go to Notes's focused window, where Codex is working. Put the text in a field with set <el> <text>, bring your own window forward first (window activate), or use press or menu.",
-            "The drop may need a longer hold (hold) or another spot; take a snapshot of the destination.":
-                "The drop may need to be held longer first (drag <el> to <el> hold 1) or another spot; look at the destination.",
-            "so this needs the front. Use accessibility actions (act) and clicks, scrolls and keys that go to the window in the background.":
-                "so this needs the front. Use press, set and the other lines that act on an element, and clicks, scrolls and keys that go to the window in the background.",
-            "e4 is no longer on Pixel's screen; take a new snapshot.": "e4 is no longer on Pixel's screen; look again.",
-        ]
-        for (helper, line) in said { #expect(Lines.failure(message: helper) == line) }
-    }
-
-    @Test func whatAMessageQuotesStaysAsItIs() {
-        let titles = "No window of Preview has “take a snapshot” in its title. Its windows: 12 “`collect` --real set-value”"
-        #expect(Lines.failure(message: titles) == titles)
-        #expect(Lines.failure(message: #"Boot it with `otto sim boot "My set-value phone"`."#) == "Boot it with the line device boot on app sim:My set-value phone.")
-        #expect(Lines.worded("Open “half a quote and take a screenshot") == "Open “half a quote and take a picture")
-        for own in [
-            #"Nothing matches "say \"take a screenshot\" and set-value"."#, "field “a “take a snapshot” set-value” (k3) is disabled.", "The file /tmp/set-value/--real.png is there.",
-            "Couldn't write /tmp/my set-value movie.mov: it is there.", "~/take a snapshot.txt isn't a movie.", "The cell holds “one” and “take a snapshot”.",
-        ] {
-            #expect(Lines.worded(own) == own)
-        }
-        #expect(Lines.worded("“a” isn't “b”; take a new snapshot.") == "“a” isn't “b”; look again.")
-        #expect(Lines.worded("/tmp/a.png is open; take a new snapshot.") == "/tmp/a.png is open; look again.")
+    @Test func aRefThatEndedIsSaidShortly() {
+        #expect(Lines.failure(message: RefAdvice.unknown("k4", for: "Notes")) == "Unknown ref k4: look again for the refs there are now.")
+        #expect(Lines.failure(message: RefAdvice.stale("k4", of: "Notes")) == "k4 is from before the helper restarted: look again.")
+        #expect(Lines.failure(message: RefAdvice.gone("k4", in: "Notes")) == "k4 no longer exists: look again.")
+        #expect(Lines.failure(message: RefAdvice.offScreen("e4", of: "Pixel")) == "e4 is no longer on Pixel's screen; look again.")
     }
 
     @Test func aCallerWithNoPicturesIsntToldToLookAtOne() throws {
@@ -189,6 +158,6 @@ private func messages() throws -> [(file: String, text: String)] {
                 #expect(said.range(of: #"pictures?\b|(with|use) see\b"#, options: .regularExpression) == nil, "\(file): “\(said)”")
             }
         }
-        #expect(Lines.worded("Check with `screenshot -a sim:…`.") == "Check with see.")
+        #expect(Lines.worded("Check with see.") == "Check with see.")
     }
 }

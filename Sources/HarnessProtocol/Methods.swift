@@ -28,11 +28,15 @@ public struct CallerInfo: Codable, Sendable, Equatable {
     /// What tells this agent process apart from other sessions of the same agent, such as the
     /// folder it works in.
     public var instance: String?
+    /// Stays the same from one command of an agent's session to the next, and is another for each
+    /// session of the same agent.
+    public var session: String?
 
     public init(
         displayName: String, identityKey: String, paired: Bool, chain: [ProcessSummary], stopped: Bool = false,
-        instance: String? = nil
+        instance: String? = nil, session: String? = nil
     ) {
+        self.session = session
         self.displayName = displayName
         self.identityKey = identityKey
         self.paired = paired
@@ -55,6 +59,7 @@ public struct CallerInfo: Codable, Sendable, Equatable {
         chain = try container.decode([ProcessSummary].self, forKey: .chain)
         stopped = try container.decodeIfPresent(Bool.self, forKey: .stopped) ?? false
         instance = try container.decodeIfPresent(String.self, forKey: .instance)
+        session = try container.decodeIfPresent(String.self, forKey: .session)
     }
 }
 

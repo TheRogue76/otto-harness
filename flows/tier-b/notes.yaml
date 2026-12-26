@@ -2,24 +2,25 @@ name: Notes test area
 app: Notes
 private: true
 setup:
-  - launch: { app: Notes, activate: true }
-  - menu: [File, New Folder]
-  - set-value: { role: textfield, text: "New Folder", value: "macos-harness tests" }
-  - press: { role: button, text: OK, exact: true }
-  - expect: { role: window, text: "macos-harness tests" }
+  - launch activate
+  - menu File > New Folder
+  - set textfield "New Folder" macos-harness tests
+  - press button exactly "OK"
+  - expect window "macos-harness tests"
 steps:
-  - menu: [File, New Note]
-  - expect: { role: window, text: "macos-harness tests – 1 note" }
-  - type: { text: "Harness test note", real: true }
-  - expect: { role: text, text: "Harness test note" }
-  - type: { text: " (edited)", real: true }
-  - expect: { role: text, text: "Harness test note (edited)" }
-  - right-click: { role: text, text: "Harness test note (edited)" }
-  - press: { role: menuitem, text: Delete, exact: true }
-  - expect: { role: window, text: "macos-harness tests – No notes" }
+  - menu File > New Note
+  - expect window "macos-harness tests – 1 note"
+  - type real "Harness test note"
+  - expect text "Harness test note"
+  - type real " (edited)"
+  - expect text "Harness test note (edited)"
+  - click right text "Harness test note (edited)"
+  - press menuitem exactly "Delete"
+  - expect window "macos-harness tests – No notes"
 teardown:
-  - right-click: { role: cell, text: "macos-harness tests, " }
-    only_if: { role: cell, text: "macos-harness tests, " }
-  - press: { role: menuitem, text: "Delete Folder", exact: true }
-    only_if: { role: menuitem, text: "Delete Folder", exact: true }
-  - quit: { app: Notes, if_launched: true }
+  - do: click right cell "macos-harness tests, "
+    only_if: cell "macos-harness tests, "
+  - do: press menuitem exactly "Delete Folder"
+    only_if: menuitem exactly "Delete Folder"
+  - do: quit
+    if_launched: true

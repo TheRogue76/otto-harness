@@ -8,7 +8,7 @@ extension ReadService {
     public static func read(_ params: ReadMethod.Params) async throws -> ReadMethod.Result {
         if params.target.androidDevice != nil { return try await AndroidService.read(params) }
         if params.element?.ocr == true {
-            throw RPCError(code: RPCErrorCode.invalidParams, message: "Text found by OCR has no element to read; `find --ocr` lists every line it reads.")
+            throw RPCError(code: RPCErrorCode.invalidParams, message: "Text found by OCR has no element to read; find ocr <text> gives points to click.")
         }
         let (app, window) = try await TargetResolver.resolve(TargetResolver.target(params.target, holding: params.element?.ref))
         let treeNotice = try await Snapshotter.prepare(window, app: app)
@@ -62,6 +62,13 @@ extension ReadService {
         return outcome
     }
 
+    /// Whether `node` is what scrolls on a simulator's screen, where everything in a scroll view offers
+    /// to page it: it holds several elements and isn't a control.
+    static func isScrollerOnSimulator(_ node: RawNode) -> Bool {
+        let containers: Set<String> = ["AXGroup", "AXScrollArea", "AXList", "AXTable", "AXOutline", "AXCollectionView"]
+        return containers.contains(node.role) && node.children.count > 1
+    }
+
     /// The notice that `raw`, read from `element`, is only part of a list. A scroll area of the
     /// Mac's own says how high its content is, its unmade items included; on a simulator, whose
     /// screen lists only what shows, one that can still page up or down has more.
@@ -69,7 +76,7 @@ extension ReadService {
         func scroller(_ node: RawNode) -> ListHint.Scroller? {
             if window.isSimulator {
                 let pages = [SimulatorInput.Direction.up, .down].contains { node.actions.contains($0.action) }
-                return pages ? .hidesMore(true) : nil
+                return pages && isScrollerOnSimulator(node) ? .hidesMore(true) : nil
             }
             guard node.role == "AXScrollArea", let area = node.element else { return nil }
             if let height = AX.contentHeight(area) { return .content(height: height) }

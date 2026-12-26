@@ -103,28 +103,6 @@ struct MenuExtraRequestTests {
     }
 }
 
-struct MenuExtraRenderTests {
-    private let app = AppRef(name: "Control Center", bundleIdentifier: "com.apple.controlcenter", pid: 3)
-
-    @Test func rendersTheExtrasWithIdentifiers() {
-        let result = MenuMethod.Result(app: app, items: systemExtras.map(MenuExtras.item))
-        #expect(Render.menu(result, path: [], extras: true) == """
-            Control Center menu bar extras
-              Wi‑Fi  id=com.apple.menuextra.wifi
-              Battery  id=com.apple.menuextra.battery
-              Clock  id=com.apple.menuextra.clock
-            """)
-    }
-
-    @Test func namesTheExtraAMenuCameFrom() {
-        let item = MenuMethod.Item(title: "Turn Wi‑Fi Off", enabled: true, shortcut: nil, mark: nil, isSeparator: false, hasSubmenu: false, children: [])
-        let result = MenuMethod.Result(app: app, items: [item])
-        #expect(Render.menu(result, path: ["Wi‑Fi"], extras: true) == "Control Center menu bar extra: Wi‑Fi\n  Turn Wi‑Fi Off")
-        #expect(Render.menu(result, path: ["File"]) == "Control Center menu: File\n  Turn Wi‑Fi Off")
-        #expect(Render.menu(result, path: []) == "Control Center menu bar\n  Turn Wi‑Fi Off")
-    }
-}
-
 struct MenuExtraPolicyTests {
     private func menu(extras: Bool?, path: [String]) -> RPCRequest {
         var params: [String: JSONValue] = ["app": .string("Menu Thing"), "path": .array(path.map(JSONValue.string)), "depth": .number(1)]

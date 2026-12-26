@@ -2,22 +2,23 @@ name: Reminders test area
 app: Reminders
 private: true
 setup:
-  - launch: { app: Reminders, activate: true }
-  - press: { role: button, text: "Add List", exact: true }
-  - type: "macos-harness tests"
-  - press: { role: button, text: OK, exact: true }
-  - expect: { role: cell, text: "macos-harness tests, ", selected: true }
+  - launch activate
+  - press button exactly "Add List"
+  - type macos-harness tests
+  - press button exactly "OK"
+  - expect cell "macos-harness tests, " selected
 steps:
-  - press: { role: button, text: "Add Reminder", exact: true }
-  - type: { text: "Harness test reminder", real: true }
-  - key: { combo: escape, real: true }
-  - expect: { role: cell, text: "macos-harness tests, 1 reminder" }
-  - right-click: { role: cell, text: "Incomplete, Harness test reminder" }
-  - press: { role: menuitem, text: Delete, exact: true }
-  - expect: { role: cell, text: "macos-harness tests, 0 reminders" }
+  - press button exactly "Add Reminder"
+  - type real "Harness test reminder"
+  - key real escape
+  - expect cell "macos-harness tests, 1 reminder"
+  - click right cell "Incomplete, Harness test reminder"
+  - press menuitem exactly "Delete"
+  - expect cell "macos-harness tests, 0 reminders"
 teardown:
-  - right-click: { role: cell, text: "macos-harness tests, " }
-    only_if: { role: cell, text: "macos-harness tests, " }
-  - press: { role: menuitem, text: Delete, exact: true }
-    only_if: { role: menuitem, text: Delete, exact: true }
-  - quit: { app: Reminders, if_launched: true }
+  - do: click right cell "macos-harness tests, "
+    only_if: cell "macos-harness tests, "
+  - do: press menuitem exactly "Delete"
+    only_if: menuitem exactly "Delete"
+  - do: quit
+    if_launched: true

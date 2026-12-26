@@ -234,8 +234,8 @@ The owner's decision: the same three verbs, and nothing kept from 2.x.
 - **The rest are lines**: `press`, `click`, `launch`, `window`, `tabs`,
   `sim`, `android`, `build`, `record` and the others are no longer
   commands of their own. A command that no longer exists is an unknown
-  command like any other; its message says that Otto 3 has three verbs
-  and points at the notes on moving from 2.x. No table of old names is
+  command like any other; its message says that Otto has three verbs for
+  apps and names `otto do 'help'`. No table of old names is
   kept in the code.
 - **A flow's steps are lines.** The file keeps its frame (`name`,
   `app`, `platforms`, `policy`, `setup`, `steps`, `teardown`, the
@@ -244,6 +244,10 @@ The owner's decision: the same three verbs, and nothing kept from 2.x.
   by a script that is not shipped; `flow export` writes lines.
 - **The JSON** a command prints with `--json` is one result for each
   line, with the fields results have today.
+
+How it was built, with what differs from the server and the forms the checks of
+flows added to the lines, is in [the command line](/design/command-line.md),
+[flows](/design/flows.md) and [the lines](/design/lines.md).
 
 The reason one language matters is the feedback's own: in 2.x `text`
 finds the element in `act` and is what gets typed in `steps`, and there

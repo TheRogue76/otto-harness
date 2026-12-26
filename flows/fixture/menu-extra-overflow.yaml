@@ -3,19 +3,27 @@ platforms: [macos]
 min_macos: 27
 app: extra-fixture
 setup:
-  - quit: { app: Harness Fixture, force: true }
-  - launch: { app: Harness Fixture, new_instance: true, as: filler-fixture, arguments: [--fill-menu-bar] }
-  - launch: { app: Harness Fixture, new_instance: true, as: extra-fixture, arguments: [--menu-extra] }
-  - wait: { id: increment-button }
+  - do: quit force
+    app: Harness Fixture
+  - do: launch new arg=--fill-menu-bar
+    app: Harness Fixture
+    as: filler-fixture
+  - do: launch new arg=--menu-extra
+    app: Harness Fixture
+    as: extra-fixture
+  - wait #increment-button
 steps:
-  - menu: { path: [Favorite], extras: true, real: true }
-  - wait: { id: extra-title }
-  - press: { id: extra-button }
-  - expect: { id: extra-count, value: "Panel presses: 1" }
-  - key: escape
-  - menu: { path: [Favorite], extras: true, real: true }
-    only_if: { id: extra-title }
-  - wait: { id: extra-title, gone: true }
+  - menu real extras > Favorite
+  - wait #extra-title
+  - press #extra-button
+  - expect #extra-count "Panel presses: 1"
+  - key escape
+  - do: menu real extras > Favorite
+    only_if: #extra-title
+  - wait gone #extra-title
 teardown:
-  - quit: { app: extra-fixture, if_launched: true, force: true }
-  - quit: { app: filler-fixture, if_launched: true, force: true }
+  - do: quit force
+    if_launched: true
+  - do: quit force
+    app: filler-fixture
+    if_launched: true

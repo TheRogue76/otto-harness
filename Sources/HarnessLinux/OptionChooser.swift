@@ -182,7 +182,7 @@ struct OptionChooser {
     }
 
     /// The end of the message of an error after which something is still open.
-    private static let leftOpen = "; close it with `key escape`, or a click elsewhere."
+    private static let leftOpen = "; close it with key escape, or a click elsewhere."
 
     /// Whether an error has to be passed on whatever is tried next: the user stopped the agent, or
     /// something is still open.

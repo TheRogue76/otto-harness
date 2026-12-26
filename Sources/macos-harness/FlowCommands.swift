@@ -6,7 +6,17 @@ import HarnessProtocol
 struct FlowCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "flow",
-        abstract: "Run and check UI flows: YAML files of steps with expectations.",
+        abstract: "Run and check UI flows: YAML files whose steps are lines, as `do` takes them.",
+        discussion: """
+            A flow has an app, and lists of steps under setup, steps and teardown:
+
+              app: Calculator
+              steps:
+                - press "7"
+                - expect text "7"
+
+            docs/flows.md says what else one can have.
+            """,
         subcommands: [FlowRun.self, FlowCheck.self, FlowExport.self]
     )
 }
@@ -26,7 +36,7 @@ struct FlowRun: ParsableCommand {
     @Option(help: "Write a JUnit XML report here.")
     var junit: String?
 
-    @Option(help: "Folder for failure artifacts (private flows use ~/Library/Logs/\(HarnessProduct.folderName)/flow-results).")
+    @Option(help: "Folder for failure artifacts (private flows use flow-results in the logs folder).")
     var artifacts = "flow-results"
 
     @Option(help: "Record the flow's app: off, failures (keep the movie when a flow fails) or always.")

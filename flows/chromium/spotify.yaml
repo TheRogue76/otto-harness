@@ -4,18 +4,19 @@ skip_if_running: [Spotify]
 vars:
   query: "Miles Davis"
 setup:
-  - launch: { app: Spotify, arguments: [--force-renderer-accessibility] }
-  - wait: { role: button, text: Search, exact: true, timeout: 20 }
+  - launch arg=--force-renderer-accessibility
+  - wait button exactly "Search" within 20
 steps:
-  - press: { role: button, text: Search, exact: true }
-  - expect: { role: combobox, focused: true }
-  - type: "${query}"
-  - wait: { role: button, text: "Play ${query}", exact: true, timeout: 15 }
-  - press: { role: button, text: "Play ${query}", exact: true }
-  - expect: { role: button, text: Pause, exact: true, timeout: 10 }
-  - press: { role: button, text: Pause, exact: true }
-  - expect: { role: button, text: Pause, exact: true, gone: true }
+  - press button exactly "Search"
+  - expect combobox focused
+  - type ${query}
+  - wait button exactly "Play ${query}" within 15
+  - press button exactly "Play ${query}"
+  - expect button exactly "Pause" within 10
+  - press button exactly "Pause"
+  - expect button exactly "Pause" gone
 teardown:
-  - press: { role: button, text: Pause, exact: true }
-    only_if: { role: button, text: Pause, exact: true }
-  - quit: { app: Spotify, if_launched: true }
+  - do: press button exactly "Pause"
+    only_if: button exactly "Pause"
+  - do: quit
+    if_launched: true

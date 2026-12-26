@@ -5,36 +5,40 @@ vars:
   name: Ada
 setup:
   - shell: ../../scripts/build-android-fixture.sh
-  - android: { action: install, path: ../../.build/android-fixture/HarnessFixture.apk }
-  - android: { action: launch, package: io.github.therogue76.harnessfixture }
-  - wait: { id: tap_button, timeout: 30 }
+  - device install ../../.build/android-fixture/HarnessFixture.apk
+  - device launch io.github.therogue76.harnessfixture
+  - wait #tap_button within 30
 steps:
-  - expect: { id: tap_count, value: "Taps: 0" }
-  - press: { id: tap_button }
-  - press: { id: tap_button }
-  - expect: { id: tap_count, value: "Taps: 2" }
-  - type: { text: "${name}", id: name_field }
-  - press: { id: greet_button }
-  - expect: { id: greeting, value: "Hello, ${name}!" }
-  - press: { id: notifications_switch }
-  - expect: { id: notifications_switch, checked: true }
-  - long-press: { id: hold_target }
-  - expect: { id: long_press_count, value: "Long presses: 1" }
-  - swipe: { id: swipe_target, right: 400 }
-  - expect: { id: swipe_count, value: "Swipes: 1" }
-  - press: { id: details_button }
-  - expect: { id: detail_title, value: "Detail screen" }
-  - android: { action: button, button: back }
-  - wait: { id: details_button }
-  - press: { id: alert_button }
-  - wait: { text: "Hello from the fixture" }
-  - press: { role: button, text: OK, exact: true }
-  - wait: { text: "Hello from the fixture", gone: true }
-  - press: { text: "ITEM 35", exact: true }
-  - scroll-to: { id: last_item }
-  - expect: { id: last_item, value: "Last item: Item 35" }
-  - scroll-to: { text: "ITEM 1", exact: true }
-  - collect: { role: button, text: "Item ", count: 40, first: "ITEM 1", last: "ITEM 40", max_seconds: 150 }
-  - android: { action: button, button: home }
+  - expect #tap_count "Taps: 0"
+  - press #tap_button
+  - press #tap_button
+  - expect #tap_count "Taps: 2"
+  - focus #name_field
+  - type ${name}
+  - press #greet_button
+  - expect #greeting "Hello, ${name}!"
+  - press #notifications_switch
+  - expect #notifications_switch on
+  - long-press #hold_target
+  - expect #long_press_count "Long presses: 1"
+  - swipe #swipe_target right 400
+  - expect #swipe_count "Swipes: 1"
+  - press #details_button
+  - expect #detail_title "Detail screen"
+  - device button back
+  - wait #details_button
+  - press #alert_button
+  - wait "Hello from the fixture"
+  - press button exactly "OK"
+  - wait gone "Hello from the fixture"
+  - press exactly "ITEM 35"
+  - scroll-to #last_item
+  - expect #last_item "Last item: Item 35"
+  - scroll-to exactly "ITEM 1"
+  - read every button "Item "
+  - expect items 40
+  - expect first item "ITEM 1"
+  - expect last item "ITEM 40"
+  - device button home
 teardown:
-  - android: { action: terminate, package: io.github.therogue76.harnessfixture }
+  - device quit io.github.therogue76.harnessfixture

@@ -53,7 +53,7 @@ extension CollectService {
         if !window.isSimulator, ["cell", "text"].contains(params.item.role?.lowercased() ?? ""), table(in: container) != nil {
             notices.append(Notice(
                 kind: "tableItems",
-                message: "These items are inside a table; `collect` with item row returns each row whole, its cells in order, and scrolls the table itself."
+                message: "These items are inside a table; read every row gives each row whole, its cells in order."
             ))
         }
         return result(outcome, app: app, window: window.info, ref: shaper.ref, start: start, notices: notices)

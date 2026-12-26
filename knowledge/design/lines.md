@@ -26,10 +26,17 @@ Every line that takes an element takes the forms a listing prints:
 | `"Save"` | the text |
 | `button "Save"` | the text and the role |
 | `#save-button`, `textfield #name` | the identifier, with the role if given |
+| `exactly "Save"`, `button exactly "Save"` | the text, which has to be the whole label, value or identifier |
 
 - A listing now prints an unlabelled element's identifier as `#name`
   where it printed `id=name`, so that what is copied is what is taken.
   An identifier with a space is `#"my id"`.
+- `exactly` (step 5) is for what is hard to undo. Without it a label that holds
+  the text is taken when nothing is called just that, so `press "Delete"` can
+  reach "Delete All"; with it that is refused. An exact match anywhere in the
+  window comes before a longer one in view either way
+  ([actions](/design/actions.md)), but a phone's list doesn't say what is
+  further down.
 - A word before a quote or a `#` is a role when it is one of the roles a
   listing prints (`Render.printedRoles`), in any case. Taking any word
   made `wait gone the "Loading"` a wait for a role called "the", which is
@@ -186,6 +193,33 @@ parse every example. The description of `do` has to stay under 4,096
 characters, where Claude Code cuts one; a test checks that. A line's
 detail goes in what `help` adds, not in the list.
 
+# What flows and the command line added
+
+[Step 5](/design/command-line.md) made these lines the steps of a flow and the
+arguments of `otto do`. What their checks needed and no line said yet:
+
+- **`expect <el>`** with nothing after it: the element is there.
+- **`expect <el> holds "text"`**: its label or value holds a text, where the
+  text alone is the whole of it.
+- **A role alone** (`expect link`, `expect row count 3`): any element of it. Only
+  `expect` and `read every` take one, since a bare word is a text to `wait` and
+  a label to `press`.
+- **`ocr "text"`** in place of an element, in `expect`, with `gone` too, and in
+  the pointer's lines: the text is found in the window's pixels when the line
+  runs, where `find ocr` gives a point for a later one.
+- **`read every <el>`** reads each element that matches, scrolling the window
+  for more: a list's items by what they are, for a list whose items share the
+  screen with other things and can't be told by their commonest kind.
+- **`expect items <n>`, `expect first item "…"`, `expect last item "…"`** check
+  what the last read of a list in the session gave, all of it and not only
+  what the reply had room for. A read is a line of its own, so a list is read
+  once however much is checked, and `max`, `until` and `more` mean what they
+  do for `read`. They don't try again: the read is done. After a plain read of
+  a list that fits, whose text was given whole, the items are looked up then.
+- **`record frames <file> [every=<seconds>] [folder=<path>]`** needs no app.
+
+`wait <text>` has no form for a role alone: `wait article` waits for the text.
+
 # Choosing, and answering a file dialog
 
 - **`select <el> <option>`** and `set` on any control are the helper's work
@@ -202,12 +236,12 @@ detail goes in what `help` adds, not in the list.
 
 Waiting for Apple Events: `open` and `go`.
 
-What the parameters of the 24 tools did and no line does, dropped on
-purpose: `exact`, `links`, `role` alone, a snapshot's `since` and limits,
+What the options of 2.x's command line did and no line does is in
+[the command line](/design/command-line.md). What the parameters of the 24
+tools did and no line does, dropped on purpose: `links`, a snapshot's `since` and limits,
 `visible` on a read, `count`, a screenshot's `labels`, `grid` and size,
 `diff=false`, a menu's `depth`, choosing a menu item without bringing the app
 forward (but for `--background-only`, where it never is), choosing from the
 menu bar extras without the extra's name, pasting with the real keyboard, a
-quit's timeout, `collect`'s `key`, background apps in `apps`, and `doctor`. `ocr` for the pointer is
-`find ocr` and a click at the point it gives. `wait ocr`, `type real` and
+quit's timeout, `collect`'s `key`, background apps in `apps`, and `doctor`. `wait ocr`, `type real` and
 `menu real extras` came with [step 3](/design/three-tools.md).

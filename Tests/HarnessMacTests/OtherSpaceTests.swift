@@ -34,7 +34,7 @@ struct OtherSpaceTests {
         } catch let error as RPCError {
             #expect(error.code == RPCErrorCode.failed)
             #expect(error.message.contains("another Space"))
-            #expect(error.message.contains("launch \"Fixture\" --activate"))
+            #expect(error.message.contains("launch activate"))
         } catch {
             Issue.record("unexpected \(error)")
         }

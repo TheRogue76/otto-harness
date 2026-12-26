@@ -4,47 +4,50 @@ vars:
   device: booted
   name: Ada
 setup:
-  - build: { project: ../../fixtures/ios/HarnessFixtureiOS.xcodeproj, scheme: HarnessFixtureiOS, launch: true }
-  - wait: { id: tap-button, timeout: 60 }
+  - build HarnessFixtureiOS project=../../fixtures/ios/HarnessFixtureiOS.xcodeproj run
+  - wait #tap-button within 60
 steps:
-  - expect: { id: tap-count, value: "Taps: 0" }
-  - press: { id: tap-button }
-  - press: { id: tap-button }
-  - expect: { id: tap-count, value: "Taps: 2" }
-  - type: { text: "${name}", id: name-field }
-  - press: { id: greet-button }
-  - expect: { id: greeting, value: "Hello, ${name}!" }
-  - press: { id: notifications-toggle }
-  - expect: { id: notifications-toggle, checked: true }
-  - increment: { id: volume-slider, count: 2 }
-  - expect: { id: volume-value, value: "Volume: 70" }
-  - long-press: { id: hold-target }
-  - scroll-to: { id: long-press-count }
-  - expect: { id: long-press-count, value: "Long presses: 1" }
-  - swipe: { id: swipe-target, right: 220 }
-  - scroll-to: { id: swipe-count }
-  - expect: { id: swipe-count, value: "Swipes: 1" }
-  - press: { id: details-link }
-  - expect: { id: detail-title, value: "Detail screen" }
-  - press: { id: BackButton }
-  - wait: { id: details-link }
+  - expect #tap-count "Taps: 0"
+  - press #tap-button
+  - press #tap-button
+  - expect #tap-count "Taps: 2"
+  - type ${name}
+  - press #greet-button
+  - expect #greeting "Hello, ${name}!"
+  - press #notifications-toggle
+  - expect #notifications-toggle on
+  - set #volume-slider 0.7
+  - expect #volume-value "Volume: 70"
+  - long-press #hold-target
+  - scroll-to #long-press-count
+  - expect #long-press-count "Long presses: 1"
+  - swipe #swipe-target right 220
+  - scroll-to #swipe-count
+  - expect #swipe-count "Swipes: 1"
+  - press #details-link
+  - expect #detail-title "Detail screen"
+  - press #BackButton
+  - wait #details-link
   - shell: ../../scripts/device-hub-windows.sh save
-  - press: { id: long-page-link }
-  - wait: { id: card-1 }
-  - expect: { id: row-3, visible: true }
-  - press: { id: BackButton }
-  - wait: { id: long-page-link }
+  - press #long-page-link
+  - wait #card-1
+  - expect #row-3 visible
+  - press #BackButton
+  - wait #long-page-link
   - shell: ../../scripts/device-hub-windows.sh check
-  - press: { id: alert-button }
-  - wait: { text: "Hello from the fixture" }
-  - press: { role: button, text: OK, exact: true }
-  - wait: { text: "Hello from the fixture", gone: true }
-  - press: { id: item-35 }
-  - scroll-to: { id: last-item }
-  - expect: { id: last-item, value: "Last item: Item 35" }
-  - scroll-to: { id: item-1 }
-  - collect: { role: button, text: "Item ", count: 40, first: "Item 1", last: "Item 40", max_seconds: 90 }
-  - sim: { action: button, button: home }
-  - wait: { id: tap-button, gone: true, timeout: 45 }
+  - press #alert-button
+  - wait "Hello from the fixture"
+  - press button exactly "OK"
+  - wait gone "Hello from the fixture"
+  - press #item-35
+  - scroll-to #last-item
+  - expect #last-item "Last item: Item 35"
+  - scroll-to #item-1
+  - read every button "Item "
+  - expect items 40
+  - expect first item "Item 1"
+  - expect last item "Item 40"
+  - device button home
+  - wait gone #tap-button within 45
 teardown:
-  - sim: { action: terminate, bundle_id: io.github.therogue76.HarnessFixtureiOS }
+  - device quit io.github.therogue76.HarnessFixtureiOS

@@ -68,7 +68,7 @@ public enum AppControl {
         guard let items = AX.element(appElement, "AXMenuBar").map(AX.children) else {
             throw RPCError(
                 code: RPCErrorCode.failed,
-                message: "\(app.name) has no menu bar. If it's a menu bar app, choose from its menu bar extras instead (`menu-select --extras`, or extras=true over MCP)."
+                message: "\(app.name) has no menu bar. If it's a menu bar app, choose from its menu bar extras instead (menu extras > <name>)."
             )
         }
         let path = params.path.joined(separator: " › ")
@@ -150,7 +150,7 @@ public enum AppControl {
             performed = "brought \(app.name) \(name) to the front"
         case .move:
             guard let x = params.x, let y = params.y else {
-                throw RPCError(code: RPCErrorCode.invalidParams, message: "move needs --x and --y (global points, top-left).")
+                throw RPCError(code: RPCErrorCode.invalidParams, message: "move needs an x and a y (global points, top-left).")
             }
             var point = CGPoint(x: x, y: y)
             let value = AXValueCreate(.cgPoint, &point)!
@@ -158,7 +158,7 @@ public enum AppControl {
             performed = "moved \(name) to (\(Int(bounded: x)), \(Int(bounded: y)))"
         case .resize:
             guard let width = params.width, let height = params.height else {
-                throw RPCError(code: RPCErrorCode.invalidParams, message: "resize needs --width and --height (points).")
+                throw RPCError(code: RPCErrorCode.invalidParams, message: "resize needs a width and a height (points).")
             }
             var size = CGSize(width: width, height: height)
             let value = AXValueCreate(.cgSize, &size)!
@@ -187,7 +187,7 @@ public enum AppControl {
             let away = window.info.otherSpace == true ? WindowService.onOtherSpaces(of: app, besides: []).first { $0.id == window.info.id } : nil
             let now = listed ?? away.flatMap { WindowService.reach($0, app: app)?.info }
             let stillOpen = params.action == .close && now != nil
-            let asking = Notice(kind: "stillOpen", message: "The window is still open; it may be asking to save changes. Take a snapshot to see.")
+            let asking = Notice(kind: "stillOpen", message: "The window is still open; it may be asking to save changes. look shows it.")
             let judged = ActionEffect.window(params, before: window.info, now: now, fullScreen: AX.attribute(element, "AXFullScreen") as? Bool)
             return ActionResult(
                 app: app, window: now ?? window.info, element: nil,
@@ -229,13 +229,13 @@ public enum AppControl {
         if let device = Target.simulatorDevice(in: params.app) {
             throw RPCError(
                 code: RPCErrorCode.invalidParams,
-                message: "To start an app on a simulator, use `sim launch \(device) <bundle-id>` (MCP: simulator with action launch)."
+                message: "To start an app on a simulator, use device launch <app id> on app sim:\(device)."
             )
         }
         if let device = Target.androidDevice(in: params.app) {
             throw RPCError(
                 code: RPCErrorCode.invalidParams,
-                message: "To start an app on Android, use `android launch \(device) <package>` (MCP: android with action launch)."
+                message: "To start an app on Android, use device launch <app id> on app android:\(device)."
             )
         }
         let started = Date()
@@ -250,7 +250,7 @@ public enum AppControl {
         if let running, !params.arguments.isEmpty || !params.environment.isEmpty || !presets.isEmpty {
             notices.append(Notice(
                 kind: "launchArgumentsIgnored",
-                message: "\(running.name) was already running, so its launch arguments, environment, appearance and language weren't applied. Quit it first, or add --new-instance."
+                message: "\(running.name) was already running, so its launch arguments, environment, appearance and language weren't applied. Quit it first, or start another copy with launch new."
             ))
         }
         let reopening = running.map { files.isEmpty && params.openWindow == true && Self.hasNoWindowAnywhere($0) } ?? false
@@ -485,13 +485,13 @@ public enum AppControl {
         if let device = Target.simulatorDevice(in: params.app) {
             throw RPCError(
                 code: RPCErrorCode.invalidParams,
-                message: "To stop an app on a simulator, use `sim terminate \(device) <bundle-id>` (MCP: simulator with action terminate)."
+                message: "To stop an app on a simulator, use device quit <app id> on app sim:\(device)."
             )
         }
         if let device = Target.androidDevice(in: params.app) {
             throw RPCError(
                 code: RPCErrorCode.invalidParams,
-                message: "To stop an app on Android, use `android terminate \(device) <package>` (MCP: android with action terminate)."
+                message: "To stop an app on Android, use device quit <app id> on app android:\(device)."
             )
         }
         guard let app = try? AppResolver.resolve(params.app) else {
@@ -511,7 +511,7 @@ public enum AppControl {
         }
         return QuitMethod.Result(
             app: app, quit: false,
-            message: "\(app.name) is still running; it may be asking to save changes. Take a snapshot to see, or use --force (unsaved work is lost)."
+            message: "\(app.name) is still running; it may be asking to save changes. look shows what it asks; quit force kills it, and unsaved work is lost."
         )
     }
 
@@ -521,7 +521,7 @@ public enum AppControl {
         let started = Date()
         guard !params.element.isEmpty else {
             guard !params.gone else {
-                throw RPCError(code: RPCErrorCode.invalidParams, message: "Say what is to go: --text, --role, --id or a ref.")
+                throw RPCError(code: RPCErrorCode.invalidParams, message: "Say what is to go: a ref, a label in double quotes or an identifier.")
             }
             let (app, window) = try await TargetResolver.resolve(params.target)
             _ = try await Snapshotter.prepare(window, app: app)
@@ -575,7 +575,7 @@ public enum AppControl {
     /// Throws when a selector asks for text recognition without text to look for.
     static func checkRecognizable(_ selector: ElementSelector) throws {
         guard selector.ocr == true, selector.text?.isEmpty ?? true else { return }
-        throw RPCError(code: RPCErrorCode.invalidParams, message: "Text recognition needs the text to look for (--text).")
+        throw RPCError(code: RPCErrorCode.invalidParams, message: "Text recognition needs the text to look for.")
     }
 
     /// The element `selector` names in the window. Text in a browser window counts only inside the

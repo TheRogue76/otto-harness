@@ -56,16 +56,3 @@ struct ClipboardTests {
         #expect(try Clipboard.read(board).text == "plain")
     }
 }
-
-struct PasteStepTests {
-    @Test func flowsPaste() throws {
-        let flow = try FlowParser.parse("name: x\napp: TextEdit\nsteps:\n  - paste: { text: hello, id: body }\n  - paste: world\n")
-        guard case let .act(action, selector, value, _, _) = flow.steps.first?.action else {
-            Issue.record("expected an act step")
-            return
-        }
-        #expect(action == .paste)
-        #expect(selector?.identifier == "body")
-        #expect(value == "hello")
-    }
-}

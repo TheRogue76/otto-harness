@@ -112,7 +112,7 @@ enum MenuExtras {
     /// For an extra that showed nothing when pressed through accessibility: some open only on a
     /// click, so suggest one.
     static func realHint(_ clicked: Bool) -> String {
-        clicked ? "" : " Some extras open only on a click (SwiftUI's window-style ones); if it should have, repeat with --real (real=true over MCP) to click it with the real mouse."
+        clicked ? "" : " Some extras open only on a click (SwiftUI's window-style ones); if it should have, menu real extras > <name> clicks it with the real mouse."
     }
 
     /// Waits up to a second for a menu that fills itself in after opening ("Loading…") to list the
@@ -197,8 +197,8 @@ enum MenuExtras {
                 notices: [Notice(
                     kind: "windowOpened",
                     message: real
-                        ? "Opened window \(opened.info.id) “\(opened.info.title)”; act on it with that window ID, and close it with `key escape` when you're done, or, where Escape leaves it open, by choosing “\(name)” again with --real."
-                        : "Opened window \(opened.info.id) “\(opened.info.title)”; act on it with that window ID, and close it with `key escape` when you're done."
+                        ? "Opened window \(opened.info.id) “\(opened.info.title)”; act on it with that window ID, and close it with key escape when you're done, or, where Escape leaves it open, by choosing it again with menu real extras > \(name)."
+                        : "Opened window \(opened.info.id) “\(opened.info.title)”; act on it with that window ID, and close it with key escape when you're done."
                 )],
                 screenPoint: point
             )
@@ -562,11 +562,9 @@ enum MenuExtras {
     /// What to do about a window an extra showed in place of a menu, once it's closed or not.
     static func windowAdvice(_ window: WindowService.Window, name: String, closed: Bool, real: Bool = false) -> String {
         guard closed else {
-            return "It's still open as window \(window.info.id) “\(window.info.title)”: read it with a snapshot of that window and press its controls."
+            return "It's still open as window \(window.info.id) “\(window.info.title)”: look with that window named and press its controls."
         }
-        let option = real ? " --real" : ""
-        let mcp = real ? "extras=true and real=true" : "extras=true"
-        return "It was closed again; open it with menu-select --extras\(option) and just “\(name)” as the path (menu_select with \(mcp) over MCP) to get its elements as refs to press."
+        return "It was closed again; open it with menu \(real ? "real " : "")extras > \(name) to get its elements as refs to press."
     }
 
     /// Brings back the app that was in front before a real click on an extra, once what the click

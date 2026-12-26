@@ -121,6 +121,11 @@ element read both times is only ever itself, so a run of identical rows is
 counted by its elements even when the list reuses the ones that left at the
 top.
 
+Texts are compared with every run of spaces and line breaks as one space. A web
+page that makes its posts anew as it scrolls gives a post's lines broken in one
+read and run together in the next, and the Chrome flow's timeline gave 60 posts
+of which 36 were different until that was left out of the comparison.
+
 A list that sorts itself between two reads gives nothing twice: when items
 whose text occurs once come in another order with the same elements, every item
 is looked up by its element and text first, wherever it was. A list that

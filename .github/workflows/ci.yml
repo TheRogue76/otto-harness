@@ -32,7 +32,7 @@ jobs:
       - name: Build
         run: swift build
       - name: Test
-        run: swift test
+        run: swift test --no-parallel
         timeout-minutes: 10
       - name: Check knowledge bundle
         run: python3 scripts/okf_lint.py
@@ -65,7 +65,7 @@ jobs:
       - name: Build
         run: swift build --build-tests
       - name: Test
-        run: swift test
+        run: swift test --no-parallel
         timeout-minutes: 10
       - name: Run the Linux helper end to end
         env:
@@ -75,8 +75,9 @@ jobs:
           .build/debug/otto doctor
           ln -sf "$PWD/.build/debug/otto" "$RUNNER_TEMP/macos-harness"
           "$RUNNER_TEMP/macos-harness" doctor
-          if .build/debug/otto apps; then
-            echo "apps should refuse on Linux until desktop support exists"
+          .build/debug/otto do 'help press'
+          if .build/debug/otto look; then
+            echo "look should refuse on Linux until desktop support exists"
             exit 1
           fi
 

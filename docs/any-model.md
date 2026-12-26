@@ -66,7 +66,7 @@ quotes (`"Increment"`), its role and label when several share a label
 labels work without a `look` first. Refs start with a letter that changes each time Otto
 starts, and a field can be named by the text beside it when it has no label of its own.
 
-Every line is in the [MCP reference](reference/mcp.md#the-lines). The model learns the
+Every line is in the [reference](reference/lines.md). The model learns the
 rest the same way: the line `help` lists them, and `help launch` gives one command's
 options with an example.
 
@@ -118,7 +118,8 @@ What it does, and why:
   is in.
 - `see` is a line of `do` too, so a call can act and end in a picture.
 - For text that is drawn and isn't an element, the lines `find ocr <text>` and
-  `wait ocr <text>` read the window's pixels and answer with points to click.
+  `wait ocr <text>` read the window's pixels and answer with points to click, and
+  `click ocr "<text>"` clicks it.
 
 ## Staying in control
 

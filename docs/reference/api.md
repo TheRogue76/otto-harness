@@ -2,9 +2,9 @@
 
 # Otto's API at a glance
 
-Everything an agent or a script can ask Otto to do, on one page: the ways in, and every verb by what it is for and what it touches on your Mac. The options of each are in the [MCP reference](mcp.md) and the [CLI reference](cli.md); what stays stable across versions is in the [interface contract](../../knowledge/design/interface-contract.md).
+Everything an agent or a script can ask Otto to do, on one page: the ways in, and every verb by what it is for and what it touches on your Mac. The options of each are in the reference of [the lines](lines.md), the [MCP server](mcp.md) and the [command line](cli.md); what stays stable across versions is in the [interface contract](../../knowledge/design/interface-contract.md).
 
-This page is drawn from the code. A new or changed tool, line or command has to be given its place in the tables at the top of `scripts/gen_reference.py`, or the reference check in CI fails, so the page can't fall behind the API.
+This page is drawn from the code. A new or changed line or command has to be given its place in the tables at the top of `scripts/gen_reference.py`, or the reference check in CI fails, so the page can't fall behind the API.
 
 ## The ways in
 
@@ -17,9 +17,9 @@ config:
     wrappingWidth: 200
 ---
 flowchart LR
-    mcp["MCP server<br/>3 tools: look, do, see<br/>do takes 36 commands,<br/>one per line"]:::way
-    cli["CLI<br/>45 commands"]:::way
-    flows["Flows<br/>YAML files of steps"]:::way
+    mcp["MCP server<br/>look, do, see<br/>as tools"]:::way
+    cli["Command line<br/>look, do, see<br/>as commands"]:::way
+    flows["Flows<br/>YAML files<br/>whose steps are lines"]:::way
     helper["Otto helper<br/>pairing, policy,<br/>window claims,<br/>Stop, journal"]:::core
     mac["Mac apps"]:::target
     web["Chromium and<br/>Electron apps"]:::target
@@ -41,7 +41,7 @@ flowchart LR
 
 Every way in reaches the same helper, so pairing, the policy file, window claims, Stop and the journal apply whichever one a caller uses. On a Mac the helper is Otto.app; on Linux it is a headless helper, which drives Linux apps and Android.
 
-| MCP tool | Touches | Note |
+| Tool and command | Touches | Note |
 | --- | --- | --- |
 | [`look`](mcp.md#look) | Reads | Nothing. Lists what is in an app's window, or the running apps. |
 | [`do`](mcp.md#do) | Acts | Whatever its lines touch, below. |
@@ -96,8 +96,8 @@ flowchart TB
     end
     subgraph g5["Film and automate"]
         direction TB
-        n13["record<br/>CLI only: steps,<br/>flow run"]:::acts
-        n14["CLI only: flow check,<br/>flow export,<br/>record frames"]:::housekeeping
+        n13["record<br/>commands: flow run"]:::acts
+        n14["commands: flow check,<br/>flow export"]:::housekeeping
     end
     subgraph g6["Devices and builds"]
         direction TB
@@ -105,8 +105,8 @@ flowchart TB
     end
     subgraph g7["Setup and control"]
         direction TB
-        n16["help<br/>CLI only: doctor,<br/>journal"]:::reads
-        n17["CLI only: setup,<br/>permissions, stop,<br/>resume, mcp"]:::housekeeping
+        n16["help<br/>commands: doctor,<br/>journal"]:::reads
+        n17["commands: setup,<br/>permissions, stop,<br/>resume, mcp"]:::housekeeping
     end
     tiers ~~~ g0 ~~~ g2 ~~~ g4 ~~~ g6
     tiers ~~~ g1 ~~~ g3 ~~~ g5 ~~~ g7
@@ -116,48 +116,48 @@ flowchart TB
     classDef housekeeping fill:none,stroke:#8c959f,stroke-dasharray: 4 3
 ```
 
-The names are the lines the MCP tool `do` takes. The CLI has a command for most of them, by the same name but for these: `otto apps` is `look`, `otto snapshot` is `look`, `otto screenshot` is `see`, `otto collect` is `read`, `otto set-value` is `set`, `otto increment` is `set`, `otto decrement` is `set`, `otto menu` is `menus`, `otto menu-select` is `menu`, `otto sim` is `device`, `otto android` is `device`.
+The names are the lines `do` takes, and the commands beside `look`, `do` and `see`.
 
 ## Every line
 
 | Group | Line | Touches | Note |
 | --- | --- | --- | --- |
-| **Find the app** | [`windows`](mcp.md#windows) | Reads | Nothing. |
-|  | [`tabs`](mcp.md#tabs) | Reads | Nothing. |
-|  | [`launch`](mcp.md#launch) | Acts | Starts the app, or opens files and addresses in it, behind your windows; `activate` brings it to the front. |
-|  | [`quit`](mcp.md#quit) | Acts | Asks the app to quit; `quit force` kills it, and unsaved work is lost. |
-| **See** | [`look`](mcp.md#look-1) | Reads | Nothing. |
-|  | [`find`](mcp.md#find) | Reads | Nothing. |
-|  | [`see`](mcp.md#see-1) | Reads | Nothing. |
-|  | [`read`](mcp.md#read) | Reads | Scrolls a list or table to read all of it, in the background. |
-|  | [`wait`](mcp.md#wait) | Reads | Nothing. |
-|  | [`expect`](mcp.md#expect) | Reads | Nothing. |
-|  | [`menus`](mcp.md#menus) | Reads | Nothing; for one extra's menu, that extra is pressed to read it, then closed. |
-|  | [`clipboard`](mcp.md#clipboard) | Reads | Nothing; the first read may make the system ask you to allow it. |
-| **Act on an element** | [`press`](mcp.md#press) | Acts | The element's press action, through accessibility. |
-|  | [`select`](mcp.md#select) | Acts | The selection: a row, a tab or an item, or a pop-up button's, menu button's or combo box's choice. |
-|  | [`set`](mcp.md#set) | Acts | The element's value, through accessibility; a switch is pressed, a slider that takes no value stepped, and a pop-up's menu opened and closed again. |
-|  | [`focus`](mcp.md#focus) | Acts | The keyboard focus inside the app. |
-|  | [`type`](mcp.md#type) | Acts | Text at the cursor of a field, through accessibility; where a field doesn't take that, background keys to the app's focused window. |
-|  | [`key`](mcp.md#key) | Takes | The app's key window: background keys go to its focused window, wherever the keyboard focus is. |
-|  | [`paste`](mcp.md#paste) | Takes | Your clipboard, put back afterwards; an app that isn't in front comes forward for the paste, and the front goes back. |
-|  | [`choose-file`](mcp.md#choose-file) | Acts | The app's open file dialog, which it answers and closes; the real keyboard only for a dialog that ignores background keys. |
-|  | [`scroll-to`](mcp.md#scroll-to) | Acts | The scroll position, to bring the element into view; the real mouse only where neither accessibility nor a background scroll moves it. |
-|  | [`menu`](mcp.md#menu) | Takes | The front: the app comes forward first, unless the item is in a menu bar extra. |
-| **Use the pointer** | [`click`](mcp.md#click) | Acts | A click sent to the window in the background; the context menu of a right click holds the keyboard until it closes. |
-|  | [`hover`](mcp.md#hover) | Takes | The real mouse: the app comes to the front and your cursor moves, and both are put back afterwards. |
-|  | [`long-press`](mcp.md#long-press) | Takes | The real mouse: the app comes to the front and your cursor moves, and both are put back afterwards. |
-|  | [`scroll`](mcp.md#scroll) | Acts | A scroll sent to the window in the background. |
-|  | [`swipe`](mcp.md#swipe) | Takes | The real mouse: the app comes to the front and your cursor moves, and both are put back afterwards. |
-|  | [`drag`](mcp.md#drag) | Takes | The real mouse: the app comes to the front and your cursor moves, and both are put back afterwards. |
-| **Manage a window** | [`window`](mcp.md#window) | Takes | `activate`: the front, as the app and that window come forward. The others change only the window, in the background. |
-|  | [`tab`](mcp.md#tab) | Acts | Which tab the browser window shows. |
-|  | [`close-tab`](mcp.md#close-tab) | Acts | Closes the tab. |
-|  | [`reload`](mcp.md#reload) | Takes | The app's key window, as `key` does. |
-| **Film and automate** | [`record`](mcp.md#record) | Acts | Records that app's windows, and no other app's, to a movie file. |
-| **Devices and builds** | [`device`](mcp.md#device) | Acts | The simulator, emulator or phone only. `boot` opens Device Hub to show a simulator, and some buttons use Device Hub's Controls menu, which brings it forward; `list` only reads. |
-|  | [`build`](mcp.md#build) | Acts | Runs xcodebuild; with `run` the app is installed and launched, on this Mac in place of any running copy. `build status` only reads. |
-| **Setup and control** | [`help`](mcp.md#help) | Reads | Nothing. |
+| **Find the app** | [`windows`](lines.md#windows) | Reads | Nothing. |
+|  | [`tabs`](lines.md#tabs) | Reads | Nothing. |
+|  | [`launch`](lines.md#launch) | Acts | Starts the app, or opens files and addresses in it, behind your windows; `activate` brings it to the front. |
+|  | [`quit`](lines.md#quit) | Acts | Asks the app to quit; `quit force` kills it, and unsaved work is lost. |
+| **See** | [`look`](lines.md#look) | Reads | Nothing. |
+|  | [`find`](lines.md#find) | Reads | Nothing. |
+|  | [`see`](lines.md#see) | Reads | Nothing. |
+|  | [`read`](lines.md#read) | Reads | Scrolls a list or table to read all of it, in the background. |
+|  | [`wait`](lines.md#wait) | Reads | Nothing. |
+|  | [`expect`](lines.md#expect) | Reads | Nothing. |
+|  | [`menus`](lines.md#menus) | Reads | Nothing; for one extra's menu, that extra is pressed to read it, then closed. |
+|  | [`clipboard`](lines.md#clipboard) | Reads | Nothing; the first read may make the system ask you to allow it. |
+| **Act on an element** | [`press`](lines.md#press) | Acts | The element's press action, through accessibility. |
+|  | [`select`](lines.md#select) | Acts | The selection: a row, a tab or an item, or a pop-up button's, menu button's or combo box's choice. |
+|  | [`set`](lines.md#set) | Acts | The element's value, through accessibility; a switch is pressed, a slider that takes no value stepped, and a pop-up's menu opened and closed again. |
+|  | [`focus`](lines.md#focus) | Acts | The keyboard focus inside the app. |
+|  | [`type`](lines.md#type) | Acts | Text at the cursor of a field, through accessibility; where a field doesn't take that, background keys to the app's focused window. |
+|  | [`key`](lines.md#key) | Takes | The app's key window: background keys go to its focused window, wherever the keyboard focus is. |
+|  | [`paste`](lines.md#paste) | Takes | Your clipboard, put back afterwards; an app that isn't in front comes forward for the paste, and the front goes back. |
+|  | [`choose-file`](lines.md#choose-file) | Acts | The app's open file dialog, which it answers and closes; the real keyboard only for a dialog that ignores background keys. |
+|  | [`scroll-to`](lines.md#scroll-to) | Acts | The scroll position, to bring the element into view; the real mouse only where neither accessibility nor a background scroll moves it. |
+|  | [`menu`](lines.md#menu) | Takes | The front: the app comes forward first, unless the item is in a menu bar extra. |
+| **Use the pointer** | [`click`](lines.md#click) | Acts | A click sent to the window in the background; the context menu of a right click holds the keyboard until it closes. |
+|  | [`hover`](lines.md#hover) | Takes | The real mouse: the app comes to the front and your cursor moves, and both are put back afterwards. |
+|  | [`long-press`](lines.md#long-press) | Takes | The real mouse: the app comes to the front and your cursor moves, and both are put back afterwards. |
+|  | [`scroll`](lines.md#scroll) | Acts | A scroll sent to the window in the background. |
+|  | [`swipe`](lines.md#swipe) | Takes | The real mouse: the app comes to the front and your cursor moves, and both are put back afterwards. |
+|  | [`drag`](lines.md#drag) | Takes | The real mouse: the app comes to the front and your cursor moves, and both are put back afterwards. |
+| **Manage a window** | [`window`](lines.md#window) | Takes | `activate`: the front, as the app and that window come forward. The others change only the window, in the background. |
+|  | [`tab`](lines.md#tab) | Acts | Which tab the browser window shows. |
+|  | [`close-tab`](lines.md#close-tab) | Acts | Closes the tab. |
+|  | [`reload`](lines.md#reload) | Takes | The app's key window, as `key` does. |
+| **Film and automate** | [`record`](lines.md#record) | Acts | Records that app's windows, and no other app's, to a movie file; `record frames` only saves stills of one. |
+| **Devices and builds** | [`device`](lines.md#device) | Acts | The simulator, emulator or phone only. `boot` opens Device Hub to show a simulator, and some buttons use Device Hub's Controls menu, which brings it forward; `list` only reads. |
+|  | [`build`](lines.md#build) | Acts | Runs xcodebuild; with `run` the app is installed and launched, on this Mac in place of any running copy. `build status` only reads. |
+| **Setup and control** | [`help`](lines.md#help) | Reads | Nothing. |
 
 Where a line reaches further than its row says:
 
@@ -169,15 +169,13 @@ Where a line reaches further than its row says:
 - On an iOS Simulator, `click`, `drag`, `swipe` and `long-press` are real input in Device Hub's window. On Android every line goes through adb.
 - On Linux, clicks and keys go through the desktop's remote desktop interface, so they move your pointer, and there are no background clicks; the [Linux guide](../linux.md) says what else differs there.
 
-## Only in the CLI
+## The other commands
 
 | Command | Group | Touches | Note |
 | --- | --- | --- | --- |
-| [`otto steps`](cli.md#otto-steps) | Film and automate | Acts | Whatever its steps touch, written as a flow writes them. |
 | [`otto flow run`](cli.md#otto-flow-run) | Film and automate | Acts | Whatever the flow's steps touch. |
 | [`otto flow check`](cli.md#otto-flow-check) | Film and automate | Housekeeping | Only files: checks flows for mistakes without running them. |
 | [`otto flow export`](cli.md#otto-flow-export) | Film and automate | Housekeeping | Only files: turns a session in the journal into a flow. |
-| [`otto record frames`](cli.md#otto-record-frames) | Film and automate | Housekeeping | Only files: saves stills from a movie. |
 | [`otto doctor`](cli.md#otto-doctor) | Setup and control | Reads | Nothing; says whether the helper runs, has its permissions and knows you. |
 | [`otto journal`](cli.md#otto-journal) | Setup and control | Reads | Nothing; lists agent sessions and what each one asked for. |
 | [`otto setup`](cli.md#otto-setup) | Setup and control | Housekeeping | Your agent's own configuration, to register Otto's MCP server or skill with it. |

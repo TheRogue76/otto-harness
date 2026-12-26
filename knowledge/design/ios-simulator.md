@@ -166,5 +166,19 @@ allows snapshot, find and screenshot on simulators but no actions, and
 `sim:` target rather than Device Hub, redacts pasteboard text to its
 length and keeps only the names of launch environment variables.
 
+# Sliders
+
+An iOS slider tells accessibility its place from 0 to 1, whatever range the
+app gives it (`Slider(in: 0...100)` at 50 reads `0.5`). Setting `AXValue`
+changes only what accessibility says: the app keeps its value and the two
+come apart. So `set` steps it with `AXIncrement` and `AXDecrement`, which the
+app hears, and gives each step up to 6 s, since the simulator's tree shows it
+late. The number to give is the one the listing shows, so `set
+#volume-slider 0.7` for 70 of 100.
+
+Everything inside a scroll view on a simulator offers its paging actions, so
+those don't tell what scrolls. Only a container with several elements in it
+counts as a list that may hold more.
+
 [^roadmap]: Roadmap, M8 decisions
 [^s7]: S7: reaching the iOS Simulator through its window

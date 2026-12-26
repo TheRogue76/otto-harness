@@ -6,38 +6,38 @@ vars:
   files: /tmp/macos-harness-controls
 setup:
   - shell: "case '${files}' in /tmp/macos-harness-*) rm -rf '${files}' && mkdir -p '${files}' && echo hello > '${files}/my letter.txt' && echo hi > '${files}/note.txt' && mkdir '${files}/inner' && echo other > '${files}/inner/note.txt';; *) exit 1;; esac"
-  - quit: { app: Harness Fixture, force: true }
-  - launch: { app: Harness Fixture, arguments: [--controls, "--panel-folder=${files}"] }
-  - wait: { id: size-popup }
+  - quit force
+  - launch arg=--controls arg="--panel-folder=${files}"
+  - wait #size-popup
 steps:
-  - press: { id: choose-file-button }
-  - wait: { id: OKButton, timeout: 45 }
+  - press #choose-file-button
+  - wait #OKButton within 45
   - shell: |
       PATH="$HOME/.local/bin:$PATH"
-      ! ${otto} choose-file '${files}/none.txt' -a "Harness Fixture" > '${files}/reply' 2>&1 && grep -q "There is no file" '${files}/reply' || exit 1
-      ${otto} choose-file '${files}/my letter.txt' -a "Harness Fixture" || exit 2
-  - expect: { id: chosen-value, value: "Chose my letter.txt" }
-  - press: { id: choose-window-button }
-  - wait: { id: OKButton, timeout: 45 }
-  - shell: PATH="$HOME/.local/bin:$PATH"; ${otto} choose-file '${files}/note.txt' -a "Harness Fixture"
-  - expect: { id: chosen-value, value: "Chose note.txt" }
-  - press: { id: choose-folder-button }
-  - wait: { id: OKButton, timeout: 45 }
+      ! ${otto} do -a "Harness Fixture" 'choose-file ${files}/none.txt' > '${files}/reply' 2>&1 && grep -q "There is no file" '${files}/reply'
+  - choose-file ${files}/my letter.txt
+  - expect #chosen-value "Chose my letter.txt"
+  - press #choose-window-button
+  - wait #OKButton within 45
+  - choose-file ${files}/note.txt
+  - expect #chosen-value "Chose note.txt"
+  - press #choose-folder-button
+  - wait #OKButton within 45
   - shell: |
       PATH="$HOME/.local/bin:$PATH"
-      ! ${otto} choose-file '${files}/note.txt' -a "Harness Fixture" > '${files}/reply' 2>&1 && grep -q "dimmed" '${files}/reply' || exit 1
-      ${otto} choose-file '${files}' -a "Harness Fixture" || exit 2
-  - expect: { id: chosen-value, value: "Chose macos-harness-controls" }
-  - press: { id: save-button }
-  - wait: { id: OKButton, timeout: 45 }
+      ! ${otto} do -a "Harness Fixture" 'choose-file ${files}/note.txt' > '${files}/reply' 2>&1 && grep -q "dimmed" '${files}/reply'
+  - choose-file ${files}
+  - expect #chosen-value "Chose macos-harness-controls"
+  - press #save-button
+  - wait #OKButton within 45
   - shell: |
       PATH="$HOME/.local/bin:$PATH"
-      ! ${otto} choose-file '${files}/my letter.txt' -a "Harness Fixture" > '${files}/reply' 2>&1 && grep -q "for saving" '${files}/reply'
-  - press: { id: CancelButton }
-  - expect: { id: chosen-value, value: Cancelled }
+      ! ${otto} do -a "Harness Fixture" 'choose-file ${files}/my letter.txt' > '${files}/reply' 2>&1 && grep -q "for saving" '${files}/reply'
+  - press #CancelButton
+  - expect #chosen-value "Cancelled"
   - shell: |
       PATH="$HOME/.local/bin:$PATH"
-      ! ${otto} choose-file '${files}/my letter.txt' -a "Harness Fixture" > '${files}/reply' 2>&1 && grep -q "no file dialog open" '${files}/reply'
+      ! ${otto} do -a "Harness Fixture" 'choose-file ${files}/my letter.txt' > '${files}/reply' 2>&1 && grep -q "no file dialog open" '${files}/reply'
 teardown:
-  - quit: Harness Fixture
+  - quit
   - shell: "case '${files}' in /tmp/macos-harness-*) rm -rf '${files}';; esac"

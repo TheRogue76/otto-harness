@@ -21,7 +21,7 @@ public enum TabsService {
         guard !found.isEmpty else {
             throw RPCError(
                 code: RPCErrorCode.notFound,
-                message: "\(app.name)'s window \(window.info.id) “\(window.info.title)” shows no tabs to accessibility; `find --role tab` searches it too."
+                message: "\(app.name)'s window \(window.info.id) “\(window.info.title)” shows no tabs to accessibility."
             )
         }
         let shaper = TreeShaper(space: window.space, maxNodes: 1, maxDepth: 0, ref: Snapshotter.registrar(for: app))

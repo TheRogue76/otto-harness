@@ -34,11 +34,11 @@ public enum Snapshotter {
         if shaped.omitted > 0 {
             notices.append(Notice(
                 kind: "truncated",
-                message: "\(shaped.omitted) elements left out by the limits; run snapshot with --root <ref> on a node marked \"+N more\", or raise --max-nodes."
+                message: "\(shaped.omitted) elements left out by the limits; look <el> lists inside one element."
             ))
         }
         if shaped.offscreen > 0 {
-            notices.append(Notice(kind: "offscreen", message: "\(shaped.offscreen) elements are scrolled or clipped out of view; `find` still searches them."))
+            notices.append(Notice(kind: "offscreen", message: "\(shaped.offscreen) elements are scrolled or clipped out of view; find still searches them."))
         }
         if let rows = TableText.rowsOutOfViewNotice(in: raw) { notices.append(rows) }
         return SnapshotMethod.Result(
@@ -84,7 +84,7 @@ public enum Snapshotter {
         if await SimulatorScreens.waitForContent(window, timeout: 5) { return nil }
         return Notice(
             kind: "simulatorLoading",
-            message: "The simulator's screen lists no elements yet; the app may still be launching, so try again in a few seconds or take a screenshot. If it stays empty, Device Hub has lost the simulator's elements, which happens when a simulator restarts while Device Hub is open; quitting Device Hub fixes it but shuts down its simulators, so ask the user first."
+            message: "The simulator's screen lists no elements yet; the app may still be launching, so try again in a few seconds or take a picture. If it stays empty, Device Hub has lost the simulator's elements, which happens when a simulator restarts while Device Hub is open; quitting Device Hub fixes it but shuts down its simulators, so ask the user first."
         )
     }
 
@@ -102,12 +102,12 @@ public enum Snapshotter {
         let running = NSRunningApplication(processIdentifier: owner).map { !$0.isTerminated } ?? false
         let same = previous.map { ($0.bundleIdentifier != nil && $0.bundleIdentifier == app.bundleIdentifier) || $0.name == app.name } ?? false
         if !running, same {
-            return "\(ref) was from \(app.name)'s previous run (pid \(owner)); take a new snapshot."
+            return "\(ref) was from \(app.name)'s previous run (pid \(owner)); look again."
         }
         let name = previous?.name ?? "pid \(owner)"
         return running
-            ? "\(ref) belongs to \(name) (pid \(owner)), not \(app.name); act on it there, or take a snapshot of \(app.name)."
-            : "\(ref) was from \(name) (pid \(owner)), which has quit; take a new snapshot."
+            ? "\(ref) belongs to \(name) (pid \(owner)), not \(app.name); act on it there, or look at \(app.name)."
+            : "\(ref) was from \(name) (pid \(owner)), which has quit; look again."
     }
 
     /// Resolves a ref from an earlier snapshot, checking the element still exists.

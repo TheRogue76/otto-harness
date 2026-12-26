@@ -260,13 +260,11 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
         #expect(Lines.reply(changedOnce) == #"e7 text "0" → "1""#)
     }
 
-    @Test func theHelpersAdviceTakesTheLinesWording() {
+    @Test func theHelpersAdviceIsGivenAsItIs() {
         let none = RPCError(code: RPCErrorCode.notFound, message: "Nothing matches “No Such Button”. \(SelectorAdvice.nothingMatches)")
         #expect(Lines.failure(of: none) == "Nothing matches “No Such Button”. look lists what is there.")
         let several = RPCError(code: RPCErrorCode.ambiguous, message: "2 elements match “Save”: e3; e9. \(SelectorAdvice.severalMatch)")
         #expect(Lines.failure(of: several) == "2 elements match “Save”: e3; e9. Use one of these refs.")
-        let other = RPCError(code: RPCErrorCode.failed, message: "The button refused the action. Try `find` first.")
-        #expect(Lines.failure(of: other) == "The button refused the action. Try find first.")
     }
 
     @Test func anActionsReply() {
@@ -462,7 +460,7 @@ private let editor = FocusMove(element: UINode(ref: "e122", role: "AXTextField",
     }
 
     @Test func aValuePutBackIsSaidInTheLastLine() {
-        let notice = Notice(kind: "valueReverted", message: "The element took the value, then held “off” again. `press` or `click` it to change it.")
+        let notice = Notice(kind: "valueReverted", message: "The element took the value, then held “off” again. press or click it to change it.")
         let later = LaterChanges(request: 1, notices: [notice], milliseconds: 300, done: true, effect: "noChange")
         #expect(Lines.later(later, reported: true)
             == "The element took the value, then held “off” again. press or click it to change it.")
@@ -481,17 +479,17 @@ private let editor = FocusMove(element: UINode(ref: "e122", role: "AXTextField",
         #expect(!Lines.reply(typed).contains("outside"))
     }
 
-    @Test func aListingsNotesTakeTheLinesWording() {
+    @Test func aListingsNotes() {
         let notices = [
-            Notice(kind: "offscreen", message: "12 elements are scrolled or clipped out of view; `find` still searches them."),
-            Notice(kind: "rowsOutOfView", message: "Tables show only their rows on screen; 30 more are scrolled out of view. `read` on a table gives its columns and every row, and `collect` with item row returns each row once."),
+            Notice(kind: "offscreen", message: "12 elements are scrolled or clipped out of view; find still searches them."),
+            Notice(kind: "rowsOutOfView", message: "Tables show only their rows on screen; 30 more are scrolled out of view. read <ref> on a table gives its columns and every row."),
             Notice(kind: "editing", message: "Long."),
             Notice(kind: "panel", message: "A panel is open."),
         ]
         #expect(Lines.listing(snapshot(text("e1", "x"), notices: notices)) == [
             #"e1 text "x""#,
             "(note: 12 elements are scrolled or clipped out of view; a label still finds them)",
-            "(note: Tables show only their rows on screen; 30 more are scrolled out of view. read <ref> on the table gives every row.)",
+            "(note: Tables show only their rows on screen; 30 more are scrolled out of view. read <ref> on a table gives its columns and every row.)",
             "(note: nothing else in the window took it: if it should show elsewhere, key tab or key return ends the editing)",
             "(note: A panel is open.)",
         ].joined(separator: " | "))
@@ -502,7 +500,7 @@ private let editor = FocusMove(element: UINode(ref: "e122", role: "AXTextField",
         #expect(Lines.failure(message: RefAdvice.unknown("a4", for: "Pixel 8", device: true)) == "Unknown ref a4: look again for the refs there are now.")
         #expect(Lines.failure(message: RefAdvice.stale("e12", of: "Text Editor")) == "e12 is from before the helper restarted: look again.")
         #expect(Lines.failure(message: RefAdvice.gone("e12", in: "Fixture")) == "e12 no longer exists: look again.")
-        let mention = "e12 is a button; take a new snapshot."
+        let mention = "e12 is a button; look again."
         #expect(Lines.failure(message: mention) == "e12 is a button; look again.")
         let wrapped = "Couldn't press: \(RefAdvice.gone("e12", in: "Fixture"))"
         #expect(Lines.failure(message: wrapped) == "Couldn't press: e12 no longer exists in Fixture; look again.")
@@ -844,13 +842,6 @@ private let targetsTaken = Lines.pointerTargets
             guard case .problem(let message) = Lines.parse(line) else { continue }
             #expect(message.range(of: #"\b[a-z]+[0-9]+\b"#, options: .regularExpression) == nil, "\(message)")
         }
-    }
-
-    @Test func adviceToRunTheAppsCommandIsDropped() {
-        #expect(Lines.failure(message: "No running app matches \"Harness Fixture\". Run `otto apps` to see what's running.") == #"No running app matches "Harness Fixture"."#)
-        #expect(Lines.failure(message: "No running app matches \"Notes\". Run `otto-dev apps` to see what's running. Then retry.") == #"No running app matches "Notes". Then retry."#)
-        #expect(Lines.failure(message: "No running app matches \"Nots\". Did you mean Notes?") == #"No running app matches "Nots". Did you mean Notes?"#)
-        #expect(Lines.failure(message: "Screen Recording is off. Run `otto permissions` to fix it.") == "Screen Recording is off. Run `otto permissions` to fix it.")
     }
 
     @Test func whatIsAddedFitsInTheLimit() {

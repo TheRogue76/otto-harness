@@ -7,11 +7,11 @@ final class LineSession {
     /// How long to wait for a running action's last line, for a bare `wait` and at the end.
     static let patience: TimeInterval = 10
 
-    let connection: HarnessConnection
-    let target: Target
-    private let write: (String) -> Void
-    /// Takes each picture with its reply line, and writes that line in place of the session.
-    private let give: (ScreenshotMethod.Result, String) -> Void
+    let connection: any HarnessCalling
+    /// The app and window the lines are for.
+    var target: Target
+    private let write: (AnswerPiece) -> Void
+    let options: Options
     /// What to add to the failure line for a helper's error; nil adds nothing.
     private let adding: (RPCError) -> String?
     /// The window the last listing showed.
@@ -22,8 +22,13 @@ final class LineSession {
     private var command: Lines.Command?
     /// How the pictures given lie on their windows.
     let record: PictureRecord
-    /// Whether the caller can be given pictures.
-    let offersPictures: Bool
+    /// The helper's last result for the line being handled.
+    private var result: (any Encodable)?
+    /// What the items of the last list read hold, in order, for the checks on them.
+    var lastItems: [String]?
+    /// What the last plain read gave, and whether it was of a page, for the checks on the items of a
+    /// list whose text it gave whole.
+    var lastRead: (result: ReadMethod.Result, isPage: Bool)?
     /// The request id of the action whose window may still be settling.
     private(set) var running: Int?
     /// Whether a change or a notice has been written for the running action.
@@ -47,25 +52,42 @@ final class LineSession {
     /// How many times running a line fails before its failure says so.
     static let repeatedFailures = 3
 
-    /// The longest edge of a picture from `see`, in pixels.
-    static let pictureSize = 768
+    /// What differs between the callers of lines: a server, a command and a flow.
+    struct Options {
+        /// Whether the caller can be given pictures; without them there is no `see`.
+        var offersPictures = true
+        /// The longest edge of a picture from `see`, in pixels.
+        var pictureSize = 768
+        /// Saves a picture and gives the file's path, for a caller that gets pictures as files.
+        var savePicture: ((ScreenshotMethod.Result) throws -> String)?
+        /// Whether a point is one of the window's own and not a pixel of its last picture.
+        var pointsAreWindows = false
+        /// Whether `build` answers when the build has ended, and not as soon as it has started.
+        var waitsForBuilds = false
+        /// The longest a list is scrolled for one line, in seconds: hosts of a server give up on a
+        /// call that takes longer.
+        var listPatience: Double = 45
+        /// Most characters the reply for a list holds, the rest coming with `more`.
+        var listLimit = Lines.readLimit
+        /// The folder that paths which aren't whole start from.
+        var directory = FileManager.default.currentDirectoryPath
+        /// The app a name stands for, for a caller that has names of its own; nil for any other name.
+        var namedApp: (String) -> String? = { _ in nil }
+    }
 
     /// A session on `connection` for the window `target` names, passing each line it writes to
-    /// `write`, but for the reply line of a picture from `see`, which goes with the picture to
-    /// `give`; without `offersPictures` there is no `see`. `record` holds how pictures lie on their
-    /// windows, for the points of later lines. A failure the helper gives has what `adding` returns
-    /// for it after it. No line starts once `isCancelled` says so.
+    /// `write`. `record` holds how pictures lie on their windows, for the points of later lines. A
+    /// failure the helper gives has what `adding` returns for it after it. No line starts once
+    /// `isCancelled` says so.
     init(
-        connection: HarnessConnection, target: Target, offersPictures: Bool = true, record: PictureRecord = PictureRecord(),
-        adding: @escaping (RPCError) -> String? = { _ in nil }, isCancelled: @escaping () -> Bool = { false }, give: @escaping (ScreenshotMethod.Result, String) -> Void,
-        write: @escaping (String) -> Void
+        connection: any HarnessCalling, target: Target, options: Options = Options(), record: PictureRecord = PictureRecord(),
+        adding: @escaping (RPCError) -> String? = { _ in nil }, isCancelled: @escaping () -> Bool = { false }, write: @escaping (AnswerPiece) -> Void
     ) {
         self.adding = adding
         self.isCancelled = isCancelled
         self.connection = connection
         self.target = target
-        self.give = give
-        self.offersPictures = offersPictures
+        self.options = options
         self.record = record
         self.write = write
         connection.keepsNotifications = true
@@ -124,17 +146,16 @@ final class LineSession {
         lineFailed = false
         handle(line)
         guard lineFailed else { return true }
-        for line in behind() where Lines.parse(line) != .blank {
-            write(Lines.line(.failure, Lines.notRun))
-        }
+        AnswerPiece.notRun(behind().filter { Lines.parse($0) != .blank }).forEach(write)
         return false
     }
 
     private func handle(_ line: String) {
         current = line.trimmingCharacters(in: .whitespacesAndNewlines)
-        switch Lines.parse(line, pictures: offersPictures) {
+        result = nil
+        switch Lines.parse(line, pictures: options.offersPictures) {
         case .blank: return
-        case .problem(let message): fail(message)
+        case .problem(let message): fail(message, of: LineProblem(message), isUnreadable: true)
         case .command(let command):
             self.command = command
             execute(command)
@@ -185,6 +206,7 @@ final class LineSession {
         case .readPage(let until, let max, let more):
             let params = ReadMethod.Params(target: target, page: true)
             more ? readOn(params, until: until, max: max, named: "page") : read(params, until: until, max: max, named: "page")
+        case .readEvery(let element, let until, let max, let more): readEvery(element, until: until, max: max, goingOn: more)
         case .waitFor(let wanted, let gone, let timeout):
             if case .ref = wanted { return expect(wanted, Expectation(gone: gone), timeout: timeout) }
             guard let result = send(WaitMethod.self, .init(target: target, element: wanted.selector, gone: gone, timeout: timeout), timeout: timeout + Self.margin) else { return }
@@ -196,6 +218,7 @@ final class LineSession {
                 succeed(reply.text)
             }
         case .expect(let element, let expectation, let timeout): expect(element, expectation, timeout: timeout)
+        case .expectItems(let expected): expectItems(expected)
         case .windows: windows()
         case .window(let action, let first, let second):
             act(WindowActionMethod.self, .init(
@@ -213,11 +236,12 @@ final class LineSession {
         case .quit(let force): quit(force: force)
         case .clipboard: clipboard()
         case .device(let line): device(line)
-        case .build(let line): succeed("started \(line.start(for: target))")
+        case .build(let line): build(line)
         case .buildStatus(let id): buildStatus(id)
         case .recordStart(let path, let seconds): startRecording(path, seconds: seconds)
         case .recordStop(let id): stopRecording(id)
-        case .help(let word): succeed(Lines.help(word, pictures: offersPictures))
+        case .recordFrames(let movie, let every, let folder): saveFrames(of: movie, every: every, in: folder)
+        case .help(let word): succeed(Lines.help(word, pictures: options.offersPictures))
         case .pressKey(let key):
             pressKey(key)
         case .waitUntilSettled: waitUntilStill()
@@ -253,17 +277,27 @@ final class LineSession {
 
     /// The point a pointer line sends for `place` and the window it is in: a point is a pixel of
     /// the last picture of the window `target` names, or of its app when it names none, and is sent
-    /// in that window's points. An element has no point. Nil when no picture is on record, after
-    /// refusing the line.
+    /// in that window's points. An element has no point. Nil, after refusing the line, when no
+    /// picture is on record, or when the window has another size now or is gone.
     private func aim(_ place: Lines.PointerTarget, in target: Target) -> (point: Point?, target: Target)? {
         guard let point = place.point else { return (nil, target) }
+        guard !options.pointsAreWindows else { return (point, target) }
         guard let taken = record.last(of: target) else {
-            let how = offersPictures ? "take one with see, then give the point as it is in the picture" : "find ocr <text> gives points, or name an element"
+            let how = options.offersPictures ? "take one with see, then give the point as it is in the picture" : "find ocr <text> gives points, or name an element"
             fail("\(point.x.short),\(point.y.short) is a pixel of a picture, and none of this window has been taken: \(how)")
             return nil
         }
-        let isDevice = target.simulatorDevice != nil || target.androidDevice != nil
-        return (taken.measure.windowPoint(point), isDevice ? target : Target(app: target.app, window: taken.window.id))
+        if target.simulatorDevice != nil || target.androidDevice != nil { return (taken.measure.windowPoint(point), target) }
+        guard let now = send(WindowsMethod.self, .init(app: target.app)) else { return nil }
+        guard let window = now.windows.first(where: { $0.id == taken.window }) else {
+            fail("the window of the picture \(point.x.short),\(point.y.short) is a pixel of is gone: take a new picture with see")
+            return nil
+        }
+        guard taken.fits(window) else {
+            fail("the window has another size than in the picture \(point.x.short),\(point.y.short) is a pixel of, so the point is somewhere else now: take a new picture with see")
+            return nil
+        }
+        return (taken.measure.windowPoint(point), Target(app: target.app, window: taken.window))
     }
 
     /// The ref of an element, for the requests that take only a ref: found by reading the element
@@ -287,10 +321,16 @@ final class LineSession {
             guard !lost, let found = self.ref(of: element) else { return }
             ref = found
         }
-        let params = ScreenshotMethod.Params(target: target, element: ref, maxSize: Self.pictureSize, labels: false, grid: nil, points: true)
+        let params = ScreenshotMethod.Params(target: target, element: ref, maxSize: options.pictureSize, labels: false, grid: nil, points: true)
         guard let result = send(ScreenshotMethod.self, params) else { return }
         record.keep(.init(result), of: result.window, asked: target.app, isWhole: result.crop == nil)
-        succeed(Lines.picture(result)) { self.give(result, $0) }
+        var path: String?
+        do {
+            path = try options.savePicture?(result)
+        } catch {
+            return fail(Lines.failure(message: "Couldn't save the picture: \((error as? LineProblem)?.message ?? error.localizedDescription)"), of: error)
+        }
+        succeed(Lines.picture(result) + (path.map { "; saved to \($0)" } ?? ""), picture: result, path: path)
     }
 
     /// Presses the element whose label is exactly `key`, or sends `key` when there is none; when
@@ -308,7 +348,7 @@ final class LineSession {
             return
         } catch {
             connection.takeQueuedNotifications().forEach(take)
-            fail(Lines.keyRefusal(key))
+            fail(Lines.keyRefusal(key), of: error)
             return
         }
         if found.matches.isEmpty {
@@ -335,7 +375,9 @@ final class LineSession {
     /// after writing why.
     func send<M: RPCMethod>(_ method: M.Type, _ params: M.Params, timeout: TimeInterval? = nil) -> M.Result? {
         switch attempt({ try connection.call(method, params, timeout: timeout) }) {
-        case .success(let result)?: return result
+        case .success(let result)?:
+            self.result = result
+            return result
         case .failure(let error)?: refuse(error)
         case nil: break
         }
@@ -363,7 +405,7 @@ final class LineSession {
 
     /// Writes the failure for an error of the helper's or of a line.
     func refuse(_ error: any Error) {
-        fail(Lines.failure(of: error, refLetters: refLetters, adding: (error as? RPCError).flatMap(adding)))
+        fail(Lines.failure(of: error, refLetters: refLetters, adding: (error as? RPCError).flatMap(adding)), of: error)
     }
 
     /// Writes the lines that have already arrived for the running action.
@@ -423,24 +465,28 @@ final class LineSession {
     private func take(_ notification: RPCNotification) {
         guard notification.method == LaterChanges.method, let running,
               let later = try? notification.params?.decode(as: LaterChanges.self), later.request == running else { return }
-        if let text = Lines.later(later, reported: reported, unconfirmed: unconfirmed) { write(Lines.line(.later, text)) }
+        if let text = Lines.later(later, reported: reported, unconfirmed: unconfirmed) {
+            write(AnswerPiece(text: Lines.line(.later, text), status: .later, result: later))
+        }
         if Lines.reports(later) { (reported, unconfirmed) = (true, false) }
         if later.done { self.running = nil }
     }
 
-    /// Writes the reply line, or passes it to `writing` to write.
-    func succeed(_ text: String, writing: ((String) -> Void)? = nil) {
-        (writing ?? write)(Lines.line(.reply, text))
+    /// Writes the reply line, with the helper's result it was made from, or `made` in its place, and
+    /// the picture that goes with it.
+    func succeed(_ text: String, made: (any Encodable)? = nil, picture: ScreenshotMethod.Result? = nil, path: String? = nil) {
+        write(AnswerPiece(text: Lines.line(.reply, text), status: .ran, line: current, result: made ?? result, picture: picture, path: path))
         failing = nil
     }
 
-    /// Writes the failure, saying so when the same line has failed `repeatedFailures` times
-    /// running.
-    func fail(_ text: String) {
+    /// Writes the failure `error` is, or one of the helper's kind when there is none, saying so when
+    /// the same line has failed `repeatedFailures` times running.
+    func fail(_ text: String, of error: (any Error)? = nil, isUnreadable: Bool = false) {
         let count = failing?.line == current ? (failing?.count ?? 0) + 1 : 1
         failing = (current, count)
         let note = count >= Self.repeatedFailures ? " This line has failed \(count) times; look, then try another way." : ""
-        write(Lines.line(.failure, text + note))
+        let error = error ?? RPCError(code: RPCErrorCode.failed, message: text)
+        write(.failure(text + note, of: current, error: error, isUnreadable: isUnreadable))
         lineFailed = true
     }
 
@@ -455,7 +501,7 @@ final class LineSession {
         var lost = Lines.failure(message: "Lost the connection to the helper: \(String(describing: error))")
         if case SocketError.timedOut = error { lost = "The helper didn't answer in time, and may still be busy with it." }
         let unsure = command.map { !$0.onlyReads } == true ? " The line may or may not have run; look before writing it again." : ""
-        write(Lines.line(.failure, lost + unsure))
+        write(.failure(lost + unsure, of: current, error: error))
         lostTo = error
     }
 }

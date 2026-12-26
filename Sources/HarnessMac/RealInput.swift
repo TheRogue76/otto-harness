@@ -319,7 +319,7 @@ final class RealInputSession {
         }
         try WindowService.requireAccessibility()
         guard CGPreflightPostEventAccess() else {
-            throw RPCError(code: RPCErrorCode.permissionMissing, message: "\(HarnessProduct.displayName) can't post input events; check Accessibility in `\(HarnessProduct.commandName) doctor`.")
+            throw RPCError(code: RPCErrorCode.permissionMissing, message: "\(HarnessProduct.displayName) can't post input events; ask the user to check Accessibility in `\(HarnessProduct.commandName) doctor`.")
         }
         try ScreenLock.check()
         if keyboard, Permissions.secureInputEnabled {
@@ -461,7 +461,7 @@ final class RealInputSession {
             guard WindowService.isDrawnFull(window.info) else {
                 throw RPCError(
                     code: RPCErrorCode.failed,
-                    message: "\(app.name)'s window is drawn smaller than its frame, as in Stage Manager's strip, and didn't come back to full size, so no real input was sent. `press` and clicks in the background reach it there; or click its thumbnail first."
+                    message: "\(app.name)'s window is drawn smaller than its frame, as in Stage Manager's strip, and didn't come back to full size, so no real input was sent. press and clicks in the background reach it there; or click its thumbnail first."
                 )
             }
         }
@@ -541,7 +541,7 @@ final class RealInputSession {
         let y = Int((point.y - window.frame.y).rounded())
         throw RPCError(
             code: RPCErrorCode.failed,
-            message: "(\(x), \(y)) in \(window.app.name)'s window is on another display, where macOS doesn't show that part of the window: with a separate Space for each display, a window shows only on the display holding most of it. Nothing was \(verb); move the window onto one display (`window move`) and try again."
+            message: "(\(x), \(y)) in \(window.app.name)'s window is on another display, where macOS doesn't show that part of the window: with a separate Space for each display, a window shows only on the display holding most of it. Nothing was \(verb); move the window onto one display (window move) and try again."
         )
     }
 
@@ -568,12 +568,12 @@ final class RealInputSession {
         }
         if hit.pid == destination.app.pid, hit.windowID == destination.id { return nil }
         if let source, hit.pid == source.app.pid, hit.windowID == source.id {
-            return "\(place) is covered by the window the drag starts in, so nothing was dragged; move the windows apart (`window move`) and try again."
+            return "\(place) is covered by the window the drag starts in, so nothing was dragged; move the windows apart (window move) and try again."
         }
         if hit.pid == destination.app.pid {
             return "\(place) is covered by another \(hit.appName) window (\(hit.windowID)), so nothing was dragged."
         }
-        return "\(place) is covered by \(hit.appName), so nothing was dragged; move the windows apart (`window move`) and try again."
+        return "\(place) is covered by \(hit.appName), so nothing was dragged; move the windows apart (window move) and try again."
     }
 
     /// The app window under a global point, ignoring the harness's own overlays; nil when there's none.

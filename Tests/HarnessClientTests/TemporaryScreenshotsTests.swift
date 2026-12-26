@@ -1,5 +1,5 @@
 import Foundation
-import HarnessClient
+@testable import HarnessClient
 import HarnessProtocol
 import Testing
 
@@ -42,6 +42,21 @@ struct TemporaryScreenshotsTests {
         #expect(file.deletingLastPathComponent().standardizedFileURL.path == folder.standardizedFileURL.path)
         #expect((try folder.resourceValues(forKeys: [.isDirectoryKey])).isDirectory == true)
         #expect(!FileManager.default.fileExists(atPath: file.path))
+    }
+
+    @Test func theFolderIsForTheUserAlone() throws {
+        let folder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("screenshot-own-\(UUID().uuidString)")
+        let link = folder.appendingPathExtension("link")
+        defer { for item in [folder, link] { try? FileManager.default.removeItem(at: item) } }
+        #expect(!TemporaryScreenshots.isOwn(folder))
+        try TemporaryScreenshots.prepare(folder)
+        #expect(try FileManager.default.attributesOfItem(atPath: folder.path)[.posixPermissions] as? NSNumber == 0o700)
+        #expect(TemporaryScreenshots.isOwn(folder))
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: folder)
+        #expect(!TemporaryScreenshots.isOwn(link))
+        guard getuid() != 0 else { return }
+        #expect(!TemporaryScreenshots.isOwn(URL(fileURLWithPath: "/usr")))
+        #expect(throws: LineProblem.self) { try TemporaryScreenshots.prepare(URL(fileURLWithPath: "/usr")) }
     }
 
     @Test func aNewFilePrunesTheFolder() throws {

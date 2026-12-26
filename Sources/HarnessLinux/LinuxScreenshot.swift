@@ -21,7 +21,7 @@ extension LinuxDesktop {
             let names = covers.prefix(3).map { "“\($0.title)”" }.joined(separator: ", ")
             notices.append(Notice(
                 kind: "covered",
-                message: "\(names) \(covers.count == 1 ? "covers" : "cover") part of the window, and \(compositor.name) can only capture the screen, so the screenshot shows \(covers.count == 1 ? "it" : "them"). Bring the window forward with `window activate` first if that matters."
+                message: "\(names) \(covers.count == 1 ? "covers" : "cover") part of the window, and \(compositor.name) can only capture the screen, so the picture shows \(covers.count == 1 ? "it" : "them"). Bring the window forward with window activate first if that matters."
             ))
         }
         let imaging = try ScreenImagingProvider.imaging()
@@ -50,14 +50,14 @@ extension LinuxDesktop {
                     grid = 100
                     notices.append(Notice(
                         kind: "gridFallback",
-                        message: "Nothing in the window has a label to draw, so a 100-point grid shows its coordinates instead; click by them with `pointer`."
+                        message: "Nothing in the window has a label to draw, so a 100-point grid shows its coordinates instead; click by them."
                     ))
                 } else if let bare = TreeShaper.unlabeledArea(shaped.root, targets: targets, width: place.frame.width, height: place.frame.height) {
                     grid = 100
                     let what = bare.role.hasPrefix("AX") ? String(bare.role.dropFirst(2)).lowercased() : bare.role
                     notices.append(Notice(
                         kind: "gridFallback",
-                        message: "Nothing is labeled in a large \(what) (\(bare.ref)), so a 100-point grid shows its coordinates; click there by them with `pointer`."
+                        message: "Nothing is labeled in a large \(what) (\(bare.ref)), so a 100-point grid shows its coordinates; click there by them."
                     ))
                 }
             }
