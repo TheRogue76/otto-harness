@@ -94,8 +94,6 @@ Some things differ from the Mac:
 - **File dialogs of GNOME and GTK 4** can be given only files in the folder they show or one
   above it; the error says how to type a path. GTK 3's and KDE's take any file.
 - **Lists in GTK 3 apps** may be read only in part once their window is scrolled far down.
-- **`go` and `open`** aren't supported yet and say so; `launch <url>` opens an address in the
-  browser.
 - **Dragging into another window** isn't supported yet.
 - **The stop shortcut** is bound through the desktop on GNOME and KDE. On Sway, bind
   `otto stop` yourself: `bindsym Ctrl+Alt+Mod4+period exec otto stop`.

@@ -53,8 +53,8 @@ read wait for the window to settle first, so no pauses are needed.
 - `click`, `scroll` and keys work in the background. `real` after the word uses the user's own
   mouse or keyboard, for an app that ignores the other: repeat with it only when nothing happened.
 - `menu extras > <name>` is an icon on the right of the menu bar.
-- `go <url>` loads a page in the tab that shows, `open <url>` in a new one, in the background, on a
-  Mac in Safari and Chrome; elsewhere `launch <url>`. When `go` says another tab shows than the one
+- `go <url>` loads a page in the tab that shows, `open <url>` in a new one, in the background, in
+  Safari and Chrome on a Mac and in Firefox and Chrome on Linux; elsewhere `launch <url>`. When `go` says another tab shows than the one
   you left, the user switched: `look`, or name yours with `in "<title>"`.
 - A slider takes the number the listing shows, 0 to 1 on an iOS simulator.
 

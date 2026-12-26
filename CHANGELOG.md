@@ -40,10 +40,11 @@ agents, settings and the journal carry over.
   to its end from its top. `close-tab` closes a tab. `expect` checks, `exactly "Delete"` can't
   mean "Delete All", and a call can end in a picture.
 - **Going to an address.** `go example.com` loads a page in the tab that shows, `go example.com in
-  "Orders"` in another, and `open example.com` in a new one, on the Mac in Safari and in Chrome
-  and the browsers made from its source. It happens in the background, without a permission of its
-  own and without taking the front, and the reply says which page loaded, where a redirect led, or
-  that it didn't load. When another tab shows than the one the agent left, `go` loads nothing and
+  "Orders"` in another, and `open example.com` in a new one: on the Mac in Safari and in Chrome
+  and the browsers made from its source, on Linux in Firefox and Chrome. It happens in the
+  background, without a permission of its own and without taking the front, but for `go` in Chrome
+  on Linux, which uses the real keyboard and brings the window forward. The reply says which page
+  loaded, where a redirect led, or that it didn't load. When another tab shows than the one the agent left, `go` loads nothing and
   names both. A page's dialog is told with its text and left open for you. Addresses with a
   password and `javascript:` ones are refused.
 - **Browsers.** `tabs` names the window's profile. Otto says when another tab shows than the one
@@ -96,6 +97,11 @@ On Linux:
 - In Chrome `press` failed on everything, and showing a tab closed it.
 - Real clicks, pictures of one element and labels were off by 10 to 40 points in browsers, GTK 3
   apps with a header bar, and Qt apps on GNOME.
+- Under Sway, real typing could lose letters or press Return by itself in Chrome when a text had
+  ten or more different characters.
+- The first look at a running Firefox showed no page.
+- `focus` on a field in a Firefox behind another window clicked with the real mouse and brought it
+  forward.
 - `minimize` right after another action stays minimized on Sway and KDE.
 - Lists are read from their top, elements scrolled out of view are found, and reads wait for the
   window as they do on the Mac.
