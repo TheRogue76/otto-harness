@@ -110,14 +110,3 @@ Some things differ from the Mac:
 
 Packages also install `otto.socket` and `otto.service` for systemd, so the first command
 starts the helper. Without them, `otto` starts the helper in its own session.
-
-## Coming from an earlier build
-
-Linux builds before 2.0 were called macOS Harness. A new helper takes over what an old one
-left: it moves the folders from `macos-harness` to `otto` and its Start at login entry to
-the new app ID. On KDE it replaces the old window script. On GNOME, `otto permissions
-grant` removes the old macOS Harness extension once Otto's runs.
-
-GNOME and KDE remember the stop shortcut per app, so allow it again when
-`otto permissions grant` asks. Screenshot and remote desktop answers carry over. Delete the
-old `macos-harness-helper` and `macos-harness-tower` programs from where you copied them.

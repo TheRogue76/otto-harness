@@ -140,8 +140,7 @@ helper down and servers and CI need no GTK.
   calls `Activate`.
 - **Start at login.** A switch in Settings on both platforms: an XDG
   autostart entry that runs the helper on Linux
-  (`~/.config/autostart/io.github.therogue76.Otto.desktop`, moved from
-  the `…MacosHarness` entry before 2.0 when the helper starts), and
+  (`~/.config/autostart/io.github.therogue76.Otto.desktop`), and
   `SMAppService.mainApp` on the Mac. Off by default; packages may turn it
   on.
 - **Setup window.** As the Mac's: a progress ring (`3/6`), "N more and

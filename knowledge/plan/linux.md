@@ -475,7 +475,7 @@ with `X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2` and an
 Done on 2026-11-05, except the Homebrew formula, which goes into the tap
 with step 8 of [Otto](/plan/otto.md). `scripts/package-linux.sh` builds the
 programs with the static Swift standard library and packs `otto-harness`:
-`/usr/bin/otto` (and a `macos-harness` link), `otto-helper` and
+`/usr/bin/otto` (and a `macos-harness` link until 3.0), `otto-helper` and
 `otto-tower` in `/usr/libexec/otto-harness`, the systemd user units, a
 hidden desktop entry with `X-KDE-DBUS-Restricted-Interfaces`, the GNOME
 extension, the icons and the skill. The tarball's `install.sh` puts the
@@ -491,7 +491,7 @@ It needed Android's XML reading without libxml2
 
 - Linux sections in the guides. Done on 2026-11-05: `docs/linux.md`
   (installing from a checkout until packages exist, what works and what
-  differs, where things are, and moving from builds before 2.0), linked
+  differs, where things are, and until 3.0 moving from builds before 2.0), linked
   from the README, the guides' index, Getting started and Known limitations.
 - Per-platform generated reference.
 - Skill wording.

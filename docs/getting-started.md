@@ -23,26 +23,6 @@ latest version is already installed when it isn't:
 brew update && brew upgrade --cask otto-harness
 ```
 
-### Coming from macOS Harness 1.x
-
-Otto is macOS Harness renamed. `brew update && brew trust therogue76/tap && brew upgrade
---cask macos-harness` moves you
-to the `otto-harness` cask (and `macos-harness@rc` to `otto-harness@rc`). Upgrading keeps
-what you set up:
-
-- The app is **Otto** now, and the same app to macOS, so its permissions, pairings and
-  Start at login carry over.
-- The command is `otto`. `macos-harness` stays as another name for it through 2.x, so
-  scripts and connected agents keep working.
-- The policy, the journal and the logs move from `~/.config/macos-harness` and
-  `~/Library/Logs/macos-harness` to `~/.config/otto` and `~/Library/Logs/otto` the first
-  time Otto starts.
-- `MACOS_HARNESS_*` variables are still read; the `OTTO_*` one wins when both are set.
-- Run `otto setup` once for each agent you connected (`otto setup claude`, and so on):
-  it replaces the `macos-harness` MCP server with `otto`, or pi's skill, and says so.
-  The MCP tools are then named `mcp__otto__*`, so change permission allowlists or
-  instructions that name `mcp__macos-harness__*`.
-
 ## Permissions
 
 ```bash

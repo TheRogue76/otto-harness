@@ -36,10 +36,6 @@ panel showing what it does.</sub>
 | Stop agents with | **⌃⌥⌘.** | **Ctrl+Alt+Super+.** |
 | Install | Homebrew cask | `.deb`, `.rpm`, tarball or Homebrew formula |
 
-Otto was called macOS Harness before 2.0: `brew update && brew trust therogue76/tap && brew
-upgrade --cask macos-harness` moves you to it.
-[What changes when you upgrade](docs/getting-started.md#coming-from-macos-harness-1x).
-
 ## Install
 
 ### macOS

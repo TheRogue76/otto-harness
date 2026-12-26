@@ -50,9 +50,9 @@ scripts/release.sh [--publish]            # notarized release; see the release p
 python3 scripts/gen_reference.py          # regenerate docs/reference, API map included, after changing commands or lines
 ```
 
-- The command is `otto` (`otto-dev` for the dev build) since 2.0;
-  `macos-harness` and `macos-harness-dev` still work as links to it
-  through 2.x.
+- The command is `otto` (`otto-dev` for the dev build). Nothing answers to
+  `macos-harness`, the name before 2.0, since 3.0; it stays in the Mac
+  app's bundle ID, the Swift targets and the names of the test areas.
 - `acceptance-m3.sh` moves the user's cursor and ends by stopping every
   agent (the stop hotkey check); the user resumes from the menu bar panel.
   Don't restart the helper to clear a stop: stops are saved, and restarting
