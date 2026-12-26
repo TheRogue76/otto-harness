@@ -1,5 +1,9 @@
 # Knowledge log
 
+## 2026-12-27
+
+* **Update**: [Talking to Otto](/design/talk.md): the loop with a model behind the bar, with the user's own Claude Code or a model at an address: the form of its answers, what it is shown again and when, and where a key may go; [Otto for people](/plan/otto-for-people.md): step 3 is done.
+
 ## 2026-12-26
 
 * **Update**: [Talking to Otto](/design/talk.md): why the microphone starts first, and which words before a request are skipped, beside what Freefall and Opensky do.

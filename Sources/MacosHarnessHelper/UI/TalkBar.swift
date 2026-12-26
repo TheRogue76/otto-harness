@@ -27,6 +27,8 @@ private final class TalkPanel: NSPanel {
 final class TalkBarController {
     private let settings: HelperSettings
     private let model: TalkModel
+    private let session: TalkSession
+    private let queue = DispatchQueue(label: "otto.talk", qos: .userInitiated)
     private let panel: TalkPanel
     private let hosting: NSHostingView<TalkBarView>
     private var shortcut: Hotkey?
@@ -43,7 +45,8 @@ final class TalkBarController {
     init(settings: HelperSettings, socketPath: String, variant: HarnessVariant) {
         self.settings = settings
         let session = TalkSession(socketPath: socketPath, variant: variant)
-        let queue = DispatchQueue(label: "otto.talk", qos: .userInitiated)
+        self.session = session
+        let queue = queue
         model = TalkModel { request, app, isCancelled in
             await withCheckedContinuation { continuation in
                 queue.async { continuation.resume(returning: session.run(request, app: app, isCancelled: isCancelled)) }
@@ -61,7 +64,46 @@ final class TalkBarController {
         panel.title = "Ask \(HarnessProduct.displayName)"
         panel.onCancel = { [weak self] in self?.close() }
         watchSettings()
+        watchThinker()
         watchPhase()
+    }
+
+    private func watchThinker() {
+        withObservationTracking {
+            _ = (settings.talkBar, settings.talkThinker, settings.talkModel)
+            chooseThinker()
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.watchThinker() }
+        }
+    }
+
+    /// Sets up what the user picked to work out the requests Otto doesn't know.
+    private func chooseThinker() {
+        guard settings.talkBar, let thinker = Self.thinker(for: settings) else {
+            session.use(nil)
+            model.thinking = nil
+            return
+        }
+        session.use(thinker)
+        let (session, queue) = (session, queue)
+        model.thinking = (thinker.name, { request, app, step, isCancelled in
+            await withCheckedContinuation { continuation in
+                queue.async { continuation.resume(returning: session.think(request, app: app, step: step, isCancelled: isCancelled)) }
+            }
+        }, { session.cancelThinking() })
+    }
+
+    /// The thinker the settings ask for; nil for none, or for one that isn't there or isn't set up.
+    private static func thinker(for settings: HelperSettings) -> (any Thinker)? {
+        switch settings.talkThinker {
+        case .none: return nil
+        case .claudeCode:
+            let folder = URL(fileURLWithPath: HarnessPaths.homeDirectory).appendingPathComponent("Library/Application Support/otto/talk", isDirectory: true)
+            return CodingAgentThinker.find().map { CodingAgentThinker(program: $0, model: "haiku", directory: folder) }
+        case .model:
+            let (address, name) = settings.talkModel
+            return try? ModelThinker(address: address, key: KeyStore.key(for: address), model: name)
+        }
     }
 
     /// Stops the request that is running.
@@ -165,6 +207,8 @@ final class TalkBarController {
         model.open(app: isOwn ? nil : front.map { String($0.processIdentifier) }, named: isOwn ? nil : front?.localizedName)
         layout()
         panel.makeKeyAndOrderFront(nil)
+        let session = session
+        DispatchQueue.global(qos: .userInitiated).async { session.prepare() }
     }
 
     private func close() {
@@ -195,14 +239,17 @@ final class TalkBarController {
         layout()
         switch model.phase {
         case .waiting, .listening: break
-        case .working:
+        case .working, .thinking:
+            guard panel.isKeyWindow else { return }
             panel.orderOut(nil)
             panel.orderFrontRegardless()
         case .failed, .unknown: panel.makeKeyAndOrderFront(nil)
-        case .done:
+        case .done, .answered:
+            var lingers = Self.lingers
+            if case .answered(let said) = model.phase { lingers += .milliseconds(60 * said.count) }
             closing?.cancel()
             closing = Task { [weak self] in
-                try? await Task.sleep(for: Self.lingers)
+                try? await Task.sleep(for: lingers)
                 if !Task.isCancelled { self?.panel.orderOut(nil) }
             }
         }
@@ -244,12 +291,25 @@ struct TalkBarView: View {
                     ProgressView().controlSize(.small).tint(Self.text).environment(\.colorScheme, .dark)
                     Text(lines.joined(separator: ", ")).lineLimit(1).truncationMode(.middle)
                     Spacer(minLength: 8)
-                    Button(action: model.stop) {
-                        RoundedRectangle(cornerRadius: 2).fill(Self.surface).frame(width: 9, height: 9)
-                            .frame(width: 26, height: 26).background(Circle().fill(Self.text))
-                    }
-                    .buttonStyle(.plain).accessibilityLabel("Stop")
+                    stopButton
                 }
+            case .thinking(let name, let lines):
+                HStack(spacing: 10) {
+                    Circle().fill(Theme.accent).frame(width: 9, height: 9)
+                    Text(name).fontWeight(.semibold).lineLimit(1)
+                    Spacer(minLength: 8)
+                    stopButton
+                }
+                ForEach(Array(lines.suffix(4).enumerated()), id: \.offset) { _, line in
+                    Text(line).font(.system(size: 13)).foregroundStyle(Self.quiet).lineLimit(1).truncationMode(.middle)
+                }
+            case .answered(let said):
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Image(systemName: "checkmark").foregroundStyle(Self.good).accessibilityLabel("Done")
+                    Text(said.isEmpty ? "Done" : said).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                }
+                .frame(minHeight: 26)
             case .done(let lines, let seconds):
                 HStack(spacing: 10) {
                     Image(systemName: "checkmark").foregroundStyle(Self.good).accessibilityLabel("Done")
@@ -273,8 +333,20 @@ struct TalkBarView: View {
         .padding(.vertical, 8)
         .frame(width: 380)
         .background(RoundedRectangle(cornerRadius: 21, style: .continuous).fill(Self.surface))
-        .overlay(RoundedRectangle(cornerRadius: 21, style: .continuous).strokeBorder(Color.white.opacity(0.2)))
+        .overlay(RoundedRectangle(cornerRadius: 21, style: .continuous).strokeBorder(isThinking ? Theme.accent : Color.white.opacity(0.2)))
         .fixedSize()
+    }
+
+    private var stopButton: some View {
+        Button(action: model.stop) {
+            RoundedRectangle(cornerRadius: 2).fill(Self.surface).frame(width: 9, height: 9)
+                .frame(width: 26, height: 26).background(Circle().fill(Self.text))
+        }
+        .buttonStyle(.plain).accessibilityLabel("Stop")
+    }
+
+    private var isThinking: Bool {
+        if case .thinking = model.phase { true } else { false }
     }
 
     private var field: some View {

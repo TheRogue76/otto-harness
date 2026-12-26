@@ -49,6 +49,9 @@ Each of these is the owner's.[^owner]
   own key, a model on their own computer or server, or nothing, in
   which case only the requests Otto knows run.
 
+- **The coding agent is the user's own program**, which Otto starts as the
+  user would. That is how Claude Code is used.
+
 ## The app
 
 - **Otto gets a real app window**, beyond the menu bar item, with the
@@ -91,7 +94,8 @@ The comparison is in [voice agents compared](/research/voice-agents-compared.md)
    matcher as a command, `otto ask`, which needs no microphone (done); the
    bar and its shortcut, for typing (done); the speech (done, on macOS 26
    and later).
-3. The model loop and its kinds of thinking.
+3. The model loop and its kinds of thinking (done for Claude Code and for
+   a model at an address).
 4. The app window and the setup.
 5. The options: hidden passwords in pictures, dry run, the pointing
    line, the update notice, rules by kind of action.
@@ -106,7 +110,6 @@ The design as it stands is in [talking to Otto](/design/talk.md).
 - The names of the lines for a dry run and for pointing. The command for a
   plain request is `ask`.
 - Which version carries it.
-- Whether each coding agent's terms allow being run this way.
 
 [^owner]: The owner's decisions, 26 December 2026
 [^canvas]: The design canvas

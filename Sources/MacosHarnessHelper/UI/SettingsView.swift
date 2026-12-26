@@ -1,3 +1,4 @@
+import HarnessClient
 import HarnessCore
 import HarnessHelperCore
 import HarnessMac
@@ -53,6 +54,8 @@ struct SettingsView: View {
                         .disabled(!settings.talkBar)
                         .opacity(settings.talkBar ? 1 : 0.5)
                 }
+                rowDivider
+                ThinkerRow(settings: settings).disabled(!settings.talkBar).opacity(settings.talkBar ? 1 : 0.5)
             }
             .onChange(of: settings.talkVoice) { _, on in
                 guard on else { return }
@@ -230,5 +233,72 @@ private struct PairedAgentRow: View {
         let parts = agent.key.split(separator: "|", omittingEmptySubsequences: false)
         guard parts.count >= 3 else { return allowed }
         return parts[1] == "unsigned" ? "\(allowed) · not signed" : "\(allowed) · team \(parts[1])"
+    }
+}
+
+/// What works out the requests Otto doesn't know, and where the window's text goes with each.
+private struct ThinkerRow: View {
+    @Bindable var settings: HelperSettings
+    @State private var address = ""
+    @State private var name = ""
+    @State private var key = ""
+    @State private var problem: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                Text("For other requests").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.textPrimary)
+                Spacer(minLength: 8)
+                Picker("For other requests", selection: $settings.talkThinker) {
+                    Text("Nothing").tag(TalkThinkerKind.none)
+                    Text("Claude Code").tag(TalkThinkerKind.claudeCode)
+                    Text("A model").tag(TalkThinkerKind.model)
+                }
+                .labelsHidden().fixedSize().controlSize(.small)
+            }
+            Text(detail).font(.system(size: 12)).foregroundStyle(Theme.textMuted).fixedSize(horizontal: false, vertical: true)
+            if settings.talkThinker == .model { fields }
+        }
+        .padding(12)
+        .onAppear { (address, name) = settings.talkModel }
+    }
+
+    private var detail: String {
+        switch settings.talkThinker {
+        case .none: "Only the requests \(HarnessProduct.displayName) knows are done."
+        case .claudeCode where CodingAgentThinker.find() == nil: "Claude Code isn't on this Mac. Install it and sign in, then pick it again."
+        case .claudeCode: "Your own Claude Code, signed in as you are. It gets the request and the text of the window, and writes the steps."
+        case .model: "A company's model with your key, or a server of your own. It gets the request and the text of the window, and writes the steps."
+        }
+    }
+
+    private var fields: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            TextField("Address", text: $address, prompt: Text("https://api.anthropic.com/v1"))
+            TextField("Model", text: $name, prompt: Text("Model"))
+            SecureField("Key", text: $key, prompt: Text("Key, kept in your keychain"))
+            HStack {
+                Text(problem ?? "").font(.system(size: 12)).foregroundStyle(Theme.accentText).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                Button("Save", action: save).buttonStyle(.tower(.outline))
+            }
+        }
+        .textFieldStyle(.roundedBorder).font(.system(size: 12))
+    }
+
+    /// Keeps the address, the model and a key that was typed, unless the address can't be used.
+    private func save() {
+        do {
+            _ = try ModelThinker(address: address, key: key, model: name)
+            if !key.isEmpty, !KeyStore.keep(key, for: address) {
+                problem = "The key couldn't be kept in the keychain."
+                return
+            }
+            key = ""
+            settings.talkModel = (address, name)
+            problem = "Saved."
+        } catch {
+            problem = error.localizedDescription
+        }
     }
 }

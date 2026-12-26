@@ -1,0 +1,167 @@
+import Foundation
+@testable import HarnessClient
+import HarnessProtocol
+import Synchronization
+import Testing
+
+/// Answers with what it was given to say, a few letters at a time, and keeps what it was asked.
+private final class ScriptedThinker: Thinker {
+    let name = "Scripted"
+    private let state: Mutex<(answers: [String], asked: [String])>
+    var asked: [String] { state.withLock { $0.asked } }
+
+    init(_ answers: [String]) { state = Mutex((answers, [])) }
+
+    func prepare() {}
+    func cancel() {}
+    func ask(_ message: String, startsAnew: Bool, hear: (String) throws -> Void) throws {
+        let answer = state.withLock { state in
+            state.asked.append(message)
+            return state.answers.isEmpty ? "done" : state.answers.removeFirst()
+        }
+        for start in stride(from: 0, to: answer.count, by: 5) {
+            let from = answer.index(answer.startIndex, offsetBy: start)
+            try hear(String(answer[from..<(answer.index(from, offsetBy: 5, limitedBy: answer.endIndex) ?? answer.endIndex)]))
+        }
+    }
+}
+
+/// A window with a counter, a field and a sheet, as far as the loop sees one.
+private final class Window {
+    var ran: [String] = []
+    var sheet = false
+    var count = 0
+    var name = ""
+
+    func run(_ lines: [String], _ app: String) -> [AnswerPiece] {
+        lines.map { line in
+            if line == "look" {
+                return .reply(#"w1 window "Test" | w2 text "\#(count)" #count | w3 button "Increment" | w4 textfield "Name" = "\#(name)" | w5 button "Show Sheet""# + (sheet ? #" | w6 sheet | w7 button "Done""# : ""), to: line)
+            }
+            ran.append("\(app): \(line)")
+            switch line {
+            case "press w3", #"press "Increment""#: count += 1
+            case "press w5", #"press "Show Sheet""#:
+                sheet = true
+                return .reply(#"+ w6 sheet; + w7 button "Done""#, to: line)
+            case "press w7", #"press "Done""#: sheet = false
+            case let line where line.hasPrefix("set "): name = line.split(separator: " ").last.map { Lines.unquoted(String($0)) } ?? ""
+            case "launch": break
+            default: return .failure("Nothing matches that.", of: line, error: LineProblem("Nothing matches that."))
+            }
+            return .reply("done", to: line)
+        }
+    }
+
+    func work(_ request: String, _ thinker: any Thinker, steps: (String) -> Void = { _ in }) throws -> TalkSession.Outcome {
+        try withoutActuallyEscaping(steps) { steps in
+            try ThinkingLoop(run: run, isCancelled: { false }, step: steps).work(request, app: "42", with: thinker)
+        }
+    }
+}
+
+@Suite struct ThinkingLoopTests {
+    @Test func theLinesOfAnAnswerRunInOrder() throws {
+        let (window, thinker) = (Window(), ScriptedThinker(["press w3\npress w3\ndone"]))
+        var steps: [String] = []
+        #expect(try window.work("press it twice", thinker) { steps.append($0) } == .init(succeeded: true, reply: ""))
+        #expect(window.ran == ["42: press w3", "42: press w3"])
+        #expect(steps == ["press w3", "press w3"])
+        #expect(thinker.asked.count == 1)
+        #expect(thinker.asked[0].hasPrefix("Request: press it twice\nWindow of the app in front: w1 window"))
+    }
+
+    @Test func doneWithSomethingNewOpenIsLookedAtOnce() throws {
+        let (window, thinker) = (Window(), ScriptedThinker(["press \"Show Sheet\"\ndone", "press \"Done\"\ndone"]))
+        #expect(try window.work("open the sheet and close it", thinker).succeeded)
+        #expect(!window.sheet)
+        #expect(thinker.asked[1].contains("w6 sheet"))
+        let (other, stays) = (Window(), ScriptedThinker(["press w5\ndone", "done"]))
+        #expect(try other.work("open the sheet", stays).succeeded)
+        #expect(other.sheet)
+        #expect(stays.asked.count == 2)
+    }
+
+    @Test func afterAFailureTheRestIsLeftAndTheWindowShownAgain() throws {
+        let (window, thinker) = (Window(), ScriptedThinker(["press \"Nope\"\npress w3\ndone", "press w3\ndone"]))
+        #expect(try window.work("add one", thinker).succeeded)
+        #expect(window.count == 1)
+        #expect(thinker.asked[1].contains("press \"Nope\" -> ! Nothing matches that."))
+    }
+
+    @Test func aSentenceAmongTheLinesIsSkipped() throws {
+        let (window, thinker) = (Window(), ScriptedThinker(["OBSERVATION: it shows 0.\npress w3\ndone"]))
+        #expect(try window.work("add one", thinker).succeeded)
+        #expect(window.count == 1)
+        #expect(thinker.asked.count == 1)
+    }
+
+    @Test func whatIsSaidIsTheReply() throws {
+        #expect(try Window().work("what is the count?", ScriptedThinker(["say \"It is 0.\"\ndone"])) == .init(succeeded: true, reply: "It is 0."))
+        #expect(try Window().work("what is the count?", ScriptedThinker(["say It is 0."])) == .init(succeeded: true, reply: "It is 0."))
+    }
+
+    @Test func linesCanGoToAnotherApp() throws {
+        let window = Window()
+        #expect(try window.work("add one in Notes", ScriptedThinker(["app Notes\npress w3\ndone"])).succeeded)
+        #expect(window.ran == ["Notes: launch", "Notes: press w3"])
+    }
+
+    @Test func itGivesUpAfterTooManyTurns() throws {
+        let thinker = ScriptedThinker(Array(repeating: "press \"Nope\"", count: 20))
+        #expect(try Window().work("add one", thinker) == .init(succeeded: false, reply: "press \"Nope\" -> ! Nothing matches that."))
+        #expect(thinker.asked.count == ThinkingLoop.mostTurns)
+    }
+
+    @Test func marksAroundALineAreTakenOff() {
+        #expect(ThinkingLoop.cleaned("= press w3") == "press w3")
+        #expect(ThinkingLoop.cleaned("- `press w3`") == "press w3")
+        #expect(ThinkingLoop.cleaned("```") == "")
+        #expect(ThinkingLoop.cleaned("press #17", listing: #"w1 window "Test" | w17 button "Show""#) == "press w17")
+        #expect(ThinkingLoop.cleaned("set #17 on", listing: "w1 window | w17 switch off") == "set w17 on")
+        #expect(ThinkingLoop.cleaned("press #17", listing: #"w1 window | w3 button #17"#) == "press #17")
+        #expect(ThinkingLoop.cleaned("press #save", listing: "w1 window") == "press #save")
+    }
+
+    @Test func aModelsKeyGoesOnlyWhereItIsSafe() throws {
+        for near in ["localhost", "127.0.0.1", "192.168.1.20", "10.0.0.2", "172.16.0.1", "studio.local"] { #expect(ModelThinker.isNear(near), "\(near)") }
+        for far in ["api.openai.com", "172.32.0.1", "8.8.8.8", "127.0.0.1.example.com", "local"] { #expect(!ModelThinker.isNear(far), "\(far)") }
+        #expect(throws: ThinkerProblem.self) { try ModelThinker(address: "http://api.example.com/v1", key: "k", model: "m") }
+        #expect(throws: ThinkerProblem.self) { try ModelThinker(address: "https://api.example.com/v1", key: "k", model: "") }
+        let claude = try ModelThinker(address: "https://api.anthropic.com/v1", key: "k", model: "m").request([])
+        #expect(claude.url?.absoluteString == "https://api.anthropic.com/v1/messages")
+        #expect(claude.value(forHTTPHeaderField: "x-api-key") == "k")
+        let other = try ModelThinker(address: "api.example.com/v1", key: "k", model: "m").request([])
+        #expect(other.url?.absoluteString == "https://api.example.com/v1/chat/completions")
+        #expect(other.value(forHTTPHeaderField: "Authorization") == "Bearer k")
+    }
+
+    @Test func claudeCodeGetsNothingButTheLines() {
+        let arguments = CodingAgentThinker.arguments(model: "haiku")
+        for (option, value) in [("--tools", ""), ("--setting-sources", "")] {
+            #expect(arguments.firstIndex(of: option).map { arguments[$0 + 1] } == value)
+        }
+        #expect(arguments.contains("--strict-mcp-config"))
+    }
+
+    /// Works out four requests in the made-up window with the model `OTTO_TEST_MODEL` names at
+    /// `OTTO_TEST_MODEL_ADDRESS`, with the key in `OTTO_TEST_MODEL_KEY`; skipped without them.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["OTTO_TEST_MODEL_ADDRESS"] != nil))
+    func aRealModelWorksItOut() throws {
+        let given = ProcessInfo.processInfo.environment
+        let model = try ModelThinker(address: given["OTTO_TEST_MODEL_ADDRESS"] ?? "", key: given["OTTO_TEST_MODEL_KEY"] ?? "", model: given["OTTO_TEST_MODEL"] ?? "")
+        model.prepare()
+        let window = Window()
+        let clock = ContinuousClock()
+        for (request, isRight) in [
+            ("So, some press the increment button twice", { window.count == 2 }), ("could you put Grace in as the name", { window.name == "Grace" }),
+            ("open the sheet, then close it again", { !window.sheet }), ("what does the counter say", { true }),
+        ] as [(String, () -> Bool)] {
+            var outcome: TalkSession.Outcome?
+            window.ran = []
+            let took = try clock.measure { outcome = try window.work(request, model) }
+            print("\(request) | \(took) | \(window.ran) | \(outcome?.reply ?? "")")
+            #expect(outcome?.succeeded == true && isRight(), "\(request)")
+        }
+    }
+}
