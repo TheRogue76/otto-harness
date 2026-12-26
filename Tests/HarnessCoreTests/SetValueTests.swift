@@ -37,9 +37,39 @@ struct SetValueTests {
         #expect(SetValue.outcome(asked: "", before: "Ada", now: "") == .took)
     }
 
-    @Test func anotherValueWasRewrittenAndNoneIsUnread() {
-        #expect(SetValue.outcome(asked: "12345", before: "", now: "123-45") == .rewritten("123-45"))
-        #expect(SetValue.outcome(asked: "99", before: "3", now: "10") == .rewritten("10"))
+    @Test func theSameContentWrittenAnotherWayWasReformatted() {
+        let pairs = [
+            ("12345", "123-45"), ("1234.5", "1,234.50"), ("ada", "Ada"), ("1234.5", "$1,234.50"), ("0.8", "0,8"), ("1234", "1,234"),
+            ("1234", "1 234"), ("1234", "12:34"), ("1,234.50", "1234.5"), ("-5", "\u{2212}5.00"), ("one two", "one-two"),
+        ]
+        for (asked, now) in pairs {
+            #expect(SetValue.outcome(asked: asked, before: "x", now: now) == .reformatted(now), "\(asked) → \(now)")
+        }
+        #expect(SetValue.outcome(asked: "12345", before: "123-45", now: "123-45") == .reformatted("123-45"))
+        #expect(SetValue.outcome(asked: "ada", before: "Ada", now: "Ada") == .refused("Ada"))
+    }
+
+    @Test func aValueThatCannotBeRelatedToWhatWasAskedChanged() {
+        let pairs = [
+            ("0.80", "0"), ("150", "100"), ("2026-12-26", "26 December 2026"), ("1234", "12,34"), ("1234", "12.34"), ("1.5", "15"),
+            ("-5", "5"), ("007", "7"), ("12.345", "12,345"), ("5", "5 kg"), ("0.80", "0:80"), ("---", "***"),
+        ]
+        for (asked, now) in pairs {
+            #expect(SetValue.outcome(asked: asked, before: "x", now: now) == .changed(now), "\(asked) → \(now)")
+        }
+    }
+
+    @Test func performedSaysWhatTheElementHoldsButNeverAPassword() {
+        #expect(SetValue.performed(name: "x", value: "ada", isSecure: false, outcome: .took) == "set x to “ada”")
+        #expect(SetValue.performed(name: "x", value: "ada", isSecure: false, outcome: .reformatted("Ada")) == "set x to “ada”; it now holds “Ada”")
+        #expect(SetValue.performed(name: "x", value: "0.80", isSecure: false, outcome: .changed("0")) == "set x to “0.80”; it now holds “0”")
+        #expect(SetValue.performed(name: "x", value: "hunter2", isSecure: true) == "set x")
+        #expect(TypedText.performed("hunter2", into: "x", isSecure: true) == "typed into x")
+        #expect(TypedText.performed("hunter2", pasted: true, into: "x", isSecure: true) == "pasted into x")
+        #expect(TypedText.performed("hello", into: "x", isSecure: false) == "typed “hello” into x")
+    }
+
+    @Test func aValueThatCannotBeReadIsUnread() {
         #expect(SetValue.outcome(asked: "x", before: nil, now: nil) == .unread)
         #expect(SetValue.outcome(asked: "x", before: "y", now: nil) == .unread)
     }
@@ -49,6 +79,7 @@ struct SetValueTests {
         #expect(popup.code == RPCErrorCode.failed)
         #expect(popup.message == "popupbutton “Size” (k3) didn't take the value. `press` it and choose from its menu. It now holds “Small”.")
         #expect(SetValue.failure(name: "x", role: "AXCheckBox", held: "0").message.hasSuffix("It now holds “off”."))
+        #expect(SetValue.failure(name: "x", role: "AXCheckBox", held: "0").message.contains("`press` or `click` it to change it."))
         #expect(SetValue.failure(name: "x", role: "AXTextField", held: "").message.hasSuffix("It now holds nothing."))
         #expect(SetValue.failure(name: "x", role: "AXTextField", held: String(repeating: "a", count: 90)).message.contains("a…”"))
     }
@@ -84,10 +115,31 @@ struct VerifiedEffectTests {
         var result = ActionResult(app: app, window: nil, element: nil, performed: "set", via: "AX")
         ActionEffect.judge(&result, step: .element(.setValue), checked: true)
         #expect(result.effect == "noChange")
-        ActionEffect.judge(&result, step: .element(.setValue), checked: true, verified: true)
-        #expect(result.effect == "confirmed" && result.suggestion == nil)
-        ActionEffect.judge(&result, step: .element(.setValue), checked: false, verified: true)
-        #expect(result.effect == "confirmed")
+        for outcome in [SetValue.Outcome.took, .reformatted("1")] {
+            for checked in [true, false] {
+                ActionEffect.judge(&result, step: .element(.setValue), checked: checked, outcome: outcome)
+                #expect(result.effect == "confirmed" && result.suggestion == nil)
+            }
+        }
+        ActionEffect.judge(&result, step: .element(.setValue), checked: true, outcome: .unread)
+        #expect(result.effect == "noChange")
+    }
+
+    @Test func aChangedValueIsNeverConfirmed() {
+        var result = ActionResult(app: app, window: nil, element: nil, performed: "set", via: "AX")
+        result.changes = [UIChange(kind: "changed", node: UINode(ref: "k1", role: "AXTextField", value: "0"))]
+        ActionEffect.judge(&result, step: .element(.setValue), checked: true, outcome: .changed("0"))
+        #expect(result.effect == "unverifiable")
+        #expect(result.suggestion?.contains("what was meant") == true)
+    }
+
+    @Test func aValueTheAppPutBackIsNoChange() {
+        var result = ActionResult(app: app, window: nil, element: nil, performed: "set", via: "AX", notices: [SetValue.reverted(to: "7")])
+        ActionEffect.judge(&result, step: .element(.setValue), checked: true, outcome: .refused("7"))
+        #expect(result.effect == "noChange")
+        #expect(result.suggestion?.hasPrefix("The app put its own value back.") == true)
+        #expect(result.notices[0].message == "The element took the value, then held “7” again.")
+        #expect(SetValue.reverted(to: "").message == "The element took the value, then was empty again.")
     }
 
     @Test func windowActionsAreJudgedByTheWindowAfterwards() {

@@ -6,8 +6,10 @@ package enum SetValue {
     package enum Outcome: Equatable {
         /// It holds what was asked.
         case took
-        /// It holds something else than before and than what was asked.
-        case rewritten(String)
+        /// It holds what was asked, written another way: `123-45` for `12345`.
+        case reformatted(String)
+        /// It holds something else that can't be told to be what was asked.
+        case changed(String)
         /// It holds what it held before, or was emptied, instead of what was asked.
         case refused(String)
         /// Its value can't be read.
@@ -18,9 +20,42 @@ package enum SetValue {
     package static func outcome(asked: String, before: String?, now: String?) -> Outcome {
         guard let now else { return .unread }
         if matches(now, asked) { return .took }
-        if now == before || trimmed(now).isEmpty { return .refused(now) }
-        return .rewritten(now)
+        if trimmed(now).isEmpty { return .refused(now) }
+        if now == before { return isSameContent(now, asked, ignoringCase: false) ? .reformatted(now) : .refused(now) }
+        return isSameContent(now, asked) ? .reformatted(now) : .changed(now)
     }
+
+    /// Whether `held` is provably `asked` written another way: the same number, or the same text
+    /// but for whitespace, punctuation and, with `ignoringCase`, case. A number with a sign or
+    /// decimals is only the same as a number.
+    package static func isSameContent(_ held: String, _ asked: String, ignoringCase: Bool = true) -> Bool {
+        if let right = number(asked) ?? formattedNumber(asked) {
+            if let left = formattedNumber(held) { return isClose(left, right) }
+            guard trimmed(asked).allSatisfy(\.isNumber) else { return false }
+        }
+        let left = content(held, ignoringCase: ignoringCase)
+        return !left.isEmpty && left == content(asked, ignoringCase: ignoringCase)
+    }
+
+    /// What a set did, for `performed`: the element and the value, or the element alone for a
+    /// password field, and what it holds when that is written another way or is something else.
+    package static func performed(name: String, value: String, isSecure: Bool, outcome: Outcome? = nil) -> String {
+        guard !isSecure else { return "set \(name)" }
+        let done = "set \(name) to “\(value)”"
+        switch outcome {
+        case .reformatted(let held)?, .changed(let held)?: return done + HeldValue.addition(shortened(held))
+        default: return done
+        }
+    }
+
+    /// The notice for an element that took a value and then went back to `held`.
+    package static func reverted(to held: String) -> Notice {
+        let back = trimmed(held).isEmpty ? "was empty again" : "held “\(shortened(held))” again"
+        return Notice(kind: revertedKind, message: "The element took the value, then \(back).")
+    }
+
+    /// The kind of the `reverted` notice.
+    package static let revertedKind = "valueReverted"
 
     /// Whether `held` is what was asked, leaving out surrounding whitespace, the kind of line
     /// break, and how a number is written (`0.8` for `0.80`); leading zeros count, as in a code.
@@ -29,7 +64,7 @@ package enum SetValue {
         let asked = trimmed(asked)
         if held == asked { return true }
         guard let left = number(held), let right = number(asked) else { return false }
-        return abs(left - right) <= max(abs(left), abs(right)) * 1e-6
+        return isClose(left, right)
     }
 
     /// The error for an element called `name` that holds `held` instead of the value asked for.
@@ -55,7 +90,7 @@ package enum SetValue {
 
     private static func advice(for role: String) -> String {
         switch role {
-        case "AXCheckBox", "AXRadioButton": "`press` it to change it."
+        case "AXCheckBox", "AXRadioButton": "`press` or `click` it to change it."
         case "AXPopUpButton", "AXMenuButton": "`press` it and choose from its menu."
         case "AXComboBox": "`press` it and choose from its list, or `type` into it."
         case "AXSlider": "Use `increment` or `decrement`, or drag it."
@@ -68,6 +103,39 @@ package enum SetValue {
         text.replacingOccurrences(of: "\r\n", with: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    private static func isClose(_ left: Double, _ right: Double) -> Bool {
+        abs(left - right) <= max(abs(left), abs(right)) * 1e-6
+    }
+
+    /// `text` without whitespace, punctuation and invisible characters.
+    private static func content(_ text: String, ignoringCase: Bool) -> String {
+        let kept = text.precomposedStringWithCanonicalMapping.unicodeScalars.filter { scalar in
+            switch scalar.properties.generalCategory {
+            case .connectorPunctuation, .dashPunctuation, .openPunctuation, .closePunctuation, .initialPunctuation, .finalPunctuation,
+                 .otherPunctuation, .spaceSeparator, .lineSeparator, .paragraphSeparator, .control, .format: false
+            default: true
+            }
+        }
+        let content = String(String.UnicodeScalarView(kept))
+        return ignoringCase ? content.lowercased() : content
+    }
+
+    /// The number `text` shows, with thousands separators, a decimal comma where no other reading
+    /// is possible, or a currency sign around it.
+    private static func formattedNumber(_ text: String) -> Double? {
+        let bare = String(String.UnicodeScalarView(trimmed(text).unicodeScalars.filter { $0.properties.generalCategory != .currencySymbol }))
+        let plain = trimmed(bare).replacingOccurrences(of: "\u{2212}", with: "-")
+        if let number = number(plain) { return number }
+        for (group, decimal) in [(",", "."), ("[. \u{a0}\u{202f}'’]", ",")] {
+            let point = decimal == "." ? "\\." : decimal
+            guard plain.range(of: "^[+-]?(0|[1-9][0-9]{0,2})(\(group)[0-9]{3})*(\(point)[0-9]+)?$", options: .regularExpression) != nil else { continue }
+            let digits = plain.replacingOccurrences(of: group, with: "", options: .regularExpression)
+            return Double(digits.replacingOccurrences(of: decimal, with: "."))
+        }
+        return nil
+    }
+
+    /// The number `text` is, written with digits, a sign, a decimal point and an exponent only.
     private static func number(_ text: String) -> Double? {
         guard text.range(of: #"^[+-]?(0|[1-9][0-9]*)?(\.[0-9]*)?([eE][+-]?[0-9]+)?$"#, options: .regularExpression) != nil,
               let number = Double(text), number.isFinite else { return nil }

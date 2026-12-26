@@ -2,7 +2,7 @@
 
 ## 2026-12-26
 
-* **Update**: [Actions](/design/actions.md), [Interface contract](/design/interface-contract.md) and [Flows](/design/flows.md): step 1 of 3.0 on the Mac, an action's own result is checked before its effect is judged: `set-value` reads the value back and sets web number fields with text, a ref in a hidden tab or a closed sheet is refused, `window activate` is checked on every route, and `steps` and flows mark a step whose effect wasn't seen with `→`.
+* **Update**: [Actions](/design/actions.md), [Interface contract](/design/interface-contract.md) and [Flows](/design/flows.md): step 1 of 3.0 on the Mac, an action's own result is checked before its effect is judged: `set-value` reads the value back and sets web number fields with text, a ref in a hidden tab or a closed sheet is refused, a value that was only reformatted is told from one that can't be related to what was asked, one the app puts back gets a `valueReverted` notice, passwords stay out of replies, `window activate` is checked on every route, and `steps` and flows mark a step whose effect wasn't seen with `→`.
 * **Update**: Personal details and quotations removed from the notes; decisions are now written without them, and AGENTS.md says so under "How to write".
 * **Update**: [Otto 3.0: the decisions](/plan/otto-3.md) and [the 3.0 API](/design/api-3.md): the owner's clean break: no aliases and no layer for 2.x, three verbs on the command line with every other verb a line, flows as lines, and the macos-harness name removed wherever 2.0 kept it; the bundle ID and the names inside the repository left open.
 * **Update**: [Roadmap](/plan/roadmap.md): 3.0 added as planned, pointing to its decisions and design.

@@ -297,18 +297,33 @@ Android and Linux are as before.
   back. The value is read every 10 ms (40 ms after the first 200) until it
   is what was asked, for up to a second: a Chrome text field shows the new
   value 10 to 12 ms after the set, and only a set that fails waits the
-  second. What was asked matches ignoring surrounding whitespace, the kind
-  of line break and how a number is written (`0.8` for `0.80`, but not `12`
-  for `0012`, which may be a code), and is then `confirmed` even when it
-  was there before. A value that stayed, or was emptied, fails with what the
-  element holds and what to try. One that became something else, as when a
-  page formats a phone number, is `confirmed` and the result says what it
-  holds now. The value is read once more after the window settles, because a
-  page can take a value and put its own back a moment later; that isn't an
-  error, since a field that empties itself after taking its text (a tag
-  field) did its work, but the result says so and the window's changes
-  decide the effect. Password fields and values that can't be read are
-  judged by the window alone.
+  second. The value comes out as one of:
+  - *took*: it is what was asked, ignoring surrounding whitespace, the kind
+    of line break and how a number is written (`0.8` for `0.80`, but not `12`
+    for `0012`, which may be a code), whether or not it was there before.
+    `confirmed`.
+  - *reformatted*: provably the same content written another way, so the
+    same number (`1,234.50` for `1234.5`) or the same letters and digits
+    with other whitespace, punctuation or case (`123-45` for `12345`).
+    `confirmed`, and `performed` says what it holds now.
+  - *changed*: something that can't be related to what was asked (`0` for
+    `0.80`, `100` for `150` at a limit, a date in words). It may be right or
+    wrong, so it is `unverifiable`, with what it holds and the advice to
+    check it.
+  - *refused*: it stayed as it was, or was emptied. The action fails with
+    what the element holds and what to try.
+  - *unread*: password fields and values that can't be read, judged by the
+    window alone.
+
+  All of this is known before a live action's early reply, which therefore
+  says what the element holds, or fails. The value is read once more after
+  the window settles, because a page can take a value and put its own back
+  a moment later. That adds a `valueReverted` notice, which a live action's
+  last line carries, and makes the effect `noChange`. It isn't an error: a
+  field that empties itself after taking its text (a tag field) did its
+  work, and looks the same.
+- **A password never comes back.** `performed` for a password field names the
+  field and not the text, for `set-value`, `type` and `paste`.
 - **A web number field is set with text.** Chrome shows
   `<input type=number>` as an `AXIncrementor`, and a number sent to it
   emptied the field, reporting success. It takes text, so an incrementor

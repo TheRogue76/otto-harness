@@ -10,13 +10,26 @@ package enum ActionEffect {
     }
 
     /// Sets the result's effect and suggestion from what it saw; `checked` is false when the
-    /// result wasn't diffed. A keyboard focus that moved counts as a change. `verified` says the
-    /// action's own result was read back and is what was asked, which confirms it by itself.
-    package static func judge(_ result: inout ActionResult, step: Step, checked: Bool, verified: Bool = false) {
-        guard !verified else {
+    /// result wasn't diffed. A keyboard focus that moved counts as a change. `outcome`, what a set
+    /// left in the element, decides by itself when it was read, and so does a notice that the
+    /// element went back to what it held.
+    package static func judge(_ result: inout ActionResult, step: Step, checked: Bool, outcome: SetValue.Outcome? = nil) {
+        if result.notices.contains(where: { $0.kind == SetValue.revertedKind }) {
+            result.effect = "noChange"
+            result.suggestion = "The app put its own value back. `focus` it and `type`, or choose the value the way a user would."
+            return
+        }
+        switch outcome {
+        case .took?, .reformatted?:
             result.effect = "confirmed"
             result.suggestion = nil
             return
+        case .changed?:
+            result.effect = "unverifiable"
+            result.suggestion = "What it holds isn't what was asked; check that it is what was meant."
+            return
+        case .refused?, .unread?, nil:
+            break
         }
         let changed = !result.changes.isEmpty || result.moreChanges > 0 || !(result.destination?.changes.isEmpty ?? true)
             || result.focus != nil
@@ -71,7 +84,7 @@ package enum ActionEffect {
         _ params: WindowActionMethod.Params, before: WindowInfo, now: WindowInfo?, fullScreen: Bool? = nil
     ) -> (effect: String, suggestion: String?) {
         if params.action == .close {
-            return now == nil ? ("confirmed", nil) : ("noChange", "The window is still open; it may be asking to save changes.")
+            return now == nil ? ("confirmed", nil) : ("noChange", nil)
         }
         guard let now else { return ("unverifiable", "The window isn't listed now; `windows` shows the app's windows.") }
         func arranged(_ asked: (Double?, Double?), _ old: (Double, Double), _ new: (Double, Double)) -> (effect: String, suggestion: String?) {

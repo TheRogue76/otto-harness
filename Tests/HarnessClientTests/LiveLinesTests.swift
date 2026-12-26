@@ -384,6 +384,23 @@ private let editor = FocusMove(element: UINode(ref: "e122", role: "AXTextField",
         #expect(LiveLines.reply(action(notices: [Notice(kind: "notFrontmost", message: "Behind.")])) == "ok")
     }
 
+    @Test func aReplySaysWhatASetElementHolds() {
+        var result = action()
+        result.performed = "set textfield “Phone” (e5) to “12345”" + HeldValue.addition("123-45")
+        result.following = true
+        #expect(LiveLines.reply(result) == "it now holds “123-45”")
+        #expect(LiveLines.reports(result))
+        result.effect = "unverifiable"
+        #expect(LiveLines.reply(result) == "it now holds “123-45”, not what was asked: check it")
+    }
+
+    @Test func aValuePutBackIsSaidInTheLastLine() {
+        let notice = Notice(kind: "valueReverted", message: "The element took the value, then held “7” again.")
+        let later = LaterChanges(request: 1, notices: [notice], milliseconds: 300, done: true, effect: "noChange")
+        #expect(LiveLines.later(later, reported: true)
+            == "The element took the value, then held “7” again. The app put it back: press it and type, or choose the value from its list")
+    }
+
     @Test func aTextOutsideTheTreeIsLeftOut() {
         let outside = Notice(kind: "outsideTree", message: "The text went into a field outside the window's tree.")
         #expect(LiveLines.reply(action(notices: [outside])) == "ok")

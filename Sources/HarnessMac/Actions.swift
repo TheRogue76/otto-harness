@@ -245,6 +245,7 @@ extension ActionService {
         let shaper = TreeShaper(space: window.space, maxNodes: 1, maxDepth: 0, ref: Snapshotter.registrar(for: app))
         var node = shaper.makeNode(target.raw, visible: target.visible)
         let name = describe(node)
+        let isSecure = target.raw.subrole == "AXSecureTextField"
 
         let needsEnabled: Set<ElementAction> = [.press, .setValue, .select, .increment, .decrement, .type]
         if needsEnabled.contains(params.action), target.raw.enabled == false {
@@ -263,7 +264,7 @@ extension ActionService {
         var settle = true
         var settledInBackground: ActionResult?
         var borrowedClipboard: (snapshot: Clipboard.Snapshot, changeCount: Int)?
-        var performed: String
+        let performed: String
         var heldBefore: String?
         var setOutcome: SetValue.Outcome?
         var foreground: RealInputSession?
@@ -349,11 +350,11 @@ extension ActionService {
             } else {
                 heldBefore = AX.value(target.element)
                 let asked = try setValue(value, on: target, name: name)
-                if target.raw.subrole != "AXSecureTextField" {
+                if !isSecure {
                     setOutcome = await outcome(ofSetting: asked, on: target.element, before: heldBefore)
                 }
             }
-            performed = "set \(name) to “\(value)”"
+            performed = SetValue.performed(name: name, value: value, isSecure: isSecure, outcome: setOutcome)
             if case .refused(let held)? = setOutcome { throw SetValue.failure(name: name, role: target.raw.role, held: held) }
             if isText {
                 notices.append(Notice(kind: "editing", message: "The field is still being edited; many apps save it only when editing ends. If labels elsewhere don't show the new text, send `key tab` or `key return`."))
@@ -420,7 +421,7 @@ extension ActionService {
                 notices += session.notices
                 via = "real input"
             }
-            performed = "typed “\(text.count > 40 ? String(text.prefix(40)) + "…" : text)” into \(name)"
+            performed = TypedText.performed(text, into: name, isSecure: isSecure)
         case .type where params.real:
             let text = try required(params.value, "type needs text")
             if !focusUnknown, isSettable(target.element, "AXFocused") { _ = AX.set(target.element, "AXFocused", kCFBooleanTrue) }
@@ -434,7 +435,7 @@ extension ActionService {
             foreground = session
             notices += session.notices
             via = "real input"
-            performed = "typed “\(text.count > 40 ? String(text.prefix(40)) + "…" : text)” into \(name)"
+            performed = TypedText.performed(text, into: name, isSecure: isSecure)
         case .type:
             let text = try required(params.value, "type needs text")
             if params.element == nil {
@@ -448,7 +449,7 @@ extension ActionService {
                 postText(text, to: app.pid)
                 via = "background keys"
             }
-            performed = "typed “\(text.count > 40 ? String(text.prefix(40)) + "…" : text)” into \(name)"
+            performed = TypedText.performed(text, into: name, isSecure: isSecure)
         case .paste:
             let text = try required(params.value, "paste needs text")
             if window.isSimulator {
@@ -486,7 +487,7 @@ extension ActionService {
                 _ = await MainActor.run { Clipboard.restore(snapshot, ifStill: changeCount) }
                 throw error
             }
-            performed = "pasted “\(text.count > 40 ? String(text.prefix(40)) + "…" : text)” into \(name)"
+            performed = TypedText.performed(text, pasted: true, into: name, isSecure: isSecure)
         case .key where params.real:
             let combo = try KeyCombo.parse(try required(params.value, "key needs a combination, e.g. cmd+s"), layout: await KeyLayout.current())
             let session = try await RealInputSession.begin(app: app, window: window, context: context, keyboard: true)
@@ -528,6 +529,7 @@ extension ActionService {
         }
 
         var result = ActionResult(app: app, window: window.info, element: node, performed: performed, via: via, notices: notices)
+        if let setOutcome, setOutcome != .unread { ActionEffect.judge(&result, step: .element(params.action), checked: false, outcome: setOutcome) }
         if let hit = node.hit {
             let global = window.space.global(hit)
             result.screenPoint = Point(x: global.x, y: global.y)
@@ -539,9 +541,11 @@ extension ActionService {
             )
             if let first = setOutcome, first != .unread, let value = params.value, let now = AX.value(target.element) {
                 let last = SetValue.outcome(asked: askedValue(value, role: target.raw.role), before: heldBefore, now: now)
+                if case .refused(let held) = last { result.notices.append(SetValue.reverted(to: held)) }
+                result.performed = SetValue.performed(name: name, value: value, isSecure: isSecure, outcome: last)
                 setOutcome = last
             }
-            if [.type, .paste].contains(params.action), !window.isSimulator, target.raw.subrole != "AXSecureTextField",
+            if [.type, .paste].contains(params.action), !window.isSimulator, !isSecure,
                let text = params.value, let value = AX.value(target.element),
                let notice = TypedText.notice(typed: text, pasted: params.action == .paste, field: name, value: value) {
                 result.notices.append(notice)
@@ -561,25 +565,13 @@ extension ActionService {
             result.settledMilliseconds = settledInBackground.settledMilliseconds
             result.notices += settledInBackground.notices
         }
-        if [.type, .paste].contains(params.action), params.diff, !window.isSimulator, target.raw.subrole != "AXSecureTextField", let text = params.value {
+        if [.type, .paste].contains(params.action), params.diff, !window.isSimulator, !isSecure, let text = params.value {
             result.notices += fieldNotices(typed: text, target: target, window: window, changed: !result.changes.isEmpty || result.moreChanges > 0)
-        }
-        var verified = false
-        switch setOutcome {
-        case .took?:
-            verified = true
-        case .rewritten(let held)?:
-            verified = true
-            result.performed += "; it now holds “\(SetValue.shortened(held))”"
-        case .refused(let held)?:
-            result.performed += "; it took the value, then went back to \(held.isEmpty ? "nothing" : "“\(SetValue.shortened(held))”")"
-        case .unread?, nil:
-            break
         }
         if params.diff, !settle, settledInBackground == nil {
             result.effect = "confirmed"
         } else {
-            ActionEffect.judge(&result, step: .element(params.action), checked: params.diff, verified: verified)
+            ActionEffect.judge(&result, step: .element(params.action), checked: params.diff, outcome: setOutcome)
         }
         if let notice = await foreground?.finish(handingOn: context.live?.isCutForRealInput == true) {
             result.notices.append(notice)

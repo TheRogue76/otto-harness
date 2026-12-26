@@ -603,7 +603,7 @@ public enum MCPTools {
                 target: try arguments.target, action: action, x: arguments.number("x"), y: arguments.number("y"),
                 width: arguments.number("width"), height: arguments.number("height")
             ))
-            return [text(Render.action(result))]
+            return [text(Render.windowAction(result))]
         case "launch":
             let result = try connection.call(LaunchMethod.self, .init(
                 app: try arguments.requiredString("app"), arguments: arguments.strings("args"),

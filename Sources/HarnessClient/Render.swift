@@ -326,11 +326,16 @@ extension Render {
                 }
             }
         }
-        if result.settledMilliseconds == 0, result.effect == "noChange", let verdict = verdict(result.effect, suggestion: result.suggestion) {
-            lines.append(verdict)
-        }
+        let isVerdictShown = result.settledMilliseconds > 0 && result.changes.isEmpty
+        let states = HeldValue.stated(in: result.performed) != nil || !result.changes.isEmpty
+        if !isVerdictShown, states, result.effect != "confirmed", let suggestion = result.suggestion { lines.append(suggestion) }
         if let focus = result.focus { lines.append(self.focus(focus)) }
         return lines.joined(separator: "\n")
+    }
+
+    /// A window action's result: `action`, and the verdict when its effect isn't confirmed.
+    public static func windowAction(_ result: ActionResult) -> String {
+        ([action(result)] + [verdict(result.effect, suggestion: result.suggestion)].compactMap { $0 }).joined(separator: "\n")
     }
 
     /// Whether a result says something happened outside its window's changes: a window of the
