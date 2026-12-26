@@ -126,6 +126,15 @@ steps:
       rest
       run press --id end-button
       says 'quit\.'
+  - shell: |
+      . '${files}/steps.sh'
+      for _ in 1 2 3 4 5; do
+        ${otto} launch "$app" --arg=--late > "$reply" 2>&1 || { cat "$reply"; exit 1; }
+        lacks 'already running'
+        run snapshot
+        says '"Started"'
+        ${otto} quit "$app" > "$reply" 2>&1 || { cat "$reply"; exit 1; }
+      done
 teardown:
   - quit: { app: Harness Fixture, force: true }
   - shell: "case '${files}' in /tmp/macos-harness-*) rm -rf '${files}';; *) exit 1;; esac"

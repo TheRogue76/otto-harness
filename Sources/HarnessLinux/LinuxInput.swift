@@ -102,11 +102,15 @@ extension LinuxDesktop {
         )
         result.screenPoint = point
         let isCompared = await settle(
-            &result, before: before, place: place, changes: changes, context: context, early: early, expectsChange: early == nil
+            &result, before: before, place: place, changes: changes, context: context, early: early, acted: node?.key?.base as? ATSPIKey,
+            focus: node.map { textRoles.contains($0.role) } == true ? .effect : .mention
         ) != nil
         judge(&result, step: .pointer(params.action), compared: isCompared)
         return result
     }
+
+    /// The roles of elements a click gives the focus to, to type into.
+    static let textRoles: Set<String> = ["AXTextField", "AXTextArea", "AXComboBox"]
 
     /// Whether a pointer action answers before its window has settled. A right-click answers once,
     /// with its menu's items, and so do those whose effect shows later: a hover, a long press and a
@@ -195,10 +199,17 @@ extension LinuxDesktop {
             app: place.ref, window: place.info, element: node.map { shaper.makeNode($0, visible: $0.frame) }, performed: performed,
             via: "virtual-keyboard", notices: notices
         )
-        let after = await settle(&result, before: before, place: place, changes: changes, context: context, early: context.early)
+        let name = node.map { ActionService.describe(shaper.makeNode($0, visible: $0.frame)) } ?? "the field"
+        let isPaste = params.action == .paste
+        let typed = params.action != .key && receiver.showsText ? value : nil
+        let after = await settle(
+            &result, before: before, place: place, changes: changes, context: context, early: context.early,
+            acted: field.map { ATSPIKey(bus: place.app.bus, path: $0) }, focus: params.action == .key ? .effect : .nothing
+        ) { early, tree in
+            if let notice = typedTextNotice(typed, pasted: isPaste, into: node, name: name, after: tree, changedOnly: true) { early.notices.append(notice) }
+        }
         let isCompared = after != nil
-        if params.action != .key, receiver.showsText, context.early?.wait.isCut != true,
-           let notice = typedTextNotice(value, pasted: params.action == .paste, into: node, name: node.map { ActionService.describe(shaper.makeNode($0, visible: $0.frame)) } ?? "the field", after: after) {
+        if let notice = typedTextNotice(typed, pasted: isPaste, into: node, name: name, after: after) {
             result.notices.append(notice)
         }
         judge(&result, step: .element(params.action), compared: isCompared)

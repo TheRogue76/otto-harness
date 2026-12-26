@@ -129,25 +129,21 @@ extension LinuxDesktop {
     }
 
     /// The item called `title` of a menu that is open or whose items are known without opening it.
-    /// One that is missing or disabled is looked for again in the same menu, until
-    /// `lookingDeadline`: nothing is pressed for that.
+    /// One that is missing or disabled is looked for again in the same menu, as `lookingAgain`
+    /// does: nothing is pressed for that.
     static func choice(
         _ title: String, in menu: RawNode, place: Place, tree: RawNode, context: ActionContext
     ) async throws -> (Place, RawNode, RawNode) {
-        let deadline = lookingDeadline(context)
         var (menu, place, tree) = (menu, place, tree)
-        while true {
-            do {
-                return (place, tree, try choice(title, in: menu))
-            } catch {
-                guard let deadline, ContinuousClock.now < deadline else { throw error }
-                if await context.shouldAbort() { throw stoppedPartway }
-                try await Task.sleep(for: SettlePace.interval)
-                guard let items = try? await ATSPI.items(of: place.app.bus, on: place.connection) else { throw error }
-                place.items = items
-                tree = try await self.tree(of: place, limit: 8000)
-                menu = find(menu.key, in: tree) ?? menu
-            }
+        return try await lookingAgain(context: context) {
+            guard let items = try? await ATSPI.items(of: place.app.bus, on: place.connection) else { return nil }
+            place.items = items
+            guard let now = try? await self.tree(of: place, limit: 8000) else { return nil }
+            tree = now
+            menu = find(menu.key, in: now) ?? menu
+            return places(of: menu)
+        } _: {
+            (place, tree, try choice(title, in: menu))
         }
     }
 

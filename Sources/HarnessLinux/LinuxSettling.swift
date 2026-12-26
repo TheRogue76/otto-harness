@@ -74,12 +74,18 @@ extension LinuxDesktop {
     /// The window as it was before an action, for its result to say what changed since.
     struct Baseline {
         var place: Place
+        /// The element acted on.
+        var acted: ATSPIKey?
+        /// The refs of the acted-on element and what is in it.
+        var own: Set<String>
         var nodes: [(ref: String, node: UINode)]
         var windows: AppWindows
         var shown: Set<UInt32>
 
-        init(_ tree: RawNode, place: Place) {
+        init(_ tree: RawNode, place: Place, acted: ATSPIKey? = nil) {
             self.place = place
+            self.acted = acted
+            own = Self.refs(of: acted, in: tree, place: place)
             nodes = flatten(tree, place: place)
             windows = AppWindows(items: place.items, bus: place.app.bus)
             shown = AppWindows.shown(place.items, bus: place.app.bus)
@@ -90,9 +96,30 @@ extension LinuxDesktop {
             look.windows.windows.isEmpty && !look.shown.contains(place.info.id)
         }
 
-        /// Whether `look` shows more than the focus moving.
-        func hasChanged(in look: Look) -> Bool {
-            look.shown != shown || look.windows.windows != windows.windows || Settle.showsEffect(before: nodes, after: look.nodes)
+        private static func refs(of acted: ATSPIKey?, in tree: RawNode, place: Place) -> Set<String> {
+            guard let acted, let element = node(withKey: acted, in: tree) else { return [] }
+            return Set(flatten(element, place: place).map(\.ref))
+        }
+
+        private func hasOtherWindows(_ look: Look) -> Bool {
+            look.shown != shown || look.windows.windows != windows.windows
+        }
+
+        /// Whether `look` shows an effect: more than the focus moving, unless the focus is one.
+        func hasEffect(in look: Look, focus: FocusMeaning) -> Bool {
+            if hasOtherWindows(look) || Settle.showsEffect(before: nodes, after: look.nodes) { return true }
+            return focus == .effect && look.nodes.map { Look.signature($0.ref, $0.node) } != nodes.map { Look.signature($0.ref, $0.node) }
+        }
+
+        /// Whether `look` shows an effect outside the acted-on element other than controls that
+        /// turned disabled. What the element itself holds doesn't say that whatever follows from it
+        /// has come, and an app that checks a text disables its button until it has.
+        func hasConsequence(in look: Look, focus: FocusMeaning) -> Bool {
+            if focus == .effect { return hasEffect(in: look, focus: focus) }
+            let own = own.union(look.tree.map { Self.refs(of: acted, in: $0, place: place) } ?? [])
+            return hasOtherWindows(look) || LinuxDesktop.hasConsequence(
+                before: nodes.filter { !own.contains($0.ref) }, after: look.nodes.filter { !own.contains($0.ref) }
+            )
         }
 
         /// Puts what `look` shows into `result`: what changed in the window, the windows that opened
@@ -114,23 +141,35 @@ extension LinuxDesktop {
         }
     }
 
+    /// Whether `after` shows an effect since `before` other than elements that turned disabled.
+    static func hasConsequence(before: [(ref: String, node: UINode)], after: [(ref: String, node: UINode)]) -> Bool {
+        let disabled = Set(after.filter { $0.node.enabled == false }.map(\.ref))
+        return Settle.showsEffect(before: before.map { element in
+            guard disabled.contains(element.ref) else { return element }
+            var node = element.node
+            node.enabled = false
+            return (element.ref, node)
+        }, after: after)
+    }
+
     /// Waits for the window to settle after an action, puts what changed into `result` and returns
     /// the window's tree as it is then; nil when it is gone or can't be read. With `reply` the action
     /// answers with what the first read shows: once the changes that `changes` watches pause, or
     /// soon after the action, or for a `patient` one after as long as GTK takes to carry it out. Each
     /// later read that differs goes out too. Meanwhile requests find the wait: one that acts cuts it,
-    /// and it reads once more; one that reads hurries it, and it ends as soon as two reads in a row
-    /// are the same. `expectsChange` says that the action is one that shows something.
+    /// and it reads once more; one that reads waits until it ends. `acted` is the element acted on,
+    /// `focus` says what a focus that moved means for this action, and `noting` adds to the early
+    /// reply what the window's tree says.
     @discardableResult
     static func settle(
         _ result: inout ActionResult, before: RawNode, place: Place, changes: ChangeWatch?, context: ActionContext, early reply: EarlyReply?,
-        patient: Bool = false, expectsChange: Bool = false
+        patient: Bool = false, acted: ATSPIKey? = nil, focus: FocusMeaning = .mention, noting: ((inout ActionResult, RawNode) -> Void)? = nil
     ) async -> RawNode? {
         let started = ContinuousClock.now
         let wait = reply?.wait
         beginWait(wait, in: place, usingRealInput: result.via.hasPrefix("virtual"))
         let portal = PortalWatch(place.ref.pid)
-        let baseline = Baseline(before, place: place)
+        let baseline = Baseline(before, place: place, acted: acted)
         var began = started
         var latest = await earlyRead(changes, pacer: patient ? patientPacer : earlyPacer) {
             began = .now
@@ -142,28 +181,25 @@ extension LinuxDesktop {
             if let latest {
                 await baseline.report(latest, in: &answer)
                 if baseline.isEmpty(latest), !LinuxApps.isAlive(place.ref.pid) { answer.notices.append(quitNotice(place.ref)) }
+                if let tree = latest.tree { noting?(&answer, tree) }
                 wait?.spread(to: latest.shown.subtracting(baseline.shown))
+                if baseline.hasConsequence(in: latest, focus: focus) { wait?.markShown() }
             }
-            ActionEffect.judgeEarly(&answer)
+            ActionEffect.judgeEarly(&answer, focusConfirms: focus != .nothing)
             reply.reply(answer)
         }
         var sent = latest
-        var pace = SettlePace(firstRead: began - started, expectsChange: patient || expectsChange)
-        pace.hasShown = latest.map(baseline.hasChanged) ?? false
+        var pace = SettlePace(firstRead: began - started, isKnown: result.effect == "confirmed")
+        pace.hasShown = latest.map { baseline.hasEffect(in: $0, focus: focus) } ?? false
         while latest.map(baseline.isEmpty) != true {
-            let isEnoughWhenAwaited = pace.hasSettled(at: began - started, isAwaited: true)
-            if let wait {
-                await wait.sleep(for: SettlePace.interval, wakingWhenHurried: isEnoughWhenAwaited)
-                if !wait.isCut, wait.isHurried, isEnoughWhenAwaited { break }
-            } else {
-                try? await Task.sleep(for: SettlePace.interval)
-            }
+            if let wait { await wait.sleep(for: SettlePace.interval) } else { try? await Task.sleep(for: SettlePace.interval) }
             began = .now
             async let looked = look(at: place, known: baseline.shown)
             let isPortalBusy = await portal.isOpening(for: context.owner, on: place.connection)
             if let look = await looked {
                 pace.isStill = !isPortalBusy && look.signature == latest?.signature
-                pace.hasShown = pace.hasShown || baseline.hasChanged(in: look)
+                pace.hasShown = pace.hasShown || baseline.hasEffect(in: look, focus: focus)
+                if baseline.hasConsequence(in: look, focus: focus) { wait?.markShown() }
                 wait?.spread(to: look.shown.subtracting(baseline.shown))
                 if let reply {
                     let later = sent.map { $0.tree == nil || look.tree == nil ? [] : Settle.diff(before: $0.nodes, after: look.nodes) } ?? []
@@ -174,7 +210,7 @@ extension LinuxDesktop {
             } else {
                 pace.isStill = false
             }
-            if wait?.isCut == true || pace.hasSettled(at: began - started, isAwaited: wait?.isHurried ?? true) { break }
+            if wait?.isCut == true || pace.hasSettled(at: began - started) { break }
             if ContinuousClock.now - started >= SettlePace.limit { break }
             if await context.shouldAbort() { break }
         }
@@ -222,37 +258,39 @@ extension LinuxDesktop {
         Notice(kind: "appQuit", message: "\(app.name) quit.")
     }
 
-    /// How long after the action before it an action still looks for what isn't there yet.
-    static let lookingTime = Duration.seconds(2)
-    /// What may be on its way without the window changing meanwhile: an element that isn't there,
-    /// and one that is disabled until the app has checked something.
-    static let lateCodes: Set<Int> = [RPCErrorCode.notFound, RPCErrorCode.disabled]
-
-    /// Until when an action looks again for what isn't there or not ready, when it ended the wait
-    /// for the window of the action before it; nil when that window had settled.
-    static func lookingDeadline(_ context: ActionContext, now: ContinuousClock.Instant = .now) -> ContinuousClock.Instant? {
-        context.unsettledSince.map { max($0 + lookingTime, now + .milliseconds(300)) }
+    /// What `find` finds in what `target` names, looked for again while the window may still be
+    /// changing because of the action before this one (see `Stillness.lookingAgain`). `find` must
+    /// do nothing to the app. `reading` gives what tells,
+    /// besides the window's own content, that something came.
+    static func lookingAgain<Found>(
+        in target: Target, context: ActionContext, reading: () async -> [String] = { [] }, _ find: () async throws -> Found
+    ) async throws -> Found {
+        try await lookingAgain(context: context) {
+            guard let content = await self.reading(of: target) else { return nil }
+            return content + (await reading())
+        } _: {
+            try await find()
+        }
     }
 
-    /// What `find` finds in what `target` names. When it fails for something that isn't there or
-    /// not ready while the window is still changing because of the action before this one, whose
-    /// wait this one ended, it waits for the window to hold still and looks again; and while the
-    /// error is one of `late`, again until `lookingDeadline`. `find` must do nothing to the app.
+    /// The same, with `read` giving what the window shows. What is disabled is looked for again
+    /// after every change even when the action before has shown an effect, since that may have been
+    /// only the start of a check. When the user stops the agent it ends soon, as that counts as a
+    /// change.
     static func lookingAgain<Found>(
-        in target: Target, context: ActionContext, late: Set<Int> = lateCodes, _ find: () async throws -> Found
+        context: ActionContext, read: () async -> [String]?, _ find: () async throws -> Found
     ) async throws -> Found {
+        var unsettled = context.unsettled
         do {
             return try await find()
-        } catch let error as RPCError where canStillCome(error) {
-            guard let deadline = lookingDeadline(context) else { throw error }
-            while true {
-                _ = await untilStill(target, least: .zero, limit: deadline - .now, aborted: context.shouldAbort)
-                if await context.shouldAbort() { throw stoppedBefore }
-                do {
-                    return try await find()
-                } catch let error as RPCError where late.contains(error.code) && ContinuousClock.now < deadline {
-                }
-            }
+        } catch let error as RPCError where unsettled != nil && canStillCome(error) {
+            if error.code == RPCErrorCode.disabled { unsettled?.hasShown = false }
+        }
+        return try await Stillness.lookingAgain(after: unsettled, canStillCome: canStillCome) {
+            await context.shouldAbort() ? [] : await read()
+        } find: {
+            if await context.shouldAbort() { throw stoppedBefore }
+            return try await find()
         }
     }
 
@@ -260,8 +298,9 @@ extension LinuxDesktop {
 
     /// Whether what an error says is missing, out of reach or disabled may be there once the
     /// window has settled.
-    static func canStillCome(_ error: RPCError) -> Bool {
-        [RPCErrorCode.notFound, RPCErrorCode.ambiguous, RPCErrorCode.disabled, RPCErrorCode.failed].contains(error.code)
+    static func canStillCome(_ error: any Error) -> Bool {
+        guard let error = error as? RPCError else { return false }
+        return [RPCErrorCode.notFound, RPCErrorCode.ambiguous, RPCErrorCode.disabled, RPCErrorCode.failed].contains(error.code)
     }
 
     /// Reads the window `target` names, or the app's front one, until two reads in a row show the
@@ -276,19 +315,24 @@ extension LinuxDesktop {
             if let wait { await wait.sleep(for: duration) } else { try? await Task.sleep(for: duration) }
             guard wait?.isCut != true, !Task.isCancelled else { return false }
             return !(await aborted())
-        } read: { () -> [String]? in
-            do {
-                return places(of: try await tree(of: target))
-            } catch let error as RPCError where error.code == RPCErrorCode.notFound {
-                return []
-            } catch {
-                return nil
-            }
+        } read: {
+            await reading(of: target)
         }
     }
 
-    private static func tree(of target: Target) async throws -> RawNode {
-        try await tree(of: try await place(target), limit: 8000)
+    /// What the window `target` names, or the app's front one, shows now and where, with the windows
+    /// that show, to compare with another reading; empty when there is no window, and nil when it
+    /// can't be read.
+    private static func reading(of target: Target) async -> [String]? {
+        do {
+            let place = try await place(target)
+            let windows = AppWindows.shown(place.items, bus: place.app.bus).sorted().map { "window \($0)" }
+            return places(of: try await tree(of: place, limit: 8000)) + windows
+        } catch let error as RPCError where error.code == RPCErrorCode.notFound {
+            return []
+        } catch {
+            return nil
+        }
     }
 
     /// Everything in a tree as text, with its content, state and place.

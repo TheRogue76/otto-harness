@@ -615,7 +615,9 @@ extension LinuxDesktop {
     /// Chooses a file in the app's open file dialog and says what the window made of it.
     static func chooseFile(_ params: ActMethod.Params, context: ActionContext) async throws -> ActionResult {
         let url = try file(at: try ActionService.required(params.value, "choose-file needs the path of a file"))
-        let (target, dialog) = try await lookingAgain(in: params.target, context: context, late: lateCodes.union([RPCErrorCode.failed])) {
+        let (target, dialog) = try await lookingAgain(in: params.target, context: context) {
+            await portalDialogs(for: params.target)
+        } _: {
             let target = try await place(params.target)
             return (target, try await fileDialog(of: target, isNamed: params.target.window != nil))
         }
@@ -640,6 +642,17 @@ extension LinuxDesktop {
             judge(&result, step: .element(.chooseFile), compared: true, outcome: .took)
         }
         return result
+    }
+
+    /// The file dialogs portals show now for the app `target` names, as text.
+    static func portalDialogs(for target: Target) async -> [String] {
+        guard let place = try? await place(target), let apps = try? await ATSPI.apps(on: place.connection) else { return [] }
+        let backends = Set(await PortalRequests.requesters().filter { $0.value.contains(place.ref.pid) }.keys)
+        var found: [String] = []
+        for backend in apps where backend.pid.map(backends.contains) == true {
+            found += await FileDialog.dialogs(of: backend, on: place.connection).map { "dialog \($0.app.bus)\($0.path)" }
+        }
+        return found
     }
 
     /// The app's window to look at once a dialog of its own closes: the first other one that shows.

@@ -19,8 +19,11 @@ public enum LinuxApps {
         try refuseDevices(params.app, verb: "launch", android: "android launch", simulator: "sim launch")
         let started = Date()
         if params.newInstance != true, let running = try? await runningApp(params.app) {
-            let windows = try await LinuxDesktop.windows(WindowsMethod.Params(app: String(running.pid))).windows
-            return LaunchMethod.Result(app: running, windows: windows, alreadyRunning: true, milliseconds: milliseconds(since: started))
+            do {
+                let windows = try await LinuxDesktop.windows(WindowsMethod.Params(app: String(running.pid))).windows
+                return LaunchMethod.Result(app: running, windows: windows, alreadyRunning: true, milliseconds: milliseconds(since: started))
+            } catch where !isAlive(running.pid) {
+            }
         }
         guard let command = command(for: params.app) else {
             throw RPCError(

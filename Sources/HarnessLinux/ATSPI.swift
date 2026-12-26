@@ -100,7 +100,7 @@ enum ATSPI {
     static let accessible = "org.a11y.atspi.Accessible"
     static let timeout = Duration.seconds(3)
 
-    /// Every app on the bus with its process; one that doesn't give its name within `timeout` has an
+    /// Every app on the bus with its process, without those whose process has ended; one that doesn't give its name within `timeout` has an
     /// empty one.
     static func apps(on connection: DBusConnection, timeout: Duration = timeout) async throws -> [ATSPIApp] {
         let children = try await connection.call("org.a11y.atspi.Registry", root, accessible, "GetChildren", timeout: timeout)
@@ -118,7 +118,7 @@ enum ATSPI {
             }
             var apps: [(Int, ATSPIApp)] = []
             for await app in group { apps.append(app) }
-            return apps.sorted { $0.0 < $1.0 }.map(\.1)
+            return apps.sorted { $0.0 < $1.0 }.map(\.1).filter { $0.pid.map(LinuxApps.isAlive) ?? true }
         }
     }
 

@@ -101,8 +101,11 @@ extension LinuxDesktop {
             result.screenPoint = Point(x: placed.frame.minX + frame.midX, y: placed.frame.minY + frame.midY)
         }
         let after = await settle(
-            &result, before: before, place: place, changes: changes, context: context, early: context.early, patient: params.action == .press
-        )
+            &result, before: before, place: place, changes: changes, context: context, early: context.early, patient: params.action == .press,
+            acted: ATSPIKey(bus: place.app.bus, path: item.path), focus: params.action == .focus ? .effect : params.action == .type ? .nothing : .mention
+        ) { early, tree in
+            if let notice = typedTextNotice(typed, pasted: false, into: target, name: name, after: tree, changedOnly: true) { early.notices.append(notice) }
+        }
         let isCompared = after != nil
         if let readBack, let first = setOutcome, first != .unread, let now = await readBack.value() {
             let last = readBack.check.outcome(held: now)
@@ -112,7 +115,7 @@ extension LinuxDesktop {
             }
             setOutcome = last
         }
-        if context.early?.wait.isCut != true, let notice = typedTextNotice(typed, pasted: false, into: target, name: name, after: after) { result.notices.append(notice) }
+        if let notice = typedTextNotice(typed, pasted: false, into: target, name: name, after: after) { result.notices.append(notice) }
         judge(&result, step: .element(params.action), compared: isCompared, outcome: setOutcome)
         return result
     }
@@ -352,10 +355,13 @@ extension LinuxDesktop {
     }
 
     /// A notice when text typed or pasted into `field` isn't all in its value in `after`, the
-    /// window's tree once the action settled, as on the Mac.
-    static func typedTextNotice(_ text: String?, pasted: Bool, into field: RawNode?, name: String, after: RawNode?) -> Notice? {
+    /// window's tree once the action settled, as on the Mac. With `changedOnly`, only when the
+    /// field has taken something, so that a text still on its way isn't called missing.
+    static func typedTextNotice(
+        _ text: String?, pasted: Bool, into field: RawNode?, name: String, after: RawNode?, changedOnly: Bool = false
+    ) -> Notice? {
         guard let text, let field, field.subrole != "AXSecureTextField", let key = field.key, let after,
-              let value = node(withKey: key, in: after)?.value else { return nil }
+              let value = node(withKey: key, in: after)?.value, !changedOnly || value != field.value else { return nil }
         return TypedText.notice(typed: text, pasted: pasted, field: name, value: value)
     }
 

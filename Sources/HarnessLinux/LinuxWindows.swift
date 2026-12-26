@@ -107,7 +107,12 @@ extension LinuxDesktop {
             result = await outcome()
         }
         guard let early = context.early else { return result }
-        early.reply(result)
+        var answer = result
+        if answer.effect == "noChange" {
+            (answer.effect, answer.suggestion) = (nil, nil)
+            ActionEffect.judgeEarly(&answer)
+        }
+        early.reply(answer)
         let target = Target(app: String(place.ref.pid), window: params.action == .close ? nil : place.info.id)
         _ = await untilStill(target, limit: SettlePace.limit, wait: early.wait, aborted: context.shouldAbort)
         early.wait.markSettled()
