@@ -1,7 +1,7 @@
 ---
 type: Decision
 title: "Otto 3.0: the decisions"
-description: "What the owner decided for 3.0 on 25 and 26 December 2026: the three-tool line API replaces the 24-tool MCP API and otto live with nothing from 2.x carried along, the old name goes, an action answers as soon as its own result is known, the live approval goes, the agents' feedback is taken in scope, browser tabs get Apple Events, and it ships as one major release; with his words, the reasons and what is still open."
+description: "What the owner decided for 3.0 on 25 and 26 December 2026: the three-tool line API replaces the 24-tool MCP API and otto live with nothing from 2.x carried along, the old name goes, an action answers as soon as its own result is known, the live approval goes, the agents' feedback is taken in scope, browser tabs get Apple Events, and it ships as one major release; with his words and the reasons."
 tags: [3.0, decisions, api, mcp, slim, replies, apple-events, feedback, release]
 status: draft
 generated: { by: claude-code/claude-fable-5-2, at: 2026-12-26T01:00:00Z }
@@ -99,8 +99,9 @@ Each of these is the owner's.
 
 - **One 3.0, with no 2.5 in between.**[^call] "I don't fear a version
   bump if it is the right call."[^interview]
-- When it is released, and anything about the release itself, he
-  decides when the work has landed.[^interview]
+- **It is released as soon as the work is done**: "The release date is
+  as soon as we're done."[^call] On 25 December he had left it for
+  later.[^interview]
 - **No 2.4.1.** The faults the head-to-head found in 2.4.0 are fixed
   in 3.0 and not released earlier: "So no 2.4.1. We're just gonna do
   three. Not that many users. It's fine. That's also why the 3.0 is
@@ -186,7 +187,7 @@ named browser profile.
 
 # Still open
 
-- The release date, which he sets when the work has landed.
+Nothing, as of 26 December 2026.
 
 The design that follows from these decisions, with the lines, what
 each old tool becomes and the order of the work, is in
