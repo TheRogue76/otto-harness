@@ -110,7 +110,7 @@ doesn't wait: put an `expect` or a `wait` before one that looks at what an actio
 | `platforms`, `min_macos` | Where it runs (`[macos, linux]`), and from which macOS version; elsewhere it is skipped |
 | `skip_if_running` | Apps whose running copy makes it skip, for flows that start an app with arguments of their own |
 | `policy` | `read_only: […]`, `blocked: […]` or `background_only: true`, added to yours while it runs |
-| `private: true` | Failure files go to `~/Library/Logs/otto/flow-results`, since they may show personal data |
+| `private: true` | Failure files go to `~/Library/Logs/otto/flow-results` (`~/.local/state/otto/flow-results` on Linux), since they may show personal data |
 | `setup`, `steps`, `teardown` | Lists of steps |
 
 ## Running

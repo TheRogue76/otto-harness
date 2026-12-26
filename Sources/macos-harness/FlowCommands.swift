@@ -36,7 +36,7 @@ struct FlowRun: ParsableCommand {
     @Option(help: "Write a JUnit XML report here.")
     var junit: String?
 
-    @Option(help: "Folder for failure artifacts (private flows use ~/Library/Logs/\(HarnessProduct.folderName)/flow-results).")
+    @Option(help: "Folder for failure artifacts (private flows use flow-results in the logs folder).")
     var artifacts = "flow-results"
 
     @Option(help: "Record the flow's app: off, failures (keep the movie when a flow fails) or always.")

@@ -446,9 +446,12 @@ extension LineSession {
     func saveFrames(of movie: String, every: Double, in folder: String?) {
         let file = URL(fileURLWithPath: LaunchMethod.openItem(movie, relativeTo: options.directory))
         let place = folder.map { LaunchMethod.openItem($0, relativeTo: options.directory) } ?? file.deletingPathExtension().path + "-frames"
+        guard FileManager.default.fileExists(atPath: file.path) else { return fail(Lines.failure(message: "There is no file \(file.path).")) }
         do {
             let written = try FrameExtractor.extract(from: file, every: every, into: place)
             succeed("saved \(written) still\(written == 1 ? "" : "s") to \(place)", made: SavedFrames(frames: written, folder: place))
+        } catch let problem as LineProblem {
+            fail(Lines.failure(message: problem.message))
         } catch {
             fail(Lines.failure(message: "Couldn't read \(file.lastPathComponent): \(error.localizedDescription)"), of: error)
         }
@@ -469,7 +472,7 @@ extension LineSession {
         do {
             file = try path.map { LaunchMethod.openItem($0, relativeTo: options.directory) } ?? TemporaryScreenshots.movie(of: target.app).path
         } catch {
-            return fail(Lines.failure(message: "Couldn't make a file for the recording: \(error.localizedDescription)"))
+            return fail(Lines.failure(message: "Couldn't make a file for the recording: \((error as? LineProblem)?.message ?? error.localizedDescription)"))
         }
         guard let result = send(RecordStartMethod.self, .init(target: target, path: file, maxSeconds: seconds)) else { return }
         succeed("recording \(result.id) to \(result.path); record stop ends it")

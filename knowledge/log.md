@@ -2,6 +2,7 @@
 
 ## 2026-12-26
 
+* **Update**: the Linux check of step 5 of 3.0: [The command line](/design/command-line.md): temporary pictures and films on Linux are in a folder only the user can open.
 * **Update**: after a review of step 5: [Actions](/design/actions.md) (an exact label anywhere beats a longer one in view), [the lines](/design/lines.md) (`exactly "Save"`), [the command line](/design/command-line.md) (empty options refused, points belong to the session that took the picture and to its window's size), [flows](/design/flows.md) (what YAML would cut is refused, values in quotes, guards that can't be read, copies and arguments in an export) and [Chromium and canvases](/design/chromium-and-canvas.md) (a lone digit isn't read on macOS).
 * **New**: [The command line: three verbs](/design/command-line.md): step 5 of 3.0: `otto look`, `do` and `see` on the server's code, exit codes and JSON, pictures as files whose points later commands take, what each command of 2.x became and what was dropped on purpose, and the helper's messages in the words of the lines.
 * **Update**: [Collecting the items of a long list](/design/collect.md): texts that differ only in their line breaks are one item.

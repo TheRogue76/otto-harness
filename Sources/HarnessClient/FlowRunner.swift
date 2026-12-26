@@ -340,8 +340,9 @@ public final class FlowRunner {
     /// Starts recording the flow's app into a temporary movie, or returns nil when that isn't wanted or possible.
     func startRecording(_ flow: Flow) -> String? {
         guard recording != .off, let app = flow.app else { return nil }
-        let path = NSTemporaryDirectory() + "\(HarnessProduct.commandName)-flow-\(UUID().uuidString).mov"
+        let path = TemporaryScreenshots.directory.appendingPathComponent("flow-\(UUID().uuidString).mov").path
         do {
+            try TemporaryScreenshots.prepare()
             _ = try caller.call(RecordStartMethod.self, .init(target: Target(app: resolve(app)), path: path, maxSeconds: 900), timeout: 30)
             return path
         } catch {

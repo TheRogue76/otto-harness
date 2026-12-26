@@ -328,7 +328,7 @@ final class LineSession {
         do {
             path = try options.savePicture?(result)
         } catch {
-            return fail(Lines.failure(message: "Couldn't save the picture: \(error.localizedDescription)"), of: error)
+            return fail(Lines.failure(message: "Couldn't save the picture: \((error as? LineProblem)?.message ?? error.localizedDescription)"), of: error)
         }
         succeed(Lines.picture(result) + (path.map { "; saved to \($0)" } ?? ""), picture: result, path: path)
     }

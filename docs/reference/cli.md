@@ -169,8 +169,8 @@ ARGUMENTS:
 OPTIONS:
   --var <var>             name=value for a ${name} variable (repeatable).
   --junit <junit>         Write a JUnit XML report here.
-  --artifacts <artifacts> Folder for failure artifacts (private flows use
-                          ~/Library/Logs/otto/flow-results). (default: flow-results)
+  --artifacts <artifacts> Folder for failure artifacts (private flows use flow-results in the logs
+                          folder). (default: flow-results)
   --record <record>       Record the flow's app: off, failures (keep the movie when a flow fails)
                           or always. (values: off, failures, always; default: off)
   --json                  Print JSON instead of text.

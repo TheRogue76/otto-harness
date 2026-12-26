@@ -71,10 +71,17 @@ enum FrameExtractor {
         process.arguments = ["-q"] + pipeline.split(separator: " ").map(String.init)
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
+        let started = Date().addingTimeInterval(-0.1)
         try process.run()
         process.waitUntilExit()
         guard process.terminationStatus == 0 else { throw LineProblem("GStreamer couldn't read \(url.lastPathComponent).") }
-        return ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).filter { $0.hasPrefix("frame-") && $0.hasSuffix(".png") }.count
+        let files = try FileManager.default.contentsOfDirectory(
+            at: URL(fileURLWithPath: folder, isDirectory: true), includingPropertiesForKeys: [.contentModificationDateKey]
+        )
+        return files.filter { file in
+            guard file.lastPathComponent.hasPrefix("frame-"), file.pathExtension == "png" else { return false }
+            return ((try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? started) >= started
+        }.count
     }
 }
 #endif

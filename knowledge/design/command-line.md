@@ -30,7 +30,12 @@ What differs from the server, all in `LineSession.Options`:
   call. A change that lands after the last reply is dropped; one that lands
   between two lines of a call is given.
 - **A picture is a file.** The reply of `see` ends with `saved to <path>`: the
-  one `-o` names, or a temporary one that goes after an hour.
+  one `-o` names, or a temporary one that goes after an hour. On macOS the
+  temporary folder is the user's own; on Linux everyone shares `/tmp`, so the
+  pictures, films and `pictures.json` are in `/tmp/otto-<user number>`, which
+  only the user can open (`TemporaryScreenshots`). One that belongs to someone
+  else, or is a link, is refused and never read, since any user can make a
+  folder of that name first.
 - **A point outlives the command that took the picture.** The measure of each
   window's last picture is kept in `pictures.json` beside the temporary
   pictures (`PictureRecord`), for as long as those stay, so `otto see` and then

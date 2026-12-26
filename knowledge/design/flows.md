@@ -21,7 +21,7 @@ name: Calculator multiplies
 app: Calculator            # the lines act on this app unless a step says `app:`
 vars:                      # ${name} anywhere; --var name=value overrides
   digit: "4"               # null means "must be given with --var"
-private: false             # true: artifacts go to ~/Library/Logs/otto/flow-results
+private: false             # true: artifacts go to flow-results in the logs folder
 policy:                    # added to the user's policy for this run only
   read_only: [Mail]        # and background_only: true; flows/fixture/background-only.yaml
 platforms: [macos, linux]  # where the flow runs; elsewhere it's reported as SKIP

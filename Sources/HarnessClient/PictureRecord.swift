@@ -44,7 +44,7 @@ final class PictureRecord {
 
     /// Takes what the file remembers, which another command may have added to.
     private func readFile() {
-        guard let file, let data = try? Data(contentsOf: file), let kept = try? JSONDecoder().decode([Taken].self, from: data) else { return }
+        guard let file, TemporaryScreenshots.isOwn(file.deletingLastPathComponent()), let data = try? Data(contentsOf: file), let kept = try? JSONDecoder().decode([Taken].self, from: data) else { return }
         taken = kept.filter { -$0.time.timeIntervalSinceNow < Self.lifetime }
     }
 
@@ -56,7 +56,7 @@ final class PictureRecord {
         taken.removeAll { $0.window == window.id && $0.pid == window.app.pid && $0.session == session }
         let names = [asked, window.app.name, window.app.bundleIdentifier].compactMap { $0?.lowercased() }
         taken.append(Taken(window: window.id, pid: window.app.pid, names: names, measure: measure, isWhole: isWhole, size: Size(width: window.frame.width, height: window.frame.height), session: session))
-        guard let file, let data = try? JSONEncoder().encode(taken) else { return }
+        guard let file, lock != nil, let data = try? JSONEncoder().encode(taken) else { return }
         try? data.write(to: file, options: .atomic)
     }
 
@@ -74,11 +74,11 @@ private struct FolderLock {
     private let folder: Int32
 
     /// Waits for the lock on the folder `file` is in, making the folder when it isn't there; nil when
-    /// it can't be had.
+    /// it can't be had or the folder is another user's.
     init?(of file: URL) {
-        let path = file.deletingLastPathComponent().path
-        try? FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
-        folder = unsafe open(path, O_RDONLY | O_CLOEXEC)
+        let directory = file.deletingLastPathComponent()
+        guard (try? TemporaryScreenshots.prepare(directory)) != nil else { return nil }
+        folder = unsafe open(directory.path, O_RDONLY | O_CLOEXEC)
         guard folder >= 0 else { return nil }
         guard flock(folder, LOCK_EX) == 0 else {
             close(folder)

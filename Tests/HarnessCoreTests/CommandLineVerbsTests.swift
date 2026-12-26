@@ -28,8 +28,16 @@ private func json(_ answer: CommandLineVerbs.Answer) throws -> [JSONValue] {
     try JSONValue(encoding: answer.results).arrayValue ?? []
 }
 
-private func temporary(_ name: String) -> URL {
-    URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("otto-verbs-\(UUID().uuidString)-\(name)")
+/// A file called `name` in a new folder of its own.
+private func temporary(_ name: String) throws -> URL {
+    let folder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("otto-verbs-\(UUID().uuidString)", isDirectory: true)
+    try TemporaryScreenshots.prepare(folder)
+    return folder.appendingPathComponent(name)
+}
+
+/// Removes the folder `temporary` made for `file`.
+private func removeFolder(of file: URL) {
+    try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
 }
 
 @Suite struct CommandLineVerbsTests {
@@ -70,8 +78,8 @@ private func temporary(_ name: String) -> URL {
     }
 
     @Test func aPictureIsAFileAndALaterCommandsPointsArePixelsOfIt() async throws {
-        let (record, file) = (temporary("pictures.json"), temporary("e9.png"))
-        defer { for url in [record, file] { try? FileManager.default.removeItem(at: url) } }
+        let (record, file) = (try temporary("pictures.json"), try temporary("e9.png"))
+        defer { for url in [record, file] { removeFolder(of: url) } }
         let seen = try await answer("see", ["app": .string("Fixture"), "on": .string("e9")], file: file.path, record: record)
         #expect(seen.text == "= picture 50x40; saved to \(file.path)" && seen.exitCode == 0)
         #expect(try Data(contentsOf: file) == Data(base64Encoded: tinyPNG))
@@ -105,10 +113,9 @@ private func temporary(_ name: String) -> URL {
     }
 
     @Test func aPointIsRefusedOnceTheWindowHasAnotherSize() async throws {
-        let record = temporary("pictures.json")
-        defer { try? FileManager.default.removeItem(at: record) }
+        let record = try temporary("pictures.json")
+        defer { removeFolder(of: record) }
         _ = try await answer("see", ["app": .string("Resized")], file: record.path + ".png", record: record)
-        defer { try? FileManager.default.removeItem(atPath: record.path + ".png") }
         let requests = Requests()
         let refused = try await run(["click 25,20"], app: "Resized", requests, record: record)
         #expect(refused.text.contains("the window has another size than in the picture") && refused.text.contains("take a new picture") && refused.exitCode == 1)
@@ -116,8 +123,8 @@ private func temporary(_ name: String) -> URL {
     }
 
     @Test func aPictureIsItsTakersAndCommandsAtOnceLoseNone() async throws {
-        let file = temporary("pictures.json")
-        defer { try? FileManager.default.removeItem(at: file) }
+        let file = try temporary("pictures.json")
+        defer { removeFolder(of: file) }
         func window(_ id: UInt32) -> WindowInfo {
             WindowInfo(
                 id: id, app: AppRef(name: "Fixture", bundleIdentifier: nil, pid: 1), title: "", frame: Rect(x: 0, y: 0, width: 400, height: 300), onScreen: true,
