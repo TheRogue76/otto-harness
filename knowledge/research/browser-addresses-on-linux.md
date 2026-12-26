@@ -28,6 +28,8 @@ address, wait for a suggestion row that holds the address, and do the row's
 
 * It worked in all three places, with `file:` and `http:` addresses, one with
   a query and a fragment, and one without a scheme and with a space in it.
+* `select` there is the name of the row's own AT-SPI action, which the line
+  `press` does. The line `select` asks the list instead, and loads nothing.
 * The row came about 0.1 s after the text was set, and up to 1.5 s after it
   while the window was hidden. The first address set in the hidden window had
   no row after 0.8 s, and the trial didn't wait longer there. So wait for the
@@ -75,16 +77,17 @@ three places.[^trial]
   `--force-renderer-accessibility` too, whose window has a single element in
   AT-SPI: no toolbar, no tabs and no page.
 
+* With several windows of one profile the tab goes to the one used last, also
+  when none has the focus. Several addresses in one command open as tabs in
+  Chrome and in a new window in Firefox.
+
 # Not tried
 
-Several windows of one profile (which one gets the tab), private windows,
-Flatpak, and Firefox through its snap launcher (the trial ran the program inside
-the snap directly).
+Private windows, Flatpak, and Firefox through its snap launcher (the trial ran
+the program inside the snap directly). KWin and GNOME.
 
-# What follows for `open` and `go`
+# What follows
 
-`open` can use the browser's own command in both, and `go` the suggestion row
-in Firefox. `go` in Chrome needs real input, or has to refuse and name `open`.
-`open` should refuse when the running profile can't be told, or when a
-particular window was named and several could get the tab. Nothing of this is
-built yet.
+`launch` with an address opens it in a running browser by its own command since
+3.0 ([Actions](/design/actions.md)). In the current tab, Firefox can use the
+suggestion row; Chrome needs real input, or has to refuse and name the new tab.

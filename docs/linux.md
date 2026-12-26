@@ -74,10 +74,15 @@ Some things differ from the Mac:
 - **Screenshots of one window** show that window alone on GNOME and KDE. On Sway they show
   the screen area the window covers, and a notice names any other app's window in front.
 - **Some apps build their accessibility tree only when asked**, Chromium and Electron
-  among them. `launch` starts them with it switched on; for one that's already running,
-  `doctor` and the error say what to do.
+  among them. `launch` starts them with it switched on. One that you started yourself shows
+  agents only its window: they can still open an address in your browser (`launch <url>`), and
+  see it in pictures, or start a browser of their own.
+- **Addresses and files for a running browser** open in the window you used last. Another one
+  can't be chosen without bringing it forward first. Browsers from snap or Flatpak can't be
+  given any.
+- **`launch` options** `appearance`, `language` and `locale` do nothing.
 - **Some controls can't be worked in the background.** GTK 4's check and radio buttons and
-  Qt's pop-up menus don't let accessibility press them; use `click`.
+  Qt's pop-up menus don't let accessibility press them; use `click`, which is the real mouse there.
 - **File dialogs of GNOME and GTK 4** can be given only files in the folder they show or one
   above it; the error says how to type a path. GTK 3's and KDE's take any file.
 - **Lists in GTK 3 apps** may be read only in part once their window is scrolled far down.

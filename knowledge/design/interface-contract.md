@@ -153,6 +153,9 @@ no `effect`.
 | `incompleteRows` | read | Some of a table's rows came back without all their cells, left empty in place (2.2) |
 | `tableItems` | collect | The items are cells or text inside a table; `--role row` returns whole rows (2.2) |
 | `keyWindow` | action | The named window was made the app's focused window before keys went to it, or (with no window named) keys went to another window of the app |
+| `ownCopy` | launch | On Linux: the app didn't hand a file over to the copy that runs, and this is another one (3.0) |
+| `stillOpening` | launch | On Linux: the command that was to have a running app open a file neither ended nor showed a window (3.0) |
+| `launchOptionsIgnored` | launch | Options that do nothing on Linux: `appearance`, `language`, `locale`, and `activate` for a running app (3.0) |
 | `userInWindow` | action | The user was working in another window of the app in front, so the keys waited for a pause; it says whether that window got them back or they had gone elsewhere since (3.0) |
 | `addressNotLoaded` | action | The text stands in a browser's address bar, but no page was loaded; the action is `unverifiable` (3.0) |
 | `panel` | action | Keys went to an open file panel's process |

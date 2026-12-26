@@ -703,6 +703,43 @@ press the item and read the control's value back, all in the background:
   option or changed to hold it, and is judged by the window otherwise.
 - **Stop** is looked at before each press.
 
+- **A plain `click` on an item of an open menu** is a `press` in GTK and
+  Firefox (3.0), and then needs no real mouse, so agents that work in the
+  background only can do it. In Qt an item has a press action that only
+  highlights it or leaves the menu open, so there the click stays a real one.
+- **A set that would flatten formatted text** is refused in Firefox's web
+  editors (3.0). Chrome's take no text through accessibility at all, which the
+  error says with the keys that work. Native text views aren't looked at.
+
+## Launching a running app on Linux
+
+As on the Mac (3.0), with these differences:
+
+- **A browser** is run again with the profile the running one has open and what
+  it is to open, which hands it over
+  ([how the profile is found](/research/browser-addresses-on-linux.md)). It is
+  refused when the profile can't be told, and for a browser in snap's or
+  Flatpak's sandbox, whose program can't be run from outside. A command that
+  hasn't ended after 5 s is ended, so that it doesn't become a second browser.
+- **The window** is the one the browser used last, and Linux can't make another
+  one that without giving it the focus. So a window named that isn't it is
+  refused, with the advice to use `window activate` first. With one window, or
+  one that has the focus, that window is claimed first. With several and none
+  focused, it is refused when another session works in any of them, and
+  otherwise the tab is looked for afterwards.
+- **Which Chromium window has the focus** is taken from the compositor. The
+  `active` state in AT-SPI isn't set until some client has asked for window
+  events, and goes stale after that. Firefox's is right.
+- **Several addresses** go to Firefox one by one: given at once they open in a
+  new window.
+- **Other apps** are run again by their own command. Most hand over to the copy
+  that runs. When the command shows a window of its own instead, the result is
+  that copy, with `ownCopy`; when it neither ends nor shows one, `stillOpening`
+  names its pid. An app whose command can't be told from its interpreter
+  (`python3 app.py`) is refused, since the interpreter would run the file.
+- **Not there:** `appearance`, `language` and `locale`, and `activate` for a
+  running app. `launchOptionsIgnored` says so.
+
 # Controls and file dialogs on Linux
 
 `set-value`, `select` with an option and `choose-file` work as above, through
