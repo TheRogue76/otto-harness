@@ -87,6 +87,8 @@ Some things differ from the Mac:
   and brings the window forward, so it needs the permission for input on GNOME and KDE, isn't
   available to an agent kept to the background, and needs a Chrome that shows its accessibility
   tree. Use `open` there instead.
+- **Names of elements** are the app's own, so they can differ from the Mac's: GNOME's Calculator
+  is worked with `otto do -a Calculator 'press "7"' 'press "×"' 'press "6"' 'press "="' look`.
 - **`launch` options** `appearance`, `language` and `locale` do nothing, nor does `activate` for an
   app that is already running. A notice says so.
 - **Some controls can't be worked in the background.** GTK 4's check and radio buttons and
