@@ -2,7 +2,7 @@ import Foundation
 import HarnessProtocol
 
 /// The user's settings from the menu bar panel, kept in the helper's defaults (the dev and
-/// release helpers have their own). Every setting but the talk bar is on until the user turns it off.
+/// release helpers have their own). Every setting but the talk bar's is on until the user turns it off.
 public final class SettingsStore: @unchecked Sendable {
     /// The defaults keys, kept stable across releases.
     public enum Key {
@@ -11,6 +11,7 @@ public final class SettingsStore: @unchecked Sendable {
         public static let outlineReads = "showActivityOnScreen"
         public static let drivingPanel = "showDrivingPanel"
         public static let talkBar = "talkBar"
+        public static let talkVoice = "talkVoice"
     }
 
     /// The helper's own settings.
@@ -63,6 +64,15 @@ public final class SettingsStore: @unchecked Sendable {
         get { defaults.bool(forKey: Key.talkBar) }
         set {
             defaults.set(newValue, forKey: Key.talkBar)
+            defaults.persist()
+        }
+    }
+
+    /// Holding the talk bar's shortcut listens to the user; off until the user turns it on.
+    public var talkVoice: Bool {
+        get { defaults.bool(forKey: Key.talkVoice) }
+        set {
+            defaults.set(newValue, forKey: Key.talkVoice)
             defaults.persist()
         }
     }

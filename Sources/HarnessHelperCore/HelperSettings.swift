@@ -33,6 +33,11 @@ package final class HelperSettings {
         didSet { store.talkBar = talkBar }
     }
 
+    /// Holding the talk bar's shortcut listens to the user.
+    package var talkVoice: Bool {
+        didSet { store.talkVoice = talkVoice }
+    }
+
     package init(store: SettingsStore = .shared) {
         self.store = store
         backgroundRoute = store.backgroundRoute
@@ -40,5 +45,6 @@ package final class HelperSettings {
         outlineReads = store.outlineReads
         drivingPanel = store.drivingPanel
         talkBar = store.talkBar
+        talkVoice = store.talkVoice
     }
 }

@@ -2,6 +2,7 @@
 
 ## 2026-12-26
 
+* **Update**: [Talking to Otto](/design/talk.md): speaking to the bar: what a held shortcut does, when the microphone is on, how what is heard is read, and how fast the Mac's recognizer is.
 * **Update**: [Talking to Otto](/design/talk.md): the bar, who its requests come from, why no agent can use it, and long scrolls in 40 wheel events; [Control Tower](/design/ui-control-tower.md) has its setting.
 * **Update**: [Talking to Otto](/design/talk.md): the requests Otto knows with no model, built as `otto ask`, and why each form is read as it is; the lines `scroll down` with no element and `tab next`, made for it; [Interface contract](/design/interface-contract.md) and [the command line](/design/command-line.md) take in `ask`.
 * **Update**: [The talking loop, timed](/research/talk-loop-timings.md): a model on the computer, through an API in two forms: as fast as the kept agent once loaded, and `done` said too soon.

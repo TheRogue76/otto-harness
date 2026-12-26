@@ -30,6 +30,14 @@ private let shortcut = Lines.shortcutKey
         #expect(SpokenRequest.understood(said)?.app == nil)
     }
 
+    @Test func whatWasHeardLosesOnlyItsFullStop() {
+        #expect(SpokenRequest.asTyped("Type hello. ") == "Type hello")
+        #expect(SpokenRequest.asTyped("Press, command, shift, T.") == "Press command shift T")
+        #expect(SpokenRequest.asTyped("Type yes, thanks.") == "Type yes, thanks")
+        #expect(SpokenRequest.asTyped("Type really?") == "Type really?")
+        #expect(SpokenRequest.asTyped("Type wait...") == "Type wait...")
+    }
+
     @Test func typingCanEndWithReturn() {
         #expect(lines("type hello and press return") == [#"type "hello""#, "key return"])
     }

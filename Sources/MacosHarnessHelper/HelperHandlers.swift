@@ -11,11 +11,13 @@ final class UIHooks {
     var showPanel: () -> Void = {}
     var showSettings: () -> Void = {}
     var talk: (String) -> String = { _ in "" }
+    var talkRecording: (String) -> String = { _ in "" }
     var showSetup: () -> Void = {}
     var previewMissing: (Bool) -> Void = { _ in }
 
     func openPanel() { showPanel() }
     func openSettings() { showSettings() }
+    func playToTalk(_ path: String) -> String { talkRecording(path) }
     func demonstrateTalk(_ request: String) -> String { talk(request) }
     func openSetup(previewMissing missing: Bool = false) {
         previewMissing(missing)
@@ -252,6 +254,8 @@ enum HelperHandlers {
                 return SpikeMethod.Result(report: "opened the menu bar panel's settings")
             case "talk-demo":
                 return SpikeMethod.Result(report: await ui.demonstrateTalk(params.arguments.joined(separator: " ")))
+            case "talk-recording":
+                return SpikeMethod.Result(report: await ui.playToTalk(params.arguments.first ?? ""))
             case "paired-demo":
                 await pairing.addDemoPairing()
                 return SpikeMethod.Result(report: "paired a made-up Demo Agent; revoke it from the panel's settings")

@@ -19,6 +19,13 @@ struct SettingsView: View {
     /// Whether macOS opens the helper at login, as a login item.
     @State private var startsAtLogin = LoginItem.isEnabled
 
+    /// Why speaking couldn't be turned on.
+    @State private var voiceProblem: String?
+
+    private var voiceNote: String {
+        voiceProblem ?? "Hold ⌃Space, say it, and let go. What you say becomes text on this Mac, and the microphone is on only while you hold it."
+    }
+
     /// The helper's name, "Otto" or "Otto Dev".
     private static var appName: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? HarnessProduct.displayName
@@ -40,6 +47,19 @@ struct SettingsView: View {
                     detail: "A small bar for requests such as “scroll down” or “press Save”, done in the app in front. No AI, and nothing leaves this Mac.",
                     isOn: $settings.talkBar
                 )
+                if SpeechInput.isOffered {
+                    rowDivider
+                    SettingRow(title: "Hold it to speak", detail: voiceNote, isOn: $settings.talkVoice)
+                        .disabled(!settings.talkBar)
+                        .opacity(settings.talkBar ? 1 : 0.5)
+                }
+            }
+            .onChange(of: settings.talkVoice) { _, on in
+                guard on else { return }
+                Task {
+                    voiceProblem = await SpeechInput.getReady()
+                    if voiceProblem != nil { settings.talkVoice = false }
+                }
             }
             section("Input") {
                 SettingRow(

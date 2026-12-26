@@ -1,7 +1,7 @@
 ---
 type: Design
 title: "Talking to Otto"
-description: "The design of the parts that serve a person directly, of which the requests Otto knows, as `otto ask`, and a bar to type them in are built: such a request runs as lines with no model, anything else goes to a model loop that reads the window as text and writes lines that run as they arrive, powered by a coding agent, an API key or a local model; the app window, the setup and the bar; and what the Mac's speech framework and a coding agent's command line offer for it."
+description: "The design of the parts that serve a person directly, of which the requests Otto knows, as `otto ask`, and a bar to type or say them in are built: such a request runs as lines with no model, anything else goes to a model loop that reads the window as text and writes lines that run as they arrive, powered by a coding agent, an API key or a local model; the app window, the setup and the bar; and what the Mac's speech framework and a coding agent's command line offer for it."
 tags: [design, voice, talk, model-loop, app, speech, draft]
 status: draft
 generated: { by: claude-code/claude-fable-5-2, at: 2026-12-26T21:30:00Z }
@@ -19,11 +19,15 @@ sources:
     resource: "`claude --help`, Claude Code 2.1.354, read on 26 December 2026"
     title: Claude Code's command line options
     author: Anthropic
+  - id: heard
+    resource: "`SpeechTranscriber` (en-US, volatile and fast results) given twelve phrases of the `say` voice in pieces of 100 ms, on the development Mac (M3 Pro), macOS 27.2, 26 December 2026"
+    title: Speech to text on the Mac, timed
+    author: claude-code/claude-opus-5-6
 ---
 
 The decisions behind this are in [Otto for people](/plan/otto-for-people.md).
 Built so far: [the requests Otto knows](#the-requests-otto-knows), as
-`otto ask`, and [the bar](#the-bar) for typing, off by default. What is marked as to be measured may change the rest.
+`otto ask`, and [the bar](#the-bar) for typing and speaking, off by default. What is marked as to be measured may change the rest.
 
 # The loop
 
@@ -109,6 +113,24 @@ helper app holds the shortcut and the panel.
 - Not yet: choosing the shortcut. ⌃Space is also the system's for the next
   input source, for people with several.
 
+- **Holding the shortcut speaks.** The microphone starts with the press, so
+  that no word is lost, and a quarter of a second later the bar shows that it
+  listens. A shorter press drops the sound and leaves the bar to type in.
+- **The microphone is a second setting**, off as well, and macOS is asked for
+  it only when that is turned on. The app is signed with the audio input
+  entitlement, without which the hardened runtime refuses the microphone.
+- **What is heard is read as typed** without its last full stop and, unless
+  it is a text to type, without commas, which the recognizer puts where the
+  speaker paused (“Press, command, shift, T.”).
+- `otto spike talk-recording <file>` plays a recording to the bar, in the
+  test app only, so all but the microphone can be checked without one.
+
+Speech to text took 46 to 127 ms after the end of the sound for twelve short
+phrases of a computer voice fed at the speed of speech, with the first words
+shown about a second in. Eleven came out right; “Put Ada in” was heard as
+“For data in”.[^heard] A name is easily misheard: giving the recognizer the
+labels in the window first is worth trying.
+
 Measured on the fixture, a request took 0.14 to 0.31 s in the helper. A scroll
 to the top took 9 s, since it was sent as 500 wheel events, one a screen frame;
 40 are enough however far it goes.
@@ -179,3 +201,4 @@ Drawn on the design canvas and accepted as the direction.[^canvas]
 [^canvas]: The design canvas
 [^speech]: The Speech framework's Swift interface
 [^cli]: Claude Code's command line options
+[^heard]: Speech to text on the Mac, timed
