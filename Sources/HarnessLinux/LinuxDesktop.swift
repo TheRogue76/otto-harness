@@ -295,7 +295,8 @@ public enum LinuxDesktop {
         let box = await box(of: window.path, bus: app.bus, on: connection)
         let info = info(window, app: app, box: box, placed: placed)
         if let placed { WindowMarks.remember(info.id, as: placed) }
-        let (grown, finding) = await HiddenTrees.prepare(app, window: window, items: items, on: connection)
+        let (built, finding) = await HiddenTrees.prepare(app, window: window, items: items, on: connection)
+        let grown = await PagePlaces.settled(built ?? items, in: window.path, of: app, on: connection) ?? built
         let notice = await due(in: window, id: info.id, of: app, items: grown ?? items, finding: finding, isTelling: isTelling)
         let places = await places(in: window, box: box, placed: placed, items: grown ?? items, bus: app.bus, on: connection)
         return Place(
