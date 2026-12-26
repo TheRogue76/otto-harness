@@ -154,8 +154,8 @@ an element that has left its window fails, `window activate` says done
 only when the window came forward. Flows and the command line show the
 same three marks where they showed a tick.
 
-A listing is one element a line as `ref role "label" = value state`,
-indented by depth: 770 characters for the test app's window, where
+A listing gives each element as `ref role "label" = value state`, one after
+another with ` | ` between them: 770 characters for the test app's window, where
 2.4.0's snapshot is 1,328.
 
 # When a reply comes

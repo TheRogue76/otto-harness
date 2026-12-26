@@ -83,7 +83,7 @@ commands directly. The first time each agent uses Otto, you're asked to allow it
 
 ## What agents can do
 
-- **Look** at any app's window as a list of its elements, one a line, read a long table or list
+- **Look** at any app's window as a list of its elements, read a long table or list
   to its end, and **see** a picture of the window or of one element; menus, menu bar extras and
   tray icons too.
 - **Do** what is needed in lines, such as `press "Save"` or `menu File > Export…`, through

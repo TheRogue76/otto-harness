@@ -164,7 +164,7 @@ Electron, Chrome and other Chromium-based apps hide most of their accessibility 
 asked; Otto switches it on the first time an agent reads one, and says so. For text no tree has
 (canvases, images), `find ocr <text>` and `click ocr "<text>"` use on-device text recognition,
 and a point such as `click 120,45` is a pixel of the last picture of the window. Details:
-[Chromium apps, text recognition and grids](../knowledge/design/chromium-and-canvas.md).
+[Chromium apps and text recognition](../knowledge/design/chromium-and-canvas.md).
 
 ## Your own Mac app
 

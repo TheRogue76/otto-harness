@@ -13,7 +13,7 @@ sources:
 
 # Two kinds of target
 
-- **Fixture app** (`Fixtures/HarnessFixture`): a small SwiftUI + AppKit app
+- **Fixture app** (`Sources/HarnessFixture`): a small SwiftUI + AppKit app
   in this repo with one of every control (buttons, fields, sliders, tables,
   outlines, sheets, popovers, menus, drag and drop, a canvas, a web view) and
   deterministic state. It backs the harness's own automated tests and CI,
@@ -39,8 +39,8 @@ also runs when a suite fails partway.
   are installed; they need the user's go-ahead per app since they're
   signed-in work tools.
 - Your own Mac app ([#21](https://github.com/TheRogue76/macos-harness/issues/21)):
-  the native fixture in `fixtures/mac`, built and run by `build --run`. It
-  holds no data, so it can be quit and rebuilt freely; `build --run` quits
+  the native fixture in `fixtures/mac`, built and run by `build run`. It
+  holds no data, so it can be quit and rebuilt freely; `build run` quits
   only running copies with the built app's bundle ID.
 - iOS Simulator (milestone M8): the fixture app in `fixtures/ios` and the
   apps preinstalled in the simulator (Settings, Safari, the home screen),

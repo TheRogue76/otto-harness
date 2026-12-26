@@ -19,7 +19,7 @@ builds. It ships absent, which means no restrictions.[^roadmap]
 ```yaml
 blocked:          # agents can't see or touch these
   - com.apple.Passwords
-read_only:        # snapshot, find, screenshot, menu and wait work; actions don't
+read_only:        # look, find, read, see, menus, wait and expect work; actions don't
   - Mail
   - Messages
 background_only: true   # no real mouse or keyboard, no bringing apps forward
@@ -28,20 +28,21 @@ background_only: true   # no real mouse or keyboard, no bringing apps forward
 - Entries are app names or bundle IDs, case-insensitive. An app in both
   lists is blocked.
 - **Blocked** apps refuse every request that names them (including
-  `launch`) and disappear from `apps` and `windows`.
-- **Read-only** apps refuse `act`, `pointer`, `menu-select`, `window` and
-  `quit`; `launch` is allowed so an agent can open an app to read it.
+  `launch`) and disappear from `look` and `windows`.
+- **Read-only** apps refuse every line that acts in them, `menu`, `window`
+  and `quit` among them, and reading a list by scrolling it; `launch` is allowed
+  so an agent can open an app to read it.
 - **Background only** (`background_only: true`, or a connection's
   `restrict` with `backgroundOnly`, which `mcp --background-only` and
   `OTTO_BACKGROUND_ONLY=1` send on every connection they open)
   keeps agents off the real mouse and keyboard and off the front app, for
   agents that run while the user works
   ([#49](https://github.com/TheRogue76/macos-harness/issues/49)). Requests
-  that ask for it outright (`launch --activate`, `window activate`, `real`
-  on `act` and `pointer`) are refused before they start; anything that
+  that ask for it outright (`launch activate`, `window activate`, `real`)
+  are refused before they start; anything that
   would fall back to real input is refused where real input begins, so a
   hover, a drag or a click the background route can't send fails instead;
-  `menu-select` chooses without activating the app (a `backgroundOnly`
+  `menu` chooses without activating the app (a `backgroundOnly`
   notice). `doctor` shows it in the policy line.
 - Refusals use error code 1005 and say which rule applied. (A window
   another agent session is working in refuses actions with 1006; see
@@ -74,8 +75,11 @@ how the agent named the element (ref or selector) and what it resolved to
 (ref, role, label, identifier), how the action ran (`AX`, `background
 keys`, `real input`), the number of changes, notice kinds, any error and
 the duration. It also keeps the request's parameters (click points, drag
-destinations, scroll amounts), which `flow export` turns back into steps
-(see [flows](/design/flows.md)).
+destinations, scroll amounts), which `flow export` turns back into lines
+(see [flows](/design/flows.md)). The method and the action are the names of the
+helper's own requests, not of the lines: `act` with `set-value` for a `set`,
+`pointer` for a `click`, `snapshot` for a `look`, `collect` for a `read` that
+scrolls.
 
 The time is the moment the helper took the request, written to the
 millisecond, and the duration runs from there to the response, which
@@ -87,9 +91,9 @@ the end, or `failed`, and `notices` the kinds that came later. `flow export`
 and a session's count of entries leave those out. A read's duration includes
 the time it waited for the window to settle after the action before it, and
 `waited` says how much that was. So the gap an agent left between two
-requests is the next entry's time less this one's time and duration. Until
-2.4.0 the time was when the entry was written, after the response, to the
-second; files written then still read.
+requests is the next entry's time less this one's time and duration. In files
+from before 2.4.0 the time is when the entry was written, after the response,
+to the second.
 
 **Typed and set text is never written**, only its length
 (`redactedLength`), per the owner's decision.[^roadmap] Of an action's `value`

@@ -1,7 +1,7 @@
 ---
 type: Design
-title: Chromium apps, text recognition and grids
-description: How the harness reads Electron, CEF and Chrome apps (switching on their hidden accessibility trees), runs a throwaway browser instance, and works with content that has no tree through text recognition and coordinate grids.
+title: Chromium apps and text recognition
+description: How the harness reads Electron, CEF and Chrome apps (switching on their hidden accessibility trees), browser windows, tabs and address bars, runs a throwaway browser instance, and works with content that has no tree through text recognition and points in pictures.
 tags: [design, m6, electron, chromium, cef, ocr, canvas]
 status: stable
 generated: { by: claude-code/claude-opus-5-5, at: 2026-10-07T15:00:00Z }
@@ -22,16 +22,15 @@ app asks. The helper recognizes them by the framework in their bundle:
 Framework` (Spotify) or a Chromium browser framework (Chrome, Edge, Brave,
 Arc…).
 
-The first time an agent reads or acts on one (snapshot, find, act,
-pointer, wait), the helper:
+The first time an agent reads or acts on one, the helper:
 
 1. reads the first window; 40 nodes or more means the tree is already on
    (VS Code switches it on for any assistive client);
 2. otherwise sets `AXManualAccessibility` on the app, waits up to 2 s for
    the tree to grow, then tries `AXEnhancedUserInterface` the same way;
 3. reports `treeEnabled` ("Switched on Slack's accessibility tree…") or,
-   when neither worked, `treeHidden` with the fix: relaunch the app with
-   `--arg=--force-renderer-accessibility`.
+   when neither worked, `treeHidden` with the fix: launch the app again with
+   `arg=--force-renderer-accessibility`.
 
 Chromium browsers (Chrome, Edge, Brave, Arc…) show their toolbar and tabs to
 any client, so a window's node count says nothing about the page. For them
@@ -67,14 +66,14 @@ A page that is there costs one look at about sixty elements, at most every 3 s.
 `flows/chromium/chrome-started-by-hand.yaml` starts Chrome without Otto's
 flags and reads it behind a file dialog.
 
-`tabs` (MCP `tabs`) lists a browser window's tabs in order, each a ref
+`tabs` lists a browser window's tabs in order, each a ref
 with its title (tab buttons: `AXRadioButton` with subrole `AXTabButton`,
 outside the page), marks the one showing (`AXValue` 1), and gives the page's
 address from its web area's `AXURL`. An agent had used `osascript` to find
 and switch tabs, and reloaded the wrong one when the user opened a tab and
 the numbers shifted ([#141](https://github.com/TheRogue76/macos-harness/issues/141)).
-Switching is `press` on a tab's ref, which keeps every guard and lasts while
-the tab is open, wherever it moves. Other tabs' addresses would need
+Switching is `tab`, a press on the tab's ref, which keeps every guard and lasts
+while the tab is open, wherever it moves. Other tabs' addresses would need
 AppleScript (an Automation permission prompt per browser), so they're left
 out.
 
@@ -103,15 +102,15 @@ returned at once because the address bar's URL contained it
 ([#139](https://github.com/TheRogue76/macos-harness/issues/139)). When the
 text is only in the toolbar, tabs or address bar, the timeout says so with a
 `toolbarOnly` notice. `find` lists matches in the page first and gives the
-same notice when every match is in the toolbar. Selectors by role or id
-search the whole window as before, and so does text with role `window`: the
+same notice when every match is in the toolbar. An element named by role or
+identifier is searched for in the whole window as before, and so does text with role `window`: the
 window's title is its own, and Electron apps like VS Code have a web area,
 so flows waiting for a VS Code window by title timed out from 1.3 on
 ([#191](https://github.com/TheRogue76/otto-harness/issues/191)).
 
 Reading a page took agents many calls
 ([#180](https://github.com/TheRogue76/otto-harness/issues/180)), so:
-`read --page` (`page: true` over MCP) reads just the window's first
+`read page` reads just the window's first
 `AXWebArea`, without the browser's controls; `find` orders the page's
 matches as they appear on screen (rows top to bottom, tops within 4
 points making one row, left to right), since web trees often differ from
@@ -123,11 +122,11 @@ group might be a block, like a feed post's text, which must keep its own
 line.
 
 Agents couldn't tell where a URL went or keep hold of a browser window
-([#182](https://github.com/TheRogue76/otto-harness/issues/182)), so: `launch --open` with a
-URL in a running browser ends with an `opened` notice naming the window and the showing
-tab's ref (read from the focused window 0.6 s after opening); `launch -w` makes that window
-the browser's main window first, since browsers open URLs in their last active window; `-w`
-(and MCP `window`) takes part of a window's title as well as an ID, which the client turns
+([#182](https://github.com/TheRogue76/otto-harness/issues/182)), so: `launch <url>` in
+a running browser ends with an `opened` notice naming the window and the showing
+tab's ref (read from the focused window 0.6 s after opening); a launch in a named window makes that
+the browser's main window first, since browsers open URLs in their last active window; `window`
+(`-w`) takes part of a window's title as well as an ID, which the client turns
 into an ID with `windows`, exact titles first, refusing when no window or several match,
 since IDs don't survive a restart. With URLs to open, `launch` uses the running copy's own
 bundle, and refuses when several copies of the app run (the user's Chrome beside a throwaway
@@ -176,10 +175,9 @@ reader on", "off"), and there's no quiet way to set it, which is why it's
 opt-in and the notice says so.
 CEF apps such as Spotify ignore both attributes; launched with the flag,
 Spotify exposes over 4,000 nodes.[^acceptance] The flag can be passed
-through `launch --arg=…`, MCP `args`, or a flow's `launch: { arguments: […]
-}`. A value starting with `-` needs the `--arg=` form.
+as `launch arg=…`.
 
-Chromium trees reach some elements by two paths. Searches and snapshots
+Chromium trees reach some elements by two paths. Searches and listings
 count an element once (by identity), so selectors don't report false
 ambiguity.
 
@@ -251,21 +249,20 @@ On Linux:
 
 # A browser of the agent's own
 
-`launch --new-instance` starts another copy of an app that's already
-running, and the result gives its pid to target (`-a 97121`). With a
+`launch new` starts another copy of an app that's already
+running, and the reply gives its pid to name as the app (`-a 97121`). With a
 temporary profile, that's a Chrome with no sign-ins, beside the user's:
 
 ```yaml
-- launch:
-    app: Google Chrome
-    new_instance: true
-    as: test-chrome          # later steps say app: test-chrome
-    arguments: ["--user-data-dir=/tmp/macos-harness-chrome-profile",
-                --no-first-run, --no-default-browser-check,
-                "file:///…/page.html"]
+- do: >-
+    launch new arg=--user-data-dir=/tmp/macos-harness-chrome-profile
+    arg=--no-first-run arg=--no-default-browser-check arg=file:///…/page.html
+  app: Google Chrome
+  as: test-chrome
 ```
 
-`quit: { app: test-chrome, if_launched: true }` quits that copy only. On
+Later steps say `app: test-chrome`. `do: quit` with that app and `if_launched:
+true` quits that copy only. On
 GitHub's runner, launching a second Chrome never completed, so that flow is
 local only; any launch now gives up after its timeout plus 15 s.
 
@@ -278,8 +275,7 @@ completely covered, which delays or swallows the effects of background
 clicks and scrolls ([S9](/research/s9-background-clicks.md)). So `launch`
 adds `--disable-backgrounding-occluded-windows` whenever it starts a new
 process of an app built on Chromium, Electron or CEF (the same engine check
-as hidden trees); `--allow-idle-when-covered` (MCP and flows
-`allow_idle_when_covered`) leaves it off
+as hidden trees); `launch idle` leaves it off
 ([#34](https://github.com/TheRogue76/macos-harness/issues/34)). Apps the
 user started themselves keep their own behaviour.
 
@@ -294,22 +290,21 @@ renderer while background clicks stamped event field 58
 For text the tree doesn't have (canvases, a hidden tree, rendered
 images):
 
-- `find --ocr "Play" -a App` reads the window's pixels with Vision
+- `find ocr Play` reads the window's pixels with Vision
   (accurate mode, no language correction) and returns each match with a
   click point. When the text is part of a longer line, the point is that
-  text's own box, not the line's. Matches get refs `o1`, `o2`, … that
-  can't be pressed. Without text it lists every line read. Vision
+  text's own box, not the line's. The matches come with points to click, not
+  refs. Vision
   sometimes gives no box, or an empty one, for part of a line, so the
-  line's own box stands in and no match comes back at @0,0; OCR lines are
+  line's own box stands in and no match comes back at 0,0; OCR lines are
   printed whole, since there's no element `read` could give in full
   ([#186](https://github.com/TheRogue76/otto-harness/issues/186)).
-- `click`/`hover`/`drag`/`scroll --ocr --text "Play"` act on that point,
+- `click ocr "Play"`, and the same with `hover`, `drag` and `scroll`, acts on that point,
   preferring a line that is exactly the text, and list the places instead
   of guessing when there are several. `press` and other accessibility
   actions refuse OCR text.
-- Flows take `ocr: true` in a selector, so `expect` can check drawn text.
-- `wait --ocr --text "Ready"` reads the window again until the text
-  appears (or, with `--gone`, goes away). A pass over a large window takes
+- `expect ocr "Total"` checks drawn text.
+- `wait ocr Ready` reads the window again until the text appears. A pass over a large window takes
   seconds, so it doesn't start one the last pass says won't finish within
   the timeout. On a timeout it returns the lines its last pass read
   (`lastRead`), so an agent sees what's there instead, such as an "Access
@@ -320,26 +315,25 @@ It reads labels and running text well and single glyphs in round buttons
 poorly (Calculator's digit keys).
 
 On Linux desktop apps, as on Android, the window's pixels come from the
-compositor (the same capture as `screenshot`) and Tesseract reads them
+compositor (the same capture as `see`) and Tesseract reads them
 (`tesseract` on the `PATH`, sparse-text mode, words grouped into lines);
 matches are in the window's points, and the rest works as above. Without
-Tesseract, `--ocr` says which package to install. `flows/fixture/ocr.yaml`
+Tesseract, the error says which package to install. `flows/fixture/ocr.yaml`
 waits for, checks and clicks drawn text on Sway in CI, which installs
 `tesseract-ocr`; Mutter's job skips it, since nothing captures there, and
 KWin's does too, since KWin can't take screenshots without a GPU (see the
 platform quirks). It passes in a headless KWin on a machine with one.
 
-# Coordinate grids
-
-`screenshot --grid 100` (MCP `grid`) draws translucent lines every 100
-window points, labeled with their coordinates, so an agent can name a
-point on a canvas and use `click --x --y`. It works with crops
-(`--element`) and with `--labels`.
-
 On macOS, Vision's text recognition leaves out a lone digit: in the test app's
 window it reads "Count" and never the number at the other end of its row, at one
 pixel a point or two, so `expect ocr "Count 0"` can't pass there. Tesseract
 reads the row whole, which is why `flows/fixture/ocr.yaml` is for Linux.
+
+# Points on a canvas
+
+What has neither a tree nor text is reached by `see` and then a point of that
+picture ([points](/design/lines.md)). For a small target a picture of the
+element that holds it (`see <el>`) is the way to more pixels.
 
 [^roadmap]: Roadmap, M6 decisions
 [^acceptance]: M6 acceptance run

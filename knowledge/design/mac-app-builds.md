@@ -1,7 +1,7 @@
 ---
 type: Design
 title: Building and running your own Mac app
-description: How `build` chooses between the iOS Simulator and this Mac (natively or as Mac Catalyst) from `xcodebuild -showdestinations`, finds the app, and with `--run` quits the running copy and launches the new build; the CLI, MCP and flow forms, and the native Mac fixture.
+description: How `build` chooses between the iOS Simulator and this Mac (natively or as Mac Catalyst) from `xcodebuild -showdestinations`, finds the app, and with `run` quits the running copy and launches the new build; how the line answers over MCP and in a flow, and the native Mac fixture.
 tags: [design, build, xcodebuild, macos, catalyst, flows, fixtures]
 status: stable
 generated: { by: claude-code/claude-opus-5-5, at: 2026-10-15T19:45:00Z }
@@ -13,37 +13,37 @@ sources:
     title: "Build and run your own Mac app (#21)"
   - id: ios
     resource: /design/ios-simulator.md
-    title: iOS Simulator targets, the `build` command
+    title: iOS Simulator targets, the line `build`
 ---
 
 # What it does
 
-`build --run` on a Mac app's scheme builds it with `xcodebuild`, quits the
+`build run` on a Mac app's scheme builds it with `xcodebuild`, quits the
 copy of the app that's running, launches the new build the way `launch`
 does and returns its pid and windows, so "change code, build, look at it,
-act on it" is one command.[^issue] Everything happens in the client; the
+act on it" is one line.[^issue] Everything happens in the client; the
 helper is only asked to list apps, quit and launch, as for any agent. The
 simulator side is unchanged ([iOS Simulator targets](/design/ios-simulator.md)).[^ios]
 
 # Choosing the platform
 
 `build` asks `xcodebuild -showdestinations` which destinations the scheme
-has, unless `--device` names a simulator (then it builds for that one, as
-before):
+has, unless the line is for the app `sim:<device>` (then it builds for that
+one):
 
-| Scheme's destinations | Default | `--mac` |
+| Scheme's destinations | Default | `mac` |
 |---|---|---|
 | iOS Simulator, and macOS or Mac Catalyst | the iOS Simulator | this Mac |
 | macOS or Mac Catalyst, no iOS Simulator | this Mac | this Mac |
 | iOS Simulator only (or "Designed for iPad" on the Mac) | the iOS Simulator | error naming the platforms |
 | none it can run (watchOS, visionOS…) | error naming the platforms | error |
-| unreadable (the call failed) | the iOS Simulator, as before | macOS |
+| unreadable (the call failed) | the iOS Simulator | macOS |
 
 "This Mac" is native macOS when the scheme lists a macOS destination
 without a variant, and Mac Catalyst when it lists only `variant:Mac
 Catalyst`. A scheme whose iOS platform isn't installed lists its iOS
-Simulator destination as ineligible, so it builds for the Mac. `--mac` with
-`--device` is a usage error.
+Simulator destination as ineligible, so it builds for the Mac. `mac` wins over
+a simulator named as the app.
 
 Why not `-showBuildSettings`: without a destination xcodebuild resolves the
 settings against a default destination of its own. For the iOS fixture
@@ -85,42 +85,44 @@ The outcome says which platform it built for: `build.platform` is
    `ThemeWidgetControlViewService (Harness Fixture Mac)`, which a name
    match could catch.
 2. The helper's `launch` opens the `.app` by path, in the background
-   (like `launch` without `--activate`), and waits up to 15 s for the first
+   (like `launch` without `activate`), and waits up to 15 s for the first
    window.
 
 The older copy goes because it's the stale build: left running, it would
-share the new build's name and bundle ID, so `-a Name` and bundle ID
-targets couldn't tell them apart, and `launch` by name or bundle ID returns
+share the new build's name and bundle ID, so a name and a bundle ID
+as the app couldn't tell them apart, and `launch` by name or bundle ID returns
 the running copy. Launching by path needs no helper change.
 
-`--json` keeps `{build, launch}` (`launch` is the simulator's result) and
-adds `macLaunch` (the `launch` result: `app.pid`, `windows`,
-`milliseconds`) and `replaced` (the copies quit first). Text output adds
-"Quit the running copy of … (pid …)" lines before the launch.
+In the JSON the line's `result` has `build`, `launch` (the simulator's result)
+or `macLaunch` (the `launch` result: `app.pid`, `windows`, `milliseconds`),
+and `replaced` (the copies quit first). The reply says which copies it quit
+before the launch.
 
 # MCP and flows
 
-The MCP `build` tool takes `mac` and, as before, returns a build ID at
-once. The background job plans first, so `run=true` on a scheme that
-builds for the simulator without `device` fails in `build_status` before
-compiling anything. With `run=true` on the Mac, `build_status` ends with
-the quit lines and the launch: pid and windows.
+Over MCP the line answers with the build's ID at once, and `build status
+<id>` says how it goes. The background job plans first, so `run` on a scheme
+that builds for the simulator, with no simulator named as the app, fails
+before compiling anything. With `run` on the Mac the status ends with the
+copies that were quit and the launch: pid and windows. The command line and
+flows wait for all of it.
 
 Flows:
 
 ```yaml
 app: mac-fixture
 setup:
-  - build: { project: ../../fixtures/mac/HarnessFixtureMac.xcodeproj, launch: true, as: mac-fixture }
+  - do: build run project=../../fixtures/mac/HarnessFixtureMac.xcodeproj
+    as: mac-fixture
 teardown:
-  - quit: { app: mac-fixture, if_launched: true }
+  - do: quit
+    if_launched: true
 ```
 
-`mac: true` forces the Mac. `as` names the launched copy, mapped to its pid
-like `launch … as:`, and counts as launched by the flow for `if_launched`.
-`install` means nothing on the Mac; `mac` with `device`, and `as` without
-`launch`, are errors, and `as` on a build that went to the simulator fails
-the step.
+The word `mac` forces the Mac. `as` names the launched copy, mapped to its pid
+as beside `launch`, and counts as launched by the flow for `if_launched`.
+`as` beside a build without `run` is an error, and on a build that went to the
+simulator it fails the step.
 
 # The fixture
 
@@ -135,14 +137,14 @@ builds without a team on any Mac or runner, and targets macOS 15 like the
 harness.
 
 `flows/mac/fixture.yaml` builds it (the platform detected), presses
-Increment twice, builds again with `mac: true` and checks that the count is
+Increment twice, builds again with `mac` and checks that the count is
 back to 0 in the new copy. It needs only Xcode and the fixture, nothing of
 the owner's, so CI runs it in the `flows` job.
 
 Measured on the development Mac (macOS 27.2, Xcode 27.1, 15 October
-2026): an up-to-date `build --run` takes 4–8 s, of which the build is
+2026): an up-to-date `build run` takes 4–8 s, of which the build is
 about 1 s and the launch 0.3–3.4 s; the flow passes in 7.6 s. The first
 build of the fixture took 15 s.
 
 [^issue]: Build and run your own Mac app (#21)
-[^ios]: iOS Simulator targets, the `build` command
+[^ios]: iOS Simulator targets, the line `build`
