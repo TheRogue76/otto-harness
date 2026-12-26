@@ -243,7 +243,8 @@ public enum AppControl {
             LaunchMethod.isURL(item) ? URL(string: item) ?? URL(fileURLWithPath: item) : URL(fileURLWithPath: (item as NSString).expandingTildeInPath)
         }
         let newInstance = params.newInstance == true
-        let running = newInstance ? nil : try? AppResolver.resolve(params.app)
+        let known: AppRef? = newInstance ? nil : try? AppResolver.resolve(params.app)
+        let running = known.flatMap { ProcessInspector.exists($0.pid) ? $0 : nil }
         let presets = try LaunchArguments.presets(params)
         var notices: [Notice] = []
         if let running, !params.arguments.isEmpty || !params.environment.isEmpty || !presets.isEmpty {

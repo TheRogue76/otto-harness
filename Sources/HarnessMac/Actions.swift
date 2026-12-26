@@ -1423,6 +1423,7 @@ extension Settle {
             let mayEnd = isKnown || early == nil || elapsed >= lateLimit
             if mayEnd, !watching || pixels.isDone { break }
         }
+        if closed { early?.wait.markShown() }
         early?.wait.markSettled()
         if closed, after.windowIDs.isEmpty, let quit = await quitNotice(app, wait: early?.wait) { result.notices.append(quit) }
         if pixels.hasChanged, after.signature == original {
