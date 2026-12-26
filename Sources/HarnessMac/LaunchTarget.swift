@@ -37,7 +37,7 @@ struct LaunchTarget {
             let name = known?.name ?? identifier
             throw RPCError(
                 code: RPCErrorCode.failed,
-                message: "\(name) (pid \(pid)) has quit, and another copy of it runs as pid \(other), so nothing was started. Name the app to use that one, or start a copy of its own with --new-instance."
+                message: "\(name) (pid \(pid)) has quit, and another copy of it runs as pid \(other), so nothing was started. Name the app to use that one, or start a copy of its own with launch new."
             )
         }
         return LaunchTarget(running: nil, bundle: bundle ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: identifier))

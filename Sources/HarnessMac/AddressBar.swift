@@ -96,11 +96,11 @@ enum AddressBar {
     static func notLoaded(_ held: String, minimized: Bool) -> Notice? {
         guard !held.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         let how = minimized
-            ? "return doesn't load it while the window is minimized: `window restore` it, then `key return`."
-            : "the page isn't loaded until `key return`."
+            ? "return doesn't load it while the window is minimized: window restore, then key return."
+            : "the page isn't loaded until key return."
         return Notice(
             kind: ActionEffect.addressKind,
-            message: "The text only stands in the address bar; \(how) `launch \(address(in: held))` opens it in a tab."
+            message: "The text only stands in the address bar; \(how) launch \(address(in: held)) opens it in a tab."
         )
     }
 

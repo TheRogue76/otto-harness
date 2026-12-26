@@ -357,7 +357,8 @@ struct FlowRunnerTests {
         #expect(result.passed, "\(result.failure ?? "")")
         #expect(result.steps.last?.status == .skipped && result.steps.last?.message == "Finder was already running before this flow")
         let launches = helper.calls.filter { $0.method == LaunchMethod.name }
-        #expect(launches.count == 1 && launches[0].params["open"] == .array([.string("/flows/notes.txt")]))
+        #expect(launches.count == 2 && launches[0].params["open"] == .array([.string("/flows/notes.txt")]))
+        #expect(launches[1].params["app"] == .string("TextEdit") && launches[1].params["newInstance"] == nil)
         let drags = try helper.calls.filter { $0.method == PointerMethod.name }.map { try $0.params.decode(as: PointerMethod.Params.self) }
         #expect(drags.map(\.toTarget) == [Target(app: "4242"), Target(app: "7", window: 1), nil])
         #expect(drags.allSatisfy { $0.target == Target(app: "Finder") && $0.toPoint == Point(x: 40, y: 60) })

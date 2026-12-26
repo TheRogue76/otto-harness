@@ -82,7 +82,7 @@ actor BrowserWatch {
         let canKeepDrawing = await HiddenTrees.shared.engine(for: app) == .chromium
         return Notice(
             kind: "coveredPage",
-            message: "Other windows cover this one, so its page may have stopped drawing until it shows again." + (canKeepDrawing ? " In a browser that `launch` started it wouldn't." : "")
+            message: "Other windows cover this one, so its page may have stopped drawing until it shows again." + (canKeepDrawing ? " In a browser that Otto started it wouldn't." : "")
         )
     }
 

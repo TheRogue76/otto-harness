@@ -126,9 +126,9 @@ no `effect`.
 | `offscreen` | snapshot | Elements are scrolled out of view |
 | `fullSnapshot` | snapshot | `--since last` had nothing to compare with |
 | `query` | snapshot | `--query` narrowed the tree |
-| `treeEnabled`, `treeHidden` | snapshot | A Chromium app's tree was switched on, or stays hidden. Since 3.0 a browser's page counts as hidden only after 2 s without elements, and not behind a dialog |
-| `tabChanged` | snapshot, action | The browser tab showing isn't the one that showed after the session's last action in that window (3.0) |
-| `coveredPage` | snapshot, action | Other windows hide all of a browser's window, so its page may have stopped drawing; not in a Chromium browser that `launch` started, and once while it stays covered (3.0) |
+| `treeEnabled`, `treeHidden` | look | A Chromium app's tree was switched on, or stays hidden. Since 3.0 a browser's page counts as hidden only after 2 s without elements, and not behind a dialog |
+| `tabChanged` | look, action | The browser tab showing isn't the one that showed after the session's last action in that window (3.0) |
+| `coveredPage` | look, action | Other windows hide all of a browser's window, so its page may have stopped drawing; not in a Chromium browser that `launch` started, and once while it stays covered (3.0) |
 | `toolbarOnly` | find, wait | Text is only in a browser's own toolbar, tabs or address bar, not the page; a wait doesn't count it (1.3) |
 | `gridFallback` | screenshot | `--labels` drew a coordinate grid where a large part has nothing labeled (1.2) |
 | `simulatorLoading` | snapshot | Device Hub doesn't list the simulator's elements yet |

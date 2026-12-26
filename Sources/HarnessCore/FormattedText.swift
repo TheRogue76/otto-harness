@@ -56,7 +56,7 @@ package enum FormattedText {
     package static func refusal(name: String, holding what: String) -> RPCError {
         RPCError(
             code: RPCErrorCode.failed,
-            message: "\(name) holds formatted text (\(what)), which a set would turn into plain text, so nothing was changed. Select what is to be replaced, with `key cmd+a` for all of it, and `type` or `paste` over it."
+            message: "\(name) holds formatted text (\(what)), which a set would turn into plain text, so nothing was changed. Select what is to be replaced, with key cmd+a for all of it, and type or paste over it."
         )
     }
 }

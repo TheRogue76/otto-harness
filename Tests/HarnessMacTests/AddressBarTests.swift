@@ -21,9 +21,9 @@ struct AddressBarTests {
         #expect(AddressBar.address(in: " example.com/a?b=1 ") == "https://example.com/a?b=1")
         #expect(AddressBar.address(in: "localhost:8080/a") == "http://localhost:8080/a" && AddressBar.address(in: "127.0.0.1") == "http://127.0.0.1")
         #expect(AddressBar.address(in: "weather in Cupertino") == "<url>" && AddressBar.address(in: "notes") == "<url>")
-        #expect(AddressBar.notLoaded("example.com", minimized: true)?.message.contains("`window restore`") == true)
+        #expect(AddressBar.notLoaded("example.com", minimized: true)?.message.contains("window restore") == true)
         let notice = AddressBar.notLoaded("example.com", minimized: false)
-        #expect(notice?.kind == ActionEffect.addressKind && notice?.message.contains("isn't loaded until `key return`") == true)
+        #expect(notice?.kind == ActionEffect.addressKind && notice?.message.contains("isn't loaded until key return") == true)
     }
 
     @Test func anEmptyBarHasNothingToLoad() {

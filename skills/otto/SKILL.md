@@ -50,6 +50,7 @@ read wait for the window to settle first, so no pauses are needed.
 - `click`, `scroll` and keys work in the background. `real` after the word uses the user's own
   mouse or keyboard, for an app that ignores the other: repeat with it only when nothing happened.
 - `menu extras > <name>` is an icon on the right of the menu bar.
+- An address that is `set` in a browser's address bar loads with `key return`, in the background too.
 
 ## When it can't
 

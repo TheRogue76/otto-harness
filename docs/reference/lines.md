@@ -101,7 +101,7 @@ select "Size" Large
 
 - `set <el> <value>`: replace a field's text, or set a switch or checkbox (on, off), slider, stepper or pop-up
 
-The value runs to the end of the line; in double quotes it may hold \n, \t, \" and \\, and "" empties a field. A slider or stepper takes a number on the scale the listing shows (0 to 1 on iOS), goes to the nearest value it has, and the reply says which. A field that nothing else took may want key tab.
+The value runs to the end of the line; in double quotes it may hold \n, \t, \" and \\, and "" empties a field. A slider or stepper goes to the nearest value it has, and the reply says which. A field that nothing else took may want key tab. An address put in a browser's address bar loads with key return. A text with headings, lists, links, tables or images is refused, as a value would flatten it: select what to replace, then type or paste.
 
 ```text
 set "Name" Ada
@@ -280,7 +280,7 @@ window resize 900,600
 
 - `tabs`: list a browser window's tabs
 
-It also gives the address of the page showing.
+It also gives the address of the page showing, and the window's browser profile when the browser names it.
 
 ```text
 tabs
@@ -320,7 +320,7 @@ reload
 
 - `launch [<file or url> …]`: start the app when it isn't running, or open files or web addresses with it
 
-Options, after any files and addresses: new starts another copy; activate brings it to the front; idle lets it be slowed when covered; appearance=light or dark, language=fr, locale=fr_FR, arg=\<argument> and env=\<name>=\<value>, each as often as needed, and timeout=\<seconds> to wait for a window. They apply only to a copy this line starts. Put a value with spaces in double quotes.
+An app that runs without a window opens one. A web address opens in a tab, never in a window where another agent works. Options, after any files and addresses: new starts another copy; activate brings it to the front; idle lets it be slowed when covered; appearance=light or dark, language=fr, locale=fr_FR, arg=\<argument> and env=\<name>=\<value>, each as often as needed, and timeout=\<seconds> to wait for a window. They apply only to a copy this line starts. Put a value with spaces in double quotes.
 
 ```text
 launch "~/My notes.txt" appearance=dark arg=--verbose env=DEBUG=1
