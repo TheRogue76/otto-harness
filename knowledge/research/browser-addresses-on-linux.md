@@ -60,19 +60,26 @@ address hands it to the browser that is running, which opens it in a new tab.
 The command ended after 0.06 s with exit code 0, in both browsers and in all
 three places.[^trial]
 
-* The profile is `--user-data-dir=` for Chrome and `--profile` for Firefox,
-  read from the running process's command line. Without the right one the
-  address could open in another browser process.
-* Chrome rewrites its command line, so that `/proc/<pid>/cmdline` separates
-  the arguments with spaces instead of NUL bytes. A profile path with a space
-  in it can't be split reliably that way.
+* The profile has to be the running one, or the address could open in another
+  browser process. The process holds it open, so its open files
+  (`/proc/<pid>/fd`) tell it however the browser was started, the default
+  profile included. Firefox has `<profile>/.parentlock` open. Chrome has files
+  under its user data folder open, and that folder's `SingletonLock` is a link
+  to `<host>-<pid>`. Handing an address to a Chrome and a Firefox that had
+  been started without a profile argument worked with the folder found this
+  way.[^trial]
+* The command line is a poor source: it says nothing for a browser started the
+  ordinary way, and Chrome rewrites its own, so that `/proc/<pid>/cmdline`
+  separates the arguments with spaces instead of NUL bytes.
+* It works for a Chrome that was started without
+  `--force-renderer-accessibility` too, whose window has a single element in
+  AT-SPI: no toolbar, no tabs and no page.
 
 # Not tried
 
 Several windows of one profile (which one gets the tab), private windows,
-Flatpak, Firefox through its snap launcher (the trial ran the program inside
-the snap directly), and browsers started without a profile argument, where
-the command line doesn't tell the profile.
+Flatpak, and Firefox through its snap launcher (the trial ran the program inside
+the snap directly).
 
 # What follows for `open` and `go`
 
