@@ -75,6 +75,11 @@ what to write instead of each, what has no replacement, and what to do once afte
 
 - A click on an item of a menu opened by a right-click chose nothing and only closed the menu.
 - A press right after a `set` was refused while the app was still enabling its button.
+- The same menu command twice in a row, such as Format > Font > Bold, did nothing the second
+  time, and a command could be refused as disabled just after its app came forward.
+- What a closed save sheet leaves behind was listed as a window on another Space.
+- `set` and `focus` on a field of a web page in Safari brought Safari to the front and left it
+  there.
 - An app that is slow to take a pasted text no longer gets your own clipboard in its place.
 - A `launch` straight after a `quit` started nothing.
 - `scroll-to` reaches elements in SwiftUI forms and lists, and an element far down a long list.

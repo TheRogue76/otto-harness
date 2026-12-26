@@ -36,7 +36,7 @@ struct DoLines: ParsableCommand {
             what changed, ! why it failed, and the lines after a failure aren't run. `do 'help'` lists the lines there are, and \
             `do 'help press'` explains one.
 
-              \(HarnessProduct.commandName) do -a Calculator 'press "7"' 'press "×"' 'press "6"' 'press "="' look
+              \(HarnessProduct.commandName) do -a Calculator 'press "7"' 'press "Multiply"' 'press "6"' 'press "Equals"' look
             """
     )
 

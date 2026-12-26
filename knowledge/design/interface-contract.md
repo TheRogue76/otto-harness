@@ -84,10 +84,10 @@ them:
 | Form | Names |
 |---|---|
 | `k12` | The element a listing gave this ref |
-| `"Save"` | The one whose label or value holds the text; one that is exactly the text comes first |
+| `"Save"` | The one whose label or value holds the text; one that is exactly the text comes first. An identifier counts too for an element without a label, such as a field, never to pick one that is called something else |
 | `button "Save"` | The same, among elements of that role |
 | `#save-button`, `button #save-button`, `#"my id"` | The one with that identifier |
-| `exactly "Save"`, `button exactly "Save"` | The one whose whole label, value or identifier is the text, and no longer one |
+| `exactly "Save"`, `button exactly "Save"` | The one whose whole label or value is the text, and no longer one |
 
 When several fit equally well it is an error (1009), never a guess. Two forms are for some
 lines only: a role alone (`expect row count 3`, `read every article`), and
@@ -245,6 +245,7 @@ Of a window that was read:
 |---|---|
 | `systemDialog` | A system dialog is in front |
 | `notFrontmost` | The app isn't frontmost |
+| `disabledBehind` | `menus` listed disabled items of an app that isn't in front, which can be the only reason |
 | `sheet` | A sheet is open on the window |
 | `minimized` | The window is minimized |
 | `otherSpace` | The window is on a Space (desktop) that isn't showing: reading and background input work, real input doesn't |

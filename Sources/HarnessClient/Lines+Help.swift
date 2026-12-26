@@ -141,7 +141,7 @@ extension Lines {
                 ),
                 CommandHelp(form: "click <x>,<y>", meaning: "click a point as it is in the last picture; the lines below take one too", pictures: true),
             ],
-            detail: "It clicks in the background where the window takes that; click real uses the user's own mouse. cmd, shift, opt or ctrl before the element is held down, and the words combine. ocr \"text\" in place of the element clicks a text in the window's pixels.",
+            detail: "It clicks in the background where the window takes that; a text field or a sheet doesn't, and gets the user's own mouse, as click real always does. To write in a field, set or focus it. cmd, shift, opt or ctrl before the element is held down, and the words combine. ocr \"text\" in place of the element clicks a text in the window's pixels.",
             examples: [#"click real right "Report""#, #"click cmd "Row 2""#]
         ),
         Verb(
@@ -296,7 +296,8 @@ extension Lines {
     /// of one command, with the lines about pictures when `pictures`.
     static func help(_ word: String?, pictures: Bool = true) -> String {
         guard let word else {
-            return verbs.flatMap(\.forms).filter { pictures || !$0.pictures }.map { "\($0.form): \($0.meaning)" }.joined(separator: " | ")
+            let forms = verbs.flatMap(\.forms).filter { pictures || !$0.pictures }.map { "\($0.form): \($0.meaning)" }
+            return (forms + [elementSentence, replySentence]).joined(separator: " | ")
         }
         return verbs.first { $0.word == word }?.help(pictures: pictures) ?? unknown(word, pictures: pictures)
     }

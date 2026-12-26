@@ -192,3 +192,16 @@ struct LabelMatchTests {
         }
     }
 }
+
+struct IdentifierTextTests {
+    @Test func aTextIsNoIdentifierOfAnElementCalledSomethingElse() {
+        let cubed = RawNode(role: "AXButton", title: "X Cubed", identifier: "Cube")
+        #expect(!ElementSearch.matches(cubed, ElementSelector(text: "Cube", exact: true)))
+        #expect(ElementSearch.matches(cubed, ElementSelector(text: "Cube")))
+        #expect(!ElementSearch.matches(RawNode(role: "AXButton", title: "Square", identifier: "Root"), ElementSelector(text: "Root")))
+        #expect(ElementSearch.matches(cubed, ElementSelector(identifier: "Cube")))
+        #expect(ElementSearch.matches(RawNode(role: "AXButton", identifier: "zoom-in"), ElementSelector(text: "zoom")))
+        #expect(ElementSearch.matches(RawNode(role: "AXTextField", value: "Ada", identifier: "name-field"), ElementSelector(text: "Name")))
+        #expect(!ElementSearch.matches(RawNode(role: "AXStaticText", value: "2", identifier: "count-value"), ElementSelector(text: "count")))
+    }
+}

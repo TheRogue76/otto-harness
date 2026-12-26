@@ -92,7 +92,9 @@ keep the focused window.
    [#30](https://github.com/TheRogue76/macos-harness/issues/30)), set `AXValue`,
    `AXFocused`, `AXSelected`, Increment/Decrement, `AXScrollToVisible`. `type`
    inserts through `AXSelectedText` when the element allows it, which works
-   in TextEdit. Nothing is sent as keystrokes.
+   in TextEdit. Nothing is sent as keystrokes. In a page of Safari's `AXFocused`
+   would bring it to the front, so the focus is given
+   [another way](/design/chromium-and-canvas.md).
 2. **Background keys:** `type` falls back to Unicode key events posted to the
    app's process; `key` always uses them. Key combinations follow the
    current keyboard layout (see Key combinations below); the cursor doesn't
@@ -353,7 +355,7 @@ Each request does one of four things about windows still settling
 
 | Requests | What they do |
 | --- | --- |
-| `act`, `pointer`, `menu-select`, `navigate` | End the wait of the same agent's action before them, on the same connection or in the same app and window on any other |
+| `act`, `pointer`, `menu-select`, `navigate`, `closeTab` | End the wait of the same agent's action before them, on the same connection or in the same app and window on any other |
 | `snapshot`, `find`, `read`, `collect`, `menu`, `tabs`, `windows`, `clipboard`, `wait`, and `window`, `launch`, `quit` | Wait until what they name has settled, whoever acted there |
 | `screenshot`, `record stop`, `wait` with nothing named | The same, and for the pixels too |
 | The rest | Nothing |
@@ -409,6 +411,17 @@ named the same way and that still runs.
 
 Nothing has been done to the app when it looks again: finding is a step of
 its own (`locate`).
+
+A **menu item** has a clock of its own: an app refreshes what it says of a menu
+once a second at most, so an item chosen twice, or one that is disabled just
+after the app came forward, is waited for until the app has looked again
+([how old menus are](/research/menu-validation.md)).
+
+## An app without a window
+
+`menu` and `key` work in an app that has no window. The window the action opens
+is waited for, for 0.9 s at most, and named in the reply (`windowOpened`)
+(`Settle.finishWithoutWindow`).
 
 ## The front, with real input
 
@@ -678,6 +691,8 @@ press the item and read the control's value back, all in the background:
   inside the pop-up button and as the native menu beside the page. Pressing
   an item of the first changes the value and leaves the native menu open, so
   the one outside the control comes first.
+- **The user's typing.** An open menu takes the keys from every app, so a pop-up
+  or menu button is opened only once the user has paused.
 - **Which list.** An `NSComboBox` opens with its button, has the list inside
   it, and its items have no actions: the item is made the list's
   `AXSelectedChildren`, then the box is confirmed. A page's own combo box

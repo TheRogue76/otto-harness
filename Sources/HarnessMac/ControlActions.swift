@@ -240,6 +240,9 @@ extension ControlActions {
             throw RPCError(code: RPCErrorCode.failed, message: "Another menu is open in \(chooser.app.name), so \(chooser.name) wasn't opened; close that first.")
         }
         if let open = options(chooser, wasPressed: false) { return open }
+        if ["AXPopUpButton", "AXMenuButton"].contains(chooser.target.raw.role) {
+            try await UserActivity.guardMenuOpening(AX.label(chooser.target.element) ?? chooser.name)
+        }
         for _ in 0..<2 {
             if await chooser.context.shouldAbort() { throw stopped("before an option was chosen") }
             chooser.listsBefore = Set(lists(in: chooser.window).map(ElementKey.init))

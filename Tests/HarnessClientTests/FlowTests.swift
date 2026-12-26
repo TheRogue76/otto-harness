@@ -202,7 +202,7 @@ struct FlowParserTests {
 
     @Test func mistakesSayWhereAndWhy() {
         #expect(message("app: X\nsteps:\n  - press\n") == #"step 1 in steps: `press`: press needs an element: "# + Lines.elementNeeded)
-        #expect(message("app: X\nsteps:\n  - wait 1\n  - pres #save\n")?.hasPrefix(#"step 2 in steps: `pres #save`: "pres" isn't a command; the commands are look, "#) == true)
+        #expect(message("app: X\nsteps:\n  - wait 1\n  - pres #save\n")?.hasPrefix(#"step 2 in steps: `pres #save`: "pres" isn't a command; did you mean press? The commands are look, "#) == true)
         #expect(message("app: X\nsteps:\n  - press #save # now\n")?.contains("press takes one element; nothing goes after #save") == true)
         #expect(message("steps:\n  - press #save\n")?.contains("say which app") == true)
         #expect(message("app: X\nsteps:\n  - type ${secret}\n")?.contains("unknown variable `${secret}`") == true)
@@ -544,6 +544,13 @@ struct FlowExportTests {
         launch.method = LaunchMethod.name
         launch.params = .object(["app": .string("Browser"), "open": .array([.string("https://example.com/a?…"), .string("/tmp/a.txt")])])
         #expect(FlowExporter.yaml(name: "x", entries: [launch]).contains("\n  - launch https://example.com/a /tmp/a.txt  # what followed the ?"))
+    }
+
+    @Test func aClosedTabIsExportedByItsTitle() throws {
+        var closed = entry(CloseTabMethod.name, app: "Browser", params: .object(["tab": .string("t1")]))
+        closed.element = .init(ref: "t1", role: "AXRadioButton", label: "The \"list\"", identifier: nil)
+        let steps = try FlowParser.parse(FlowExporter.yaml(name: "x", entries: [closed])).steps
+        #expect(commands(steps) == [.closeTab(.label("The \"list\""))])
     }
 
     @Test func pointerLinesKeepWhereTheyEnded() throws {

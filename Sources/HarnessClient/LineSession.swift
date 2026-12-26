@@ -227,8 +227,7 @@ final class LineSession {
             ), worded: Lines.windowReply)
         case .tabs: tabs()
         case .tab(let tab):
-            guard let ref = tabRef(tab) else { return }
-            press(ref)
+            showTab(tab)
         case .closeTab(let tab): closeTab(tab)
         case .reload:
             act(ActMethod.self, .init(target: target, element: nil, action: .key, value: Lines.shortcutKey + "+r"))

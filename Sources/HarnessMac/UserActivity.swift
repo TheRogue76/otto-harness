@@ -32,8 +32,8 @@ public enum UserActivity {
         }
     }
 
-    /// Waits for the user to pause typing before a menu bar extra named `name` opens; throws if
-    /// they keep at it.
+    /// Waits for the user to pause typing before a menu bar extra or a pop-up named `name` opens;
+    /// throws if they keep at it.
     static func guardMenuOpening(_ name: String) async throws {
         guard await waitForTypingPause() else {
             throw RPCError(

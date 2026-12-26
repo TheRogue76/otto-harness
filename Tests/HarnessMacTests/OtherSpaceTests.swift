@@ -46,6 +46,13 @@ struct OtherSpaceTests {
         #expect(titles == [7: "Fixture"])
     }
 
+    @Test func whatIsLeftOfAClosedWindowIsOnNoOtherSpace() {
+        #expect(WindowService.isElsewhere([4], showing: [1, 2]))
+        #expect(!WindowService.isElsewhere([1], showing: [1, 2]))
+        #expect(!WindowService.isElsewhere([1, 4], showing: [1, 2]))
+        #expect(!WindowService.isElsewhere([], showing: [1, 2]))
+    }
+
     @Test func theRemoteLookupGivesNothingForAWindowThatIsntThere() {
         #expect(RemoteElements.window(pid: getpid(), id: 999_999, tries: 50) == nil)
     }

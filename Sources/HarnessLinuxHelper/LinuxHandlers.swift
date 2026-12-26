@@ -122,6 +122,7 @@ enum LinuxHandlers {
                 return try await LinuxDesktop.navigate(params, context: acting)
             }
         }
+        router.register(CloseTabMethod.self) { params, _ in throw CloseTabMethod.unsupported(params.tab, key: "ctrl") }
         router.register(ScreenshotMethod.self) { params, _ in
             if params.target.androidDevice != nil { return try await AndroidService.screenshot(params) }
             return try await LinuxDesktop.screenshot(params)

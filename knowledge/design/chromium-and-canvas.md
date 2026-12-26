@@ -222,6 +222,62 @@ none (3.0):
 The bar is known by a toolbar around it and no page, as on the Mac, in the
 browsers known by the name of their program.
 
+# Tabs in Safari
+
+- **Closing.** A tab of Safari's shows no Close button to accessibility, but has
+  an action that does the same: `Name:close tab … Selector:_closeButtonClicked:`.
+  Its name is in the user's language, so it is known by the selector. It closes
+  that tab whichever shows and without the front or the window's keys, which
+  File > Close Tab would need, so Otto uses it (`TabClosing`). The tab counts as
+  closed when it is no longer among the bar's tabs and the others are.
+- **A page that asks first** ("Are you sure you want to leave this page?") is
+  shown by Safari, which comes forward with a dialog. The front is given back,
+  the dialog is reported with its buttons and left open. While it is open the
+  page and what holds it answer accessibility only after 1.5 s each, so the
+  dialog in front is looked for before anything in the window.
+- **One tab.** Safari has no bar of tabs then. `tabs` gives the one, under the
+  window's ref, when the window has an address bar.
+
+# The focus in a page of Safari's
+
+Telling an element of a page to take the focus (`AXFocused`) brings Safari to
+the front within a few milliseconds, whatever the element is. It is WebKit that
+does so: the same in Chrome leaves the front alone, also in a window that
+doesn't have the keys. Up to 2.4.0 `set` and `focus` did that and left Safari in
+front. Setting only the value is no way out, since a page's field takes none
+without the focus. What Otto does while another app is in front
+(`BackgroundFocus`):
+
+- **A text field** gets its cursor set (`AXSelectedTextRange`, to where it is
+  already). WebKit focuses the field with it and leaves the front alone. It
+  works in inputs of every kind tried (text, email, number, password, search,
+  telephone), text areas, editors and fields in a frame.
+- **Anything else**, such as `focus` on a link, a checkbox or a button, has no
+  such way. A pause in the user's typing is waited for, and the front is given
+  back as soon as it is taken: it was away for about 21 ms, 51 at worst. A
+  `press` focuses these too, without the front, so `focus` on them is seldom
+  needed.
+- **`type` and `key`** without an element go to the one with the focus. Safari
+  names none while it isn't in front, but the field itself goes on saying that
+  it has the focus, so it is looked for in the page. Keys posted to Safari reach
+  it there; text inserted through `AXSelectedText` doesn't, in front or not.
+- **A pop-up** opens a menu that takes the user's keys until it closes, though
+  its app stays behind: of 150 keys typed meanwhile about 88 were lost. So
+  `select` with an option waits for a pause in the typing first, as a
+  right-click does.
+
+Measured with a key typed into another app every 4 ms, 20 runs each:
+
+| Line | Front away | Keys lost |
+|---|---|---|
+| `set` on a field, on an editor; `focus` on a field; `type` | never | none |
+| `focus` on a link | 21 ms, 51 at worst | 76 of 3,000 |
+| `focus` on a checkbox | 21 ms, 25 at worst | 70 of 3,000 |
+| `set` and `focus` in Chrome | never | none |
+
+The typed keys were posted by the test, which Otto doesn't take for the user's,
+so the two lines with losses show what happens without the pause.
+
 # What a session is told of a browser's window
 
 Each is said when it is true, once per situation, to the session it is about.

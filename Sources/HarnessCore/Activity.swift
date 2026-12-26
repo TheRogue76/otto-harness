@@ -145,6 +145,10 @@ public enum ActivityDescriber {
             summary = result?["performed"]?.stringValue ?? "loaded an address in \(app ?? "a browser")"
             kind = result?["via"]?.stringValue ?? "AX"
             isAction = true
+        case CloseTabMethod.name:
+            summary = result?["performed"]?.stringValue ?? "closed a tab in \(app ?? "a browser")"
+            kind = result?["via"]?.stringValue ?? "AX"
+            isAction = true
         case LaunchMethod.name:
             let name = result?["app"]?["name"]?.stringValue ?? params?["app"]?.stringValue ?? "an app"
             summary = result?["alreadyRunning"]?.boolValue == true ? "found \(name) already running" : "launched \(name)"

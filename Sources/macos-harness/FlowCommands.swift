@@ -11,11 +11,13 @@ struct FlowCommand: ParsableCommand {
             A flow has an app, and lists of steps under setup, steps and teardown:
 
               app: Calculator
+              setup:
+                - launch
               steps:
                 - press "7"
                 - expect text "7"
 
-            docs/flows.md says what else one can have.
+            What else one can have: https://github.com/TheRogue76/otto-harness/blob/main/docs/flows.md
             """,
         subcommands: [FlowRun.self, FlowCheck.self, FlowExport.self]
     )

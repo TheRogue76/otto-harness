@@ -130,6 +130,24 @@ private func texts(_ server: MCPServer) throws -> [String] {
         #expect(Lines.failure(of: mac, adding: MCPTools.launchAdvice) == #"No running app matches "Harness Fixture". look with no app lists the running apps. Start it with do and the line launch."#)
     }
 
+    @Test func aRoleInsideTheLabelIsPointedOut() {
+        func advice(_ label: String) -> String? {
+            MCPTools.advice(RPCError(code: RPCErrorCode.notFound, message: "Nothing matches “\(label)”. look lists what is there."))
+        }
+        #expect(advice("button 5") == #" A role goes before the quotes: button "5"."#)
+        #expect(advice("Button Save As") == #" A role goes before the quotes: Button "Save As"."#)
+        #expect(advice("button") == nil && advice("Save As") == nil)
+    }
+
+    @Test func aSlipInACommandWordIsRecognized() {
+        let words = Lines.commandWords
+        for (slip, word) in [("pres", "press"), ("presss", "press"), ("prses", "press"), ("lauch", "launch"), ("serach", nil), ("frobnicate", nil), ("hovre", "hover")] {
+            #expect(Lines.near(slip, among: words) == word, "\(slip)")
+        }
+        #expect(Lines.unknown("pres").hasPrefix(#""pres" isn't a command; did you mean press? The commands are look"#))
+        #expect(Lines.unknown("frobnicate").hasPrefix(#""frobnicate" isn't a command; the commands are look"#))
+    }
+
     @Test func anElementIsWrittenAsALineNamesIt() {
         #expect(MCPTools.elementWord("e12") == "e12")
         #expect(MCPTools.elementWord(#""Save""#) == #""Save""#)

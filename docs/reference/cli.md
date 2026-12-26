@@ -89,7 +89,7 @@ Each argument is one line, and without any the lines are read from standard inpu
 line back: = says what changed, ! why it failed, and the lines after a failure aren't run. `do
 'help'` lists the lines there are, and `do 'help press'` explains one.
 
-  otto do -a Calculator 'press "7"' 'press "×"' 'press "6"' 'press "="' look
+  otto do -a Calculator 'press "7"' 'press "Multiply"' 'press "6"' 'press "Equals"' look
 
 USAGE: otto do [<lines> ...] [--app <app>] [--window <window>] [--json]
 
@@ -135,11 +135,13 @@ OVERVIEW: Run and check UI flows: YAML files whose steps are lines, as `do` take
 A flow has an app, and lists of steps under setup, steps and teardown:
 
   app: Calculator
+  setup:
+    - launch
   steps:
     - press "7"
     - expect text "7"
 
-docs/flows.md says what else one can have.
+What else one can have: https://github.com/TheRogue76/otto-harness/blob/main/docs/flows.md
 
 USAGE: otto flow <subcommand>
 

@@ -379,11 +379,27 @@ public enum Lines {
         }
     }
 
-    /// The refusal of a word that isn't a command, with the words that are.
+    /// The one of `words` that `word` is a slip of: with a letter missing, added, changed or swapped
+    /// with the next. Nil when there is none, or several.
+    static func near(_ word: String, among words: [String]) -> String? {
+        let word = Array(word.lowercased())
+        guard word.count > 2 else { return nil }
+        let found = words.filter { candidate in
+            let other = Array(candidate)
+            let start = zip(word, other).prefix { $0 == $1 }.count
+            let (rest, otherRest) = (word[start...], other[start...])
+            return rest.dropFirst() == otherRest || rest == otherRest.dropFirst() || rest.dropFirst() == otherRest.dropFirst()
+                || (rest.count > 1 && rest.dropFirst(2) == otherRest.dropFirst(2) && rest.prefix(2).elementsEqual(otherRest.prefix(2).reversed()))
+        }
+        return found.count == 1 ? found[0] : nil
+    }
+
+    /// The refusal of a word that isn't a command, with the words that are and the one it is a slip of.
     static func unknown(_ word: String, pictures: Bool = true) -> String {
         let words = commandWords.filter { pictures || $0 != "see" }
         let list = words.dropLast().joined(separator: ", ") + " and " + (words.last ?? "")
-        return "\"\(word)\" isn't a command; the commands are \(list)"
+        let near = near(word, among: words).map { "did you mean \($0)? The" } ?? "the"
+        return "\"\(word)\" isn't a command; \(near) commands are \(list)"
     }
 
     /// The refusal of `press` with a key's name, for when the window couldn't be searched for an

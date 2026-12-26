@@ -90,6 +90,14 @@ desktop.[^spaces]
   frame), and SkyLight's `SLSCopySpacesForWindows` says which Spaces a
   window is on, which tells a window on another Space from one that's
   ordered out (closed but kept: no Spaces).
+- **What a closed sheet leaves behind keeps its Space**: after TextEdit's save
+  sheet was answered, its window stayed in the window server's list, off screen
+  and still on the desktop that was showing, for as long as it was looked at,
+  so `windows` had it on another Space. Only a window whose Spaces are all among
+  those that aren't showing counts as on another one, with the showing one of
+  every display asked for (`CGSCopyManagedDisplaySpaces`). One left on a
+  desktop the user has since switched away from is still taken for a window
+  there.
 - Now `windows` lists such windows as "on another Space" (`otherSpace` in
   JSON), and anything that needs one says it's on another Space that isn't
   showing, where accessibility can't reach it, and how to get there. A
