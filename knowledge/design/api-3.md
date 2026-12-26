@@ -346,8 +346,7 @@ the Linux helper's half on the same pull request and checks it there.
    running app that has none, `tabs` showing the profile.
 7. **Going to an address.** `go` and `open` for Chrome-family browsers
    and Safari, through the address bar in the background
-   ([design](/design/browser-addresses.md)). They were planned with
-   Apple Events, which were built, measured and left.
+   ([design](/design/browser-addresses.md)).
 8. **The old name goes**: the links, the variables, the server name,
    the folder migration, the skill name, the Linux names, the tap's
    rename entry.

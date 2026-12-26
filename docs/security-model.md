@@ -82,9 +82,10 @@ the first time Otto reads the clipboard; `doctor` shows whether it may.
 
 `go` and `open` put an address in the browser's own address bar and load it, in the
 background: your app stays in front and your keys stay with it. If you're working in the
-browser, they wait for a pause. `javascript:` and `data:` addresses are refused, so these
-lines never run code in a page. The journal keeps the address, as it does for `launch`,
-without a name and password in it.
+browser, they wait for a pause, and they don't replace a tab you have switched to meanwhile.
+`javascript:` and `data:` addresses are refused, so these lines never run code in a page, and
+so are addresses with a password in them. The journal keeps an address without its query and
+fragment, which can hold tokens; that goes for `launch` as well.
 
 ## The policy file
 

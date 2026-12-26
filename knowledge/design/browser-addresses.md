@@ -56,12 +56,29 @@ agent writes, so both are refused, like every other scheme. The parser
 refuses them before anything is sent, and the helper again. A refusal never
 repeats the address.
 
-What stands in the bar always has its scheme, so a browser doesn't take it
-for words to search for. Two kinds of site Chrome searches for all the same,
-which would send the address to a search engine: a name ending in
-`.invalid`, and four numbers that are no IP address. No site can have
-either, so they are refused. If a search shows anyway, the line fails and
-says so.
+- **What a browser would search for is refused**, since that sends the whole
+  address to a search engine, scheme or not: a site that doesn't parse, a
+  port that is no number up to 65535, a name ending in `.invalid`, and
+  numbers that are no IP address. Otto doesn't try to tell a search from the
+  page it gets: a sign-in page carries the whole address in its query too,
+  so the reply just says where the address led.
+- **A name and password in an address are refused**, with the advice to sign
+  in on the page.
+
+# Which tab
+
+`go` without a tab replaces what shows, so it has to be what the caller means.
+
+- The tab showing when the line begins is remembered, and when another shows
+  after the waits for a turn and for the user, nothing is loaded.
+- A tab that changed since the session's last action in the window
+  (`tabChanged`, see [what a session is told](/design/chromium-and-canvas.md))
+  isn't replaced either.
+- Both refusals name the two tabs, and `go <url> in <tab>` is the way to
+  insist.
+
+The window is looked at again after every wait, for being minimized or having
+a dialog over it.
 
 # The address bar
 
@@ -70,7 +87,7 @@ says so.
   Safari gives its own identifiers, the same in every language; Chrome in
   German was tried. A field in a side panel or a page is passed by. For a
   Chromium browser without that class, any field that `AddressBar.holds`
-  takes will do.
+  takes will do. Other browsers, such as Firefox, are refused.
 - **Setting it.** The address is set as the bar's value, followed by a
   space. Without the space both browsers complete it to a longer address
   they know, and Safari loaded `/one` for `/on`. Only an address in the
@@ -81,11 +98,20 @@ says so.
   Chrome gets a Return, posted to its process, and for `open` ⌥Return, which
   opens the address in a new tab that shows. ⌘T, the New Tab button and the
   menu item each bring Chrome to the front; ⌥Return doesn't. In Safari the
-  menu item for ⌘T opens a tab in the background, and the address is loaded
-  there.
-- **Knowing it was taken.** The bar no longer holds the text with its space.
-  Until then the step is repeated, three times at most; after a window comes
-  back from the Dock the first Return is lost.
+  menu item for ⌘T opens a tab in the background, pressed only once the
+  window has the app's keys, since the tab goes to the window that has them.
+  It is there when another tab shows and the bar holds still, whatever new
+  tabs open with.
+- **Sending it once.** The browser has taken the address when the bar holds
+  something else, the reload button says something else, there is another
+  page, or there is a tab more. After 800 ms without any of that it is sent
+  again, as after a window comes back from the Dock, when the first Return
+  is lost. A browser that is busy answers late or not at all; that is no
+  sign either way, so it is asked for up to 3 s and then nothing is sent
+  again. A second ⌥Return would leave a second tab, so it is sent only when
+  the tabs can be counted.
+- **Leaving it.** When the line ends before the address was sent, stopped by
+  the user or refused, the bar gets back the text it held.
 
 # Keys
 
@@ -98,29 +124,36 @@ which a file dialog takes, did nothing for one of two Chrome windows.
 Return is posted only while the window has the keys and the bar the focus:
 anywhere else it could press a button of the page. The window that had the
 keys gets them back at once, and is the first of the browser's windows again.
-When the user works in the browser the step waits for a pause of theirs, by
-the same rules as other keys ([several agents](/design/several-agents.md)),
-and it takes a turn with the mouse and keyboard, so that two sessions don't
-load into each other's windows.
+When the user works in another window of the browser the step waits for a
+pause of theirs and borrows its keys, by the same rules as other keys
+([several agents](/design/several-agents.md)); `go` in Safari needs no keys and
+borrows none. It takes a turn with the mouse and keyboard, so that two
+sessions don't load into each other's windows.
 
 Since the front isn't taken, both lines work while agents are kept to the
 background only.
 
 # What the reply says
 
-The page's own element, its address and what the browser says of loading
-tell what came of it: a page is another element than the one before, also at
-the same address.
+What came of it is told from the page's element, its address, what the
+browser says of loading, and in Chrome the address bar, which shows the
+address asked for until the page is there (`PageVerdict`).
 
 - **Loaded**: `= loaded "Title" at <address>`, where a redirect ended, and
-  then the one asked is named too.
+  then the one asked is named too. It takes another page element than
+  before, or the same page at the address asked for with another `#`. A
+  change of address in the old page, by its own script, and a sleeping tab
+  that wakes up are not it.
 - **Loading**: after 1.5 s, `= loading <address>; …`. The action goes on, for
   10 s at most, and a line that reads waits for it; `~` says when the page
   has loaded (`pageLoaded`). Safari says in the identifier of the page's view
-  whether it is loaded. Chrome keeps the old page until the new one
-  arrives; its reload button says something else meanwhile, in any language.
+  whether it is loaded.
 - **Stayed**: `= sent <address>, but the tab is still at …`, for a download,
-  an answer without a page, or an address another app opens.
+  an answer without a page, or an address another app opens. Said only when
+  nothing loads any more: in Chrome when the bar shows the old page again and
+  the reload button says what it says at rest, which is learned for each
+  browser process, since its words are the user's language. For `open` in
+  Chrome the tab it opened closes again, and the line says that.
 - **Didn't load** fails the line. The browser's own error page has an address
   of its own (`chrome-error:`, `safari-resource:/ErrorPage`), and what it
   says is given: in Chrome its code, which is never translated, in Safari
@@ -128,7 +161,10 @@ the same address.
   other. Safari shows nothing at all for an error without a page, which
   reads as loaded without a title.
 - **A dialog in the way**, such as "Leave site?", fails the line with the
-  dialog's text and buttons, and so does one that was open before.
+  dialog's text and buttons, and is left as it is; so does one that was open
+  before. One that a page shows once it has loaded is added to the reply. A
+  dialog counts for the window its middle lies in. It takes the app's keys
+  when it opens, so they are given back to the window that had them.
 
 # What it doesn't do
 
@@ -137,9 +173,6 @@ the same address.
 - **Chrome with its find bar open** gives accessibility the find bar in place
   of the window, so the address bar isn't there. The line says to close it.
 - **A window without an address bar**, such as a web app's, is refused.
-- **Text the user left in the address bar** is replaced by `go`, and by
-  `open` in Safari it stays in its tab. In Chrome `open` puts the old tab's
-  own address back in it.
 - Edge, Brave, Vivaldi and Arc weren't installed to try. Vivaldi and Arc draw
   controls of their own, and are refused if they show no address bar.
 

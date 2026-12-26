@@ -225,7 +225,7 @@ extension Lines {
         Verb(
             word: "go",
             forms: [CommandHelp(form: "go <url> [in <tab>]", meaning: "load a web address in the browser's tab that shows, or in another, which then shows")],
-            detail: "It works in Safari and in Chrome and the browsers made from the same source, in the background, through the window's address bar; launch <url> opens an address with any app that takes one. An address is http, https, file or about:blank, and a name like example.com gets https://. The tab is named by its title in double quotes or its ref. The reply gives the page's title, or says that it is still loading; a page that doesn't load fails the line.",
+            detail: "It works in Safari and in Chrome and the browsers made from the same source, in the background, through the window's address bar; launch <url> opens an address with any app that takes one. An address is http, https, file or about:blank, and a name like example.com gets https://. The tab is named by its title in double quotes or its ref; without one, a tab that has changed since your last line in the window isn't replaced. The reply gives the page's title, or says that it is still loading; a page that doesn't load fails the line.",
             examples: ["go example.com", #"go https://example.com/list in "Orders""#]
         ),
         Verb(

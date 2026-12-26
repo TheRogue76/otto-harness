@@ -3,32 +3,33 @@ app: test-chrome
 vars:
   profile: /tmp/macos-harness-chrome-addresses
   otto: otto-dev
+  pages: "file://${flow_dir}/pages"
 setup:
   - shell: "case '${profile}' in /tmp/macos-harness-*) rm -rf '${profile}' && mkdir -p '${profile}';; *) exit 1;; esac"
-  - launch:
-      app: Google Chrome
-      new_instance: true
-      as: test-chrome
-      arguments:
-        - "--user-data-dir=${profile}"
-        - --no-first-run
-        - --no-default-browser-check
-        - --force-renderer-accessibility
-        - "file://${flow_dir}/pages/outcomes.html"
-  - wait: { role: heading, text: Outcomes, timeout: 20 }
-  - launch: { app: Harness Fixture, activate: true }
+  - do: >-
+      launch new arg="--user-data-dir=${profile}" arg=--no-first-run
+      arg=--no-default-browser-check arg=--force-renderer-accessibility
+      arg="${pages}/outcomes.html"
+    app: Google Chrome
+    as: test-chrome
+  - wait heading "Outcomes" within 20
+  - do: launch activate
+    app: Harness Fixture
 steps:
+  - go ${pages}/typing.html
+  - expect webarea "macos-harness typing page" visible
+  - open ${pages}/outcomes.html
+  - expect heading "Outcomes" visible
+  - go ${pages}/rebuild.html in "macos-harness typing page"
+  - expect webarea "macos-harness rebuild page" visible
   - shell: |
       pid=$(pgrep -o -f -- '--user-data-dir=${profile}')
-      lines() { "${flow_dir}/lines.sh" ${otto} "$pid" "$@" > "${profile}/reply" 2>&1; }
-      pages="file://${flow_dir}/pages"
-      lines "go $pages/typing.html" look && grep -q '^= loaded "' "${profile}/reply" && grep -q 'webArea' "${profile}/reply" || exit 1
-      lines "open $pages/outcomes.html" tabs && grep -q '^= opened a tab; loaded "Outcomes"' "${profile}/reply" && test "$(grep -o ' tab "' "${profile}/reply" | wc -l)" -eq 2 || exit 2
-      lines "go $pages/rebuild.html in \"Outcomes\"" tabs && ! grep -q 'tab "Outcomes' "${profile}/reply" || exit 3
-      ! lines "go $pages/no-such-page.html" && grep -q "didn't load: ERR_FILE_NOT_FOUND" "${profile}/reply" || exit 4
-      ! lines "go javascript:alert(1)" && grep -q "isn't opened" "${profile}/reply" || exit 5
-      ! lines "go $pages/typing" && grep -q "didn't load" "${profile}/reply" || exit 6
-      test "$(lsappinfo info -only name "$(lsappinfo front)" | grep -c 'Harness Fixture')" -eq 1
+      fails() { ! ${otto} do -a "$pid" "$2" > "${profile}/reply" 2>&1 && grep -q "$1" "${profile}/reply"; }
+      fails "didn't load: ERR_FILE_NOT_FOUND" "go ${pages}/no-such-page.html" || exit 1
+      fails "didn't load: ERR_FILE_NOT_FOUND" "go ${pages}/typing" || exit 2
+      fails "isn't opened" "go javascript:alert(1)" || exit 3
+      fails "a name and password" "go https://ada:secret@example.com/" || exit 4
+      test "$(${otto} do -a "$pid" tabs | grep -o ' tab "' | wc -l)" -eq 2 || exit 5
+      lsappinfo info -only name "$(lsappinfo front)" | grep -q 'Harness Fixture'
 teardown:
   - quit: { app: test-chrome, if_launched: true }
-  - quit: { app: Harness Fixture, if_launched: true }

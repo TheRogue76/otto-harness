@@ -117,16 +117,14 @@ named browser profile.
 
 ## Browser tabs
 
-- **Going to an address and opening a tab at one are taken**, for
-  Chrome-family browsers and Safari, both in this release.
-- **They go through the address bar, in the background, and not through
-  Apple Events.** Apple Events were taken first, since there seemed to be
-  no other way; then the address bar turned out to load what is set in it
-  from the background. It needs no entitlement and no permission prompt
-  for each browser, the browser stays behind the user's app, and it works
-  in a Chromium browser without a scripting definition.
-- **Otto doesn't send Apple Events**, and its helper keeps having no
-  entitlement.
+- **Going to an address in a tab, and opening a tab at one**, are both in
+  3.0, for Chrome-family browsers and Safari.
+- They were decided with Apple Events, with the system's permission prompt
+  on first use.
+
+They are built on the address bar in place of Apple Events, because of what
+was [measured](/design/browser-addresses.md); that choice is the building
+sessions' and is the owner's to confirm.
 
 ## Launch
 
@@ -163,10 +161,10 @@ named browser profile.
   to give, and matters for a fast local one.
 - [Apple Events](/research/apple-events.md) and
   [address bars in the background](/research/address-bars-in-the-background.md):
-  both ways of sending a tab to an address were built and measured. Each
-  loaded every page. By Apple Event Chrome comes to the front for 9 ms each
-  time and takes a key typed just then; through the address bar it never
-  came forward, no key was lost, and it is about twice as fast.
+  two ways to send a tab to an address. By Apple Event Chrome comes to the
+  front for 9 ms on every load, a key typed then goes to it, and macOS asks
+  for each browser. Through the address bar it stays where it is, no key was
+  lost, nothing is asked, and it takes about half the time.
 - The same head-to-head found that ending every acting reply with a
   listing gains nothing for a model that asks for the look itself and
   makes replies a third to a half longer, so the look stays something
