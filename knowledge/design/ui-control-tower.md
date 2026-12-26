@@ -86,8 +86,8 @@ review with the owner yet.
   **Only the user changes them**: there's no command or tool for it, so an
   agent can't hide its outline or the driving panel (one with a shell could
   still write the defaults, as it could edit the policy file).
-- **Background route off.** `pointer` clicks and scrolls, and `press` on an
-  element without an AX action, go straight to the real mouse as `--real`
+- **Background route off.** Clicks and scrolls, and `press` on an
+  element without an AX action, go straight to the real mouse as `click real`
   would, with its guard rails, and say so in a `backgroundOff` notice. The
   notice only appears where the route would have been tried (a window on
   the current Space, with the private calls present). Keys aren't affected.

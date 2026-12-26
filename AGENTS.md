@@ -1,40 +1,41 @@
 # Otto
 
 A harness that lets coding agents (Claude Code, Codex, pi and others) see and
-operate macOS apps: the Mac counterpart of Claude's iOS Simulator tool.
+operate the apps of a Mac or a Linux desktop, iOS Simulators and Android
+devices: the counterpart of Claude's iOS Simulator tool.
 
-Status: milestones M0 (foundations), M1 (seeing), the Control Tower UI, M2
-(acting through AX, plus the MCP server), M3 (real input with guard rails),
-M4 (first public release via Homebrew), M5 (flows, recording, CI), M6
-(Electron, Chromium and canvas apps), M8 (iOS Simulator targets) and M9
-(Android targets), M10 (several agents at once) and M11 (1.0) are built; M7
-(VM mode) was dropped. 2.0.0, the rename to Otto with Linux as its headline,
-was released on 6 November 2026, 2.0.1 with fixes from agents' feedback on 13
-November, 2.1.0, for web pages and browser windows, the same day, 2.2.0, for
-tables, on 14 November, 2.3.0, for speed, on 22 December, and 2.4.0, with
-otto live for fast local models, on 23 December (see the
-[roadmap](knowledge/plan/roadmap.md)).
+Status: 3.0 is on its way ([decisions](knowledge/plan/otto-3.md),
+[design](knowledge/design/api-3.md)): one small API of three verbs and one
+language of lines, in place of the 24 MCP tools and 44 commands of 2.x. The
+latest release is 2.4.0, of 23 December 2026. What each release brought is in
+[CHANGELOG.md](CHANGELOG.md), and the milestones are in the
+[roadmap](knowledge/plan/roadmap.md).
+
 Commands: `look`, `do` and `see` for apps, the same as the MCP server's three
 tools ([design](knowledge/design/command-line.md)), and beside them `doctor`,
-`setup`, `permissions`, `stop`, `resume`, `journal`, `flow` and `mcp` (and a
-hidden `spike`). What is done in an app is a [line](knowledge/design/lines.md)
-of `do`; `otto do 'help'` lists them. Flows:
-[format](knowledge/design/flows.md). Electron and Chromium apps, OCR:
-[design](knowledge/design/chromium-and-canvas.md). iOS Simulators:
-[design](knowledge/design/ios-simulator.md). Android:
-[design](knowledge/design/android.md). Several agents at once:
-[design](knowledge/design/several-agents.md). Permissions:
-[design](knowledge/design/permissions.md). Releases:
-[release process](knowledge/plan/release-process.md); policy and journal:
-[design](knowledge/design/journal-and-policy.md). Actions:
-[actions design](knowledge/design/actions.md). Output conventions: [snapshot format](knowledge/design/snapshot-format.md); helper UI:
-[Control Tower](knowledge/design/ui-control-tower.md). Plan and next milestones:
+`setup`, `permissions`, `stop`, `resume`, `journal`, `flow` and `mcp` (and the
+hidden `spike` and `parse`). What is done in an app is a
+[line](knowledge/design/lines.md) of `do`; `otto do 'help'` lists them. What
+stays as it is until 4.0: [interface contract](knowledge/design/interface-contract.md);
+the whole of it on one page: [the API at a glance](docs/reference/api.md).
+
+Designs: [actions](knowledge/design/actions.md),
+[listings, refs and pictures](knowledge/design/snapshot-format.md),
+[flows](knowledge/design/flows.md),
+[Electron, Chromium and text recognition](knowledge/design/chromium-and-canvas.md),
+[iOS Simulators](knowledge/design/ios-simulator.md),
+[Android](knowledge/design/android.md),
+[several agents at once](knowledge/design/several-agents.md),
+[permissions](knowledge/design/permissions.md),
+[policy and journal](knowledge/design/journal-and-policy.md), helper UI:
+[Control Tower](knowledge/design/ui-control-tower.md). Releases:
+[release process](knowledge/plan/release-process.md). Plan and next milestones:
 [`knowledge/plan/`](knowledge/plan/index.md).
 
 ## Working on the code
 
 ```bash
-swift build && swift test                 # build and run unit tests
+swift build && swift test                 # build and run unit tests (--no-parallel on a slow machine, as CI does)
 scripts/build-app.sh dev --install        # install the dev helper; CLI: otto-dev
 otto-dev doctor                           # check helper, permissions and pairing
 scripts/acceptance-m1.sh                  # a listing and a picture of every tier A app
@@ -48,6 +49,7 @@ otto-dev flow run flows/ios --var "device=macos-harness tests"   # iOS fixture o
 otto-dev flow run flows/android --var device=macos_harness_tests # Android fixture on a test emulator (local only)
 scripts/release.sh [--publish]            # notarized release; see the release process
 python3 scripts/gen_reference.py          # regenerate docs/reference, API map included, after changing commands or lines
+python3 scripts/check_examples.py         # read every command, line and flow the guides show with the built otto
 ```
 
 - The command is `otto` (`otto-dev` for the dev build). Nothing answers to
@@ -122,12 +124,12 @@ python3 scripts/gen_reference.py          # regenerate docs/reference, API map i
   targets builds with strict memory safety and warnings as errors, so mark
   unsafe calls with `unsafe` and check both platforms in CI.
 - User guides live in `docs/`; `docs/reference` is generated and CI checks
-  it. Command, option, tool and parameter names follow the
+  it, and that every example in the guides, the README, this file and the skill
+  can be read. Tag a block of lines ```` ```lines ````. Command, option, tool and parameter names follow the
   [interface contract](knowledge/design/interface-contract.md): renames keep
   the old name as a hidden alias.
 - `docs/reference/api.md` is the map of the whole API, drawn by the same
-  script. A new, renamed or removed tool, action, command, live line or slim
-  tool has to be classified in the tables at the top of
+  script. A new, renamed or removed tool, line or command has to be classified in the tables at the top of
   `scripts/gen_reference.py` (its group, what it touches, a one-line note),
   or the script, and so the reference check in CI, fails saying what to add
   or remove. See the [API map](knowledge/design/api-map.md).

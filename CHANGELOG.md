@@ -1,5 +1,95 @@
 # Changelog
 
+## 3.0.0
+
+One small API in place of the old one: three verbs, `look`, `do` and `see`, and one language
+of lines for everything done in an app, the same over MCP, on the command line and in flows.
+**It breaks what was written for 2.x**: agents' tool names, scripts and flows. Read [Moving to
+Otto 3](https://github.com/TheRogue76/otto-harness/blob/v3.0.0/docs/moving-to-3.md) before you
+upgrade, above all if you block apps with a policy file that is still in
+`~/.config/macos-harness`. Upgrade with `brew update && brew upgrade --cask otto-harness`; if
+Homebrew says the tap is untrusted, run `brew trust therogue76/tap` first. Permissions, paired
+agents, settings and the journal carry over.
+
+### New
+
+- **Three tools instead of 24.** An agent looks at an app with `look`, runs lines in it with
+  `do` and takes a picture with `see`. The definitions are about 1,500 tokens where they were
+  about 10,400, so they stay loaded in any model's context, and in Claude Code no tool search
+  comes first. In test runs with two Claude models, tools of this shape did the same tasks with
+  a fifth of the tokens read and about a third fewer trips to the model.
+- **Lines.** `press "Save"`, `set "Name" Ada`, `menu File > Export…`, `wait gone "Loading"`: one
+  command a line, any number in a call, and one line back for each, which starts with `=` when
+  it ran, `!` when it failed and `~` for a change that came later. A failed line stops the ones
+  after it. `help press` explains one.
+- **The command line and flows speak the same lines.** `otto do -a Notes 'press "New Note"' look`
+  is what an agent sends over MCP, and a flow's steps are those lines as they stand. Eleven
+  commands are left of 44. A [guide for any
+  model](https://github.com/TheRogue76/otto-harness/blob/v3.0.0/docs/any-model.md) comes with an
+  example host for local models.
+- **Replies as soon as the outcome is known.** An action no longer waits for the window to
+  settle; whatever reads the window next does, also in another command. `press` as a command
+  takes about 280 ms on a Mac where it took 550. The options that asked for this in 2.x, and the
+  approval for live mode, are gone: it is how Otto works for everyone.
+- **Replies that are true.** A value that was set is read back, a window brought forward is
+  looked at, and a ref whose element has left its window is refused. What didn't happen is an
+  error now, where 2.x could say it had worked. What is already as asked counts as done.
+- **More that one line can do.** `set` works on any control: fields, switches, sliders,
+  steppers, pop-ups. `select "Size" Large` chooses an option and closes the menu again.
+  `choose-file` answers an open file dialog in the background. `read` gets a long list or table
+  to its end from its top. `close-tab` closes a tab. `expect` checks, `exactly "Delete"` can't
+  mean "Delete All", and a call can end in a picture.
+- **Browsers.** `tabs` names the window's profile. Otto says when another tab shows than the one
+  an agent left, when other windows cover the page so that it may be stale, and when an address
+  stands in the address bar without having been loaded. A `set` that would flatten formatted
+  text is refused. The advice to quit Chrome because its page was hidden came up behind any file
+  dialog; it is gone.
+- **Working beside you.** Keys for one window of an app wait while you work in another of its
+  windows, and yours gets them back at once. `launch` opens files and addresses in a window no
+  other agent works in, gives an app that runs without a window a new one, waits for a copy that
+  is still closing, and puts your app back in front when a browser brings itself forward.
+
+### What breaks
+
+- The 24 MCP tools, the commands that weren't `look`, `do`, `see`, `doctor`, `setup`,
+  `permissions`, `stop`, `resume`, `journal`, `flow` and `mcp`, the old steps of flows, `otto live`
+  and `otto mcp --slim`. Allowlists that name the old tools have to name `look`, `do` and `see`.
+- The name before 2.0: the `macos-harness` command, the `MACOS_HARNESS_*` variables, and the
+  files, servers and skills under that name are no longer read or moved. The Mac app's bundle ID
+  stays, so no permission has to be granted again.
+- `--json` prints a list with a result for each line, and a point in `click 120,45` is a pixel of
+  the last picture.
+
+[Moving to Otto 3](https://github.com/TheRogue76/otto-harness/blob/v3.0.0/docs/moving-to-3.md) says
+what to write instead of each, what has no replacement, and what to do once after updating.
+
+### Fixed
+
+- A click on an item of a menu opened by a right-click chose nothing and only closed the menu.
+- A press right after a `set` was refused while the app was still enabling its button.
+- An app that is slow to take a pasted text no longer gets your own clipboard in its place.
+- A `launch` straight after a `quit` started nothing.
+- `scroll-to` reaches elements in SwiftUI forms and lists, and an element far down a long list.
+- Two rows with the same text are two items when a list is read, and a list that sorts itself or
+  makes its items anew as it scrolls gives none twice.
+- `--json` no longer fails when an app gives a frame that isn't finite, and a number far too large
+  in a request or an app no longer ends the helper.
+- Passwords stay out of every reply, and the journal keeps no error message that could quote a
+  text an agent gave.
+
+On Linux:
+
+- Pictures and films that Otto keeps for a while are in a folder only you can open. They were in
+  `/tmp/otto`, which every account on the computer could read, in 2.x too.
+- The helper no longer crashes when the program that calls it has a command line longer than
+  4,096 bytes.
+- In Chrome `press` failed on everything, and showing a tab closed it.
+- In browsers under Sway, real clicks landed 10 to 20 points off.
+- `minimize` right after another action stays minimized on Sway and KDE.
+- Lists are read from their top, elements scrolled out of view are found, and reads wait for the
+  window as they do on the Mac.
+- On GNOME, the Shell extension has a new version: update it, then log out and back in.
+
 ## 2.4.0
 
 Otto live, an experimental leaner way in for fast local models, and Mac apps that keep
