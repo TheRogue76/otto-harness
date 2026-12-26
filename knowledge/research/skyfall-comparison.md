@@ -47,7 +47,8 @@ live mode it performs the action, waits for the screen to settle, and plans
 the next step.[^skyfall] It is one process with no agent outside it, so it
 pays for no socket, no pairing and no model turn between steps. Most of its
 speed comes from things Otto can't use: answering by rule without a model,
-reusing the model's prefix, and acting on partial speech.
+reusing the model's prefix, and acting on partial speech. (Since 26 December 2026 the plan takes two of these up: see
+[Otto for people](/plan/otto-for-people.md).)
 
 # What each has
 
