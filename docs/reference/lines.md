@@ -175,7 +175,7 @@ scroll-to "Privacy"
 - `click <el>`: click it with the mouse when press can't reach it; click twice \<el>; click right \<el> opens a menu whose items come back to press
 - `click <x>,<y>`: click a point as it is in the last picture; the lines below take one too
 
-It clicks in the background where the window takes that; click real uses the user's own mouse. cmd, shift, opt or ctrl before the element is held down, and the words combine. ocr "text" in place of the element clicks a text in the window's pixels.
+It clicks in the background where the window takes that; a text field or a sheet doesn't, and gets the user's own mouse, as click real always does. To write in a field, set or focus it. cmd, shift, opt or ctrl before the element is held down, and the words combine. ocr "text" in place of the element clicks a text in the window's pixels.
 
 ```text
 click real right "Report"

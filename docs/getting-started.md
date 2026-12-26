@@ -109,7 +109,7 @@ Three commands work in apps, and an MCP server's three tools are the same ones:
 ```bash
 otto look                            # the running apps
 otto look -a Calculator              # what is in the window, each element with a ref (k12)
-otto do -a Calculator 'press "7"' 'press "×"' 'press "6"' 'press "="' look
+otto do -a Calculator 'press "7"' 'press "Multiply"' 'press "6"' 'press "Equals"' look
 otto see -a Calculator -o calc.png   # a picture of the window
 ```
 

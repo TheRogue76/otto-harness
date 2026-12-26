@@ -112,6 +112,17 @@ public final class MCPTools {
     /// What a failure for an app that isn't running says after the helper's message.
     static let launchAdvice = " Start it with do and the line launch."
 
+    /// What a failure says after the helper's message: how to start an app that isn't running, or how
+    /// to write a role and a label when nothing is called by both together. Nil for any other.
+    static func advice(_ error: RPCError) -> String? {
+        if isNotRunning(error) { return launchAdvice }
+        guard error.code == RPCErrorCode.notFound, let start = error.message.range(of: "Nothing matches “"),
+              let end = error.message[start.upperBound...].firstIndex(of: "”") else { return nil }
+        let words = error.message[start.upperBound..<end].split(separator: " ", maxSplits: 1).map(String.init)
+        guard words.count == 2, Render.printedRoles.contains(words[0].lowercased()) else { return nil }
+        return " A role goes before the quotes: \(words[0]) \(Render.quote(words[1], limit: .max))."
+    }
+
     /// How a line that landed after the last call's answer starts the next answer.
     static let afterLastCall = "~ after your last call: "
 
@@ -288,7 +299,7 @@ public final class MCPTools {
         do {
             failed = try run(lines, app: app, window: window, into: &pieces, done: &done)
         } catch {
-            let advice = (error as? RPCError).map(Self.isNotRunning) == true ? Self.launchAdvice : nil
+            let advice = (error as? RPCError).flatMap(Self.advice)
             pieces.append(.failure(Lines.failure(of: error, adding: advice), of: lines[done], error: error))
             pieces += AnswerPiece.notRun(lines[(done + 1)...])
         }
@@ -530,7 +541,7 @@ final class ToolSession {
         let written = self.written
         session = LineSession(
             connection: connection, target: Target(app: target, window: windowID), options: options, record: record,
-            adding: { MCPTools.isNotRunning($0) ? MCPTools.launchAdvice : nil }, isCancelled: isCancelled
+            adding: MCPTools.advice, isCancelled: isCancelled
         ) { written.pieces.append($0) }
     }
 

@@ -84,10 +84,10 @@ them:
 | Form | Names |
 |---|---|
 | `k12` | The element a listing gave this ref |
-| `"Save"` | The one whose label or value holds the text; one that is exactly the text comes first |
+| `"Save"` | The one whose label or value holds the text; one that is exactly the text comes first. An identifier counts only for an element with neither, never to pick one that is called something else |
 | `button "Save"` | The same, among elements of that role |
 | `#save-button`, `button #save-button`, `#"my id"` | The one with that identifier |
-| `exactly "Save"`, `button exactly "Save"` | The one whose whole label, value or identifier is the text, and no longer one |
+| `exactly "Save"`, `button exactly "Save"` | The one whose whole label or value is the text, and no longer one |
 
 When several fit equally well it is an error (1009), never a guess. Two forms are for some
 lines only: a role alone (`expect row count 3`, `read every article`), and

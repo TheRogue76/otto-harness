@@ -2,6 +2,7 @@
 
 ## 2026-12-26
 
+* **Update**: [Interface contract](/design/interface-contract.md): a text in quotes counts an element's identifier only when it has neither label nor value; it used to pick a button called something else whose hidden identifier was the text.
 * **New**: [How old an app's menus are to accessibility](/research/menu-validation.md): why the same menu command twice in a row did nothing the second time and why an item was disabled just after its app came forward, both from AppKit's once-a-second look, and what Otto waits for.
 * **Update**: after a first try of 3.0 by an agent that knew only its help: [Chromium apps](/design/chromium-and-canvas.md) (closing a tab in Safari, a page that asks first, a window with one tab), [the lines](/design/lines.md) (a window's only tab isn't closed), [Actions](/design/actions.md) (menu items looked for again, an app without a window), [Second displays and Spaces](/research/displays-and-spaces.md) (what a closed sheet leaves behind isn't on another Space) and [Interface contract](/design/interface-contract.md) (`disabledBehind`).
 * **Update**: step 9 of 3.0: [Interface contract](/design/interface-contract.md) is written anew for what holds until 4.0: the three tools, the lines, how an element, a point and an address are written, the marks and outcomes of a reply, the eleven commands with their exit codes and JSON, a flow's keys and the vocabularies, all read from the code. It takes in `go` and `open`: which addresses are taken and refused, and the tab `go` won't replace.

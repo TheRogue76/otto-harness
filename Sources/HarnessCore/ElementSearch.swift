@@ -51,13 +51,20 @@ public enum ElementSearch {
             || axName.caseInsensitiveCompare(node.subrole ?? "") == .orderedSame
     }
 
+    /// What a text is looked for in, in lower case: the element's label and value, or its identifier
+    /// when it has neither, which is then all a listing calls it by.
+    static func texts(_ node: RawNode) -> [String] {
+        let shown = [node.label, node.value].compactMap { $0?.lowercased() }.filter { !$0.isEmpty }
+        return shown.isEmpty ? [node.identifier].compactMap { $0?.lowercased() } : shown
+    }
+
     public static func matches(_ node: RawNode, _ selector: ElementSelector) -> Bool {
         let asksForWindow = selector.role?.lowercased() == "window"
         guard !selector.isEmpty, node.role != "AXWindow" || asksForWindow, !TreeShaper.noiseRoles.contains(node.role) else { return false }
         if let role = selector.role, !roleMatches(role, node) { return false }
         if let identifier = selector.identifier, identifier.lowercased() != node.identifier?.lowercased() { return false }
         if let text = selector.text?.lowercased() {
-            let candidates = [node.label, node.value, node.identifier].compactMap { $0?.lowercased() }
+            let candidates = texts(node)
             let hit = selector.exact ? candidates.contains(text) : candidates.contains { $0.contains(text) }
             if !hit { return false }
         }
@@ -261,7 +268,7 @@ public enum ElementSearch {
             narrow { $0.raw.label?.lowercased() == text }
         }
         if pool.count > 1, let text {
-            narrow { [$0.raw.label, $0.raw.value, $0.raw.identifier].compactMap { $0?.lowercased() }.contains(text) }
+            narrow { texts($0.raw).contains(text) }
         }
         guard pool.count == 1 else {
             let listed = pool.prefix(6).map(describe).joined(separator: "; ")

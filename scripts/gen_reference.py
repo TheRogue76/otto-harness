@@ -296,13 +296,15 @@ def mcp_replies(cli, *calls):
 
 
 def helped(cli, *words):
-    """What the line `help` answers for each word, or for none, each reply without its mark."""
+    """What the line `help` answers for each word, or for none, each reply without its mark;
+    for none only the forms, without the sentences after them on elements and replies."""
     lines = "\n".join(f"help {word}".strip() for word in words)
     reply = mcp_replies(cli, ("tools/call", {"name": "do", "arguments": {"lines": lines}}))[1]
     answers = reply["content"][0]["text"].split("\n")
     if reply["isError"] or len(answers) != len(words) or not all(answer.startswith("= ") for answer in answers):
         sys.exit(f"`{COMMAND} mcp` doesn't answer the line `help` as {SCRIPT} reads it: {answers}")
-    return [answer[2:].split(" | ") for answer in answers]
+    replies = [answer[2:].split(" | ") for answer in answers]
+    return [reply if word else [form for form in reply if form[:1].islower()] for word, reply in zip(words, replies)]
 
 
 def lines_of(cli):

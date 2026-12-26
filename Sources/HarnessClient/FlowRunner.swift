@@ -173,6 +173,7 @@ public final class FlowRunner {
         } catch {
             outcome.status = .failed
             outcome.message = Self.message(error)
+            if let error = error as? RPCError, MCPTools.isNotRunning(error) { outcome.message? += Self.launchAdvice }
         }
         outcome.milliseconds = Int(Date().timeIntervalSince(started) * 1000)
         progress(Self.line(outcome))
@@ -336,6 +337,9 @@ public final class FlowRunner {
             throw FlowError("failed: \(failure.description.suffix(400))")
         }
     }
+
+    /// What a step that finds its app not running says after the helper's message.
+    static let launchAdvice = " A flow doesn't start its app by itself: put launch under setup."
 
     /// Starts recording the flow's app into a temporary movie, or returns nil when that isn't wanted or possible.
     func startRecording(_ flow: Flow) -> String? {
