@@ -568,6 +568,43 @@ struct BatchTests {
     }
 }
 
+struct StepMarkTests {
+    private func step(_ status: FlowResult.Step.Status = .passed, effect: String? = nil) -> FlowResult.Step {
+        .init(phase: "steps", index: 1, summary: "press id=A", status: status, milliseconds: 12, effect: effect)
+    }
+
+    @Test func aStepShowsWhetherItsEffectWasSeen() {
+        #expect(FlowRunner.line(step(effect: "confirmed")) == "✓ steps 1  press id=A  (12 ms)")
+        #expect(FlowRunner.line(step()) == "✓ steps 1  press id=A  (12 ms)")
+        #expect(FlowRunner.line(step(effect: "noChange")) == "→ steps 1  press id=A  (12 ms)  sent, but no change seen")
+        #expect(FlowRunner.line(step(effect: "unverifiable")) == "→ steps 1  press id=A  (12 ms)  sent, can't tell whether it worked")
+        #expect(FlowRunner.line(step(.failed)) == "✗ steps 1  press id=A  (12 ms)")
+    }
+
+    @Test func aStepWithNothingSeenDoesNotFailTheFlowAndIsInTheJSON() throws {
+        let effects: [String?] = ["confirmed", "noChange", nil]
+        let helper = FakeHelper { _, _, count in
+            var result = ActionResult(app: app, window: window, element: nil, performed: "pressed", via: "AX")
+            result.effect = effects[count - 1]
+            return try JSONValue(encoding: result)
+        }
+        let flow = try Batch.flow(yaml: "[{press: {id: A}}, {press: {id: B}}, {press: {id: C}}, {sleep: 0}]", app: "Calculator", window: nil)
+        let result = Batch.run(flow, observe: .none, window: nil, maxNodes: 50, caller: helper)
+        #expect(result.flow.passed)
+        #expect(result.flow.steps.map(\.status) == [.passed, .passed, .passed, .passed])
+        #expect(result.flow.steps.map(\.effect) == ["confirmed", "noChange", "unverifiable", nil])
+        #expect(Batch.render(result, observe: .none).hasSuffix("All 4 steps ran; the effect of 2 wasn't seen (→)."))
+        #expect(String(decoding: try JSONEncoder().encode(result.flow.steps[1]), as: UTF8.self).contains("\"effect\":\"noChange\""))
+    }
+
+    @Test func aResultWithoutAnEffectIsJudgedByItsChanges() {
+        var result = ActionResult(app: app, window: window, element: nil, performed: "pressed", via: "at-spi")
+        #expect(FlowRunner.effect(of: result) == "unverifiable")
+        result.changes = [UIChange(kind: "changed", node: UINode(ref: "k1", role: "AXStaticText", value: "2"))]
+        #expect(FlowRunner.effect(of: result) == "confirmed")
+    }
+}
+
 struct FlowQuickTests {
     @Test func anActionStepCanAskForAQuickWait() throws {
         let flow = try FlowParser.parse("""

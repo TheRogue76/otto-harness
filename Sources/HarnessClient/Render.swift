@@ -326,6 +326,9 @@ extension Render {
                 }
             }
         }
+        if result.settledMilliseconds == 0, result.effect == "noChange", let verdict = verdict(result.effect, suggestion: result.suggestion) {
+            lines.append(verdict)
+        }
         if let focus = result.focus { lines.append(self.focus(focus)) }
         return lines.joined(separator: "\n")
     }

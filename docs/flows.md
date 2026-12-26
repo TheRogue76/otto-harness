@@ -44,6 +44,9 @@ screenshot, the UI tree and the step log under `--artifacts` (and, with `--recor
 failures`, a movie of the run); `--junit` writes a report CI systems read. The exit code
 is 1 when any flow fails.
 
+Each step is marked `✓` when it passed, `✗` when it failed, or `→` when an action was sent
+but no effect was seen. `→` doesn't fail the flow; use `expect` to check what should be true.
+
 Teardown steps that delete or close things should say what they're allowed to touch,
 with an `only_if` guard naming what the flow created, so a flow never closes or deletes
 something of yours.
