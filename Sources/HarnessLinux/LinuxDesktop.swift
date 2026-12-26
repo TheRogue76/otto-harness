@@ -122,17 +122,36 @@ public enum LinuxDesktop {
             throw RPCError(code: RPCErrorCode.invalidParams, message: "Text found by OCR has no element to read; `find --ocr` lists every line it reads.")
         }
         let place = try await place(params.target)
-        let raw: RawNode
+        var start = place.window.path
         if let selector = params.element, !selector.isEmpty {
-            raw = try await resolve(selector, in: place, purpose: .reading)
-        } else {
-            raw = try await tree(of: place, limit: 8000)
+            if params.page == true {
+                throw RPCError(code: RPCErrorCode.invalidParams, message: "Read a page or an element, not both; an element's ref already says where to read.")
+            }
+            start = if let ref = selector.ref { try path(for: ref, in: place) } else { try await found(selector, in: place) }
+        } else if params.page == true {
+            guard let page = ATSPITree.select(place.items, from: start, limit: 8000).first(where: { ATSPIRoles.ax($0.role, states: $0.states)?.role == "AXWebArea" }) else {
+                throw RPCError(code: RPCErrorCode.notFound, message: "\(place.ref.name)'s window \(place.info.id) “\(place.info.title)” has no web page to read; read the window instead.")
+            }
+            start = page.path
+        }
+        var raw = try await tree(of: place, from: start, limit: 8000, outOfView: params.visible != true)
+        if params.visible == true {
+            var clip: CGRect?
+            if case .pane(let pane, _) = LinuxLists.scroller(around: start, in: place.items) { clip = await extents(of: pane.path, in: place) }
+            raw = LinuxLists.inView(raw, clip: clip)
         }
         let shaper = TreeShaper(window: place.frame, maxNodes: 1, maxDepth: 0, ref: registrar(place))
+        let lists = [await partialList(raw, in: place), params.visible == true ? TableText.rowsOutOfViewNotice(in: raw) : nil]
         return ReadService.result(
             raw, node: shaper.makeNode(raw, visible: raw.frame), app: place.ref, window: place.info, ref: shaper.ref,
-            notices: place.notices + place.positionNotices
+            notices: place.notices + place.positionNotices + lists.compactMap(\.self)
         )
+    }
+
+    /// The path of the one element in view that `selector`, which isn't a ref, names for reading.
+    private static func found(_ selector: ElementSelector, in place: Place) async throws -> String {
+        let node = try await resolve(selector, in: place, purpose: .reading)
+        return (node.key?.base as? ATSPIKey)?.path ?? place.window.path
     }
 
     /// The element a selector names in the window, searching `tree` when it's already read;
@@ -160,8 +179,12 @@ public enum LinuxDesktop {
         }.raw
     }
 
-    static func tree(of place: Place, limit: Int) async throws -> RawNode {
-        guard let (raw, _) = await ATSPITree.read(place.items, bus: place.app.bus, from: place.window.path, on: place.connection, limit: limit) else {
+    /// The tree of the window, or of what is below the element at `start`; with `outOfView` also
+    /// what is scrolled out of view.
+    static func tree(of place: Place, from start: String? = nil, limit: Int, outOfView: Bool = false) async throws -> RawNode {
+        guard let (raw, _) = await ATSPITree.read(
+            place.items, bus: place.app.bus, from: start ?? place.window.path, on: place.connection, limit: limit, outOfView: outOfView
+        ) else {
             throw RPCError(code: RPCErrorCode.failed, message: "\(place.ref.name)'s window has no elements.")
         }
         return raw

@@ -285,6 +285,7 @@ on(UnsafeMutableRawPointer(application), "activate") {
         controls?.show(in: OpaquePointer(application))
         return
     }
+    if CommandLine.arguments.contains("--lists") { return ListsPage.show(in: OpaquePointer(application)) }
     let made = Fixture()
     fixture = made
     made.show(in: OpaquePointer(application))

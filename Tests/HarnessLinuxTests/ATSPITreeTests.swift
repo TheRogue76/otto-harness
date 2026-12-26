@@ -94,11 +94,7 @@ struct ATSPITreeTests {
             item("/drop", parent: "/w", index: 0, role: 11, childCount: 1), item("/toggle", parent: "/drop", index: 0, role: 62),
             item("/popover", parent: "/drop", index: 1, role: 98), item("/list", parent: "/popover", index: 0, role: 31),
         ]
-        let overfull = ATSPI.overfull(items).filter { $0.path != "/root" }
-        #expect(overfull.map(\.path) == ["/drop", "/popover"])
-        #expect(ATSPI.outermost(overfull, in: items).map(\.path) == ["/drop"])
-        #expect(ATSPI.without(items, unlisted: ["/drop": ["/toggle"]]).map(\.path) == ["/root", "/w", "/drop", "/toggle"])
-        #expect(ATSPI.without(items, unlisted: [:]).count == items.count)
+        #expect(ATSPI.incomplete(items).map(\.path).filter { $0 != "/root" } == ["/drop", "/popover"])
     }
 
     @Test func readsTodaysCacheEntries() throws {

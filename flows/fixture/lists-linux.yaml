@@ -1,0 +1,24 @@
+name: Fixture lists read and collected in the background
+platforms: [linux]
+app: Harness Fixture
+vars:
+  otto: ../../.build/debug/otto
+setup:
+  - shell: ../../scripts/build-linux-fixture.sh
+  - quit: Harness Fixture
+  - launch: { app: Harness Fixture, arguments: [--lists] }
+  - wait: { id: groceries }
+steps:
+  - shell: |
+      list=$(${otto} find -a "Harness Fixture" --id groceries --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["matches"][0]["node"]["ref"])')
+      ${otto} read "$list" -a "Harness Fixture" --json | grep -q partialList || exit 1
+      ! ${otto} read --id short-list -a "Harness Fixture" --json | grep -q partialList || exit 2
+      ${otto} collect --role text --within "$list" --max 20 -a "Harness Fixture" > /dev/null || exit 3
+      ${otto} collect --role text --within "$list" --max 100 -a "Harness Fixture" --json | python3 -c '
+      import json, sys
+      result = json.load(sys.stdin)
+      texts = [item["text"] for item in result["items"]]
+      sys.exit(0 if result["started"] == "top" and texts == ["Milk", "Bread", "Milk", "Eggs", "Milk", "Milk"] * 10 else "read %d from %s" % (len(texts), result["started"]))' || exit 4
+      printf 'read #groceries\n' | ${otto} live -a "Harness Fixture" | grep -q "= 60 rows, to the end of the list" || exit 5
+teardown:
+  - quit: Harness Fixture

@@ -141,50 +141,123 @@ enum ATSPITree {
         var label: String?
     }
 
-    /// The raw tree below `start`, with frames relative to its window, up to `limit` elements.
+    /// The raw tree below `start`, with frames relative to its window, up to `limit` elements;
+    /// with `outOfView` also what is scrolled out of view.
     static func read(
-        _ items: [ATSPIItem], bus: String, from start: String, on connection: DBusConnection, limit: Int
+        _ items: [ATSPIItem], bus: String, from start: String, on connection: DBusConnection, limit: Int, outOfView: Bool = false
     ) async -> (root: RawNode, count: Int)? {
-        let chosen = select(items, from: start, limit: limit)
+        var chosen = select(items, from: start, limit: limit, outOfView: outOfView)
         guard !chosen.isEmpty else { return nil }
         let extras = await fetchExtras(chosen, bus: bus, on: connection)
-        guard let root = assemble(items, chosen: chosen, bus: bus, from: start, extras: extras) else { return nil }
+        let unplaced = outOfView ? Set(chosen.filter { $0.path != start && !hasPlace($0, frame: extras[$0.path]?.frame) }.map(\.path)) : []
+        chosen.removeAll { unplaced.contains($0.path) }
+        guard let root = assemble(items, chosen: chosen, bus: bus, from: start, extras: extras, outOfView: outOfView, unplaced: unplaced) else { return nil }
         return (root, chosen.count)
     }
 
-    /// The elements below `start` that are showing, breadth first, up to `limit`.
-    static func select(_ items: [ATSPIItem], from start: String, limit: Int) -> [ATSPIItem] {
+    /// The elements below `start` that are showing, breadth first, up to `limit`; with `outOfView`
+    /// then also those scrolled out of view, as far as the limit allows.
+    static func select(_ items: [ATSPIItem], from start: String, limit: Int, outOfView: Bool = false) -> [ATSPIItem] {
         let byPath = Dictionary(items.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
         let children = ATSPI.children(of: items)
         let showingKnown = items.contains { $0.states.contains(.showing) }
         var chosen: [ATSPIItem] = []
-        var queue = [start][...]
-        while let path = queue.popFirst(), chosen.count < limit {
+        var later: [(path: String, below: Surroundings)] = []
+        var queue = [(path: start, below: Surroundings(above: start, in: byPath))][...]
+        while let (path, below) = queue.popFirst(), chosen.count < limit {
             guard let item = byPath[path] else { continue }
-            if path != start, showingKnown, !item.states.contains(.showing) { continue }
+            if path != start, showingKnown, !item.states.contains(.showing) {
+                if outOfView, below.holdsOutOfView(item) { later.append((path, below)) }
+                continue
+            }
             chosen.append(item)
-            queue.append(contentsOf: children[path] ?? [])
+            queue.append(contentsOf: (children[path] ?? []).map { ($0, below.entering(item)) })
+        }
+        var rest = later[...]
+        while let (path, below) = rest.popFirst(), chosen.count < limit {
+            guard let item = byPath[path], below.holdsOutOfView(item) else { continue }
+            chosen.append(item)
+            rest.append(contentsOf: (children[path] ?? []).map { ($0, below.entering(item)) })
         }
         return chosen
     }
 
-    /// The raw tree of the chosen elements, counting the children left out as unread.
+    /// What the elements around one say about its being out of view: a web page marks what is
+    /// scrolled away as visible but not showing, and a list that manages its rows, as Qt's do,
+    /// keeps the ones out of view without either state.
+    struct Surroundings: Equatable {
+        var isInPage = false
+        var isInManagedList = false
+
+        /// Those of an element right below the ones above `path`.
+        init(above path: String, in items: [String: ATSPIItem]) {
+            var current = items[path]
+            for _ in 0..<500 {
+                guard let parent = current.flatMap({ items[$0.parent] }) else { return }
+                let outer = Surroundings(isInPage: false, isInManagedList: false).entering(parent)
+                if current?.path == path { isInManagedList = outer.isInManagedList }
+                isInPage = isInPage || outer.isInPage
+                current = parent
+            }
+        }
+
+        init(isInPage: Bool, isInManagedList: Bool) {
+            self.isInPage = isInPage
+            self.isInManagedList = isInManagedList
+        }
+
+        /// Those of the children of `item`.
+        func entering(_ item: ATSPIItem) -> Surroundings {
+            Surroundings(
+                isInPage: isInPage || ATSPIRoles.ax(item.role, states: item.states)?.role == "AXWebArea",
+                isInManagedList: item.states.contains(.managesDescendants) || (isInManagedList && !item.states.contains(.showing))
+            )
+        }
+
+        /// Whether `item`, which isn't showing, is only scrolled out of view, not hidden.
+        func holdsOutOfView(_ item: ATSPIItem) -> Bool {
+            isInPage ? item.states.contains(.visible) : isInManagedList
+        }
+    }
+
+    /// Whether the app says where an element is, or it is showing. GTK 3 gives the lowest number
+    /// there is for the rows it doesn't show, filtered ones among them, and Qt no size for a row
+    /// that is hidden.
+    static func hasPlace(_ item: ATSPIItem, frame: CGRect?) -> Bool {
+        if item.states.contains(.showing) { return true }
+        guard let frame else { return item.states.contains(.visible) }
+        guard frame.minX > CGFloat(Int32.min), frame.minY > CGFloat(Int32.min) else { return false }
+        return item.states.contains(.visible) || !frame.isEmpty
+    }
+
+    /// AT-SPI roles of the items of lists, tables and trees.
+    static let rowRoles: Set<UInt32> = [32, 56, 90, 91]
+
+    /// The raw tree of the chosen elements, counting the children left out as unread, and the rows
+    /// among those that are out of view; with `outOfView` the ones out of view count as unread too,
+    /// but for those `unplaced`.
     static func assemble(
-        _ items: [ATSPIItem], chosen: [ATSPIItem], bus: String, from start: String, extras: [String: Extras]
+        _ items: [ATSPIItem], chosen: [ATSPIItem], bus: String, from start: String, extras: [String: Extras],
+        outOfView: Bool = false, unplaced: Set<String> = []
     ) -> RawNode? {
         let byPath = Dictionary(items.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
         let children = ATSPI.children(of: items)
         let showingKnown = items.contains { $0.states.contains(.showing) }
         let kept = Set(chosen.map(\.path))
-        func build(_ item: ATSPIItem) -> RawNode? {
+        func build(_ item: ATSPIItem, _ around: Surroundings) -> RawNode? {
             let childPaths = children[item.path] ?? []
             let readChildren = childPaths.filter(kept.contains)
-            let built = readChildren.compactMap { byPath[$0] }.compactMap(build)
+            let below = around.entering(item)
+            let built = readChildren.compactMap { byPath[$0] }.compactMap { build($0, below) }
             guard var node = makeNode(item, bus: bus, extras: extras[item.path] ?? Extras()) else {
                 return built.count == 1 ? built[0] : nil
             }
-            node.children = built
-            node.unread = max(0, item.childCount - readChildren.count - hiddenCount(childPaths, byPath: byPath, showingKnown: showingKnown))
+            node.children = ["AXTable", "AXOutline"].contains(node.role) ? withoutHeaderRows(built) : built
+            let hidden = showingKnown ? childPaths.compactMap { byPath[$0] }.filter { !$0.states.contains(.showing) && !kept.contains($0.path) } : []
+            let scrolledAway = hidden.filter(below.holdsOutOfView)
+            let missed = outOfView ? scrolledAway.filter { !unplaced.contains($0.path) }.count : 0
+            node.unread = max(0, item.childCount - readChildren.count - hidden.count + missed)
+            node.rowsOutOfView = scrolledAway.filter { rowRoles.contains($0.role) }.count
             if node.title == nil, labeledByText.contains(node.role) {
                 node.title = extras[item.path]?.label ?? text(below: node)
             }
@@ -193,7 +266,18 @@ enum ATSPITree {
             }
             return node
         }
-        return byPath[start].flatMap(build)
+        return byPath[start].flatMap { build($0, Surroundings(above: start, in: byPath)) }
+    }
+
+    /// The children of a table with the row of headers beside its list of rows, as GTK 4's column
+    /// views have, made a group, since it's no row of the table's.
+    static func withoutHeaderRows(_ children: [RawNode]) -> [RawNode] {
+        guard children.contains(where: { $0.role == "AXList" }) else { return children }
+        return children.map { child in
+            var child = child
+            if child.role == "AXRow" { child.role = "AXGroup" }
+            return child
+        }
     }
 
     /// AT-SPI roles whose relations are read when they have no name.
@@ -241,11 +325,6 @@ enum ATSPITree {
         }
         node.children.forEach { visit($0, depth: 0) }
         return parts.isEmpty ? nil : parts.joined(separator: " ")
-    }
-
-    private static func hiddenCount(_ paths: [String], byPath: [String: ATSPIItem], showingKnown: Bool) -> Int {
-        guard showingKnown else { return 0 }
-        return paths.filter { byPath[$0].map { !$0.states.contains(.showing) } ?? false }.count
     }
 
     /// The value of an element with a checked state: `1` when it's on, for a tab when it's the

@@ -91,7 +91,7 @@ enum ATSPIState: UInt64 {
     case active = 1, checked = 4, collapsed = 5, defunct = 6, editable = 7, enabled = 8, expandable = 9, expanded = 10
     case focusable = 11, focused = 12, iconified = 15, modal = 16, multiLine = 17, pressed = 20, selectable = 22
     case selected = 23, sensitive = 24, showing = 25, singleLine = 26, visible = 30, indeterminate = 32
-    case readOnly = 43, checkable = 41, hasPopup = 42
+    case readOnly = 43, checkable = 41, hasPopup = 42, vertical = 29, managesDescendants = 31
 }
 
 /// Reading apps and trees over the accessibility bus.
@@ -126,8 +126,7 @@ enum ATSPI {
     static func items(of bus: String, on connection: DBusConnection, below start: String = root, limit: Int = 20_000) async throws -> [ATSPIItem] {
         do {
             let reply = try await connection.call(bus, "/org/a11y/atspi/cache", "org.a11y.atspi.Cache", "GetItems", timeout: timeout)
-            var items = (reply.first?.elements ?? []).compactMap(item(fromCache:))
-            items = await current(items, bus: bus, on: connection)
+            let items = (reply.first?.elements ?? []).compactMap(item(fromCache:))
             let gaps = incomplete(items)
             if !items.isEmpty, gaps.isEmpty { return items }
             if !items.isEmpty, gaps.count <= 40 { return await filled(items, gaps: gaps, bus: bus, on: connection, limit: limit) }
@@ -136,89 +135,52 @@ enum ATSPI {
         return try await walk(bus, on: connection, from: start, limit: limit)
     }
 
-    /// The elements whose children aren't all in the cache. GTK 4 fills its cache as elements are
-    /// first asked about, so just after an app starts or a popover opens some are missing until a
-    /// walk below them.
+    /// The elements whose children in the cache aren't the ones they have. GTK 4 fills its cache as
+    /// elements are first asked about, so just after an app starts or a popover opens some are
+    /// missing until a walk below them, and when a list scrolls it keeps the rows that left, whose
+    /// indexes then repeat those of others or lie past the last.
     static func incomplete(_ items: [ATSPIItem]) -> [ATSPIItem] {
         let children = children(of: items)
-        return items.filter { $0.childCount > (children[$0.path]?.count ?? 0) }
-    }
-
-    /// The elements the cache gives more children than they say they have: GTK 4 keeps the list or
-    /// menu of a popover that has closed in its cache, still showing.
-    static func overfull(_ items: [ATSPIItem]) -> [ATSPIItem] {
-        let children = children(of: items)
-        return items.filter { $0.children == nil && $0.childCount >= 0 && $0.childCount < (children[$0.path]?.count ?? 0) }
-    }
-
-    /// The cache's items without those their parents no longer list, asked for where the cache has
-    /// too many.
-    static func current(_ items: [ATSPIItem], bus: String, on connection: DBusConnection) async -> [ATSPIItem] {
-        var items = items
-        var asked: Set<String> = [root]
-        for _ in 0..<4 {
-            let parents = outermost(overfull(items).filter { !asked.contains($0.path) }, in: items)
-            guard !parents.isEmpty, parents.count <= 40 else { return items }
-            items = without(items, unlisted: await listedChildren(of: parents, bus: bus, on: connection))
-            asked.formUnion(parents.map(\.path))
-        }
-        return items
-    }
-
-    /// Those of `chosen` that aren't below another of them.
-    static func outermost(_ chosen: [ATSPIItem], in items: [ATSPIItem]) -> [ATSPIItem] {
-        guard chosen.count > 1 else { return chosen }
-        let paths = Set(chosen.map(\.path))
-        let parents = Dictionary(items.map { ($0.path, $0.parent) }, uniquingKeysWith: { first, _ in first })
-        return chosen.filter { item in
-            var parent = item.parent
-            for _ in 0..<500 {
-                if paths.contains(parent) { return false }
-                guard let next = parents[parent] else { return true }
-                parent = next
-            }
-            return true
+        var indexes: [String: [Int]] = [:]
+        for item in items where item.index >= 0 { indexes[item.parent, default: []].append(item.index) }
+        return items.filter { item in
+            if item.childCount > (children[item.path]?.count ?? 0) { return true }
+            guard item.children == nil, item.path != root, let indexes = indexes[item.path] else { return false }
+            return indexes.sorted() != Array(0..<max(0, item.childCount))
         }
     }
 
-    /// The children each of `parents` lists now, by its path.
-    private static func listedChildren(of parents: [ATSPIItem], bus: String, on connection: DBusConnection) async -> [String: Set<String>] {
-        await withTaskGroup(of: (String, Set<String>?).self) { group in
-            for parent in parents {
-                group.addTask {
-                    let reply = try? await connection.call(bus, parent.path, accessible, "GetChildren", timeout: timeout)
-                    return (parent.path, (reply?.first?.elements).map { Set($0.compactMap { $0.fields?.last?.string }) })
-                }
-            }
-            var listed: [String: Set<String>] = [:]
-            for await (path, children) in group { listed[path] = children }
-            return listed
+    /// The paths of everything below the element at `path`.
+    static func below(_ path: String, in children: [String: [String]]) -> Set<String> {
+        var found: Set<String> = []
+        var queue = children[path] ?? []
+        while let next = queue.popLast() {
+            if found.insert(next).inserted { queue += children[next] ?? [] }
         }
+        return found
     }
 
-    /// `items` without those the parents in `listed` don't have among their children, and what is
-    /// below them.
-    static func without(_ items: [ATSPIItem], unlisted listed: [String: Set<String>]) -> [ATSPIItem] {
-        let children = children(of: items)
-        var queue = items.filter { item in listed[item.parent].map { !$0.contains(item.path) } ?? false }.map(\.path)
-        var gone: Set<String> = []
-        while let path = queue.popLast() {
-            if gone.insert(path).inserted { queue += children[path] ?? [] }
-        }
-        return gone.isEmpty ? items : items.filter { !gone.contains($0.path) }
-    }
-
-    /// The cache's items with what's missing below `gaps` walked and added.
+    /// The cache's items with what is below `gaps` walked, and put in the place of what the cache
+    /// had there.
     static func filled(_ items: [ATSPIItem], gaps: [ATSPIItem], bus: String, on connection: DBusConnection, limit: Int) async -> [ATSPIItem] {
-        let walked = await withTaskGroup(of: [ATSPIItem].self) { group in
-            for gap in gaps {
-                group.addTask { (try? await walk(bus, on: connection, from: gap.path, limit: limit)) ?? [] }
+        let walked = await withTaskGroup(of: (Int, [ATSPIItem]).self) { group in
+            for (index, gap) in gaps.enumerated() {
+                group.addTask { (index, (try? await walk(bus, on: connection, from: gap.path, limit: limit)) ?? []) }
             }
-            var all: [[ATSPIItem]] = []
-            for await items in group { all.append(items) }
+            var all = Array(repeating: [ATSPIItem](), count: gaps.count)
+            for await (index, items) in group { all[index] = items }
             return all
         }
+        return merged(items, gaps: gaps, walked: walked)
+    }
+
+    /// `items` with what each walk found in the place of what they have below its gap.
+    static func merged(_ items: [ATSPIItem], gaps: [ATSPIItem], walked: [[ATSPIItem]]) -> [ATSPIItem] {
         var merged = Dictionary(items.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
+        let children = children(of: items)
+        for (gap, found) in zip(gaps, walked) where !found.isEmpty {
+            for path in below(gap.path, in: children) { merged[path] = nil }
+        }
         for (gap, found) in zip(gaps, walked) where !found.isEmpty {
             for var item in found {
                 if item.path == gap.path {
@@ -306,7 +268,7 @@ enum ATSPI {
             if let listed = item.children { children[item.path] = listed.enumerated().map { ($0, $1) } }
         }
         let listedParents = Set(children.keys)
-        for item in items where item.children == nil && item.index >= 0 && !listedParents.contains(item.parent) {
+        for item in items where item.index >= 0 && !listedParents.contains(item.parent) {
             children[item.parent, default: []].append((item.index, item.path))
         }
         return children.mapValues { $0.sorted { $0.index < $1.index }.map(\.path) }
