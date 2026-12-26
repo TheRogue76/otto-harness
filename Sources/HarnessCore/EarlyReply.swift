@@ -47,7 +47,7 @@ public final class EarlyReply: Sendable {
         context: RequestContext, in windows: SettlingWindows = .shared, _ action: @escaping @Sendable (EarlyReply?) async throws -> ActionResult
     ) async throws -> ActionResult {
         guard let request = context.request, context.connection.takesNotifications else { return try await action(nil) }
-        let wait = SettlingWait(owner: context.caller.instanceKey, in: windows)
+        let wait = SettlingWait(owner: context.caller.instanceKey, query: context.query, in: windows)
         let reply = EarlyReply(request: request, connection: context.connection, wait: wait, concluded: context.concluded)
         context.connection.adopt(reply.wait)
         return try await withCheckedThrowingContinuation { continuation in

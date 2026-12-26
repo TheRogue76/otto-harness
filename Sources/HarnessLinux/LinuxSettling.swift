@@ -143,13 +143,7 @@ extension LinuxDesktop {
 
     /// Whether `after` shows an effect since `before` other than elements that turned disabled.
     static func hasConsequence(before: [(ref: String, node: UINode)], after: [(ref: String, node: UINode)]) -> Bool {
-        let disabled = Set(after.filter { $0.node.enabled == false }.map(\.ref))
-        return Settle.showsEffect(before: before.map { element in
-            guard disabled.contains(element.ref) else { return element }
-            var node = element.node
-            node.enabled = false
-            return (element.ref, node)
-        }, after: after)
+        Settle.hasConsequence(before: before, after: after)
     }
 
     /// Waits for the window to settle after an action, puts what changed into `result` and returns

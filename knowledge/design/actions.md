@@ -380,14 +380,27 @@ the window is still changing at its timeout.
 
 An action ends the wait before it, so it may look for its element, its file
 dialog or its menu item in a window that is still changing. When that fails,
-because it isn't there, there are two of it, or it is disabled:
+because it isn't there, there are two of it, or it is disabled, one rule
+decides on the Mac and on Linux (`Unsettled.left(for:)`):
 
-- if the action before it had **shown an effect** but the window hadn't
-  settled, it waits for the window to hold still and looks once more;
-- if the action before it has **shown nothing**, it looks again after every
-  change of the window, until 2 s after that action, also when that action's
-  own wait has ended;
+- what is there but **disabled** is looked for after every change of the
+  window until 2 s after the last action, whatever that has shown and also when
+  its window has settled: a form that checks what it was given enables its
+  button only then, and may say "Checking…" first;
+- what is **missing** is looked for as long when nothing that follows from the
+  action before has shown. What the acted-on element itself holds doesn't say
+  that what follows has come, and nor does a control that turned disabled
+  (`Settle.hasConsequence`);
+- when something that follows had shown but the window hadn't settled, it waits
+  for the window to hold still and looks once more;
 - otherwise it fails at once.
+
+An element that can be used is found at the first look, so none of this slows
+an action that finds what it needs: a `set` and a `press` in one `do` took 390
+to 434 ms before the rule for disabled elements and 391 to 415 after, on the
+Mac's test app, medians of runs taken in turn. Looking up the app a request
+names takes about 20 ms, so it isn't done again for an app that a recent action
+named the same way and that still runs.
 
 Nothing has been done to the app when it looks again: finding is a step of
 its own (`locate`).
@@ -413,7 +426,7 @@ killed can't.
 | Reads on the same connection wait | yes | yes | nothing to wait for |
 | Reads on other connections and from other commands wait | yes | yes, also for a portal's dialog | nothing to wait for |
 | 0.9 s for an action that has shown nothing | yes, its pixels too | yes, without its pixels | |
-| A second look for what isn't there | yes | yes, and longer for something disabled | no |
+| A second look for what isn't there or is disabled | yes | yes | no |
 | `window` and `launch` leave their window settling | yes | yes | |
 | `wait` with nothing named | yes | yes; the pixels where no permission is needed | yes |
 | `appQuit` | yes | yes | |
@@ -428,14 +441,8 @@ What is particular to Linux:
   connection would otherwise see it half done.
 - What a window that opened shows counts too, so a read of a new window waits
   until it has filled in.
-- **An element's own value is not a consequence.** A field that holds what was
-  set, or a control that turned disabled, says nothing about what follows, such
-  as a button that is enabled once the text has been checked. After an action
-  that showed only that, the next one looks for what it can't find until 2 s
-  after it. What is found but disabled is looked for that long even when the
-  action before did show something, a "Checking…" for example, unless its
-  window had settled. An element that isn't there at all fails at once after a
-  settled window, where it took 3 s before 3.0.
+- An element that isn't there at all fails at once after a settled window,
+  where it took 3 s before 3.0.
 - A dialog that a portal shows in a process of its own is followed with a wait
   of its own, and `choose-file` finds one that is on its way.
 - Ordinary settling never takes a picture: on GNOME and KDE that can ask the

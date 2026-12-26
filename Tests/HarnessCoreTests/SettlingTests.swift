@@ -143,7 +143,7 @@ private func settling(
             wait.finish()
         }
         let unsettled = await router(windows).makeWay(for: try press("Fixture"), context: context("a"))
-        #expect(wait.isCut && unsettled == nil)
+        #expect(wait.isCut && unsettled?.hasSettled == true)
     }
 
     @Test func whatEndedWithNothingToSeeMayStillShow() async throws {
@@ -157,7 +157,8 @@ private func settling(
         }
         let router = router(windows)
         #expect(await router.makeWay(for: try press("Fixture"), context: context("a"))?.hasShown == false)
-        #expect(await router.makeWay(for: try press("Notes"), context: context("a")) == nil)
+        let shown = await router.makeWay(for: try press("Notes"), context: context("a"))
+        #expect(shown?.hasShown == true && shown?.hasSettled == true)
         #expect(await router.makeWay(for: try press("Fixture"), context: context("b")) == nil)
         #expect(await router.makeWay(for: try look("Fixture"), context: context("a")) == nil)
     }
@@ -191,6 +192,39 @@ private func settling(
         await windows.endAll(within: .milliseconds(300))
         #expect(quick.isFinished && stuck.isCut && !stuck.isFinished)
         #expect(ContinuousClock.now - started < .seconds(5))
+    }
+
+    @Test func anAppNamedAsBeforeIsNotLookedUpAgain() async throws {
+        let windows = SettlingWindows()
+        let lookups = Mutex(0)
+        let router = Router(gate: OpenGate(), settling: windows) { _ in
+            lookups.withLock { $0 += 1 }
+            return getpid()
+        }
+        router.register(ActMethod.self) { _, _ in throw unhandled }
+        let gone = SettlingWait(owner: key("a"), query: "Fix", in: windows)
+        gone.begin(in: AppRef(name: "Fixture", bundleIdentifier: nil, pid: 99_999_999), window: 3)
+        gone.finish()
+        #expect(await router.makeWay(for: try press("Fix"), context: context("a")) == nil)
+        #expect(lookups.withLock { $0 } == 1)
+        let wait = SettlingWait(owner: key("a"), query: "Fix", in: windows)
+        wait.begin(in: AppRef(name: "Fixture", bundleIdentifier: nil, pid: getpid()), window: 7)
+        wait.finish()
+        #expect(await router.makeWay(for: try press("Fix"), context: context("a")) != nil)
+        #expect(lookups.withLock { $0 } == 1)
+        #expect(await router.makeWay(for: try press("fixture"), context: context("a")) != nil)
+        #expect(lookups.withLock { $0 } == 2)
+    }
+
+    @Test func aWaitThatWasCutIsForgottenAfterAWhileToo() async throws {
+        let windows = SettlingWindows()
+        let wait = SettlingWait(owner: key("a"), in: windows)
+        wait.begin(in: fixture, window: 7)
+        wait.cut()
+        wait.finish()
+        #expect(windows.ended.count == 1)
+        try await Task.sleep(for: Unsettled.limit + .milliseconds(100))
+        #expect(windows.ended.isEmpty)
     }
 
     @Test func theConnectionsOwnWaitCountsBeforeItSaysWhereItIs() async throws {
@@ -262,16 +296,19 @@ private func settling(
 
 @Suite struct LookingAgainForWhatIsLateTests {
     /// Looks for something that is there `after` this many milliseconds, as after an action that
-    /// `hasShown` an effect or not `began` milliseconds ago, in a window that changes when it comes;
-    /// gives whether it was found, and in how many milliseconds.
-    private func look(after: Int, hasShown: Bool = false, began: Int = 0) async -> (found: Bool, milliseconds: Int) {
+    /// `hasShown` an effect or not `began` milliseconds ago, in a window that changes when it comes
+    /// and may have settled; until then the look fails with `code`. Gives whether it was found, and
+    /// in how many milliseconds.
+    private func look(
+        after: Int, hasShown: Bool = false, hasSettled: Bool = false, began: Int = 0, code: Int = RPCErrorCode.notFound
+    ) async -> (found: Bool, milliseconds: Int) {
         let started = ContinuousClock.now
         @Sendable func isThere() -> Bool { ContinuousClock.now - started >= .milliseconds(after) }
-        let unsettled = Unsettled(since: started - .milliseconds(began), hasShown: hasShown)
+        let unsettled = Unsettled(since: started - .milliseconds(began), hasShown: hasShown, hasSettled: hasSettled)
         let found: Bool? = try? await Stillness.lookingAgain(
             after: unsettled, every: .milliseconds(20), canStillCome: { $0 is RPCError }, read: { isThere() },
             find: { () throws -> Bool in
-                guard isThere() else { throw RPCError(code: RPCErrorCode.notFound, message: "Not there.") }
+                guard isThere() else { throw RPCError(code: code, message: "Not there.") }
                 return true
             }
         )
@@ -293,6 +330,56 @@ private func settling(
     @Test func afterAnEffectOneMoreLookAtTheStillWindowIsEnough() async {
         let shown = await look(after: 60_000, hasShown: true)
         #expect(!shown.found && shown.milliseconds < 1_500)
+        let settled = await look(after: 60_000, hasShown: true, hasSettled: true)
+        #expect(!settled.found && settled.milliseconds < 300)
+    }
+
+    @Test(arguments: [false, true])
+    func whatIsDisabledIsLookedForWhateverHasShown(hasSettled: Bool) async {
+        let late = await look(after: 700, hasShown: true, hasSettled: hasSettled, code: RPCErrorCode.disabled)
+        #expect(late.found && late.milliseconds >= 700 && late.milliseconds < 1_900)
+        let never = await look(after: 60_000, hasShown: true, hasSettled: hasSettled, began: 1_000, code: RPCErrorCode.disabled)
+        #expect(!never.found && never.milliseconds >= 900 && never.milliseconds < 1_900)
+    }
+
+    @Test func whatIsUsableAtOnceIsNotWaitedFor() async {
+        let ready = await look(after: 0, hasShown: true, hasSettled: true, code: RPCErrorCode.disabled)
+        #expect(ready.found && ready.milliseconds < 100)
+    }
+
+    @Test func theLastActionThatMayStillShowSomethingCountsForWhatIsMissing() throws {
+        let now = ContinuousClock.now
+        let silent = Unsettled(since: now - .milliseconds(1_000), hasShown: false, hasSettled: true)
+        let shown = Unsettled(since: now - .milliseconds(200), hasShown: true, hasSettled: true)
+        let both = try #require(Unsettled.last(of: [shown, silent]))
+        #expect(both.since == silent.since && both.later == shown.since && !both.hasShown)
+        let missing = try #require(both.left(for: RPCError(code: RPCErrorCode.notFound, message: "")))
+        let disabled = try #require(both.left(for: RPCError(code: RPCErrorCode.disabled, message: "")))
+        #expect(disabled - missing > .milliseconds(700))
+        #expect(shown.left(for: RPCError(code: RPCErrorCode.notFound, message: "")) == nil)
+        #expect(Unsettled.last(of: [shown])?.since == shown.since && Unsettled.last(of: []) == nil)
+    }
+}
+
+@Suite struct ConsequenceTests {
+    private func field(_ value: String) -> (ref: String, node: UINode) { ("f1", UINode(ref: "f1", role: "AXTextField", value: value)) }
+    private func button(_ label: String, enabled: Bool) -> (ref: String, node: UINode) {
+        ("b1", UINode(ref: "b1", role: "AXButton", label: label, enabled: enabled))
+    }
+
+    @Test func whatTheElementItselfHoldsAndAButtonThatTurnsDisabledAreNone() {
+        let before = [field(""), button("Send", enabled: true)]
+        let after = [field("123"), button("Send", enabled: false)]
+        #expect(Settle.showsEffect(before: before, after: after))
+        #expect(!Settle.hasConsequence(before: before, after: after, besides: ["f1"]))
+        #expect(Settle.hasConsequence(before: before, after: after))
+    }
+
+    @Test func whatFollowsIsOne() {
+        let before = [field(""), button("Send", enabled: false)]
+        #expect(Settle.hasConsequence(before: before, after: [field("123"), button("Send", enabled: true)], besides: ["f1"]))
+        #expect(Settle.hasConsequence(before: before, after: [field("123"), button("Checking", enabled: false)], besides: ["f1"]))
+        #expect(Settle.hasConsequence(before: before, after: [field("123")], besides: ["f1"]))
     }
 }
 

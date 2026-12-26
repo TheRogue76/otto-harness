@@ -60,6 +60,13 @@ steps:
   - press: { id: confirm-button }
   - expect: { id: chosen-value, value: Deleted }
   - expect: { id: confirm-button, gone: true }
+  - set-value: { id: code-field, value: "123" }
+  - press: { id: send-button }
+  - expect: { id: chosen-value, value: Sent 123 }
+  - set-value: { id: code-field, value: "456" }
+  - sleep: 0.25
+  - press: { id: send-button }
+  - expect: { id: chosen-value, value: Sent 456 }
 teardown:
   - quit: Harness Fixture
   - shell: "case '${files}' in /tmp/macos-harness-*) rm -rf '${files}';; esac"

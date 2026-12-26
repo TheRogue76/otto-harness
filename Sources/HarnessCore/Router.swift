@@ -7,6 +7,8 @@ public struct RequestContext: Sendable {
     public let connection: ConnectionState
     /// The id of the request being handled; set by `Router.handle`.
     public var request: Int?
+    /// The app the request names, as it names it; set by `Router.handle`.
+    var query: String?
     /// The action before this one in the window this request acts in, when that window may still
     /// be changing because of it: what the request looks for may still be on its way.
     public var unsettled: Unsettled?
@@ -177,8 +179,10 @@ public final class Router: @unchecked Sendable {
         return .waitsForPixels
     }
 
-    /// The apps and windows `request` names: its target and where a drag of its ends.
-    private func asked(by request: RPCRequest) async -> [SettlingWindows.Asked] {
+    /// The apps and windows `request` names: its target and where a drag of its ends. An app that one
+    /// of `waits` was in under the same name is not looked up again, which takes longer than the
+    /// rest of this.
+    private func asked(by request: RPCRequest, knownFrom waits: [SettlingWait]) async -> [SettlingWindows.Asked] {
         var asked: [SettlingWindows.Asked] = []
         guard let params = request.params else { return asked }
         var targets: [JSONValue] = []
@@ -188,7 +192,9 @@ public final class Router: @unchecked Sendable {
         for target in targets {
             guard let app = target["app"]?.stringValue else { continue }
             let window = target["window"]?.numberValue.map { UInt32(windowID: $0) }
-            asked.append(SettlingWindows.Asked(query: app, pid: await resolve(app), window: window))
+            var pid = waits.lazy.compactMap { $0.pid(for: app) }.first
+            if pid == nil { pid = await resolve(app) }
+            asked.append(SettlingWindows.Asked(query: app, pid: pid, window: window))
         }
         return asked
     }
@@ -202,9 +208,9 @@ public final class Router: @unchecked Sendable {
     func makeWay(for request: RPCRequest, context: RequestContext) async -> Unsettled? {
         let timing = timing(of: request)
         let (own, all) = (context.connection.settling, settling.waits)
-        let silent = timing == .acts ? settling.ended : []
-        guard timing != .apart, own != nil || !all.isEmpty || !silent.isEmpty else { return nil }
-        let asked = await asked(by: request)
+        let recent = timing == .acts ? settling.ended : []
+        guard timing != .apart, own != nil || !all.isEmpty || !recent.isEmpty else { return nil }
+        let asked = await asked(by: request, knownFrom: [own].compactMap(\.self) + all + recent.reversed())
         let owner = context.caller.instanceKey
         func isAsked(_ wait: SettlingWait) -> Bool {
             asked.isEmpty ? wait.owner == owner : asked.contains(where: wait.isIn)
@@ -220,8 +226,8 @@ public final class Router: @unchecked Sendable {
             for wait in ending {
                 if forRealInput { await wait.ended() } else { await wait.readable() }
             }
-            let there = ending.filter { isAsked($0) || !$0.hasPlace } + silent.filter { $0.owner == owner && isAsked($0) }
-            return there.compactMap(\.unsettled).max { $0.since < $1.since }
+            let there = ending.filter { isAsked($0) || !$0.hasPlace } + recent.filter { $0.owner == owner && isAsked($0) }
+            return Unsettled.last(of: there.compactMap(\.unsettled))
         }
         var waits = all.filter(isAsked)
         if let own, !own.hasPlace, !waits.contains(where: { $0 === own }) { waits.append(own) }
@@ -234,6 +240,7 @@ public final class Router: @unchecked Sendable {
         let started = context.taken ?? Date()
         var context = context
         context.request = request.id
+        context.query = PolicyEnforcer.targetApp(of: request)
         let handled = context
         context.concluded = { [observer] line in
             guard let observer else { return }

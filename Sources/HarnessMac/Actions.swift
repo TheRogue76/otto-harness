@@ -1173,6 +1173,8 @@ extension Settle {
         var contents: [String]? = nil
         /// Windows small and untitled enough to be tooltips, which don't count as opening or closing.
         var minorWindowIDs: Set<UInt32> = []
+        /// The element each of `nodes` is in, by their refs.
+        var parents: [String: String] = [:]
         /// Whether the tree read holds a web page (an `AXWebArea`).
         var hasPage = false
 
@@ -1187,18 +1189,22 @@ extension Settle {
                 space: window.space, maxNodes: 400, maxDepth: 40, ref: Snapshotter.registrar(for: app)
             ).shape(raw)
             var nodes: [(String, UINode)] = []
+            var parents: [String: String] = [:]
             func flatten(_ node: UINode) {
                 var copy = node
                 copy.children = []
                 copy.omitted = 0
                 nodes.append((node.ref, copy))
-                node.children.forEach(flatten)
+                for child in node.children {
+                    parents[child.ref] = node.ref
+                    flatten(child)
+                }
             }
             flatten(shaped.root)
             let windows = (try? WindowService.windows(of: app)) ?? []
             return Capture(
                 nodes: nodes, windowIDs: WindowService.titles(of: windows, app: app, otherSpaces: window.info.otherSpace == true),
-                contents: Settle.contents(of: raw), minorWindowIDs: Set(windows.filter { Settle.isMinor($0.info) }.map(\.info.id)),
+                contents: Settle.contents(of: raw), minorWindowIDs: Set(windows.filter { Settle.isMinor($0.info) }.map(\.info.id)), parents: parents,
                 hasPage: ElementSearch.page(in: raw) != nil
             )
         }
@@ -1211,6 +1217,15 @@ extension Settle {
             if let window { kept.windowIDs[window] = nil }
             kept.contents = nil
             return kept
+        }
+
+        /// The refs of an element and of what is in it.
+        func refs(within ref: String) -> Set<String> {
+            var found: Set<String> = [ref]
+            for (inner, _) in nodes {
+                if let parent = parents[inner], found.contains(parent) { found.insert(inner) }
+            }
+            return found
         }
 
         /// What counts as a change: content and state, not position.
@@ -1373,7 +1388,7 @@ extension Settle {
             noting?(&reply)
             ActionEffect.judgeEarly(&reply, focusConfirms: focus != .nothing)
             let isFocusMoved = focus == .effect && ActionEffect.changed(reply, focusConfirms: true)
-            if closed || isKnown || isFocusMoved || hasEffect(before: before, after: after) { early.wait.markShown() }
+            if closed || isFocusMoved || hasConsequence(reply.changes, before: before, after: after, of: actedFrom) { early.wait.markShown() }
             early.wait.spread(to: after.windowIDs.keys.filter { before.windowIDs[$0] == nil })
             early.reply(reply)
             sent = after
@@ -1416,8 +1431,12 @@ extension Settle {
                 continue
             }
             let hasShown = hasEffect(before: before, after: current) || (focus == .effect && signature != original)
-            if hasShown || isKnown { early?.wait.markShown() }
-            if hasShown { break }
+            if hasShown {
+                let isFocusMoved = focus == .effect && signature != original
+                let changes = diff(before: before.nodes, after: current.nodes)
+                if isFocusMoved || hasConsequence(changes, before: before, after: current, of: actedFrom) { early?.wait.markShown() }
+                break
+            }
             let watching = watchPixels && signature == original && early?.wait.isHurried != true
             if watching { await pixels.look(at: window, app: app) }
             let mayEnd = isKnown || early == nil || elapsed >= lateLimit
@@ -1574,9 +1593,24 @@ extension Settle {
     /// Whether `after` shows more than the focus moving: a change in the window, or a window of the
     /// app, other than a tooltip, that opened or closed.
     static func hasEffect(before: Capture, after: Capture) -> Bool {
+        hasOtherWindows(before: before, after: after) || showsEffect(before: before.nodes, after: after.nodes)
+    }
+
+    /// Whether something that follows from an action on `acted` shows (see `Settle.hasConsequence`):
+    /// among `changes`, those between `before` and `after`, or another window of the app that opened
+    /// or closed.
+    static func hasConsequence(_ changes: [UIChange], before: Capture, after: Capture, of acted: Acted?) -> Bool {
+        if hasOtherWindows(before: before, after: after) { return true }
+        guard !changes.isEmpty else { return false }
+        guard let acted = acted?.before.ref else { return hasConsequence(changes) }
+        return hasConsequence(changes, besides: before.refs(within: acted).union(after.refs(within: acted)))
+    }
+
+    /// Whether a window of the app, other than a tooltip, opened or closed.
+    private static func hasOtherWindows(before: Capture, after: Capture) -> Bool {
         let old = Set(before.windowIDs.keys).subtracting(before.minorWindowIDs)
         let new = Set(after.windowIDs.keys).subtracting(after.minorWindowIDs)
-        return old != new || showsEffect(before: before.nodes, after: after.nodes)
+        return old != new
     }
 
     /// How long the window's pixels are watched for a change when its tree showed none.
