@@ -13,6 +13,7 @@ h2 { font-size: clamp(34px, 4.2vw, 52px); line-height: 1.06; letter-spacing: -0.
 .wrap { max-width: 1200px; margin-inline: auto; padding-inline: clamp(20px, 4vw, 40px); }
 .room { padding-block: clamp(64px, 8vw, 112px); }
 .top { background: var(--orange); }
+header.top, main > .top:last-child { margin-bottom: -1px; }
 .dark { background: var(--ink); color: var(--paper); }
 
 .bar { min-height: 84px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 24px; }
