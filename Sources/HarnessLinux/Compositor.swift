@@ -317,13 +317,20 @@ enum Compositors {
         )
     }
 
+    /// Whether `title`, which an app gives one of its windows, is that of `window`, also with a
+    /// browser's profile after it, which the compositor isn't told.
+    static func isTitle(_ title: String, of window: CompositorWindow) -> Bool {
+        title == window.title || !window.title.isEmpty && title.hasPrefix(window.title + " - ")
+    }
+
     /// The compositor window an AT-SPI window is: the app's only window, the one with its title,
-    /// the focused one, one whose title holds the other's, or the app's only window of a usable
+    /// also when the app's own ends with a browser's profile besides, the focused one, one whose title holds the other's, or the app's only window of a usable
     /// size when the others are popups and tooltips.
     static func match(_ windows: [CompositorWindow], pid: Int32?, title: String) -> CompositorWindow? {
         let mine = windows.filter { pid != nil && $0.pid == pid }
         if mine.count == 1 { return mine[0] }
-        if let found = mine.first(where: { $0.title == title }) ?? mine.first(where: \.focused) { return found }
+        let named = mine.filter { isTitle(title, of: $0) }.max { $0.title.count < $1.title.count }
+        if let found = mine.first(where: { $0.title == title }) ?? named ?? mine.first(where: \.focused) { return found }
         if !title.isEmpty, let found = mine.first(where: { !$0.title.isEmpty && ($0.title.contains(title) || title.contains($0.title)) }) {
             return found
         }
