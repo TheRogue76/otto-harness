@@ -175,7 +175,7 @@ enum ATSPI {
             return ATSPIItem(
                 path: path, parent: parent, index: index, childCount: childCount,
                 interfaces: Set((fields[5].elements ?? []).compactMap(\.string)), name: fields[6].string ?? "",
-                role: UInt32(fields[7].int ?? 0), description: fields[8].string ?? "",
+                role: UInt32(clamping: fields[7].int ?? 0), description: fields[8].string ?? "",
                 states: ATSPIStates(words: (fields[9].elements ?? []).compactMap(\.int)), children: nil
             )
         }
@@ -184,7 +184,7 @@ enum ATSPI {
         return ATSPIItem(
             path: path, parent: parent, index: -1, childCount: paths.count,
             interfaces: Set((fields[4].elements ?? []).compactMap(\.string)), name: fields[5].string ?? "",
-            role: UInt32(fields[6].int ?? 0), description: fields[7].string ?? "",
+            role: UInt32(clamping: fields[6].int ?? 0), description: fields[7].string ?? "",
             states: ATSPIStates(words: (fields[8].elements ?? []).compactMap(\.int)), children: paths
         )
     }
@@ -229,7 +229,7 @@ enum ATSPI {
         return ATSPIItem(
             path: path, parent: parent, index: index, childCount: paths.count,
             interfaces: Set((await interfaces?.first?.elements ?? []).compactMap(\.string)), name: await name?.string ?? "",
-            role: UInt32(roleNumber), description: await description?.string ?? "",
+            role: UInt32(clamping: roleNumber), description: await description?.string ?? "",
             states: ATSPIStates(words: (await states?.first?.elements ?? []).compactMap(\.int)), children: paths
         )
     }

@@ -131,19 +131,20 @@ struct SwayIPCTests {
         #expect(windows[1].container == nil)
     }
 
-    @Test func knowsWindowsInTheScratchpadAreMinimized() throws {
+    @Test func knowsMinimizedAndFullScreenWindows() throws {
         let tree = try JSONSerialization.jsonObject(with: Data("""
             {"type": "root", "nodes": [
               {"type": "output", "name": "__i3", "nodes": [{"type": "workspace", "name": "__i3_scratch", "nodes": [], "floating_nodes": [
                 {"type": "floating_con", "id": 9, "pid": 46, "name": "Hidden", "visible": false,
                  "rect": {"x": 0, "y": 0, "width": 200, "height": 100}, "window_rect": {"x": 0, "y": 0, "width": 200, "height": 100}}]}]},
               {"type": "output", "name": "HEADLESS-1", "nodes": [{"type": "workspace", "name": "1", "nodes": [
-                {"type": "con", "id": 10, "pid": 47, "name": "Shown", "visible": true,
+                {"type": "con", "id": 10, "pid": 47, "name": "Shown", "visible": true, "fullscreen_mode": 1,
                  "rect": {"x": 0, "y": 0, "width": 200, "height": 100}, "window_rect": {"x": 0, "y": 0, "width": 200, "height": 100}}]}]}
             ]}
             """.utf8))
         let windows = SwayIPC.windows(inTree: tree)
         #expect(windows.map(\.inScratchpad) == [true, false])
+        #expect(windows.map(\.fullscreen) == [false, true])
     }
 
     @Test func readsActiveOutputs() throws {
@@ -152,6 +153,12 @@ struct SwayIPCTests {
              {"name": "HDMI-A-1", "active": false, "rect": {"x": 0, "y": 0, "width": 0, "height": 0}}]
             """.utf8))
         #expect(SwayIPC.outputs(inReply: reply) == [SwayOutput(name: "HEADLESS-1", x: 0, y: 0, width: 640, height: 400, scale: 2)])
+    }
+}
+
+struct WaylandFixedTests {
+    @Test func aHugeFixedArgumentIsKeptWithinTheWire() {
+        #expect(WaylandWire.encode(object: 1, opcode: 0, [.fixed(1e300)]).bytes.count == 12)
     }
 }
 

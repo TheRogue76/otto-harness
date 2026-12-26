@@ -301,3 +301,44 @@ struct UneditableFieldTests {
         #expect(!ActionService.cantBeEdited(hasFocus: false, focusSettable: true, rangeSettable: true))
     }
 }
+
+struct DialogInFrontTests {
+    private func message(_ role: String, _ subrole: String?, _ title: String?) -> String? {
+        AppControl.dialogNotice(role: role, subrole: subrole, title: title, appName: "Fixture")?.message
+    }
+
+    @Test func aFocusedSheetOrDialogIsNamed() {
+        #expect(message("AXSheet", nil, nil) == "Fixture's sheet has the focus in front of it.")
+        #expect(message("AXWindow", "AXDialog", "Save") == "Fixture's “Save” has the focus in front of it.")
+        #expect(message("AXWindow", "AXStandardWindow", "Notes") == nil)
+        #expect(message("AXWindow", "AXFloatingWindow", "Colors") == nil)
+    }
+}
+
+struct AttachmentTests {
+    /// Whether the last of `roles`, listed from the top down, leads up to a window; `cut` is the
+    /// index whose parent the app doesn't say.
+    private func leads(_ roles: [String], cut: Int? = nil) -> Bool {
+        ElementResolver.leadsToWindow(roles.count - 1, role: { roles[$0] }) { index in
+            if index == cut { return .unknown }
+            return index == 0 ? .none : .parent(index - 1)
+        }
+    }
+
+    @Test func elementsUnderAWindowASheetOrTheMenuBarAreAttached() {
+        #expect(leads(["AXApplication", "AXWindow", "AXGroup", "AXButton"]))
+        #expect(leads(["AXSheet", "AXGroup", "AXButton"]))
+        #expect(leads(["AXApplication", "AXMenu", "AXMenuItem"]))
+    }
+
+    @Test func aTreeThatEndsBelowAWindowIsDetached() {
+        #expect(!leads(["AXScrollArea", "AXWebArea", "AXGroup", "AXButton"]))
+        #expect(!leads(["AXGroup", "AXButton"]))
+        #expect(!leads(["AXButton"]))
+    }
+
+    @Test func anAppThatDoesNotAnswerIsGivenTheBenefitOfTheDoubt() {
+        #expect(leads(["AXScrollArea", "AXGroup", "AXButton"], cut: 1))
+        #expect(leads(Array(repeating: "AXGroup", count: 200)))
+    }
+}

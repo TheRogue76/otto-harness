@@ -20,6 +20,7 @@ extension LinuxDesktop {
         let name = "window \(place.info.id) “\(place.info.title)”"
         var notices = place.notices
         let performed: String
+        var isFrontUnknown = false
         switch params.action {
         case .activate:
             if context.backgroundOnly {
@@ -30,6 +31,16 @@ extension LinuxDesktop {
             do {
                 if !placed.visible { try await compositor.arrange(placed, .restore) }
                 try await bringForward(placed, of: place.ref.name, with: compositor)
+                let front = await WindowStanding.watchFront(placed) { try? await compositor.windows() }
+                if case .other(let window) = front, let dialog = await dialogInFront(window, of: place, with: compositor) {
+                    notices.append(Notice(kind: "dialogInFront", message: "\(place.ref.name)'s \(dialog) has the focus in front of it."))
+                } else if case .other(let window) = front {
+                    throw RPCError(
+                        code: RPCErrorCode.failed,
+                        message: "\(place.ref.name) \(name) didn't come to the front; \(WindowStanding.describe(front: window, insteadOf: placed)). A dialog may be holding it back, or the app may not let it come forward."
+                    )
+                }
+                isFrontUnknown = front == .unknown
             } catch {
                 await context.endTurn(token, holdingMenuWhile: nil)
                 throw error
@@ -41,13 +52,13 @@ extension LinuxDesktop {
                 throw RPCError(code: RPCErrorCode.invalidParams, message: "move needs --x and --y (global points, top-left).")
             }
             try await compositor.arrange(placed, .move(CGPoint(x: x, y: y)))
-            performed = "moved \(name) to (\(Int(x)), \(Int(y)))"
+            performed = "moved \(name) to (\(Int(bounded: x)), \(Int(bounded: y)))"
         case .resize:
             guard let width = params.width, let height = params.height, width > 0, height > 0 else {
                 throw RPCError(code: RPCErrorCode.invalidParams, message: "resize needs --width and --height (points).")
             }
             try await compositor.arrange(placed, .resize(CGSize(width: width, height: height)))
-            performed = "resized \(name) to \(Int(width))x\(Int(height))"
+            performed = "resized \(name) to \(Int(bounded: width))x\(Int(bounded: height))"
         case .minimize:
             try await compositor.arrange(placed, .minimize)
             performed = "minimized \(name)"
@@ -69,10 +80,45 @@ extension LinuxDesktop {
             notices.append(Notice(kind: "scratchpad", message: "Sway has no minimizing, so the window went to its scratchpad; `window restore` brings it back."))
         }
         try? await Task.sleep(for: .milliseconds(300))
-        let now = try? await Self.place(params.target).info
-        if params.action == .close, let now, now.id == place.info.id {
+        let standing = await WindowStanding.look(for: placed) {
+            try? await compositor.windows()
+        } isListed: {
+            await isListed(place)
+        }
+        let now = standing.window.map { info(place.info, placedAs: $0) }
+        if params.action == .close, now != nil {
             notices.append(Notice(kind: "stillOpen", message: "The window is still open; it may be asking to save changes. Take a snapshot to see."))
         }
-        return ActionResult(app: place.ref, window: now ?? place.info, element: nil, performed: performed, via: compositor.name, notices: notices)
+        let judged = standing == .unknown || isFrontUnknown
+            ? WindowStanding.unknownEffect(compositor: compositor.name)
+            : ActionEffect.window(params, before: place.info, now: now, fullScreen: standing.window?.fullscreen)
+        return ActionResult(
+            app: place.ref, window: now ?? place.info, element: nil, performed: performed, via: compositor.name, notices: notices,
+            effect: judged.effect, suggestion: judged.suggestion
+        )
+    }
+
+    /// The title of the app's own dialog that `front`, the focused window, is, read from its tree now.
+    static func dialogInFront(_ front: CompositorWindow?, of place: Place, with compositor: any Compositor) async -> String? {
+        guard let front, let placed = place.placed, let items = try? await ATSPI.items(of: place.app.bus, on: place.connection),
+              let listed = try? await compositor.windows() else { return nil }
+        return WindowStanding.dialog(front, insteadOf: placed, at: place.window.path, in: items, listed: listed)
+    }
+
+    /// Whether the place's app still lists its window as open.
+    static func isListed(_ place: Place) async -> Bool {
+        guard let items = try? await ATSPI.items(of: place.app.bus, on: place.connection) else { return false }
+        return AppWindows(items: items, bus: place.app.bus).windows.contains { $0.id == place.info.id }
+    }
+
+    /// A window's info with where the compositor shows it now.
+    static func info(_ info: WindowInfo, placedAs placed: CompositorWindow) -> WindowInfo {
+        var info = info
+        info.frame = Rect(x: placed.frame.minX, y: placed.frame.minY, width: placed.frame.width, height: placed.frame.height)
+        info.onScreen = placed.visible
+        info.minimized = placed.minimized
+        info.focused = placed.focused && !placed.minimized
+        info.main = info.focused
+        return info
     }
 }

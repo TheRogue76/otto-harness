@@ -20,7 +20,7 @@ extension LinuxDesktop {
         let before = try await tree(of: place, limit: 4000)
         let (start, node) = try await point(params.element, or: params.point, in: place, tree: before)
         let shaper = TreeShaper(window: place.frame, maxNodes: 1, maxDepth: 0, ref: registrar(place))
-        let name = node.map { ActionService.describe(shaper.makeNode($0, visible: $0.frame)) } ?? "the point \(Int(start.x)),\(Int(start.y))"
+        let name = node.map { ActionService.describe(shaper.makeNode($0, visible: $0.frame)) } ?? "the point \(Int(bounded: start.x)),\(Int(bounded: start.y))"
         var end: CGPoint?
         if params.action == .drag {
             if params.toTarget != nil {
@@ -59,7 +59,7 @@ extension LinuxDesktop {
                 performed = "long-pressed \(name)"
             case .scroll:
                 try await input.scroll(dx: params.dx, dy: params.dy)
-                performed = "scrolled \(name) by \(Int(params.dx)),\(Int(params.dy))"
+                performed = "scrolled \(name) by \(Int(bounded: params.dx)),\(Int(bounded: params.dy))"
             case .drag, .swipe:
                 let target = end ?? CGPoint(x: start.x + params.dx, y: start.y + params.dy)
                 try await input.button(WaylandPointer.left, pressed: true)
@@ -72,7 +72,7 @@ extension LinuxDesktop {
                     try await Task.sleep(for: .seconds(duration / Double(steps)))
                 }
                 try await input.button(WaylandPointer.left, pressed: false)
-                performed = "\(params.action == .swipe ? "swiped" : "dragged") from \(name) to \(Int(target.x)),\(Int(target.y))"
+                performed = "\(params.action == .swipe ? "swiped" : "dragged") from \(name) to \(Int(bounded: target.x)),\(Int(bounded: target.y))"
             }
             if modifiers != 0 { try await input.hold(0) }
             try await input.flush()
@@ -88,7 +88,11 @@ extension LinuxDesktop {
             via: "virtual-pointer", notices: place.notices + [waited].compactMap { $0 }
         )
         result.screenPoint = point
-        if params.diff { await settle(&result, before: before, place: place, changes: changes, live: context.live) }
+        var isCompared = false
+        if params.diff {
+            isCompared = await settle(&result, before: before, place: place, changes: changes, live: context.live) != nil
+        }
+        judge(&result, step: .pointer(params.action), compared: isCompared)
         return result
     }
 
@@ -111,11 +115,16 @@ extension LinuxDesktop {
         let (token, waited) = try await context.takeTurn()
         let changes = await watch(place, quick: params.quick, live: context.live != nil)
         let performed: String
+        var receiver = TextReceiver.unknown
         var notices = place.notices + [waited].compactMap { $0 }
         do {
             try await bringForward(place.placed!, of: place.ref.name, with: compositor)
             if let node, let key = node.key?.base as? ATSPIKey, let item = place.items.first(where: { $0.path == key.path }) {
                 try? await Element(bus: place.app.bus, item: item, connection: place.connection, name: "").focus()
+            }
+            if params.action != .key {
+                let items = (try? await ATSPI.items(of: place.app.bus, on: place.connection)) ?? []
+                receiver = TextReceiver(items: items, bus: place.app.bus, window: place.window.path, named: (node?.key?.base as? ATSPIKey)?.path)
             }
             let input = try await compositor.input()
             defer { Task { await input.release() } }
@@ -124,14 +133,13 @@ extension LinuxDesktop {
                 try await input.tap(keysym(chord.key), modifiers: try xkbModifiers(chord.modifiers))
                 performed = "pressed \(value) in \(place.ref.name)"
             } else if params.action == .paste {
-                let shown = value.count > 40 ? String(value.prefix(40)) + "…" : value
                 if !(compositor is SwayCompositor) {
                     try await input.type(value)
                     let reason = compositor is KWinCompositor
                         ? "KWin garbles what tools put on the clipboard before apps see it"
                         : "GNOME keeps what the harness puts on the clipboard only while its remote desktop session lasts, so the user's copy couldn't be put back"
                     notices.append(Notice(kind: "pasteTyped", message: "\(reason), so the text was typed instead; the clipboard wasn't touched."))
-                    performed = "typed “\(shown)” with the keyboard"
+                    performed = receiver.performed("typed", value)
                 } else {
                     let putBack = try await LinuxClipboard.shared.borrow(for: value) {
                         try await input.tap("v", modifiers: XKBKeymap.control)
@@ -141,11 +149,11 @@ extension LinuxDesktop {
                     if !putBack {
                         notices.append(Notice(kind: "clipboardChanged", message: "The clipboard changed while pasting, so it wasn't put back."))
                     }
-                    performed = "pasted “\(shown)” with the keyboard"
+                    performed = receiver.performed("pasted", value)
                 }
             } else {
                 try await input.type(value)
-                performed = "typed “\(value.count > 40 ? String(value.prefix(40)) + "…" : value)” with the keyboard"
+                performed = receiver.performed("typed", value)
             }
             try await input.flush()
             await LinuxSession.shared.noteOwnInput()
@@ -159,13 +167,16 @@ extension LinuxDesktop {
             app: place.ref, window: place.info, element: node.map { shaper.makeNode($0, visible: $0.frame) }, performed: performed,
             via: "virtual-keyboard", notices: notices
         )
+        var isCompared = false
         if params.diff {
             let after = await settle(&result, before: before, place: place, changes: changes, live: context.live)
-            if params.action != .key,
+            isCompared = after != nil
+            if params.action != .key, receiver.showsText,
                let notice = typedTextNotice(value, pasted: params.action == .paste, into: node, name: node.map { ActionService.describe(shaper.makeNode($0, visible: $0.frame)) } ?? "the field", after: after) {
                 result.notices.append(notice)
             }
         }
+        judge(&result, step: .element(params.action), compared: isCompared)
         return result
     }
 

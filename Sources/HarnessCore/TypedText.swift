@@ -17,6 +17,13 @@ package enum TypedText {
         return missing.isEmpty ? nil : missing
     }
 
+    /// What typing or pasting did, for `performed`: the text, cut to 40 characters, and the
+    /// field called `name`, or the field alone when it's a password field.
+    package static func performed(_ text: String, pasted: Bool = false, into name: String, isSecure: Bool) -> String {
+        let verb = pasted ? "pasted" : "typed"
+        return isSecure ? "\(verb) into \(name)" : "\(verb) “\(text.count > 40 ? String(text.prefix(40)) + "…" : text)” into \(name)"
+    }
+
     /// A notice when `field` reads `value` after `typed` went in (by pasting when `pasted`) and
     /// some of its characters aren't there.
     package static func notice(typed: String, pasted: Bool = false, field: String, value: String) -> Notice? {

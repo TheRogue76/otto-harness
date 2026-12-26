@@ -106,6 +106,7 @@ public actor Journal {
             entry.action = action
             if [ElementAction.type, .setValue, .paste].map(\.rawValue).contains(action ?? "") {
                 entry.redactedLength = params?["value"]?.stringValue?.count
+                if let message = entry.error?.message { entry.error?.message = SetValue.withoutHeldValue(message) }
                 if case .object(var fields) = params {
                     fields.removeValue(forKey: "value")
                     entry.params = .object(fields)

@@ -122,11 +122,11 @@ public struct DBusMessage: Sendable, Equatable {
             case 2: message.interface = value.string
             case 3: message.member = value.string
             case 4: message.errorName = value.string
-            case 5: message.replySerial = value.int.map(UInt32.init)
+            case 5: message.replySerial = value.int.flatMap(UInt32.init(exactly:))
             case 6: message.destination = value.string
             case 7: message.sender = value.string
             case 8: signature = value.string ?? ""
-            case 9: message.unixFDCount = value.int ?? 0
+            case 9: message.unixFDCount = max(value.int ?? 0, 0)
             default: break
             }
         }

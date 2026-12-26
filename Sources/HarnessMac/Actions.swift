@@ -26,6 +26,9 @@ enum ElementResolver {
         let clip = window.space.frame
         if let ref = selector?.ref {
             let element = try Snapshotter.element(for: ref, app: app)
+            if purpose == .acting, !window.isSimulator, !isAttached(element, app: app) {
+                throw RPCError(code: RPCErrorCode.failed, message: RefAdvice.gone(ref, in: app.name))
+            }
             return single(element, clip: clip)
         }
         if let selector, !selector.isEmpty {
@@ -138,6 +141,45 @@ enum ElementResolver {
         }
     }
 
+    /// Whether an element that still answers is in something its app shows: it names its window,
+    /// its parents lead up to one, or it has the app's keyboard focus. A page in a tab that isn't
+    /// showing and the contents of a closed sheet are in none.
+    static func isAttached(_ element: AXUIElement, app: AppRef) -> Bool {
+        if AX.attribute(element, "AXWindow") != nil { return true }
+        let leadsUp = leadsToWindow(element, role: AX.role) { node in
+            var value: CFTypeRef?
+            let error = AXUIElementCopyAttributeValue(node, "AXParent" as CFString, &value)
+            if error == .success, let value, CFGetTypeID(value) == AXUIElementGetTypeID() { return .parent(value as! AXUIElement) }
+            return error == .cannotComplete ? .unknown : .none
+        }
+        if leadsUp { return true }
+        return AX.element(AX.application(app.pid), "AXFocusedUIElement").map { CFEqual($0, element) } ?? false
+    }
+
+    /// What is above an element.
+    enum Above<Element> {
+        case parent(Element)
+        /// Nothing: the element is the top of its tree.
+        case none
+        /// The app didn't say.
+        case unknown
+    }
+
+    /// Whether the elements above `element` lead to a window, sheet, menu bar or the application;
+    /// also true when the app doesn't say or there are more than 100.
+    static func leadsToWindow<Element>(_ element: Element, role: (Element) -> String, above: (Element) -> Above<Element>) -> Bool {
+        var current = element
+        for _ in 0..<100 {
+            if ["AXWindow", "AXSheet", "AXMenuBar", "AXApplication"].contains(role(current)) { return true }
+            switch above(current) {
+            case .parent(let parent): current = parent
+            case .none: return false
+            case .unknown: return true
+            }
+        }
+        return true
+    }
+
     static func single(_ element: AXUIElement, clip: CGRect) -> ResolvedElement {
         var raw = AXReader(maxNodes: 1, maxDepth: 0).read(element)
         raw.children = []
@@ -203,6 +245,7 @@ extension ActionService {
         let shaper = TreeShaper(space: window.space, maxNodes: 1, maxDepth: 0, ref: Snapshotter.registrar(for: app))
         var node = shaper.makeNode(target.raw, visible: target.visible)
         let name = describe(node)
+        let isSecure = target.raw.subrole == "AXSecureTextField"
 
         let needsEnabled: Set<ElementAction> = [.press, .setValue, .select, .increment, .decrement, .type]
         if needsEnabled.contains(params.action), target.raw.enabled == false {
@@ -222,6 +265,8 @@ extension ActionService {
         var settledInBackground: ActionResult?
         var borrowedClipboard: (snapshot: Clipboard.Snapshot, changeCount: Int)?
         let performed: String
+        var heldBefore: String?
+        var setOutcome: SetValue.Outcome?
         var foreground: RealInputSession?
         var menuTurn: UUID?
         var changes = await watchChanges(diff: params.diff, quick: params.quick, live: context.live != nil, window: window, app: app)
@@ -303,9 +348,14 @@ extension ActionService {
             if window.isSimulator {
                 try await setValueOnSimulator(value, on: target, name: name, window: window)
             } else {
-                try setValue(value, on: target, name: name)
+                heldBefore = AX.value(target.element)
+                let asked = try setValue(value, on: target, name: name)
+                if !isSecure {
+                    setOutcome = await outcome(ofSetting: asked, on: target.element, before: heldBefore)
+                }
             }
-            performed = "set \(name) to “\(value)”"
+            performed = SetValue.performed(name: name, value: value, isSecure: isSecure, outcome: setOutcome)
+            if case .refused(let held)? = setOutcome { throw SetValue.failure(name: name, role: target.raw.role, held: held) }
             if isText {
                 notices.append(Notice(kind: "editing", message: "The field is still being edited; many apps save it only when editing ends. If labels elsewhere don't show the new text, send `key tab` or `key return`."))
             }
@@ -371,7 +421,7 @@ extension ActionService {
                 notices += session.notices
                 via = "real input"
             }
-            performed = "typed “\(text.count > 40 ? String(text.prefix(40)) + "…" : text)” into \(name)"
+            performed = TypedText.performed(text, into: name, isSecure: isSecure)
         case .type where params.real:
             let text = try required(params.value, "type needs text")
             if !focusUnknown, isSettable(target.element, "AXFocused") { _ = AX.set(target.element, "AXFocused", kCFBooleanTrue) }
@@ -385,7 +435,7 @@ extension ActionService {
             foreground = session
             notices += session.notices
             via = "real input"
-            performed = "typed “\(text.count > 40 ? String(text.prefix(40)) + "…" : text)” into \(name)"
+            performed = TypedText.performed(text, into: name, isSecure: isSecure)
         case .type:
             let text = try required(params.value, "type needs text")
             if params.element == nil {
@@ -399,7 +449,7 @@ extension ActionService {
                 postText(text, to: app.pid)
                 via = "background keys"
             }
-            performed = "typed “\(text.count > 40 ? String(text.prefix(40)) + "…" : text)” into \(name)"
+            performed = TypedText.performed(text, into: name, isSecure: isSecure)
         case .paste:
             let text = try required(params.value, "paste needs text")
             if window.isSimulator {
@@ -437,7 +487,7 @@ extension ActionService {
                 _ = await MainActor.run { Clipboard.restore(snapshot, ifStill: changeCount) }
                 throw error
             }
-            performed = "pasted “\(text.count > 40 ? String(text.prefix(40)) + "…" : text)” into \(name)"
+            performed = TypedText.performed(text, pasted: true, into: name, isSecure: isSecure)
         case .key where params.real:
             let combo = try KeyCombo.parse(try required(params.value, "key needs a combination, e.g. cmd+s"), layout: await KeyLayout.current())
             let session = try await RealInputSession.begin(app: app, window: window, context: context, keyboard: true)
@@ -479,6 +529,7 @@ extension ActionService {
         }
 
         var result = ActionResult(app: app, window: window.info, element: node, performed: performed, via: via, notices: notices)
+        if let setOutcome, setOutcome != .unread { ActionEffect.judge(&result, step: .element(params.action), checked: false, outcome: setOutcome) }
         if let hit = node.hit {
             let global = window.space.global(hit)
             result.screenPoint = Point(x: global.x, y: global.y)
@@ -488,7 +539,13 @@ extension ActionService {
                 &result, before: before, window: window, app: app, changes: changes, live: context.live, focusBefore: focusBefore,
                 acted: window.isSimulator ? nil : Settle.Acted(element: target.element, before: node)
             )
-            if [.type, .paste].contains(params.action), !window.isSimulator, target.raw.subrole != "AXSecureTextField",
+            if let first = setOutcome, first != .unread, let value = params.value, let now = AX.value(target.element) {
+                let last = SetValue.outcome(asked: askedValue(value, role: target.raw.role), before: heldBefore, now: now)
+                if case .refused(let held) = last { result.notices.append(SetValue.reverted(to: held)) }
+                result.performed = SetValue.performed(name: name, value: value, isSecure: isSecure, outcome: last)
+                setOutcome = last
+            }
+            if [.type, .paste].contains(params.action), !window.isSimulator, !isSecure,
                let text = params.value, let value = AX.value(target.element),
                let notice = TypedText.notice(typed: text, pasted: params.action == .paste, field: name, value: value) {
                 result.notices.append(notice)
@@ -508,13 +565,13 @@ extension ActionService {
             result.settledMilliseconds = settledInBackground.settledMilliseconds
             result.notices += settledInBackground.notices
         }
-        if [.type, .paste].contains(params.action), params.diff, !window.isSimulator, target.raw.subrole != "AXSecureTextField", let text = params.value {
+        if [.type, .paste].contains(params.action), params.diff, !window.isSimulator, !isSecure, let text = params.value {
             result.notices += fieldNotices(typed: text, target: target, window: window, changed: !result.changes.isEmpty || result.moreChanges > 0)
         }
         if params.diff, !settle, settledInBackground == nil {
             result.effect = "confirmed"
         } else {
-            ActionEffect.judge(&result, step: .element(params.action), checked: params.diff)
+            ActionEffect.judge(&result, step: .element(params.action), checked: params.diff, outcome: setOutcome)
         }
         if let notice = await foreground?.finish(handingOn: context.live?.isCutForRealInput == true) {
             result.notices.append(notice)
@@ -819,7 +876,32 @@ extension ActionService {
         return (AX.attribute(element, "AXFocused") as? Bool) == true
     }
 
-    static func setValue(_ value: String, on target: ResolvedElement, name: String) throws {
+    /// The value an element with this role reads as once it took `value`: `1` or `0` for a
+    /// checkbox or radio button, `value` itself for the rest.
+    static func askedValue(_ value: String, role: String) -> String {
+        guard ["AXCheckBox", "AXRadioButton"].contains(role) else { return value }
+        return ["1", "on", "true", "yes", "checked"].contains(value.lowercased()) ? "1" : "0"
+    }
+
+    /// What `element` made of being set to `asked`, reading its value until it holds that, 100 ms
+    /// after it changed to something else, or for a second while it stays as it was `before`.
+    static func outcome(ofSetting asked: String, on element: AXUIElement, before: String?) async -> SetValue.Outcome {
+        let started = Date()
+        var changed: Date?
+        while true {
+            let now = AX.value(element)
+            let outcome = SetValue.outcome(asked: asked, before: before, now: now)
+            if outcome == .took || outcome == .unread { return outcome }
+            if changed == nil, now != before { changed = Date() }
+            if let changed, Date().timeIntervalSince(changed) >= 0.1 { return outcome }
+            guard Date().timeIntervalSince(started) < 1 else { return outcome }
+            try? await Task.sleep(for: .milliseconds(Date().timeIntervalSince(started) < 0.2 ? 10 : 40))
+        }
+    }
+
+    /// Sets the element's value through accessibility and returns the value it should then read
+    /// as. A number goes as text to an element that is edited as text, as a web number field is.
+    static func setValue(_ value: String, on target: ResolvedElement, name: String) throws -> String {
         guard isSettable(target.element, "AXValue") else {
             throw RPCError(code: RPCErrorCode.failed, message: "\(name)'s value can't be set directly; try `type` or `press`.")
         }
@@ -829,10 +911,9 @@ extension ActionService {
             guard let number = Double(value) else {
                 throw RPCError(code: RPCErrorCode.invalidParams, message: "\(name) takes a number.")
             }
-            cfValue = NSNumber(value: number)
+            cfValue = isSettable(target.element, "AXSelectedText") ? value as CFString : NSNumber(value: number)
         case "AXCheckBox", "AXRadioButton":
-            let on = ["1", "on", "true", "yes", "checked"].contains(value.lowercased())
-            cfValue = NSNumber(value: on ? 1 : 0)
+            cfValue = NSNumber(value: askedValue(value, role: target.raw.role) == "1" ? 1 : 0)
         default:
             cfValue = value as CFString
         }
@@ -840,6 +921,7 @@ extension ActionService {
         guard error == .success else {
             throw RPCError(code: RPCErrorCode.failed, message: "Couldn't set \(name) (AX error \(error.rawValue)).")
         }
+        return askedValue(value, role: target.raw.role)
     }
 
     /// Types `text` into the element and returns how it was sent: `AX` or `background keys`.

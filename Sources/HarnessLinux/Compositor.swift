@@ -26,6 +26,8 @@ struct CompositorWindow: Sendable, Equatable {
     var outer: CGRect?
     var minimized = false
     var floating = false
+    /// Whether it's full screen, when the compositor says.
+    var fullscreen: Bool?
 }
 
 /// A change to a window that only the compositor can make.
@@ -86,9 +88,13 @@ extension Compositor {
     func placeInCorner(_ window: CompositorWindow, focused: CompositorWindow?) async throws {}
     func covering(_ window: CompositorWindow) async -> [CompositorWindow] { [] }
 
-    /// Gives focus back to `focused` when the harness's `window` took it on appearing.
+    /// Gives focus back to `focused` when the harness's `window` took it on appearing, unless
+    /// `focused` was closed or minimized since, which focusing it would undo.
     func refocus(_ focused: CompositorWindow?, from window: CompositorWindow) async throws {
-        guard let focused, try await windows().contains(where: { $0.id == window.id && $0.focused }) else { return }
+        guard let focused else { return }
+        let listed = try await windows()
+        guard listed.contains(where: { $0.id == window.id && $0.focused }),
+              listed.contains(where: { $0.id == focused.id && $0.key == focused.key && !$0.minimized }) else { return }
         try await activate(focused)
     }
 }
@@ -342,7 +348,7 @@ struct SwayCompositor: Compositor {
                 frame: CGRect(x: window.x, y: window.y, width: window.width, height: window.height),
                 focused: window.focused, visible: window.visible, output: window.output,
                 outer: window.container.map { CGRect(x: $0[0], y: $0[1], width: $0[2], height: $0[3]) }, minimized: window.inScratchpad,
-                floating: window.floating
+                floating: window.floating, fullscreen: window.fullscreen
             )
         }
     }
@@ -388,9 +394,9 @@ struct SwayCompositor: Compositor {
         let image = try await capture.capture(output)
         let scale = Double(image.width) / max(layout.width, 1)
         let bitmap = Bitmap(width: image.width, height: image.height, pixels: image.rgba)
-        let x = Int(((window.frame.minX - layout.x) * scale).rounded()), y = Int(((window.frame.minY - layout.y) * scale).rounded())
+        let x = Int(bounded: ((window.frame.minX - layout.x) * scale).rounded()), y = Int(bounded: ((window.frame.minY - layout.y) * scale).rounded())
         guard let cropped = bitmap.cropped(
-            x: x, y: y, width: Int((window.frame.width * scale).rounded()), height: Int((window.frame.height * scale).rounded())
+            x: x, y: y, width: Int(bounded: (window.frame.width * scale).rounded()), height: Int(bounded: (window.frame.height * scale).rounded())
         ) else {
             throw RPCError(code: RPCErrorCode.failed, message: "The window is outside its output, so there's nothing to capture.")
         }
@@ -410,20 +416,21 @@ struct SwayCompositor: Compositor {
     }
 
     /// Sway has no minimizing, so a minimized window goes to the scratchpad, and comes back
-    /// tiled; a tiled window floats to be moved or resized.
+    /// tiled; restoring one that isn't there gives it focus. A tiled window floats to be moved or
+    /// resized.
     func arrange(_ window: CompositorWindow, _ change: WindowChange) async throws {
         let outer = window.outer ?? window.frame
         let command: String
         switch change {
         case .move(let point):
-            command = "floating enable, move absolute position \(Int((point.x - (window.frame.minX - outer.minX)).rounded())) \(Int((point.y - (window.frame.minY - outer.minY)).rounded()))"
+            command = "floating enable, move absolute position \(Int(bounded: (point.x - (window.frame.minX - outer.minX)).rounded())) \(Int(bounded: (point.y - (window.frame.minY - outer.minY)).rounded()))"
         case .resize(let size):
             let width = size.width + outer.width - window.frame.width, height = size.height + outer.height - window.frame.height
-            command = "floating enable, resize set width \(Int(width.rounded())) px height \(Int(height.rounded())) px, move absolute position \(Int(outer.minX.rounded())) \(Int(outer.minY.rounded()))"
+            command = "floating enable, resize set width \(Int(bounded: width.rounded())) px height \(Int(bounded: height.rounded())) px, move absolute position \(Int(bounded: outer.minX.rounded())) \(Int(bounded: outer.minY.rounded()))"
         case .minimize:
             command = "move scratchpad"
         case .restore:
-            command = "scratchpad show, floating disable"
+            command = window.minimized ? "scratchpad show, floating disable" : "focus"
         case .fullscreen(let on):
             command = "fullscreen \(on ? "enable" : "disable")"
         case .close:
@@ -445,7 +452,7 @@ struct SwayCompositor: Compositor {
         let below = anchor.y < output.y + output.height / 2
         let y = below ? anchor.y + 16 : anchor.y - window.frame.height - 16
         _ = try SwayIPC.request(
-            SwayIPC.command, "[con_id=\(window.id)] floating enable, move absolute position \(Int(x)) \(Int(max(y, output.y)))", socket: socket
+            SwayIPC.command, "[con_id=\(window.id)] floating enable, move absolute position \(Int(bounded: x)) \(Int(bounded: max(y, output.y)))", socket: socket
         )
     }
 
@@ -458,7 +465,7 @@ struct SwayCompositor: Compositor {
     func cover(_ target: CompositorWindow, with marker: CompositorWindow, frame: CGRect, focused: CompositorWindow?) async throws {
         let reply = try SwayIPC.request(
             SwayIPC.command,
-            "[con_id=\(marker.id)] floating enable, border none, resize set \(Int(frame.width.rounded())) \(Int(frame.height.rounded())), move absolute position \(Int(frame.minX.rounded())) \(Int(frame.minY.rounded()))",
+            "[con_id=\(marker.id)] floating enable, border none, resize set \(Int(bounded: frame.width.rounded())) \(Int(bounded: frame.height.rounded())), move absolute position \(Int(bounded: frame.minX.rounded())) \(Int(bounded: frame.minY.rounded()))",
             socket: socket
         )
         guard let results = reply as? [[String: Any]], results.allSatisfy({ $0["success"] as? Bool ?? false }) else {
@@ -475,7 +482,7 @@ struct SwayCompositor: Compositor {
         }) ?? outputs.first else { return }
         let x = output.x + output.width - window.frame.width - 24, y = output.y + output.height - window.frame.height - 24
         _ = try SwayIPC.request(
-            SwayIPC.command, "[con_id=\(window.id)] floating enable, border none, move absolute position \(Int(x)) \(Int(y))", socket: socket
+            SwayIPC.command, "[con_id=\(window.id)] floating enable, border none, move absolute position \(Int(bounded: x)) \(Int(bounded: y))", socket: socket
         )
         try await refocus(focused, from: window)
     }

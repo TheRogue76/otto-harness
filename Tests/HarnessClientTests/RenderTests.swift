@@ -107,6 +107,29 @@ struct RenderTests {
         #expect(Render.action(result).contains("No change seen."))
     }
 
+    @Test func aWindowActionSaysWhenItsEffectWasNotSeen() {
+        let app = AppRef(name: "Fixture", bundleIdentifier: nil, pid: 9)
+        var result = ActionResult(app: app, window: nil, element: nil, performed: "made window 3 full screen", via: "AX", effect: "confirmed")
+        #expect(Render.windowAction(result) == "made window 3 full screen via AX")
+        result.effect = "unverifiable"
+        result.suggestion = "Take a screenshot."
+        #expect(Render.windowAction(result) == "made window 3 full screen via AX\nCan't tell from the tree whether it worked. Take a screenshot.")
+        result.effect = "noChange"
+        result.suggestion = nil
+        #expect(Render.windowAction(result) == "made window 3 full screen via AX\nNo change seen.")
+        #expect(Render.action(result) == "made window 3 full screen via AX")
+    }
+
+    @Test func aSetThatLeftAnotherValueSaysToCheckIt() {
+        let app = AppRef(name: "Fixture", bundleIdentifier: nil, pid: 9)
+        let performed = "set slider “Zoom” (k1) to “150”" + HeldValue.addition("100")
+        var result = ActionResult(app: app, window: nil, element: nil, performed: performed, via: "AX", effect: "unverifiable", suggestion: "Check it.")
+        #expect(Render.action(result) == performed + " via AX\nCheck it.")
+        result.changes = [UIChange(kind: "changed", node: UINode(ref: "k1", role: "AXSlider", value: "100"))]
+        result.settledMilliseconds = 300
+        #expect(Render.action(result).hasSuffix("\nCheck it."))
+    }
+
     @Test func anActionSaysWhereTheKeyboardFocusWent() {
         let finder = AppRef(name: "Finder", bundleIdentifier: "com.apple.finder", pid: 10)
         var result = ActionResult(

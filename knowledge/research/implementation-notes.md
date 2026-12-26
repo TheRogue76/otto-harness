@@ -937,6 +937,17 @@ the API facts behind it, checked on macOS 27 with the installed layouts
   presets first: the window). What no order cures is a caller who ends
   their own arguments with a name that wants a value.
 
+- **A thread's name set before `start()` is ignored on Linux**, whatever its
+  length, and one longer than 15 characters is refused; the thread then shows
+  under the process's name, in the kernel's trap messages too. The helper's
+  connection and accept threads name themselves as their first step
+  (`otto.connection`, `otto.accept`).
+- **One helper trap is unexplained.** In December 2026 the helper died once,
+  in about sixty private desktops, on a Swift precondition in a thread under
+  the process's name, most likely a connection's. The log that had the message
+  went with the desktop; `scripts/headless-desktop.sh` now keeps the helper's
+  log when its command fails.
+
 # The 2.0 folder rename
 
 - **The helper moves the old folders, not the CLI.** `HarnessPaths.migrateLegacyFolders`

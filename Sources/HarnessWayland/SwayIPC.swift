@@ -27,6 +27,8 @@ public struct SwayWindow: Sendable, Equatable {
     public var inScratchpad = false
     /// Whether it floats, above the tiled windows of its workspace.
     public var floating = false
+    /// Whether it's full screen, on its output or on all of them.
+    public var fullscreen = false
 }
 
 /// An output as Sway lays it out.
@@ -102,7 +104,7 @@ public enum SwayIPC {
                     width: number(window, "width"), height: number(window, "height"),
                     focused: node["focused"] as? Bool ?? false, visible: node["visible"] as? Bool ?? shown, output: currentOutput,
                     container: container(rect: rect, window: window, title: node["deco_rect"] as? [String: Any]), inScratchpad: inScratch,
-                    floating: type == "floating_con"
+                    floating: type == "floating_con", fullscreen: number(node, "fullscreen_mode") > 0
                 ))
             }
             for key in ["nodes", "floating_nodes"] {

@@ -33,7 +33,7 @@ extension LinuxDesktop {
             throw RPCError(code: RPCErrorCode.notFound, message: "Text recognition didn't find “\(text)” in the window.")
         }
         guard candidates.count == 1 else {
-            let places = candidates.prefix(8).map { "“\($0.line)” @\(Int($0.frame.midX)),\(Int($0.frame.midY))" }.joined(separator: "; ")
+            let places = candidates.prefix(8).map { "“\($0.line)” @\(Int(bounded: $0.frame.midX)),\(Int(bounded: $0.frame.midY))" }.joined(separator: "; ")
             throw RPCError(code: RPCErrorCode.failed, message: "“\(text)” appears \(candidates.count) times: \(places). Click one with --x and --y, or be more specific.")
         }
         return CGPoint(x: first.frame.midX, y: first.frame.midY)

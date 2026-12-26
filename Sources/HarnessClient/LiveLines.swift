@@ -587,6 +587,8 @@ extension LiveLines {
         case "backgroundSkipped":
             guard notice.message.hasPrefix("Text fields") else { return "the real mouse was used, as sheets don't take background clicks" }
             return "the real mouse was used, as text fields don't take background clicks; set <el> <text> puts text in one without a click"
+        case "valueReverted":
+            return notice.message + " The app put it back: press it and type, or choose the value from its list"
         case "offscreen":
             let count = notice.message.prefix { $0 != ";" }
             return count + "; a label still finds them"
@@ -611,10 +613,17 @@ extension LiveLines {
         [self.changes(changes, more: more), focus.map(self.focus)].compactMap { $0 } + messages(notices)
     }
 
-    /// The reply to an action: its changes so far, where the focus went, then its notices; with
-    /// none of them, the verdict of an action that answered once, or `ok`.
+    /// The items of a reply: what a set element holds when that isn't as asked, then the changes
+    /// so far, where the focus went and the notices.
+    static func items(_ result: ActionResult) -> [String] {
+        let held = HeldValue.stated(in: result.performed).map { $0 + (result.effect == "unverifiable" ? ", not what was asked: check it" : "") }
+        return [held].compactMap { $0 } + items(changes: result.changes, more: result.moreChanges, focus: result.focus, notices: result.notices)
+    }
+
+    /// The reply to an action: its `items`, or with none of them, the verdict of an action that
+    /// answered once, or `ok`.
     public static func reply(_ result: ActionResult) -> String {
-        let parts = items(changes: result.changes, more: result.moreChanges, focus: result.focus, notices: result.notices)
+        let parts = items(result)
         if !parts.isEmpty { return parts.joined(separator: "; ") }
         guard result.following != true else { return "ok" }
         return verdict(result.effect) ?? "ok"
@@ -622,7 +631,7 @@ extension LiveLines {
 
     /// Whether a reply shows a change, a focus that moved or a notice.
     public static func reports(_ result: ActionResult) -> Bool {
-        !items(changes: result.changes, more: result.moreChanges, focus: result.focus, notices: result.notices).isEmpty
+        !items(result).isEmpty
     }
 
     /// Whether a later line shows a change, a focus that moved or a notice.

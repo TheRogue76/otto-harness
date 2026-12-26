@@ -389,13 +389,13 @@ public enum AndroidService {
                 if target.focused != true { try await tap(try center(target, name: name, screen: screen), screen: screen) }
                 try await ADB.shell(screen.serial, "input keycombination KEYCODE_CTRL_LEFT KEYCODE_A; input keyevent KEYCODE_DEL")
                 if !value.isEmpty { try await AndroidInput.type(value, screen: screen) }
-                performed = "set \(name) to “\(value)”"
+                performed = SetValue.performed(name: name, value: value, isSecure: target.subrole == "AXSecureTextField")
             }
         case .type:
             let text = try ActionService.required(params.value, "type needs text")
             if target.focused != true { try await tap(try center(target, name: name, screen: screen), screen: screen) }
             try await AndroidInput.type(text, screen: screen)
-            performed = "typed “\(text.count > 40 ? String(text.prefix(40)) + "…" : text)” into \(name)"
+            performed = TypedText.performed(text, into: name, isSecure: target.subrole == "AXSecureTextField")
         case .key:
             let combo = try ActionService.required(params.value, "key needs a combination, e.g. enter")
             if params.element != nil, target.focused != true {

@@ -21,15 +21,24 @@ public struct FlowResult: Codable, Sendable {
         public var status: Status
         public var message: String?
         public var milliseconds: Int
+        /// For an action that was delivered, whether its effect was seen: `confirmed`, `noChange`
+        /// or `unverifiable`; absent for steps that don't act.
+        public var effect: String?
 
-        public init(phase: String, index: Int, summary: String, status: Status, message: String? = nil, milliseconds: Int) {
+        public init(
+            phase: String, index: Int, summary: String, status: Status, message: String? = nil, milliseconds: Int, effect: String? = nil
+        ) {
             self.phase = phase
             self.index = index
             self.summary = summary
             self.status = status
             self.message = message
             self.milliseconds = milliseconds
+            self.effect = effect
         }
+
+        /// Whether the step passed without its effect being seen.
+        public var isUnseen: Bool { status == .passed && effect.map { $0 != "confirmed" } ?? false }
     }
 
     public var name: String
@@ -166,7 +175,9 @@ public final class FlowRunner {
             } else if step.mustBeRefused {
                 try expectRefusal(step, flow: flow)
             } else {
+                let reported = actionResults.count
                 try execute(step, flow: flow)
+                if actionResults.count > reported { outcome.effect = actionResults.last.map(Self.effect) }
             }
         } catch {
             outcome.status = .failed
@@ -518,16 +529,26 @@ public final class FlowRunner {
         value == value.rounded() ? "\(Int(value)) s" : "\(value.fixed(1)) s"
     }
 
-    /// `✓ steps 3  press id=One  (412 ms)`
+    /// The effect a step shows for its result: the result's own, or for a helper that judges none,
+    /// `confirmed` when the result reports a change and `unverifiable` when it doesn't.
+    package static func effect(of result: ActionResult) -> String {
+        if let effect = result.effect { return effect }
+        let changed = !result.changes.isEmpty || !(result.destination?.changes.isEmpty ?? true) || Render.showsOtherChange(result)
+        return changed ? "confirmed" : "unverifiable"
+    }
+
+    /// `✓ steps 3  press id=One  (412 ms)`, with `→` and what is known for a step that was
+    /// delivered without its effect being seen.
     public static func line(_ step: FlowResult.Step) -> String {
         let mark = switch step.status {
-        case .passed: "✓"
+        case .passed: step.isUnseen ? "→" : "✓"
         case .failed: "✗"
         case .skipped: "-"
         }
         let time = step.status == .skipped && step.milliseconds == 0 ? "" : "  (\(step.milliseconds) ms)"
         let detail = step.message.map { "\n      \($0)" } ?? ""
-        return "\(mark) \(step.phase) \(step.index)  \(step.summary)\(time)\(detail)"
+        let unseen = !step.isUnseen ? "" : step.effect == "noChange" ? "  sent, but no change seen" : "  sent, can't tell whether it worked"
+        return "\(mark) \(step.phase) \(step.index)  \(step.summary)\(time)\(unseen)\(detail)"
     }
 }
 

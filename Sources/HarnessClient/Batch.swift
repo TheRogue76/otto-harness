@@ -131,9 +131,8 @@ public enum Batch {
     /// The batch's outcome as text: each step, the failure, then the observation.
     public static func render(_ result: Result, observe: Observe) -> String {
         var lines = result.flow.steps.map(FlowRunner.line)
-        let count = result.flow.steps.count
         if result.flow.passed {
-            lines.append(count == 1 ? "The step passed." : "All \(count) steps passed.")
+            lines.append(passed(result.flow.steps))
         } else {
             let failure = result.flow.failure ?? "a step failed"
             lines.append("Stopped at " + failure + (failure.hasSuffix(".") ? "" : "."))
@@ -153,6 +152,14 @@ public enum Batch {
             break
         }
         return lines.joined(separator: "\n")
+    }
+
+    /// The line for a batch none of whose steps failed, saying how many had no effect to be seen.
+    static func passed(_ steps: [FlowResult.Step]) -> String {
+        let unseen = steps.count(where: \.isUnseen)
+        if steps.count == 1 { return unseen == 0 ? "The step passed." : "The step was sent, but its effect wasn't seen." }
+        guard unseen > 0 else { return "All \(steps.count) steps passed." }
+        return "All \(steps.count) steps ran; the effect of \(unseen == steps.count ? "none" : "\(unseen)") \(unseen == steps.count ? "was" : "wasn't") seen (→)."
     }
 
     /// A JSON value as the plain values YAML parsing gives, so JSON steps parse like YAML ones.

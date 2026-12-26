@@ -87,8 +87,8 @@ public struct WaylandPointer: Sendable {
 
     /// Moves to `x`, `y` within an area `width` by `height` (the output's logical size).
     public func move(x: Double, y: Double, width: Double, height: Double) throws {
-        let extentX = UInt32(max(width, 1)), extentY = UInt32(max(height, 1))
-        let clampedX = UInt32(min(max(x, 0), Double(extentX - 1))), clampedY = UInt32(min(max(y, 0), Double(extentY - 1)))
+        let extentX = max(UInt32(bounded: width), 1), extentY = max(UInt32(bounded: height), 1)
+        let clampedX = min(UInt32(bounded: x), extentX - 1), clampedY = min(UInt32(bounded: y), extentY - 1)
         try input.connection.send(object, 1, [.uint(input.time), .uint(clampedX), .uint(clampedY), .uint(extentX), .uint(extentY)])
         try frame()
     }
@@ -103,10 +103,10 @@ public struct WaylandPointer: Sendable {
     public func scroll(dx: Double, dy: Double) throws {
         try input.connection.send(object, 5, [.uint(0)])
         if dy != 0 {
-            try input.connection.send(object, 7, [.uint(input.time), .uint(0), .fixed(-dy), .int(Int32((-dy / 15).rounded()))])
+            try input.connection.send(object, 7, [.uint(input.time), .uint(0), .fixed(-dy), .int(Int32(bounded: (-dy / 15).rounded()))])
         }
         if dx != 0 {
-            try input.connection.send(object, 7, [.uint(input.time), .uint(1), .fixed(-dx), .int(Int32((-dx / 15).rounded()))])
+            try input.connection.send(object, 7, [.uint(input.time), .uint(1), .fixed(-dx), .int(Int32(bounded: (-dx / 15).rounded()))])
         }
         try frame()
     }

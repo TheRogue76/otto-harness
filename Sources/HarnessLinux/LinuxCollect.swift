@@ -22,7 +22,7 @@ extension LinuxDesktop {
                 current = try await place(params.target)
                 let tree = try await tree(of: current, limit: 8000)
                 guard let within = params.within else { return tree }
-                return try await resolve(ElementSelector(ref: within), in: current, tree: tree)
+                return try await resolve(ElementSelector(ref: within), in: current, tree: tree, purpose: .reading)
             },
             scroll: { last in try await scroll(from: last, in: current) },
             aborted: context.shouldAbort

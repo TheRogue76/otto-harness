@@ -87,6 +87,13 @@ teardown always runs, every step of it. The first failure saves
 with `--record`). Exit code 1 if anything failed; JUnit has one test case
 per flow.
 
+Each step's line starts with `✓` when it passed (for an action, when its
+effect was seen), `→` when an action was delivered and nothing was seen,
+followed by whether nothing changed or it can't be told, `✗` when it failed
+and `-` when it was skipped. `→` doesn't fail the flow: check what matters
+with `expect`. In the JSON such a step is `passed` with an `effect` of
+`noChange` or `unverifiable` ([actions](/design/actions.md)).
+
 # Recording
 
 `record start -a App [--out file.mov] [--max-seconds 600]` records only that app's
@@ -117,7 +124,7 @@ true afterwards.
 | `flows/tier-b` | Locally only | Notes, Reminders, Calendar test areas; private |
 | `flows/tier-c` | Locally only | Safari, local file in a private window |
 | `flows/tier-d` | Locally only | Mail, Messages, FaceTime read-only; private |
-| `flows/chromium` | Locally only | VS Code (sandbox folder; a second instance with its own profile for background clicks and scrolls), a throwaway Chrome (background clicks, `collect`, typing accents, CJK and emoji), Slack read-only, Spotify |
+| `flows/chromium` | Locally only | VS Code (sandbox folder; a second instance with its own profile for background clicks and scrolls), a throwaway Chrome (background clicks, `collect`, typing accents, CJK and emoji, controls that refuse a set and a ref in a hidden tab), Slack read-only, Spotify |
 | `flows/catalyst` | Locally; CI could | The iOS fixture built for Mac Catalyst by the flow's own `xcodebuild` step (into `.build/catalyst-fixture`), clicked and scrolled in the background |
 | `flows/mac` | CI and locally | The native Mac fixture built and run by `build`, then rebuilt in place of the running copy ([your own Mac app](/design/mac-app-builds.md)) |
 

@@ -136,12 +136,16 @@ public enum LinuxDesktop {
     }
 
     /// The element a selector names in the window, searching `tree` when it's already read;
-    /// `purpose` says whether it will be acted on or read.
+    /// `purpose` says whether it will be acted on or read: a ref to act on must stand for an
+    /// element that is still in something the app shows.
     static func resolve(
         _ selector: ElementSelector, in place: Place, tree: RawNode? = nil, purpose: ElementSearch.Purpose = .acting
     ) async throws -> RawNode {
         if let ref = selector.ref {
             let path = try path(for: ref, in: place)
+            if purpose == .acting, !(await isAttached(path, in: place)) {
+                throw RPCError(code: RPCErrorCode.failed, message: RefAdvice.gone(ref, in: place.ref.name))
+            }
             guard let (node, _) = await ATSPITree.read(place.items, bus: place.app.bus, from: path, on: place.connection, limit: 8000) else {
                 throw RPCError(code: RPCErrorCode.failed, message: "\(ref) is no longer in \(place.ref.name); take a new snapshot.")
             }

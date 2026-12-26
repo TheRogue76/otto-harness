@@ -357,7 +357,7 @@ struct WindowCommand: ParsableCommand {
                 WindowActionMethod.self,
                 .init(target: target.target, action: kind, x: x, y: y, width: width, height: height)
             )
-            output.json ? try Output.json(result) : print(Render.action(result))
+            output.json ? try Output.json(result) : print(Render.windowAction(result))
         }
     }
 }

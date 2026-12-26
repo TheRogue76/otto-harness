@@ -282,6 +282,133 @@ to the action and how it was sent; the text output prints both in place of
 the old "No visible change" line. Elements scrolled out of view aren't
 compared, so a press that changed one reads as `noChange`.
 
+What the action itself was for is checked first; see the next section.
+
+# Checking the action's own result
+
+Accessibility calls report success for things that didn't happen, so three
+actions are checked before their effect is judged. A check that fails is an
+error (1003), not a quiet `noChange`. The Mac and Linux helpers do this;
+simulators and Android are as before. What follows is the Mac's; what differs
+on Linux is at the end of this section.
+
+- **`set-value` reads the value back.** Chrome 157 answers success to a set
+  on a checkbox, a slider, a `<select>` and a combobox built from divs, and
+  changes nothing; so does a number field whose page puts its own value
+  back. The value is read every 10 ms (40 ms after the first 200) until it
+  is what was asked, for up to a second: a Chrome text field shows the new
+  value 10 to 12 ms after the set, and only a set that fails waits the
+  second. The value comes out as one of:
+  - *took*: it is what was asked, ignoring surrounding whitespace, the kind
+    of line break and how a number is written (`0.8` for `0.80`, but not `12`
+    for `0012`, which may be a code), whether or not it was there before.
+    `confirmed`.
+  - *reformatted*: provably the same content written another way, so the
+    same number (`1,234.50` for `1234.5`) or the same letters and digits
+    with other whitespace, punctuation or case (`123-45` for `12345`).
+    `confirmed`, and `performed` says what it holds now.
+  - *changed*: something that can't be related to what was asked (`0` for
+    `0.80`, `100` for `150` at a limit, a date in words). It may be right or
+    wrong, so it is `unverifiable`, with what it holds and the advice to
+    check it.
+  - *refused*: it stayed as it was, or was emptied. The action fails with
+    what the element holds and what to try.
+  - *unread*: password fields and values that can't be read, judged by the
+    window alone.
+
+  All of this is known before a live action's early reply, which therefore
+  says what the element holds, or fails. The value is read once more after
+  the window settles, because a page can take a value and put its own back
+  a moment later. That adds a `valueReverted` notice, which a live action's
+  last line carries, and makes the effect `noChange`. It isn't an error: a
+  field that empties itself after taking its text (a tag field) did its
+  work, and looks the same.
+- **A password never comes back.** `performed` for a password field names the
+  field and not the text, for `set-value`, `type` and `paste`.
+- **A web number field is set with text.** Chrome shows
+  `<input type=number>` as an `AXIncrementor`, and a number sent to it
+  emptied the field, reporting success. It takes text, so an incrementor
+  whose `AXSelectedText` can be set gets text, and other steppers and
+  sliders a number.
+- **A ref's element must still be in a window.** A re-rendered or hidden
+  element in Chrome and a re-rendered one in Safari stop answering at once,
+  which the check that a ref still exists catches. Two others still give
+  their role, enabled state and actions: everything in a Chrome tab that
+  isn't showing, and the contents of a sheet for a moment after it closed. A
+  press on the first did what it does, unseen, and read as confirmed.
+  Neither has an `AXWindow` any more. Menu items have none either while
+  they work, so when it's missing the parents are followed up: a chain that
+  ends below a window, sheet, menu bar or the application means the element
+  is gone, unless it has the app's keyboard focus (a field like the ones
+  behind the `outsideTree` notice). `AXWindow` takes 0.05 to 0.25 ms, once
+  1 ms in Safari; the parents, only read when it's missing, 0.2 to 0.6 ms.
+  Reading a ref in a hidden tab (`read`) still works. Not caught: Safari
+  keeps the window of an element hidden with `display: none` and its press
+  still runs the page's handler. Its parent no longer lists it, but apps
+  whose parents and children disagree are common, so that isn't checked.
+- **`window activate` is checked on every route.** The app must be
+  frontmost with the window as its main or focused one, looked at every
+  50 ms for 0.5 s; if it isn't, the app is activated through
+  `NSRunningApplication`, the window raised and focused again and looked at
+  for 1.5 s more, and then the call fails saying what is in front. Main
+  counts as well as focused because a sheet or panel can hold the focus; a
+  `dialogInFront` notice then names the sheet or dialog that has it. A
+  window that comes forward passes the first look, so it costs nothing.
+
+The other `window` actions carry an effect too, read from the window 300 ms
+later: where it is, its size, minimized, full screen or gone.
+
+What an element holds is left out of the journal: the failure message ends
+with it, and the journal keeps the message up to there.
+
+`steps` and flows show the effect of each step: `✓` when it was seen, `→`
+when the step was delivered with nothing seen, saying whether nothing
+changed or it can't be told, and `✗` for a failure. Only `✗` fails a flow.
+For a helper that gives no effect (Android) a result that lists a change
+counts as seen and one that doesn't as can't be told.
+
+## On Linux
+
+The outcomes, notices and marks are the same, from the same shared code. What
+is particular to Linux:
+
+- **`set-value`** of a checkbox or switch is a press, so a refused one was
+  pressed already. A number for a slider is kept within the limits the app
+  gives before it is sent, so one out of range is *changed*, and one at the
+  limit already is *refused*. `inf`, `nan` and `1e400` aren't numbers.
+- **A ref can outlive its window in three ways**, all refused before anything
+  is sent. GTK keeps a closed dialog's contents under a nameless 0 by 0 window
+  that claims to show, and its buttons still answered a press. Firefox 161
+  keeps the pages of its other tabs in the window, only not showing, and a
+  press there ran the page's handler. Chrome drops them, but its bridge's
+  cache kept one after another client had read it, and `focus` then clicked
+  the real mouse where the element used to be. So the parents must lead up to
+  a window that has a size and shows, and the outermost web page on the way
+  must show; what is only scrolled out of view still counts. `read`, `wait`
+  and `collect` take such refs. Not caught: the pages of a GTK stack or a Qt
+  tab widget that aren't showing, which stay in the window like any other.
+- **`window activate`** is checked against the window the compositor says has
+  the focus, every 50 ms for half a second, by the compositor's own ID. When
+  the app's own dialog has it (its role or its modal state says so) the window
+  counts as in front, with `dialogInFront`; KWin and GNOME do that, Sway gives
+  the focus to the window that was asked for.
+- **Full screen** can't be read back on GNOME, so there it is `unverifiable`.
+- **`minimize` right after another action was undone** on Sway and KWin:
+  Otto's marker or panel takes the focus as it appears and gives it back, and
+  giving it to a window minimized in the meantime restores it. It now looks
+  first. On GNOME the Shell extension does the same and still needs it.
+- **Text typed or pasted with the keyboard goes to whatever has the focus**,
+  whichever element was named, so that element decides whether the text may
+  be repeated. GTK 4 doesn't report the focus of its text entries, so often it
+  can't be told: then the text is shown only when a plain field was named and
+  the app shows no password field at all, and is left out otherwise. A
+  password prompt inside a terminal is plain text to Otto.
+- **Numbers from outside are never trusted to fit an integer.** Swift ends the
+  process on `Int(x)` when `x` is infinite, NaN or too large, and a GTK slider
+  holding 1e300 took the helper down. `init(bounded:)` in HarnessProtocol
+  keeps a number within `Int32` and makes NaN 0; it is used for whatever comes
+  from an app, the compositor, the bus or a request.
+
 # Focus and the user
 
 - `menu-select` and `window activate` bring the app to the front (menu items
@@ -293,8 +420,9 @@ compared, so a press that changed one reads as `noChange`.
   carries a `userTyped` notice.
 - `launch` doesn't activate unless asked.
 - `window activate` raises with `AXRaise`; when the window doesn't support
-  it, it makes the window main and focused instead and succeeds with a
-  `raisedByFocus` notice once the app is frontmost with that window focused
+  it, it makes the window main and focused instead and adds a
+  `raisedByFocus` notice. Either way it succeeds only once the window is in
+  front (see Checking the action's own result)
   ([#6](https://github.com/TheRogue76/macos-harness/issues/6)).
 
 # Real input guard rails

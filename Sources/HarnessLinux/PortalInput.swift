@@ -138,7 +138,7 @@ final class PortalInput: RealInput, @unchecked Sendable {
 
     func scroll(dx: Double, dy: Double) async throws {
         guard LinuxPermissions.Desktop.current() == .kde else {
-            let pieces = max(Int((max(abs(dx), abs(dy)) / 8).rounded(.up)), 1)
+            let pieces = min(max(Int(bounded: (max(abs(dx), abs(dy)) / 8).rounded(.up)), 1), 1000)
             let step = (x: -dx / Self.gnomeScrollScale / Double(pieces), y: -dy / Self.gnomeScrollScale / Double(pieces))
             for _ in 0..<pieces {
                 try await notify("NotifyPointerAxis", [.double(step.x), .double(step.y)])
@@ -148,7 +148,7 @@ final class PortalInput: RealInput, @unchecked Sendable {
             return try await notify("NotifyPointerAxis", [.double(0), .double(0)], options: ["finish": .boolean(true)])
         }
         for (axis, distance) in [(UInt32(0), dy), (1, dx)] where distance != 0 {
-            let steps = Int32((-distance / Self.pointsPerWheelStep).rounded())
+            let steps = Int32(bounded: (-distance / Self.pointsPerWheelStep).rounded())
             try await notify("NotifyPointerAxisDiscrete", [.uint32(axis), .int32(steps == 0 ? (distance < 0 ? 1 : -1) : steps)])
         }
     }

@@ -110,14 +110,14 @@ enum StatusItems {
         let pid = try? await connection.call(
             "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetConnectionUnixProcessID", [.string(service)],
             timeout: timeout
-        ).first?.int
+        ).first?.int.flatMap(Int32.init(exactly:))
         let menu = properties["Menu"]?.string.flatMap { $0 == "/" || $0.isEmpty ? nil : $0 }
-        let processName = pid.flatMap { LinuxProcesses().snapshot(of: Int32($0)) }.map { snapshot in
+        let processName = pid.flatMap { LinuxProcesses().snapshot(of: $0) }.map { snapshot in
             let script = snapshot.arguments.dropFirst().first { $0.hasSuffix(".py") || $0.hasSuffix(".js") }
             return ((script ?? snapshot.path) as NSString).lastPathComponent
         }
         return StatusItem(
-            service: service, path: path, pid: pid.map(Int32.init), id: properties["Id"]?.string ?? "",
+            service: service, path: path, pid: pid, id: properties["Id"]?.string ?? "",
             title: properties["Title"]?.string ?? "", menu: menu, process: processName
         )
     }
@@ -151,9 +151,9 @@ enum StatusItems {
 
     /// A DBusMenu `(ia{sv}av)` entry and its visible children.
     static func entry(from value: DBusValue) -> StatusMenuEntry? {
-        guard let fields = value.unwrapped.fields, fields.count == 3, let id = fields[0].int else { return nil }
+        guard let fields = value.unwrapped.fields, fields.count == 3, let id = fields[0].int.flatMap(Int32.init(exactly:)) else { return nil }
         let properties = fields[1].dictionary ?? [:]
-        var entry = StatusMenuEntry(id: Int32(id), label: mnemonicFree(properties["label"]?.string ?? ""))
+        var entry = StatusMenuEntry(id: id, label: mnemonicFree(properties["label"]?.string ?? ""))
         entry.enabled = properties["enabled"]?.bool ?? true
         entry.visible = properties["visible"]?.bool ?? true
         entry.isSeparator = properties["type"]?.string == "separator"
@@ -260,7 +260,9 @@ extension LinuxDesktop {
         let (item, rest) = try StatusItems.pick(params.path, from: items)
         if rest.isEmpty {
             _ = try await connection.call(item.service, item.path, StatusItems.interfaces[0], "Activate", [.int32(0), .int32(0)], timeout: StatusItems.timeout)
-            return ActionResult(app: appRef(for: item), window: nil, element: nil, performed: "activated “\(item.name)”", via: "status-notifier")
+            return unseen(ActionResult(
+                app: appRef(for: item), window: nil, element: nil, performed: "activated “\(item.name)”", via: "status-notifier"
+            ))
         }
         let root = try await StatusItems.layout(of: item, on: connection)
         let entry = try StatusItems.entry(at: rest, in: root, icon: item.name)
@@ -273,9 +275,16 @@ extension LinuxDesktop {
             item.service, menu, StatusItems.dbusMenu, "Event", [.int32(entry.id), .string("clicked"), .variant(.int32(0)), .uint32(now)],
             timeout: StatusItems.timeout
         )
-        return ActionResult(
+        return unseen(ActionResult(
             app: appRef(for: item), window: nil, element: nil, performed: "chose \(([item.name] + rest).joined(separator: " > "))",
             via: "dbusmenu"
-        )
+        ))
+    }
+
+    /// The result of a choice in a status icon's menu, which has no window to compare.
+    private static func unseen(_ result: ActionResult) -> ActionResult {
+        var result = result
+        ActionEffect.judge(&result, step: .menu, checked: true)
+        return result
     }
 }

@@ -80,10 +80,10 @@ public actor LinuxRecording {
         }
         let first = try await capture.capture(output)
         let scale = Double(first.width) / max(layout.width, 1)
-        let x = max(0, Int(((window.frame.minX - layout.x) * scale).rounded()))
-        let y = max(0, Int(((window.frame.minY - layout.y) * scale).rounded()))
-        let width = min(Int((window.frame.width * scale).rounded()), first.width - x) / 2 * 2
-        let height = min(Int((window.frame.height * scale).rounded()), first.height - y) / 2 * 2
+        let x = max(0, Int(bounded: ((window.frame.minX - layout.x) * scale).rounded()))
+        let y = max(0, Int(bounded: ((window.frame.minY - layout.y) * scale).rounded()))
+        let width = min(Int(bounded: (window.frame.width * scale).rounded()), first.width - x) / 2 * 2
+        let height = min(Int(bounded: (window.frame.height * scale).rounded()), first.height - y) / 2 * 2
         guard width >= 2, height >= 2 else {
             connection.close()
             throw RPCError(code: RPCErrorCode.failed, message: "The window is off its output, so there's nothing to record.")
@@ -126,18 +126,18 @@ public actor LinuxRecording {
             )
         }
         let stream = session.stream
-        let left = max(0, Int((window.frame.minX - stream.x).rounded()))
-        let top = max(0, Int((window.frame.minY - stream.y).rounded()))
-        let width = min(Int(window.frame.width.rounded()), Int(stream.width) - left) / 2 * 2
-        let height = min(Int(window.frame.height.rounded()), Int(stream.height) - top) / 2 * 2
+        let left = max(0, Int(bounded: (window.frame.minX - stream.x).rounded()))
+        let top = max(0, Int(bounded: (window.frame.minY - stream.y).rounded()))
+        let width = min(Int(bounded: window.frame.width.rounded()), Int(bounded: stream.width) - left) / 2 * 2
+        let height = min(Int(bounded: window.frame.height.rounded()), Int(bounded: stream.height) - top) / 2 * 2
         guard width >= 2, height >= 2 else {
             await session.close()
             throw RPCError(code: RPCErrorCode.failed, message: "The window is off the recorded monitor, so there's nothing to record.")
         }
         let source = [
             "pipewiresrc fd=3 path=\(stream.node) do-timestamp=true keepalive-time=1000 always-copy=true",
-            "videoconvert", "videoscale", "video/x-raw,width=\(Int(stream.width)),height=\(Int(stream.height))",
-            "videocrop left=\(left) top=\(top) right=\(Int(stream.width) - left - width) bottom=\(Int(stream.height) - top - height)",
+            "videoconvert", "videoscale", "video/x-raw,width=\(Int(bounded: stream.width)),height=\(Int(bounded: stream.height))",
+            "videocrop left=\(left) top=\(top) right=\(Int(bounded: stream.width) - left - width) bottom=\(Int(bounded: stream.height) - top - height)",
             "videorate", "video/x-raw,framerate=\(Self.framesPerSecond)/1",
         ].joined(separator: " ! ")
         let process: SpawnedProcess
