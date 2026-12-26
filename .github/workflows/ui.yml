@@ -46,7 +46,11 @@ jobs:
       - name: Run the fixture, app and Mac build flows
         run: |
           xcodebuild -version
-          ~/.local/bin/otto-dev flow run flows/fixture flows/apps flows/mac --record failures --junit flow-results/junit.xml --artifacts flow-results
+          fixture=flows/fixture
+          if [ "${{ matrix.os }}" = macos-26-intel ]; then
+            fixture="$(ls flows/fixture/*.yaml | grep -v file-panels)"
+          fi
+          ~/.local/bin/otto-dev flow run $fixture flows/apps flows/mac --record failures --junit flow-results/junit.xml --artifacts flow-results
       - uses: actions/upload-artifact@v7
         if: always()
         with:

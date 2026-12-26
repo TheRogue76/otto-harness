@@ -89,4 +89,12 @@ An open panel shown on its own is a window with the identifier `open-panel`
 in its app's `AXWindows`, as a sheet has it. A save panel is `save-panel`.
 This answers what [S6](/research/s6-out-of-process-panels.md) left untested.
 
+# On GitHub's Intel runners
+
+On `macos-26-intel` an app that opens a file panel hangs: the press on its
+button takes 9 s, no panel shows within 45 s and the app then doesn't quit,
+while its window can still be read. `macos-26` and `macos-15` on Apple
+silicon show the panel at once. So `flows/fixture/file-panels.yaml` is a flow
+of its own, and the UI workflow leaves it out on Intel.
+
 [^spike]: File panel spike
