@@ -203,31 +203,60 @@ trips for Sonnet, replies a third to a half longer.
 | `doctor` | the command line only; an error already says what is missing |
 
 Removed with them: `otto live` and its `--describe`; the live approval
-card, its badge and its stored answers; `otto mcp --slim`, which is
-accepted and does nothing; `quick`, likewise. The guide `docs/live.md`
+card, its badge and its stored answers; `otto mcp --slim`; `quick`.
+None of them is left as an option that does nothing. The guide `docs/live.md`
 and its example host are rewritten for the three tools.
 
 # The command line and flows
 
-**Open, the owner's to decide.** The Mac session's proposal is one
-language everywhere:
+The owner's decision: the same three verbs, and nothing kept from 2.x.
 
-- a command is a line: `otto press "Save" -a Notes`, `otto set "Name"
-  Ada -a "Harness Fixture"`, `otto look -a Safari`;
-- `otto do -a Notes` runs several lines, from its arguments or from
-  standard input;
-- a flow step may be written as a line, beside the keys flows have
-  today;
-- today's command names and flow keys stay as hidden aliases through
-  3.x (`snapshot` for `look`, `screenshot` for `see`, `set-value` for
-  `set`, `menu-select` for `menu`, `collect`, `steps`), as the
-  [interface contract](/design/interface-contract.md) asks of a rename,
-  so scripts and flows written for 2.x keep running.
+- **`otto look`, `otto do`, `otto see`** take what the tools take:
+  `otto look -a Notes`, `otto see -a Notes`, and `otto do -a Notes`
+  with its lines as arguments, one line each, or on standard input.
+  `otto do -a Calculator 'press "7"' 'press "×"' 'press "6"' 'look'`.
+- **Beside them** stay the commands that set Otto up or control it and
+  operate no app: `doctor`, `setup`, `permissions`, `stop`, `resume`,
+  `journal`, `flow` and `mcp`. Eleven commands, where 2.4.0 has 44.
+- **The rest are lines**: `press`, `click`, `launch`, `window`, `tabs`,
+  `sim`, `android`, `build`, `record` and the others are no longer
+  commands of their own. A command that no longer exists is an unknown
+  command like any other; its message says that Otto 3 has three verbs
+  and points at the notes on moving from 2.x. No table of old names is
+  kept in the code.
+- **A flow's steps are lines.** The file keeps its frame (`name`,
+  `app`, `platforms`, `policy`, `setup`, `steps`, `teardown`, the
+  variables, `only_if`), and each step is a line as `do` takes it, with
+  `expect` as the check. The flows in the repository are rewritten once
+  by a script that is not shipped; `flow export` writes lines.
+- **The JSON** a command prints with `--json` is one result for each
+  line, with the fields results have today.
 
-The reason is the feedback's own: in 2.x `text` finds the element in
-`act` and is what gets typed in `steps`, and there are four dialects
-(the CLI's flags, the tools' parameters, flow keys, live's lines) for
-one set of verbs.
+The reason one language matters is the feedback's own: in 2.x `text`
+finds the element in `act` and is what gets typed in `steps`, and there
+are four dialects (the CLI's flags, the tools' parameters, flow keys,
+live's lines) for one set of verbs.
+
+# The old name
+
+Also the owner's decision: what [2.0 kept](/plan/otto.md) for people
+coming from macos-harness is removed.
+
+- the `macos-harness` and `macos-harness-dev` links to the command;
+- `MACOS_HARNESS_*` variables read when `OTTO_*` isn't set;
+- the `macos-harness` MCP server name, in `setup` and in the helper;
+- the move of the policy file, journal, logs and state from the old
+  folders at first start, and reading them where they couldn't be
+  moved;
+- the old skill name;
+- on Linux, the old unit, autostart and extension names and their
+  migration;
+- in the tap, the rename entry that carries `macos-harness` cask users
+  across.
+
+Someone still on 1.x installs 3.0 fresh. Whether the Mac app's bundle
+ID changes, and how far the name goes inside the repository, are open
+in [the decisions](/plan/otto-3.md).
 
 # Where the feedback lands
 
@@ -271,8 +300,9 @@ the Linux helper's half on the same pull request and checks it there.
 4. **The early reply for everyone.** Live's timing becomes the only
    one, reads wait for the window, `wait` alone settles, later changes
    ride on the next MCP reply; the approval card and badge go.
-5. **One language on the command line and in flows**, if the owner
-   says yes.
+5. **Three verbs on the command line, lines in flows.** The other
+   commands and the flow keys for steps go; the repository's flows are
+   rewritten; `flow export` writes lines.
 6. **Browsers and notices.** The false alarm, an honest address bar,
    the four notices, `launch` with a file or address respecting window
    claims and not raising, plain `launch` opening a window for a
@@ -282,7 +312,10 @@ the Linux helper's half on the same pull request and checks it there.
    browsers and Safari, the front given back; and the checks the
    [spikes](/research/apple-events.md) left: a notarized build, Safari,
    a denied prompt.
-8. **The contract, the guides and the notes on moving from 2.x.** The
+8. **The old name goes**: the links, the variables, the server name,
+   the folder migration, the skill name, the Linux names, the tap's
+   rename entry.
+9. **The contract, the guides and the notes on moving from 2.x.** The
    interface contract names the lines, the element forms, the reply
    marks and the three outcomes as what is stable from 3.0.
 

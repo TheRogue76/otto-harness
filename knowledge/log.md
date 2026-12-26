@@ -2,6 +2,7 @@
 
 ## 2026-12-26
 
+* **Update**: [Otto 3.0: the decisions](/plan/otto-3.md) and [the 3.0 API](/design/api-3.md): the owner's clean break: no aliases and no layer for 2.x, three verbs on the command line with every other verb a line, flows as lines, and the macos-harness name removed wherever 2.0 kept it; the bundle ID and the names inside the repository left open.
 * **Update**: [Roadmap](/plan/roadmap.md): 3.0 added as planned, pointing to its decisions and design.
 * **Update**: [Test targets](/plan/test-targets.md): Safari is free to use on the owner's Mac, by his word on 25 December.
 * **New**: [Otto 3.0: the decisions](/plan/otto-3.md): the owner's decisions of 25 and 26 December with his words: the three-tool line API in place of the 24-tool MCP API and otto live, the early reply for every caller, no live approval, the feedback in scope, Apple Events for browser tabs, one major release; and what is still open.

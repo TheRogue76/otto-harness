@@ -1,7 +1,7 @@
 ---
 type: Decision
 title: "Otto 3.0: the decisions"
-description: "What the owner decided for 3.0 on 25 and 26 December 2026: the three-tool line API replaces the 24-tool MCP API and otto live, an action answers as soon as its own result is known, the live approval goes, the agents' feedback is taken in scope, browser tabs get Apple Events, and it ships as one major release; with his words, the reasons and what is still open."
+description: "What the owner decided for 3.0 on 25 and 26 December 2026: the three-tool line API replaces the 24-tool MCP API and otto live with nothing from 2.x carried along, the old name goes, an action answers as soon as its own result is known, the live approval goes, the agents' feedback is taken in scope, browser tabs get Apple Events, and it ships as one major release; with his words, the reasons and what is still open."
 tags: [3.0, decisions, api, mcp, slim, replies, apple-events, feedback, release]
 status: draft
 generated: { by: claude-code/claude-fable-5-2, at: 2026-12-26T01:00:00Z }
@@ -44,6 +44,28 @@ Each of these is the owner's.
   old API be the default if the newer API is better."[^call]
 - On what he doesn't want: "i don't want 10 mil commands and commands
   that have weird side effects, just genuine good APIs."[^interview]
+
+## A clean break
+
+- **Nothing from 2.x is carried along.** No aliases for old commands,
+  tools, options or flow keys, and no layer that turns the old forms
+  into the new ones. "We call it 3.0 for a reason. It's a breaking
+  change. You don't carry dead stuff with you."[^call]
+- **The command line has the same three verbs**, `otto look`, `otto
+  do` and `otto see`, and a command such as `press` is a line given to
+  `do`. Asked whether the command line and flows should take the new
+  words with today's names kept as aliases: "Why would there be
+  anything other than the three verbs that we have right now?"[^call]
+  What stays beside them are the commands that set Otto up or control
+  it and operate no app. Flows take lines as their steps.
+- **The old name goes.** "Also get rid of the old macOS harness name.
+  If it still exists, I know for 2.0 we did this thing where we kind of
+  did an [interop] layer. I don't want any of that for 3."[^call] That
+  is everything [2.0 kept working](/plan/otto.md): the `macos-harness`
+  and `macos-harness-dev` command links, the `MACOS_HARNESS_*`
+  variables, the old MCP server name, the moving of files from the old
+  folders, the old skill name, the old names of the Linux units and
+  extension, and the old cask's path to the new one.
 
 ## Replies
 
@@ -152,9 +174,14 @@ named browser profile.
 
 # Still open
 
-- Whether the command line and flows take the same words as the lines
-  of `do`, with today's names kept as hidden aliases. Asked of the
+- Whether the Mac app's bundle ID, `io.github.therogue76.macos-harness`,
+  changes too. 2.0 kept it so that nobody had to grant Accessibility
+  and Screen Recording again or pair their agents again. Asked of the
   owner on 26 December; not answered yet.
+- How far the old name goes inside the repository, where no user meets
+  it: the Swift targets (`macos-harness`, `MacosHarnessHelper`), the
+  test app's bundle ID, and the names of the test areas
+  (`macos-harness tests`, `~/macos-harness-sandbox`).
 - Whether the faults the head-to-head found in 2.4.0, the first being
   that Claude Code cuts Otto's instructions at 4,096 characters where
   they are 4,873, go out earlier in a 2.4.1.
