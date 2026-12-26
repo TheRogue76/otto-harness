@@ -5,7 +5,7 @@ import HarnessProtocol
 import Synchronization
 import Testing
 
-/// A tool call the test makes of the slim server, after waiting `pause` seconds.
+/// A tool call the test makes of the server, after waiting `pause` seconds.
 private struct Call {
     var line: String
     var pause: TimeInterval
@@ -18,22 +18,22 @@ private func call(_ name: String, _ arguments: [String: String], pause: TimeInte
     return Call(line: String(decoding: data, as: UTF8.self), pause: pause)
 }
 
-/// What the slim server answered each call with, and the notes it wrote.
-private struct SlimRun {
+/// What the server answered each call with, and the notes it wrote.
+private struct ServerRun {
     var answers: [JSONValue]
     var notes: [String]
 }
 
-/// Runs `calls` through a slim server whose connections go to the socket `path` gives.
-private func slim(
-    _ calls: [Call], pictures: Bool = true, profile: MCPProfile? = nil, path: @escaping @Sendable () -> String
-) async throws -> SlimRun {
+/// Runs `calls` through a server whose connections go to the socket `path` gives.
+private func serve(
+    _ calls: [Call], pictures: Bool = true, path: @escaping @Sendable () -> String
+) async throws -> ServerRun {
     try await withCheckedThrowingContinuation { continuation in
         Thread {
             continuation.resume(with: Result {
                 var notes: [String] = []
                 let server = MCPServer(
-                    profile: profile ?? .slim(pictures: pictures), open: { try HarnessConnection.connect(socketPath: path()) }, note: { notes.append($0) }
+                    pictures: pictures, open: { try HarnessConnection.connect(socketPath: path()) }, note: { notes.append($0) }
                 )
                 var answers: [JSONValue] = []
                 for call in calls {
@@ -41,18 +41,18 @@ private func slim(
                     let reply = try HarnessJSON.decoder.decode(JSONValue.self, from: server.handle(call.line) ?? Data())
                     answers.append(reply["result"] ?? .null)
                 }
-                return SlimRun(answers: answers, notes: notes)
+                return ServerRun(answers: answers, notes: notes)
             })
         }.start()
     }
 }
 
-/// Runs `calls` through a slim server on a stand-in helper.
-private func slim(_ calls: [Call], _ requests: Requests = Requests(), gate: (any PairingGate)? = nil, pictures: Bool = true) async throws -> SlimRun {
+/// Runs `calls` through a server on a stand-in helper.
+private func serve(_ calls: [Call], _ requests: Requests = Requests(), gate: (any PairingGate)? = nil, pictures: Bool = true) async throws -> ServerRun {
     let server = try gate.map { try liveStandIn(requests, gate: $0) } ?? liveStandIn(requests)
     defer { server.stop() }
     let path = server.path
-    return try await slim(calls, pictures: pictures) { path }
+    return try await serve(calls, pictures: pictures) { path }
 }
 
 private func content(_ answer: JSONValue) -> [JSONValue] {
@@ -83,10 +83,10 @@ private func count(_ requests: Requests, _ method: String) -> Int {
     requests.methods.filter { $0 == method }.count
 }
 
-@Suite struct SlimMCPSessionTests {
+@Suite struct MCPToolCallTests {
     @Test func lookWithAnAppAnswersTheListing() async throws {
         let requests = Requests()
-        let run = try await slim([call("look", ["app": "Fixture"]), call("look", ["app": "Fixture", "element": "e2"])], requests)
+        let run = try await serve([call("look", ["app": "Fixture"]), call("look", ["app": "Fixture", "inside": "e2"])], requests)
         #expect(run.answers.map(text) == [listing, listing])
         #expect(run.answers.map(failed) == [false, false])
         #expect(requests.params(SnapshotMethod.self).map(\.root) == [nil, "e2"])
@@ -97,7 +97,7 @@ private func count(_ requests: Requests, _ method: String) -> Int {
 
     @Test func lookWithNoAppListsTheAppsAndTheirWindows() async throws {
         let requests = Requests()
-        let run = try await slim([call("look", [:])], requests)
+        let run = try await serve([call("look", [:])], requests)
         #expect(run.answers.map(text) == ["Fixture: 2 windows\nIdle: no windows"])
         #expect(run.answers.map(failed) == [false])
         #expect(requests.methods == [AppsMethod.name, WindowsMethod.name])
@@ -106,7 +106,7 @@ private func count(_ requests: Requests, _ method: String) -> Int {
 
     @Test func doAnswersALineForEachLine() async throws {
         let requests = Requests()
-        let run = try await slim([call("do", ["app": "Fixture", "lines": "look\n\nselect r2\n"])], requests)
+        let run = try await serve([call("do", ["app": "Fixture", "lines": "look\n\nselect r2\n"])], requests)
         #expect(run.answers.map(text) == [listing + "\n= ok"])
         #expect(run.answers.map(failed) == [false])
         #expect(requests.params(ActMethod.self).map(\.element) == [ElementSelector(ref: "r2")])
@@ -114,7 +114,7 @@ private func count(_ requests: Requests, _ method: String) -> Int {
 
     @Test func aFailedLineStopsTheLinesBehindIt() async throws {
         let requests = Requests()
-        let run = try await slim([call("do", ["app": "Fixture", "lines": "press x1\npress e1\nlook"])], requests)
+        let run = try await serve([call("do", ["app": "Fixture", "lines": "press x1\npress e1\nlook"])], requests)
         #expect(run.answers.map(text) == [["! No element x1. Take a new listing.", notRun, notRun].joined(separator: "\n")])
         #expect(run.answers.map(failed) == [true])
         #expect(count(requests, ActMethod.name) == 1)
@@ -122,7 +122,7 @@ private func count(_ requests: Requests, _ method: String) -> Int {
     }
 
     @Test func linesThatLandLaterStartTheNextAnswer() async throws {
-        let run = try await slim([
+        let run = try await serve([
             call("do", ["app": "Fixture", "lines": "press e1"]),
             call("do", ["app": "Fixture", "lines": "look"], pause: 0.5),
         ])
@@ -130,15 +130,15 @@ private func count(_ requests: Requests, _ method: String) -> Int {
     }
 
     @Test func linesThatLandBetweenLinesOfOneCallStayAsTheyAre() async throws {
-        let run = try await slim([call("do", ["app": "Fixture", "lines": "press s1\nlook"])])
+        let run = try await serve([call("do", ["app": "Fixture", "lines": "press s1\nlook"])])
         #expect(run.answers.map(text) == [["= ok", #"~ k1 text "0" → "late""#, listing].joined(separator: "\n")])
     }
 
     @Test func seeAnswersThePictureAndItsSize() async throws {
         let requests = Requests()
-        let run = try await slim([
+        let run = try await serve([
             call("see", ["app": "Fixture"]),
-            call("see", ["app": "Fixture", "element": "e9"]),
+            call("see", ["app": "Fixture", "on": "e9"]),
             call("do", ["app": "Fixture", "lines": "click 100,50"]),
         ], requests)
         #expect(run.answers.map(kinds) == [["text", "image"], ["text", "image"], ["text"]])
@@ -151,14 +151,14 @@ private func count(_ requests: Requests, _ method: String) -> Int {
 
     @Test func seeTakesALabel() async throws {
         let requests = Requests()
-        let run = try await slim([call("see", ["app": "Fixture", "element": "Canvas"])], requests)
+        let run = try await serve([call("see", ["app": "Fixture", "on": "Canvas"])], requests)
         #expect(run.answers.map(texts) == [["= picture 50x40"]])
         #expect(requests.params(ReadMethod.self).first?.element == ElementSelector(text: "Canvas"))
         #expect(requests.params(ScreenshotMethod.self).first?.element == "e9")
     }
 
     @Test func seeInsideDoPlacesThePictureAmongTheLines() async throws {
-        let run = try await slim([call("do", ["app": "Fixture", "lines": "look\nsee\nselect r2"])])
+        let run = try await serve([call("do", ["app": "Fixture", "lines": "look\nsee\nselect r2"])])
         let answer = try #require(run.answers.first)
         #expect(kinds(answer) == ["text", "image", "text"])
         #expect(texts(answer) == [listing + "\n= picture 400x300", "= ok"])
@@ -167,7 +167,7 @@ private func count(_ requests: Requests, _ method: String) -> Int {
 
     @Test func withNoPicturesNoLineGivesOne() async throws {
         let requests = Requests()
-        let run = try await slim([call("do", ["app": "Fixture", "lines": "help\nhelp click\nsee"])], requests, pictures: false)
+        let run = try await serve([call("do", ["app": "Fixture", "lines": "help\nhelp click\nsee"])], requests, pictures: false)
         #expect(run.answers.map(kinds) == [["text"]])
         #expect(!text(run.answers[0]).contains("see [<el>]") && !text(run.answers[0]).contains("click <x>,<y>"))
         #expect(text(run.answers[0]).hasSuffix("! see isn't offered here: pictures are turned off"))
@@ -176,7 +176,7 @@ private func count(_ requests: Requests, _ method: String) -> Int {
 
     @Test func anotherAppOrWindowStartsAnotherSession() async throws {
         let requests = Requests()
-        let run = try await slim([
+        let run = try await serve([
             call("look", ["app": "Fixture"]),
             call("do", ["app": "Fixture", "lines": "press e1"]),
             call("look", ["app": "Notes"]),
@@ -192,9 +192,64 @@ private func count(_ requests: Requests, _ method: String) -> Int {
         #expect(requests.params(WindowsMethod.self).map(\.app) == ["Fixture", "Notes", "Notes", "Notes", "Notes"])
     }
 
+    @Test func lookFindsAText() async throws {
+        let requests = Requests()
+        let run = try await serve([
+            call("look", ["app": "Tabs", "find": "Tab"]), call("look", ["app": "Tabs", "find": "button \"Tab\""]),
+            call("look", ["app": "Tabs", "find": "Tab", "inside": "e2"]), call("look", ["find": "Tab"]),
+        ], requests)
+        #expect(text(run.answers[0]) == #"= e4 button "Tab" (out of view) | e4 button "New Tab" (out of view)"#)
+        #expect(requests.params(FindMethod.self).map(\.role) == [nil, "button"])
+        #expect(text(run.answers[2]) == "! Give find or inside, not both: find searches the whole window.")
+        #expect(text(run.answers[3]) == "! window, find and inside are of an app's window: give app too.")
+        #expect(run.answers.map(failed) == [false, false, true, true])
+    }
+
+    @Test func linesThatNeedNoAppRunWithoutOne() async throws {
+        let requests = Requests()
+        let run = try await serve([
+            call("do", ["lines": "clipboard\nhelp quit\nrecord stop\nbuild status build-0"]), call("do", ["lines": "clipboard\npress \"Save\""]),
+        ], requests)
+        let lines = text(run.answers[0]).split(separator: "\n").map(String.init)
+        #expect(lines.count == 4 && lines[0] == "= copied" && lines[1].hasPrefix("= quit: ") && lines[3] == "! No build build-0 in this session.")
+        #expect(text(run.answers[1]) == #"! Give app: press "Save" works in an app's window, and look with no app lists the running apps. Nothing was run."#)
+        #expect(count(requests, ClipboardMethod.name) == 1 && count(requests, ActMethod.name) == 0)
+    }
+
+    @Test func whatIsntReadySaysWhatTheUserMustDo() async throws {
+        let run = try await serve(["Unpermitted", "Unshared", "Stopped"].map { call("look", ["app": $0]) })
+        #expect(run.answers.map(failed) == [true, true, true])
+        #expect(run.answers.map(text) == [
+            "! Otto doesn't have Accessibility permission. Ask the user to run `otto doctor` and grant what it says is missing.",
+            "! KDE didn't allow remote control. Run `otto permissions grant input` and allow it. Only the user can allow it; `otto doctor` says what else is missing.",
+            "! The user stopped Test Agent. Ask them to resume it before trying again. Only they can, from Otto's menu or with `otto resume`; `otto doctor` says whether they have.",
+        ])
+    }
+
+    @Test func anUnpairedCallerIsToldOnItsFirstCall() async throws {
+        let run = try await serve([call("look", [:]), call("do", ["app": "Fixture", "lines": "look"])], gate: ClosedGate())
+        #expect(run.answers.map(failed) == [true, true])
+        for answer in run.answers {
+            #expect(text(answer).hasPrefix("! Test Agent isn't allowed to use Otto: the user declined, or didn't answer the prompt within 2 minutes."))
+            #expect(text(answer).hasSuffix("`otto doctor` says what they have allowed."))
+        }
+    }
+
+    @Test func aMissingHelperIsToldOnTheFirstCall() throws {
+        for error in [HarnessClientError.helperNotFound, .launchFailed("no"), .helperUnreachable(path: "/tmp/x", underlying: "refused")] {
+            let server = MCPServer(open: { throw error }, note: { _ in })
+            for made in [call("look", [:]), call("look", ["app": "Fixture"]), call("do", ["app": "Fixture", "lines": "press e1"]), call("see", ["app": "Fixture"])] {
+                let reply = try HarnessJSON.decoder.decode(JSONValue.self, from: server.handle(made.line) ?? Data())
+                let answer = try #require(reply["result"])
+                #expect(failed(answer) == true)
+                #expect(text(answer).hasPrefix("! Couldn't ") && text(answer).hasSuffix("Ask the user to run `otto doctor`, which checks how Otto is set up."))
+            }
+        }
+    }
+
     @Test func liveModeRefusedIsTheCallsError() async throws {
         let requests = Requests()
-        let run = try await slim([call("look", ["app": "Fixture"])], requests, gate: NoLiveGate())
+        let run = try await serve([call("look", ["app": "Fixture"])], requests, gate: NoLiveGate())
         #expect(run.answers.map(failed) == [true])
         #expect(text(run.answers[0]).contains("isn't allowed to use live mode"))
         #expect(run.notes == ["Waiting for you to allow live mode for “Test Agent” in the \(HarnessProduct.displayName) prompt (up to 2 minutes)…"])
@@ -210,7 +265,7 @@ private func count(_ requests: Requests, _ method: String) -> Int {
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) {
             for descriptor in connections.withLock({ $0 }) { _ = shutdown(descriptor, Int32(SHUT_RDWR)) }
         }
-        let run = try await slim([
+        let run = try await serve([
             call("look", ["app": "Fixture"]),
             call("do", ["app": "Fixture", "lines": "look\nselect r2"], pause: 1.5),
         ]) { path }
@@ -229,7 +284,7 @@ private func count(_ requests: Requests, _ method: String) -> Int {
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.7) {
             for descriptor in connections.withLock({ $0 }) { _ = shutdown(descriptor, Int32(SHUT_RDWR)) }
         }
-        let run = try await slim([
+        let run = try await serve([
             call("do", ["app": "Fixture", "lines": "look\npress z1\nlook"]),
             call("look", ["app": "Fixture"]),
         ]) { path }
@@ -254,7 +309,7 @@ private func count(_ requests: Requests, _ method: String) -> Int {
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.7) {
             for descriptor in connections.withLock({ $0 }) { _ = shutdown(descriptor, Int32(SHUT_RDWR)) }
         }
-        let run = try await slim([call("do", ["app": "Fixture", "lines": "look\nwait Slow\nselect r2"])]) { path }
+        let run = try await serve([call("do", ["app": "Fixture", "lines": "look\nwait Slow\nselect r2"])]) { path }
         #expect(run.answers.map(text) == [[listing, #"= e8 text "Slow""#, "= ok"].joined(separator: "\n")])
         #expect(run.answers.map(failed) == [false])
         #expect(count(requests, WaitMethod.name) == 2)
@@ -263,7 +318,7 @@ private func count(_ requests: Requests, _ method: String) -> Int {
 
     @Test func launchStartsAnAppThatIsntRunning() async throws {
         let requests = Requests()
-        let run = try await slim([call("do", ["app": "Gone", "lines": "launch\nlook"])], requests)
+        let run = try await serve([call("do", ["app": "Gone", "lines": "launch\nlook"])], requests)
         #expect(run.answers.map(text) == [#"= launched; window "Fixture""# + "\n" + listing])
         #expect(run.answers.map(failed) == [false])
         let launch = try #require(requests.params(LaunchMethod.self).first)
@@ -271,7 +326,7 @@ private func count(_ requests: Requests, _ method: String) -> Int {
     }
 
     @Test func aChangeThatLandsWhileTheNextCallsFirstLineRunsIsMarked() async throws {
-        let run = try await slim([
+        let run = try await serve([
             call("do", ["app": "Fixture", "lines": "press u1"]),
             call("do", ["app": "Fixture", "lines": "read \"Notes\"\npress e1"], pause: 0.3),
         ])
@@ -283,37 +338,25 @@ private func count(_ requests: Requests, _ method: String) -> Int {
 
     @Test func launchOpensAWindowForARunningAppWithNone() async throws {
         let requests = Requests()
-        let run = try await slim([call("do", ["app": "Empty", "lines": "launch\nlook"])], requests)
+        let run = try await serve([call("do", ["app": "Empty", "lines": "launch\nlook"])], requests)
         #expect(run.answers.map(text) == [#"= launched; window "Fixture""# + "\n" + listing])
         #expect(requests.params(LaunchMethod.self).map(\.app) == ["Empty"])
     }
 
     @Test func launchAsksARunningAppWithNoWindowToOpenOne() async throws {
         let requests = Requests()
-        let run = try await slim([call("do", ["app": "Windowless", "lines": "launch"])], requests)
+        let run = try await serve([call("do", ["app": "Windowless", "lines": "launch"])], requests)
         #expect(run.answers.map(text) == [#"= already running; opened window "Untitled""#])
         #expect(run.answers.map(failed) == [false])
         #expect(requests.params(LaunchMethod.self).map(\.openWindow) == [true])
     }
 
-    @Test func theFullProfilesLaunchDoesntAskForAWindow() async throws {
-        let requests = Requests()
-        let server = try liveStandIn(requests)
-        defer { server.stop() }
-        let path = server.path
-        let run = try await slim([call("launch", ["app": "Windowless"])], profile: .full) { path }
-        #expect(run.answers.map(failed) != [true])
-        let launches = requests.params(LaunchMethod.self)
-        #expect(launches.map(\.app) == ["Windowless"])
-        #expect(launches.map(\.openWindow) == [nil])
-    }
-
     @Test func lookNamesTheAppsOtherWindows() async throws {
         let requests = Requests()
-        let run = try await slim([
+        let run = try await serve([
             call("look", ["app": "Notes"]),
             call("look", ["app": "Many"]),
-            call("look", ["app": "Notes", "element": "e2"]),
+            call("look", ["app": "Notes", "inside": "e2"]),
             call("do", ["app": "Notes", "lines": "look"]),
         ], requests)
         #expect(text(run.answers[0]) == listing + "\n" + otherWindow)
@@ -328,7 +371,7 @@ private func count(_ requests: Requests, _ method: String) -> Int {
 
     @Test func aRunningAppWithNoWindowAfterLaunchSaysSo() async throws {
         let requests = Requests()
-        let run = try await slim([call("do", ["app": "Closed", "lines": "launch\nlook"])], requests)
+        let run = try await serve([call("do", ["app": "Closed", "lines": "launch\nlook"])], requests)
         #expect(run.answers.map(text) == [["= already running, with no window; a menu command may open one, like menu File > New", "! Closed has no windows. It may be closed, or a menu bar app."].joined(separator: "\n")])
         #expect(run.answers.map(failed) == [true])
         #expect(requests.params(LaunchMethod.self).map(\.app) == ["Closed"])
@@ -336,7 +379,7 @@ private func count(_ requests: Requests, _ method: String) -> Int {
 
     @Test func pressWithAKeysNameSendsTheKeyUnlessALabelIsExactlyThat() async throws {
         let requests = Requests()
-        let run = try await slim([
+        let run = try await serve([
             call("do", ["app": "Fixture", "lines": "press tab"]),
             call("do", ["app": "Tabs", "lines": "press tab"]),
             call("do", ["app": "Browser", "lines": "press tab"]),
@@ -355,44 +398,44 @@ private func count(_ requests: Requests, _ method: String) -> Int {
 
     @Test func pressWithAKeysNameIsRefusedWhenTheWindowCantBeSearched() async throws {
         let requests = Requests()
-        let run = try await slim([call("do", ["app": "Unsearchable", "lines": "press tab\nlook"])], requests)
+        let run = try await serve([call("do", ["app": "Unsearchable", "lines": "press tab\nlook"])], requests)
         #expect(run.answers.map(text) == [[#"! tab is a key: write key tab, or press "tab" for an element with that label"#, notRun].joined(separator: "\n")])
         #expect(count(requests, ActMethod.name) == 0)
     }
 
     @Test func launchForARunningAppLaunchesNothing() async throws {
         let requests = Requests()
-        let run = try await slim([call("do", ["app": "Fixture", "lines": "launch\nlook\n: launch"])], requests)
+        let run = try await serve([call("do", ["app": "Fixture", "lines": "launch\nlook\n: launch"])], requests)
         #expect(run.answers.map(text) == [["= already running", listing, "= already running"].joined(separator: "\n")])
         #expect(count(requests, LaunchMethod.name) == 0)
     }
 
     @Test func aFailedLaunchStopsTheLinesBehindIt() async throws {
         let requests = Requests()
-        let run = try await slim([call("do", ["app": "Broken", "lines": "launch\nlook"])], requests)
+        let run = try await serve([call("do", ["app": "Broken", "lines": "launch\nlook"])], requests)
         #expect(run.answers.map(text) == [["! Couldn't start Broken.", notRun].joined(separator: "\n")])
         #expect(run.answers.map(failed) == [true])
         #expect(count(requests, SnapshotMethod.name) == 0)
     }
 
     @Test func anAppThatIsntRunningIsToldToLaunch() async throws {
-        let run = try await slim([call("look", ["app": "Gone"]), call("see", ["app": "Gone"])])
+        let run = try await serve([call("look", ["app": "Gone"]), call("see", ["app": "Gone"])])
         #expect(run.answers.map(failed) == [true, true])
         #expect(text(run.answers[0]) == "! No app matching “Gone” has an accessibility tree. Apps that do: Fixture. Start it with do and the line launch.")
         #expect(text(run.answers[1]) == text(run.answers[0]))
-        let other = try await slim([call("do", ["app": "Fixture", "lines": "press x2"])])
+        let other = try await serve([call("do", ["app": "Fixture", "lines": "press x2"])])
         #expect(!text(other.answers[0]).contains("launch"))
     }
 }
 
 private let stood = " (read from where the list stood, not from its top: scroll it up and read again for anything above)"
 
-@Suite struct SlimMCPNewLinesTests {
+@Suite struct DoLinesTests {
     /// The lines of what one `do` with `lines` answered, whether it failed, and what it asked of
     /// the helper.
     private func run(_ lines: String, app: String = "Fixture") async throws -> (lines: [String], failed: Bool?, requests: Requests) {
         let requests = Requests()
-        let run = try await slim([call("do", ["app": app, "lines": lines])], requests)
+        let run = try await serve([call("do", ["app": app, "lines": lines])], requests)
         return (text(run.answers[0]).split(separator: "\n").map(String.init), failed(run.answers[0]), requests)
     }
 
@@ -497,7 +540,7 @@ private let stood = " (read from where the list stood, not from its top: scroll 
         #expect(done.lines == ["= ok", "= ok", "= ok", "= ok"])
         let acts = done.requests.params(ActMethod.self)
         #expect(acts.map(\.action) == [.focus, .scrollTo, .paste, .key])
-        #expect(acts.map(\.value) == [nil, nil, "a b", LiveLines.shortcutKey + "+r"])
+        #expect(acts.map(\.value) == [nil, nil, "a b", Lines.shortcutKey + "+r"])
         #expect(acts.map(\.element) == [ElementSelector(identifier: "name"), ElementSelector(text: "Row 9"), nil, nil])
         #expect(acts.allSatisfy { $0.live == true })
     }
@@ -536,7 +579,7 @@ private let stood = " (read from where the list stood, not from its top: scroll 
         let done = try await run("tabs\ntab Inbox\ntab t9\nclose-tab \"inb\"\nclose-tab t9")
         #expect(done.lines == [
             #"= t8 tab "Inbox" | t9 tab "Other" selected | showing https://example.com"#, "= ok", "= ok", "= ok",
-            "! t9 shows no Close button; tab t9 and then key \(LiveLines.shortcutKey)+w closes it",
+            "! t9 shows no Close button; tab t9 and then key \(Lines.shortcutKey)+w closes it",
         ])
         #expect(done.requests.params(ActMethod.self).map(\.element?.ref) == ["t8", "t9", "b8"])
         #expect(count(done.requests, TabsMethod.name) == 5)
@@ -554,7 +597,7 @@ private let stood = " (read from where the list stood, not from its top: scroll 
 
     @Test func filesOpenInTheWindowTheCallNames() async throws {
         let requests = Requests()
-        _ = try await slim([call("do", ["app": "Notes", "window": "Other", "lines": "launch /tmp/a.txt"])], requests)
+        _ = try await serve([call("do", ["app": "Notes", "window": "Other", "lines": "launch /tmp/a.txt"])], requests)
         #expect(requests.params(LaunchMethod.self).map(\.window) == [8])
     }
 
@@ -639,8 +682,8 @@ private let stood = " (read from where the list stood, not from its top: scroll 
 
     @Test func aPointBelongsToItsWindowsPicture() async throws {
         let requests = Requests()
-        let run = try await slim([
-            call("see", ["app": "Fixture", "element": "e9"]),
+        let run = try await serve([
+            call("see", ["app": "Fixture", "on": "e9"]),
             call("look", ["app": "Notes"]),
             call("do", ["app": "Fixture", "lines": "click 100,50"]),
             call("do", ["app": "Notes", "window": "Other", "lines": "click 100,50\nlook"]),
@@ -654,8 +697,8 @@ private let stood = " (read from where the list stood, not from its top: scroll 
 
     @Test func aPictureOfTheFocusedWindowServesTheWindowNamed() async throws {
         let requests = Requests()
-        _ = try await slim([
-            call("see", ["app": "Fixture", "element": "e9"]), call("do", ["app": "Fixture", "window": "Fixture", "lines": "click 100,50"]),
+        _ = try await serve([
+            call("see", ["app": "Fixture", "on": "e9"]), call("do", ["app": "Fixture", "window": "Fixture", "lines": "click 100,50"]),
         ], requests)
         #expect(requests.params(PointerMethod.self).map(\.point) == [Point(x: 211, y: 121)])
     }
@@ -669,7 +712,7 @@ private let stood = " (read from where the list stood, not from its top: scroll 
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.7) {
             for descriptor in connections.withLock({ $0 }) { _ = shutdown(descriptor, Int32(SHUT_RDWR)) }
         }
-        let run = try await slim([call("do", ["app": "Sluggish", "lines": "launch new\nlook"])]) { path }
+        let run = try await serve([call("do", ["app": "Sluggish", "lines": "launch new\nlook"])]) { path }
         #expect(text(run.answers[0]) == "! Lost the connection to the helper while launching, so it may or may not have launched; look before writing it again.\n" + notRun)
         #expect(count(requests, LaunchMethod.name) == 1)
     }
@@ -679,6 +722,26 @@ private let stood = " (read from where the list stood, not from its top: scroll 
         #expect(done.lines == [#"= "Drawn" at 211,101 in "Drawn here""#, "= ok", #"= no text drawn in the window holds "Missing""#])
         #expect(done.requests.params(FindMethod.self).first?.ocr == true)
         #expect(done.requests.params(PointerMethod.self).first?.point == Point(x: 211.5, y: 101.5))
+    }
+
+    @Test func waitingForTextInThePixels() async throws {
+        let done = try await run("wait ocr Total within 5\nclick 111,61\nwait ocr \"Never \"")
+        #expect(done.lines == [
+            #"= "Total" at 111,61 in "Total 42""#, "= ok", #"! "Never " wasn't drawn in the window in 2 s; the last text read there was "Name | Sum 42""#,
+        ])
+        let asked = done.requests.params(WaitMethod.self)
+        #expect(asked.map(\.element) == [ElementSelector(text: "Total", ocr: true), ElementSelector(text: "Never ", ocr: true)])
+        #expect(asked.map(\.timeout) == [5, 10] && asked.allSatisfy { !$0.gone })
+        #expect(done.requests.params(PointerMethod.self).first?.point == Point(x: 111.5, y: 61.5))
+    }
+
+    @Test func realTypingAndARealClickOnAnExtra() async throws {
+        let done = try await run("type real \"a\\nb\"\ntype real thing\nmenu real extras > Timer > Start\nmenu extras > Timer")
+        #expect(done.lines == ["= ok", "= ok", "= ok", "= ok"])
+        let typed = done.requests.params(ActMethod.self)
+        #expect(typed.map(\.action) == [.type, .type] && typed.map(\.value) == ["a\nb", "real thing"] && typed.map(\.real) == [true, false])
+        let chosen = done.requests.params(MenuSelectMethod.self)
+        #expect(chosen.map(\.path) == [["Timer", "Start"], ["Timer"]] && chosen.map(\.extras) == [true, true] && chosen.map(\.real) == [true, nil])
     }
 
     @Test func aRealKeyAndADropElsewhere() async throws {

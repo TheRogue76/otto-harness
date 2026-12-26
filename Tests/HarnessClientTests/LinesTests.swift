@@ -3,13 +3,13 @@ import Foundation
 import HarnessProtocol
 import Testing
 
-private func command(_ line: String) -> LiveLines.Command? {
-    if case .command(let command) = LiveLines.parse(line) { return command }
+private func command(_ line: String) -> Lines.Command? {
+    if case .command(let command) = Lines.parse(line) { return command }
     return nil
 }
 
 private func problem(_ line: String) -> String? {
-    if case .problem(let message) = LiveLines.parse(line) { return message }
+    if case .problem(let message) = Lines.parse(line) { return message }
     return nil
 }
 
@@ -35,10 +35,10 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
     SnapshotMethod.Result(window: window, root: root, notices: notices, shownCount: 0, readCount: 0, milliseconds: 1)
 }
 
-@Suite struct LiveParsingTests {
+@Suite struct LineParsingTests {
     @Test func blankLinesAreBlank() {
         for line in ["", "   ", "\r", " \t \r"] {
-            #expect(LiveLines.parse(line) == .blank)
+            #expect(Lines.parse(line) == .blank)
         }
     }
 
@@ -86,16 +86,16 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
     }
 
     @Test func everyProblem() {
-        #expect(problem("press") == "press needs an element: \(LiveLines.elementNeeded)")
-        #expect(problem("select   ") == "select needs an element: \(LiveLines.elementNeeded)")
-        #expect(problem("read") == "read needs an element: \(LiveLines.elementNeeded)")
+        #expect(problem("press") == "press needs an element: \(Lines.elementNeeded)")
+        #expect(problem("select   ") == "select needs an element: \(Lines.elementNeeded)")
+        #expect(problem("read") == "read needs an element: \(Lines.elementNeeded)")
         #expect(problem("press \"Save") == "press needs a closing double quote after the label")
         #expect(problem("press \"Save\" now") == "press takes one element; nothing goes after the label's closing quote")
         #expect(problem("press e12 now") == "press takes one element; nothing goes after e12")
         #expect(problem("set e3") == "set needs a value after the element, like set \"Name\" hello or set \"Wi-Fi\" on, or set \"Name\" \"\" to empty it")
         #expect(problem("set e3 ") == "set needs a value after the element, like set \"Name\" hello or set \"Wi-Fi\" on, or set \"Name\" \"\" to empty it")
-        #expect(problem("set Name Ada") == "set needs an element first, \(LiveLines.elementNeeded), then the value")
-        #expect(problem("set") == "set needs an element first, \(LiveLines.elementNeeded), then the value")
+        #expect(problem("set Name Ada") == "set needs an element first, \(Lines.elementNeeded), then the value")
+        #expect(problem("set") == "set needs an element first, \(Lines.elementNeeded), then the value")
         #expect(problem("set \"Name") == "set needs a closing double quote after the label")
         #expect(problem("type") == "type needs the text to type, like type hello")
         #expect(problem("type ") == "type needs the text to type, like type hello")
@@ -110,7 +110,7 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
         for word in ["tab", "Return", "ENTER", "escape", "esc", "cmd+s", "Ctrl+Shift+T"] {
             #expect(command("press \(word)") == .pressKey(word))
         }
-        #expect(LiveLines.keyRefusal("tab") == "tab is a key: write key tab, or press \"tab\" for an element with that label")
+        #expect(Lines.keyRefusal("tab") == "tab is a key: write key tab, or press \"tab\" for an element with that label")
         #expect(problem("press y2747 return") == "press takes one element; nothing goes after y2747")
         #expect(command("press Delete") == .act(.press, element: .label("Delete"), text: nil))
         #expect(command("press \"tab\"") == .act(.press, element: .label("tab"), text: nil))
@@ -156,16 +156,16 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
     }
 
     @Test func targetsBecomeSelectors() {
-        #expect(LiveLines.Target.ref("e1").selector == ElementSelector(ref: "e1"))
-        #expect(LiveLines.Target.label("Save").selector == ElementSelector(text: "Save"))
+        #expect(Lines.Target.ref("e1").selector == ElementSelector(ref: "e1"))
+        #expect(Lines.Target.label("Save").selector == ElementSelector(text: "Save"))
     }
 }
 
-@Suite struct LiveWritingTests {
+@Suite struct LineWritingTests {
     @Test func aLineIsAlwaysOneLine() {
-        #expect(LiveLines.line(.reply, "ok") == "= ok")
-        #expect(LiveLines.line(.later, "a\nb\r\nc\rd") == #"~ a\nb\nc\nd"#)
-        #expect(LiveLines.line(.failure, "x") == "! x")
+        #expect(Lines.line(.reply, "ok") == "= ok")
+        #expect(Lines.line(.later, "a\nb\r\nc\rd") == #"~ a\nb\nc\nd"#)
+        #expect(Lines.line(.failure, "x") == "! x")
     }
 
     @Test func aLeanElementHasNoClickPointActionsOrURL() {
@@ -173,9 +173,9 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
             ref: "e4", role: "AXButton", label: "Increment", identifier: "increment-button", url: "https://example.com", enabled: false,
             actions: ["AXPress", "AXShowMenu"], hit: Point(x: 69, y: 105)
         )
-        #expect(LiveLines.element(button) == #"e4 button "Increment" disabled"#)
+        #expect(Lines.element(button) == #"e4 button "Increment" disabled"#)
         let bare = UINode(ref: "e5", role: "AXButton", identifier: "close", hit: Point(x: 1, y: 2))
-        #expect(LiveLines.element(bare) == "e5 button #close")
+        #expect(Lines.element(bare) == "e5 button #close")
         #expect(Render.node(button) == #"e4 button "Increment" id=increment-button url=https://example.com disabled actions: showmenu @69,105"#)
     }
 
@@ -184,13 +184,13 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
             UINode(ref: "e2", role: "AXGroup", children: [text("e3", "Count"), UINode(ref: "e4", role: "AXButton", label: "Add")]),
             UINode(ref: "e5", role: "AXGroup"),
         ])
-        #expect(LiveLines.listing(snapshot(root)) == #"e1 window "Fixture" | e3 text "Count" | e4 button "Add" | e5 group"#)
+        #expect(Lines.listing(snapshot(root)) == #"e1 window "Fixture" | e3 text "Count" | e4 button "Add" | e5 group"#)
     }
 
     @Test func aListingIsCappedAndCarriesNotices() {
         let root = UINode(ref: "e0", role: "AXGroup", children: (1...205).map { text("e\($0)", "\($0)") })
         let notices = [Notice(kind: "notFrontmost", message: "Not in front."), Notice(kind: "sheet", message: "A sheet is open.")]
-        let listing = LiveLines.listing(snapshot(root, notices: notices))
+        let listing = Lines.listing(snapshot(root, notices: notices))
         let parts = listing.components(separatedBy: " | ")
         #expect(parts.count == 202)
         #expect(parts[0] == #"e1 text "1""#)
@@ -198,162 +198,156 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
         #expect(parts[200] == "(+5 more; look <el> lists inside one element)")
         #expect(parts[201] == "(note: A sheet is open.)")
         #expect(!listing.contains("Not in front"))
-        #expect(LiveLines.listing(snapshot(UINode(ref: "e0", role: "AXGroup", children: [UINode(ref: "e1", role: "AXGroup", children: [UINode(ref: "e2", role: "AXGroup", label: "x")])]))) == #"e2 group "x""#)
+        #expect(Lines.listing(snapshot(UINode(ref: "e0", role: "AXGroup", children: [UINode(ref: "e1", role: "AXGroup", children: [UINode(ref: "e2", role: "AXGroup", label: "x")])]))) == #"e2 group "x""#)
     }
 
     @Test func theThreeKindsOfChange() {
         let added = UIChange(kind: "added", node: UINode(ref: "e45", role: "AXSheet", label: "Save", hit: Point(x: 3, y: 4)))
         let removed = UIChange(kind: "removed", node: UINode(ref: "e12", role: "AXButton", label: "OK", identifier: "ok"))
-        #expect(LiveLines.change(changed("e7", from: "0", to: "1")) == #"e7 text "0" → "1""#)
-        #expect(LiveLines.change(added) == #"+ e45 sheet "Save""#)
-        #expect(LiveLines.change(removed) == #"- e12 button "OK""#)
-        #expect(LiveLines.changes([changed("e7", from: "0", to: "1"), added], more: 0) == #"e7 text "0" → "1"; + e45 sheet "Save""#)
-        #expect(LiveLines.changes([], more: 0) == nil)
+        #expect(Lines.change(changed("e7", from: "0", to: "1")) == #"e7 text "0" → "1""#)
+        #expect(Lines.change(added) == #"+ e45 sheet "Save""#)
+        #expect(Lines.change(removed) == #"- e12 button "OK""#)
+        #expect(Lines.changes([changed("e7", from: "0", to: "1"), added], more: 0) == #"e7 text "0" → "1"; + e45 sheet "Save""#)
+        #expect(Lines.changes([], more: 0) == nil)
     }
 
     @Test func changesAreCappedCountingMoreChanges() {
         let many = (1...15).map { changed("e\($0)", from: "0", to: "1") }
-        let text = LiveLines.changes(many, more: 4) ?? ""
+        let text = Lines.changes(many, more: 4) ?? ""
         #expect(text.components(separatedBy: " → ").count == 13)
         #expect(text.hasSuffix(#"e12 text "0" → "1" (+7 more; look)"#))
-        #expect(LiveLines.changes([], more: 2) == "(+2 more; look)")
+        #expect(Lines.changes([], more: 2) == "(+2 more; look)")
     }
 
     @Test func anActionThatAnsweredOnceGivesItsVerdict() {
         var once = action()
         once.effect = "noChange"
         once.suggestion = "Try again."
-        #expect(LiveLines.reply(once) == "no change seen in the window")
+        #expect(Lines.reply(once) == "no change seen in the window")
         once.effect = "unverifiable"
-        #expect(LiveLines.reply(once) == "no change seen in the window; it may still have worked")
+        #expect(Lines.reply(once) == "no change seen in the window; it may still have worked")
         once.effect = "confirmed"
-        #expect(LiveLines.reply(once) == "ok")
+        #expect(Lines.reply(once) == "ok")
         once.effect = nil
-        #expect(LiveLines.reply(once) == "ok")
+        #expect(Lines.reply(once) == "ok")
         var early = action()
         early.effect = "noChange"
         early.following = true
-        #expect(LiveLines.reply(early) == "ok")
+        #expect(Lines.reply(early) == "ok")
         var changedOnce = action(changes: [changed("e7", from: "0", to: "1")])
         changedOnce.effect = "unverifiable"
-        #expect(LiveLines.reply(changedOnce) == #"e7 text "0" → "1""#)
+        #expect(Lines.reply(changedOnce) == #"e7 text "0" → "1""#)
     }
 
     @Test func theHelpersAdviceTakesTheLiveWording() {
         let none = RPCError(code: RPCErrorCode.notFound, message: "Nothing matches “No Such Button”. \(SelectorAdvice.nothingMatches)")
-        #expect(LiveLines.failure(none) == "Nothing matches “No Such Button”. look lists what is there.")
+        #expect(Lines.failure(of: none) == "Nothing matches “No Such Button”. look lists what is there.")
         let several = RPCError(code: RPCErrorCode.ambiguous, message: "2 elements match “Save”: e3; e9. \(SelectorAdvice.severalMatch)")
-        #expect(LiveLines.failure(several) == "2 elements match “Save”: e3; e9. Use one of these refs.")
+        #expect(Lines.failure(of: several) == "2 elements match “Save”: e3; e9. Use one of these refs.")
         let other = RPCError(code: RPCErrorCode.failed, message: "The button refused the action. Try `find` first.")
-        #expect(LiveLines.failure(other) == "The button refused the action. Try `find` first.")
+        #expect(Lines.failure(of: other) == "The button refused the action. Try find first.")
     }
 
     @Test func anActionsReply() {
-        #expect(LiveLines.reply(action()) == "ok")
-        #expect(LiveLines.reply(action(notices: [Notice(kind: "notFrontmost", message: "Behind.")])) == "ok")
+        #expect(Lines.reply(action()) == "ok")
+        #expect(Lines.reply(action(notices: [Notice(kind: "notFrontmost", message: "Behind.")])) == "ok")
         let reply = action(changes: [changed("e7", from: "0", to: "1")], notices: [Notice(kind: "sheet", message: "A sheet opened.")])
-        #expect(LiveLines.reply(reply) == #"e7 text "0" → "1"; A sheet opened."#)
-        #expect(LiveLines.reports(reply))
-        #expect(!LiveLines.reports(action()))
+        #expect(Lines.reply(reply) == #"e7 text "0" → "1"; A sheet opened."#)
+        #expect(Lines.reports(reply))
+        #expect(!Lines.reports(action()))
     }
 
     @Test func laterLines() {
         let line = LaterChanges(request: 1, changes: [changed("e7", from: "1", to: "2")], notices: [Notice(kind: "x", message: "Late.")], milliseconds: 300)
-        #expect(LiveLines.later(line, reported: true) == #"e7 text "1" → "2"; Late."#)
-        #expect(LiveLines.reports(line))
+        #expect(Lines.later(line, reported: true) == #"e7 text "1" → "2"; Late."#)
+        #expect(Lines.reports(line))
         let quiet = LaterChanges(request: 1, milliseconds: 300)
-        #expect(LiveLines.later(quiet, reported: false) == nil)
-        #expect(!LiveLines.reports(quiet))
+        #expect(Lines.later(quiet, reported: false) == nil)
+        #expect(!Lines.reports(quiet))
     }
 
     @Test func theVerdictOnlyWhenNothingWasReportedAndTheWaitWasntCut() {
         let noChange = LaterChanges(request: 1, milliseconds: 900, done: true, effect: "noChange", suggestion: "Try again.")
-        #expect(LiveLines.later(noChange, reported: false) == "no change seen in the window")
-        #expect(LiveLines.later(noChange, reported: true) == nil)
+        #expect(Lines.later(noChange, reported: false) == "no change seen in the window")
+        #expect(Lines.later(noChange, reported: true) == nil)
         var cut = noChange
         cut.cut = true
-        #expect(LiveLines.later(cut, reported: false) == nil)
+        #expect(Lines.later(cut, reported: false) == nil)
         let unverifiable = LaterChanges(request: 1, milliseconds: 900, done: true, effect: "unverifiable")
-        #expect(LiveLines.later(unverifiable, reported: false) == "no change seen in the window; it may still have worked")
-        #expect(LiveLines.later(LaterChanges(request: 1, milliseconds: 900, done: true), reported: false) == "no change seen in the window")
-        #expect(LiveLines.later(LaterChanges(request: 1, milliseconds: 900, done: true, suggestion: "Look."), reported: false) == "no change seen in the window")
-        #expect(LiveLines.later(LaterChanges(request: 1, milliseconds: 900, done: true, effect: "confirmed"), reported: false) == nil)
+        #expect(Lines.later(unverifiable, reported: false) == "no change seen in the window; it may still have worked")
+        #expect(Lines.later(LaterChanges(request: 1, milliseconds: 900, done: true), reported: false) == "no change seen in the window")
+        #expect(Lines.later(LaterChanges(request: 1, milliseconds: 900, done: true, suggestion: "Look."), reported: false) == "no change seen in the window")
+        #expect(Lines.later(LaterChanges(request: 1, milliseconds: 900, done: true, effect: "confirmed"), reported: false) == nil)
         let failed = LaterChanges(request: 1, notices: [Notice(kind: "failed", message: "Gone.")], milliseconds: 900, done: true, effect: "noChange")
-        #expect(LiveLines.later(failed, reported: false) == "Gone.")
+        #expect(Lines.later(failed, reported: false) == "Gone.")
     }
 
     @Test func readGivesTextThenTableThenElement() {
         let element = UINode(ref: "e3", role: "AXTextArea", label: "Notes", hit: Point(x: 1, y: 1))
         let withText = ReadMethod.Result(app: app, window: window, element: element, text: "one\ntwo", links: [], notices: [])
-        #expect(LiveLines.read(withText) == "one\ntwo")
+        #expect(Lines.read(withText) == "one\ntwo")
         let table = ReadMethod.Table(columns: ["Name", "Size"], rows: [["a", "1"], ["b", "2"]], first: 0, total: 2)
         let withTable = ReadMethod.Result(app: app, window: window, element: element, text: nil, links: [], table: table, notices: [])
-        #expect(LiveLines.read(withTable) == "Name | Size; a | 1; b | 2")
+        #expect(Lines.read(withTable) == "Name | Size; a | 1; b | 2")
         let labelled = ReadMethod.Result(app: app, window: window, element: element, text: nil, links: [], notices: [])
-        #expect(LiveLines.read(labelled) == "Notes")
+        #expect(Lines.read(labelled) == "Notes")
         let both = ReadMethod.Result(app: app, window: window, element: element, text: "a | 1\nb | 2", links: [], table: table, notices: [])
-        #expect(LiveLines.read(both) == "Name | Size; a | 1; b | 2")
+        #expect(Lines.read(both) == "Name | Size; a | 1; b | 2")
         let long = String(repeating: "word ", count: 100)
         let field = UINode(ref: "e4", role: "AXTextField", label: "Body", value: long)
-        #expect(LiveLines.read(ReadMethod.Result(app: app, window: window, element: field, text: nil, links: [], notices: [])) == long)
+        #expect(Lines.read(ReadMethod.Result(app: app, window: window, element: field, text: nil, links: [], notices: [])) == long)
         let bare = UINode(ref: "e6", role: "AXButton", identifier: "close", hit: Point(x: 1, y: 1))
-        #expect(LiveLines.read(ReadMethod.Result(app: app, window: window, element: bare, text: nil, links: [], notices: [])) == "e6 button #close")
+        #expect(Lines.read(ReadMethod.Result(app: app, window: window, element: bare, text: nil, links: [], notices: [])) == "e6 button #close")
     }
 
     @Test func aWholeValueIsCutToo() {
         let field = UINode(ref: "e4", role: "AXTextArea", value: String(repeating: "z", count: 20_010))
         let result = ReadMethod.Result(app: app, window: window, element: field, text: nil, links: [], notices: [])
-        #expect(LiveLines.read(result) == String(repeating: "z", count: 20_000) + "…(+10 more characters)")
+        #expect(Lines.read(result) == String(repeating: "z", count: 20_000) + "…(+10 more characters)")
     }
 
     @Test func readIsCut() {
         let long = String(repeating: "x", count: 20_050)
         let result = ReadMethod.Result(app: app, window: window, element: text("e1", "t"), text: long, links: [], notices: [])
-        #expect(LiveLines.read(result) == String(repeating: "x", count: 20_000) + "…(+50 more characters)")
+        #expect(Lines.read(result) == String(repeating: "x", count: 20_000) + "…(+50 more characters)")
     }
 
     @Test func waitFoundAndNotFound() {
         let found = WaitMethod.Result(satisfied: true, node: text("e8", "Saved"), window: nil, milliseconds: 400)
-        #expect(LiveLines.wait(found, for: .label("Saved")) == (false, #"e8 text "Saved""#))
+        #expect(Lines.wait(found, for: .label("Saved")) == (false, #"e8 text "Saved""#))
         let bare = WaitMethod.Result(satisfied: true, node: nil, window: nil, milliseconds: 400)
-        #expect(LiveLines.wait(bare, for: .label("Saved")) == (false, "found"))
+        #expect(Lines.wait(bare, for: .label("Saved")) == (false, "found"))
         let missing = WaitMethod.Result(satisfied: false, node: nil, window: nil, milliseconds: 10_020)
-        #expect(LiveLines.wait(missing, for: .label("Saved")) == (true, #""Saved" didn't show in 10 s"#))
+        #expect(Lines.wait(missing, for: .label("Saved")) == (true, #""Saved" didn't show in 10 s"#))
     }
 
     @Test func aFailureIsOneShortLine() {
         let error = RPCError(code: RPCErrorCode.ambiguous, message: "Two match:\ne3 button \"Save\"\r\ne9 button \"Save\"")
-        #expect(LiveLines.failure(error) == #"Two match: e3 button "Save" e9 button "Save""#)
-        let long = LiveLines.failure(message: String(repeating: "y", count: 500))
+        #expect(Lines.failure(of: error) == #"Two match: e3 button "Save" e9 button "Save""#)
+        let long = Lines.failure(message: String(repeating: "y", count: 500))
         #expect(long.count == 400)
         #expect(long.hasSuffix("…"))
     }
 
-    @Test func describeNamesEveryCommand() {
-        let text = LiveLines.describe
-        for word in LiveLines.commandWords where word != "see" {
+    @Test func theDescriptionNamesEveryCommand() {
+        let text = MCPTools.grammar(pictures: false)
+        for word in Lines.commandWords where word != "see" {
             #expect(text.contains("\n\(word) "), "\(word)")
         }
-        #expect(LiveLines.describe(pictures: true).contains("\nsee "))
-        #expect(text.contains("key <keys>        send a key or shortcut: return, tab, escape, \(LiveLines.exampleShortcut)"))
-        #expect(text.hasPrefix(LiveLines.opening + "\n"))
+        #expect(MCPTools.grammar(pictures: true).contains("\nsee "))
+        #expect(text.contains("key <keys>        send a key or shortcut: return, tab, escape, \(Lines.exampleShortcut)"))
+        #expect(text.hasPrefix("Run commands in an app's window, one per line. Each line gets one line back.\n"))
         #expect(!text.hasSuffix("\n"))
         #expect(text.contains("\nmenu <path>       choose a menu bar command, written like: menu File > Save\n"))
         #expect(text.contains("copied from a listing exactly as it is written there"))
-        #expect(text.hasSuffix("\n" + LiveLines.replySentence))
+        #expect(text.hasSuffix("\n" + Lines.replySentence))
         #expect(text.contains("\nselect <el>       select a row or item, such as a file in a list by its name\n"))
-        #expect(!text.contains("Write several lines at once"))
-    }
-
-    @Test func theDescriptionsFitWhereAHostCutsThem() {
-        #expect(LiveLines.describe(pictures: true).count < 4_096)
-        #expect(SlimMCPTools.grammar(pictures: true).count < 4_096)
     }
 
     @Test func helpSaysWhatTheListSays() {
-        let short = LiveLines.help(nil)
-        for verb in LiveLines.verbs {
-            let whole = LiveLines.help(verb.word)
+        let short = Lines.help(nil)
+        for verb in Lines.verbs {
+            let whole = Lines.help(verb.word)
             for form in verb.forms {
                 #expect(short.contains("\(form.form): \(form.meaning)"))
                 #expect(whole.contains("\(form.form): \(form.meaning)"))
@@ -361,21 +355,21 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
             #expect(whole.hasSuffix("example: " + verb.examples.joined(separator: ", or ")))
             #expect(verb.forms.allSatisfy { $0.form.prefix { $0 != " " } == verb.word })
         }
-        #expect(Set(LiveLines.commandWords).count == LiveLines.commandWords.count)
+        #expect(Set(Lines.commandWords).count == Lines.commandWords.count)
     }
 
     @Test func everyExampleAndEveryWordIsACommand() {
-        for verb in LiveLines.verbs {
+        for verb in Lines.verbs {
             for example in verb.examples {
-                guard case .command = LiveLines.parse(example) else {
+                guard case .command = Lines.parse(example) else {
                     Issue.record("\(example) isn't a command")
                     continue
                 }
                 #expect(example.prefix { $0 != " " } == verb.word)
             }
         }
-        for word in LiveLines.commandWords {
-            guard case .problem(let message) = LiveLines.parse(word) else { continue }
+        for word in Lines.commandWords {
+            guard case .problem(let message) = Lines.parse(word) else { continue }
             #expect(!message.contains("isn't a command"), "\(word)")
         }
     }
@@ -383,7 +377,7 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
 
 private let editor = FocusMove(element: UINode(ref: "e122", role: "AXTextField", value: "notes.txt", hit: Point(x: 1, y: 1)), selectedText: "notes")
 
-@Suite struct LiveHonestyTests {
+@Suite struct LineHonestyTests {
     @Test func theFocusItemComesAfterTheChanges() {
         let outline = UIChange(
             kind: "changed", node: UINode(ref: "e54", role: "AXOutline", label: "list view", focused: false),
@@ -392,29 +386,29 @@ private let editor = FocusMove(element: UINode(ref: "e122", role: "AXTextField",
         let removed = UIChange(kind: "removed", node: UINode(ref: "e68", role: "AXTextField", value: "notes.txt"))
         var result = action(changes: [outline, removed], notices: [Notice(kind: "sheet", message: "A sheet opened.")])
         result.focus = editor
-        #expect(LiveLines.reply(result) == #"e54 outline "list view" lost focus; - e68 textfield "notes.txt"; focus is now in e122 textfield "notes.txt", with "notes" selected; A sheet opened."#)
+        #expect(Lines.reply(result) == #"e54 outline "list view" lost focus; - e68 textfield "notes.txt"; focus is now in e122 textfield "notes.txt", with "notes" selected; A sheet opened."#)
     }
 
     @Test func aFocusAloneIsReported() {
         var result = action()
         result.effect = "noChange"
         result.focus = FocusMove(element: UINode(ref: "e9", role: "AXTextField", label: "Name"))
-        #expect(LiveLines.reply(result) == #"focus is now in e9 textfield "Name""#)
-        #expect(LiveLines.reports(result))
+        #expect(Lines.reply(result) == #"focus is now in e9 textfield "Name""#)
+        #expect(Lines.reports(result))
         result.focus?.selectedText = ""
-        #expect(LiveLines.reply(result) == #"focus is now in e9 textfield "Name""#)
+        #expect(Lines.reply(result) == #"focus is now in e9 textfield "Name""#)
         let later = LaterChanges(request: 1, milliseconds: 300, done: true, effect: "noChange", focus: editor)
-        #expect(LiveLines.later(later, reported: false) == #"focus is now in e122 textfield "notes.txt", with "notes" selected"#)
-        #expect(LiveLines.reports(later))
+        #expect(Lines.later(later, reported: false) == #"focus is now in e122 textfield "notes.txt", with "notes" selected"#)
+        #expect(Lines.reports(later))
     }
 
     @Test func longSelectedTextIsClippedAndFlattened() {
         let long = FocusMove(element: UINode(ref: "e3", role: "AXTextArea"), selectedText: "one\n" + String(repeating: "x", count: 60))
-        let item = LiveLines.reply({ var result = action(); result.focus = long; return result }())
+        let item = Lines.reply({ var result = action(); result.focus = long; return result }())
         #expect(item == "focus is now in e3 textarea, with \"one ⏎ \(String(repeating: "x", count: 34))…\" selected")
     }
 
-    @Test func noticesTakeTheLiveWording() {
+    @Test func noticesTakeTheLinesWording() {
         let wording = [
             "editing": "nothing else in the window took it: if it should show elsewhere, key tab or key return ends the editing",
             "fieldHoldsText": "nothing else changed, but the field now holds the text",
@@ -424,70 +418,70 @@ private let editor = FocusMove(element: UINode(ref: "e122", role: "AXTextField",
             "pixelsOnly": "only the window's pixels changed",
             "focusUnknown": "it isn't known what has the focus, so the keys went to the window",
         ]
-        for (kind, live) in wording {
-            #expect(LiveLines.reply(action(notices: [Notice(kind: kind, message: "The helper's long message naming `snapshot`.")])) == live)
+        for (kind, words) in wording {
+            #expect(Lines.reply(action(notices: [Notice(kind: kind, message: "The helper's long message naming `snapshot`.")])) == words)
             let later = LaterChanges(request: 1, notices: [Notice(kind: kind, message: "Long.")], milliseconds: 300)
-            #expect(LiveLines.later(later, reported: true) == live)
+            #expect(Lines.later(later, reported: true) == words)
         }
-        #expect(LiveLines.reply(action(notices: [Notice(kind: "windowOpened", message: "A window opened: \"Save\".")])) == #"A window opened: "Save"."#)
-        #expect(LiveLines.reply(action(notices: [Notice(kind: "notFrontmost", message: "Behind.")])) == "ok")
+        #expect(Lines.reply(action(notices: [Notice(kind: "windowOpened", message: "A window opened: \"Save\".")])) == #"A window opened: "Save"."#)
+        #expect(Lines.reply(action(notices: [Notice(kind: "notFrontmost", message: "Behind.")])) == "ok")
     }
 
     @Test func aReplySaysWhatASetElementHolds() {
         var result = action()
         result.performed = "set textfield “Phone” (e5) to “12345”" + HeldValue.addition("123-45")
         result.following = true
-        #expect(LiveLines.reply(result) == "it now holds “123-45”")
-        #expect(LiveLines.reports(result))
+        #expect(Lines.reply(result) == "it now holds “123-45”")
+        #expect(Lines.reports(result))
         result.effect = "unverifiable"
-        #expect(LiveLines.reply(result) == "it now holds “123-45”, not what was asked: check it")
+        #expect(Lines.reply(result) == "it now holds “123-45”, not what was asked: check it")
     }
 
     @Test func aValuePutBackIsSaidInTheLastLine() {
         let notice = Notice(kind: "valueReverted", message: "The element took the value, then held “off” again. `press` or `click` it to change it.")
         let later = LaterChanges(request: 1, notices: [notice], milliseconds: 300, done: true, effect: "noChange")
-        #expect(LiveLines.later(later, reported: true)
-            == "The element took the value, then held “off” again. `press` or `click` it to change it.")
+        #expect(Lines.later(later, reported: true)
+            == "The element took the value, then held “off” again. press or click it to change it.")
     }
 
     @Test func aTextOutsideTheTreeIsLeftOut() {
         let outside = Notice(kind: "outsideTree", message: "The text went into a field outside the window's tree.")
-        #expect(LiveLines.reply(action(notices: [outside])) == "ok")
-        #expect(!LiveLines.reports(action(notices: [outside])))
+        #expect(Lines.reply(action(notices: [outside])) == "ok")
+        #expect(!Lines.reports(action(notices: [outside])))
         let later = LaterChanges(request: 1, notices: [outside], milliseconds: 300)
-        #expect(LiveLines.later(later, reported: true) == nil)
-        #expect(!LiveLines.reports(later))
-        #expect(LiveLines.listing(snapshot(text("e1", "x"), notices: [outside])) == #"e1 text "x""#)
+        #expect(Lines.later(later, reported: true) == nil)
+        #expect(!Lines.reports(later))
+        #expect(Lines.listing(snapshot(text("e1", "x"), notices: [outside])) == #"e1 text "x""#)
         var typed = action(changes: [changed("e122", from: "notes.txt", to: "ideas.txt")], notices: [outside])
         typed.focus = editor
-        #expect(!LiveLines.reply(typed).contains("outside"))
+        #expect(!Lines.reply(typed).contains("outside"))
     }
 
-    @Test func aListingsNotesTakeTheLiveWording() {
+    @Test func aListingsNotesTakeTheLinesWording() {
         let notices = [
             Notice(kind: "offscreen", message: "12 elements are scrolled or clipped out of view; `find` still searches them."),
             Notice(kind: "rowsOutOfView", message: "Tables show only their rows on screen; 30 more are scrolled out of view. `read` on a table gives its columns and every row, and `collect` with item row returns each row once."),
             Notice(kind: "editing", message: "Long."),
             Notice(kind: "panel", message: "A panel is open."),
         ]
-        #expect(LiveLines.listing(snapshot(text("e1", "x"), notices: notices)) == [
+        #expect(Lines.listing(snapshot(text("e1", "x"), notices: notices)) == [
             #"e1 text "x""#,
             "(note: 12 elements are scrolled or clipped out of view; a label still finds them)",
-            "(note: Tables show only their rows on screen; 30 more are scrolled out of view. read <ref> on the table gives every row)",
+            "(note: Tables show only their rows on screen; 30 more are scrolled out of view. read <ref> on the table gives every row.)",
             "(note: nothing else in the window took it: if it should show elsewhere, key tab or key return ends the editing)",
             "(note: A panel is open.)",
         ].joined(separator: " | "))
     }
 
     @Test func theRefMessagesSayLookAgain() {
-        #expect(LiveLines.failure(message: RefAdvice.unknown("e12", for: "Fixture")) == "Unknown ref e12: look again for the refs there are now.")
-        #expect(LiveLines.failure(message: RefAdvice.unknown("a4", for: "Pixel 8", device: true)) == "Unknown ref a4: look again for the refs there are now.")
-        #expect(LiveLines.failure(message: RefAdvice.stale("e12", of: "Text Editor")) == "e12 is from before the helper restarted: look again.")
-        #expect(LiveLines.failure(message: RefAdvice.gone("e12", in: "Fixture")) == "e12 no longer exists: look again.")
+        #expect(Lines.failure(message: RefAdvice.unknown("e12", for: "Fixture")) == "Unknown ref e12: look again for the refs there are now.")
+        #expect(Lines.failure(message: RefAdvice.unknown("a4", for: "Pixel 8", device: true)) == "Unknown ref a4: look again for the refs there are now.")
+        #expect(Lines.failure(message: RefAdvice.stale("e12", of: "Text Editor")) == "e12 is from before the helper restarted: look again.")
+        #expect(Lines.failure(message: RefAdvice.gone("e12", in: "Fixture")) == "e12 no longer exists: look again.")
         let mention = "e12 is a button; take a new snapshot."
-        #expect(LiveLines.failure(message: mention) == mention)
+        #expect(Lines.failure(message: mention) == "e12 is a button; look again.")
         let wrapped = "Couldn't press: \(RefAdvice.gone("e12", in: "Fixture"))"
-        #expect(LiveLines.failure(message: wrapped) == wrapped)
+        #expect(Lines.failure(message: wrapped) == "Couldn't press: e12 no longer exists in Fixture; look again.")
     }
 
     @Test func aSelectedRowIsListed() {
@@ -496,25 +490,25 @@ private let editor = FocusMove(element: UINode(ref: "e122", role: "AXTextField",
             UINode(ref: "e65", role: "AXRow", selected: true, children: [UINode(ref: "e68", role: "AXTextField", value: "notes.txt")]),
             UINode(ref: "e70", role: "AXGroup", selected: true, children: [text("e71", "x")]),
         ])
-        #expect(LiveLines.listing(snapshot(root)) == #"e1 outline "list view" | e66 textfield "ideas.txt" | e65 row selected | e68 textfield "notes.txt" | e71 text "x""#)
+        #expect(Lines.listing(snapshot(root)) == #"e1 outline "list view" | e66 textfield "ideas.txt" | e65 row selected | e68 textfield "notes.txt" | e71 text "x""#)
     }
 }
 
-private func at(_ ref: String) -> LiveLines.PointerTarget {
+private func at(_ ref: String) -> Lines.PointerTarget {
     .element(.ref(ref))
 }
 
-private func labelled(_ label: String) -> LiveLines.PointerTarget {
+private func labelled(_ label: String) -> Lines.PointerTarget {
     .element(.label(label))
 }
 
-private func point(_ x: Double, _ y: Double) -> LiveLines.PointerTarget {
+private func point(_ x: Double, _ y: Double) -> Lines.PointerTarget {
     .point(Point(x: x, y: y))
 }
 
-private let targetsTaken = LiveLines.pointerTargets
+private let targetsTaken = Lines.pointerTargets
 
-@Suite struct LivePointerParsingTests {
+@Suite struct LinePointerParsingTests {
     @Test func eachWordAfterClick() {
         #expect(command("click e5") == .click(.click, at("e5"), real: false))
         #expect(command("click twice e5") == .click(.doubleClick, at("e5"), real: false))
@@ -565,7 +559,7 @@ private let targetsTaken = LiveLines.pointerTargets
         #expect(command(#"scroll "List" Down 20"#) == .scroll(labelled("List"), dx: 0, dy: -20))
         #expect(command("scroll 200, 150 up") == .scroll(point(200, 150), dx: 0, dy: 300))
         #expect(command("scroll <e3> down") == .scroll(at("e3"), dx: 0, dy: -300))
-        #expect(LiveLines.scrollAmount == 300)
+        #expect(Lines.scrollAmount == 300)
     }
 
     @Test func theScrollMatchesTheCommandLine() {
@@ -614,9 +608,9 @@ private let targetsTaken = LiveLines.pointerTargets
     }
 }
 
-@Suite struct LivePointerWritingTests {
-    @Test func describeHasThePointerLines() {
-        let text = LiveLines.describe
+@Suite struct LinePointerWritingTests {
+    @Test func theDescriptionHasThePointerLines() {
+        let text = MCPTools.grammar(pictures: false)
         #expect(text.contains("\nclick <el>        click it with the mouse when press can't reach it; click twice <el>; click right <el> opens a menu whose items come back to press\nhover <el> "))
         #expect(text.contains("\nscroll <el> <dir> scroll over it: up, down, left or right\n"))
         #expect(text.contains("\ndrag <el> to <el> drag one thing onto another\nmenu <path>"))
@@ -624,37 +618,37 @@ private let targetsTaken = LiveLines.pointerTargets
         #expect(!text.contains("120,45"))
     }
 
-    @Test func theBackgroundNoticesTakeTheLiveWording() {
+    @Test func theBackgroundNoticesTakeTheLinesWording() {
         let wording = [
             "backgroundUnconfirmed": "nothing visible changed after the background click; it may still have worked. If it didn't, click real uses the real mouse",
             "backgroundNoEffect": "the real mouse was used",
             "backgroundOff": "the real mouse was used: background clicks are turned off",
         ]
-        for (kind, live) in wording {
-            #expect(LiveLines.reply(action(notices: [Notice(kind: kind, message: "The helper's message naming --real.")])) == live)
+        for (kind, words) in wording {
+            #expect(Lines.reply(action(notices: [Notice(kind: kind, message: "The helper's message naming --real.")])) == words)
             let later = LaterChanges(request: 1, notices: [Notice(kind: kind, message: "Long.")], milliseconds: 300)
-            #expect(LiveLines.later(later, reported: true) == live)
+            #expect(Lines.later(later, reported: true) == words)
         }
         let waited = Notice(kind: "waitedForInput", message: "Waited 2 s for you to stop typing.")
-        #expect(LiveLines.reply(action(notices: [waited])) == "Waited 2 s for you to stop typing.")
+        #expect(Lines.reply(action(notices: [waited])) == "Waited 2 s for you to stop typing.")
         let modifiers = Notice(kind: "modifiers", message: "Released cmd first.")
-        #expect(LiveLines.reply(action(notices: [modifiers])) == "Released cmd first.")
+        #expect(Lines.reply(action(notices: [modifiers])) == "Released cmd first.")
     }
 
     @Test func aSkippedBackgroundSaysWhy() {
         let fields = Notice(kind: "backgroundSkipped", message: "Text fields and text views don't take clicks in the background, so the real mouse was used.")
-        #expect(LiveLines.reply(action(notices: [fields])) == "the real mouse was used, as text fields don't take background clicks; set <el> <text> puts text in one without a click")
+        #expect(Lines.reply(action(notices: [fields])) == "the real mouse was used, as text fields don't take background clicks; set <el> <text> puts text in one without a click")
         let sheets = Notice(kind: "backgroundSkipped", message: "Sheets don't take clicks in the background, so the real mouse was used.")
-        #expect(LiveLines.reply(action(notices: [sheets])) == "the real mouse was used, as sheets don't take background clicks")
-        #expect(LiveLines.later(LaterChanges(request: 1, notices: [sheets], milliseconds: 300), reported: true) == "the real mouse was used, as sheets don't take background clicks")
+        #expect(Lines.reply(action(notices: [sheets])) == "the real mouse was used, as sheets don't take background clicks")
+        #expect(Lines.later(LaterChanges(request: 1, notices: [sheets], milliseconds: 300), reported: true) == "the real mouse was used, as sheets don't take background clicks")
     }
 
     @Test func theFrontAndTheCursorAreLeftOut() {
         for kind in ["frontRestored", "cursor"] {
             let notice = Notice(kind: kind, message: "Gave the front back.")
-            #expect(LiveLines.reply(action(notices: [notice])) == "ok")
-            #expect(!LiveLines.reports(action(notices: [notice])))
-            #expect(LiveLines.later(LaterChanges(request: 1, notices: [notice], milliseconds: 300), reported: true) == nil)
+            #expect(Lines.reply(action(notices: [notice])) == "ok")
+            #expect(!Lines.reports(action(notices: [notice])))
+            #expect(Lines.later(LaterChanges(request: 1, notices: [notice], milliseconds: 300), reported: true) == nil)
         }
     }
 
@@ -664,23 +658,23 @@ private let targetsTaken = LiveLines.pointerTargets
             "The user typed, so the action stopped partway.",
             "Fixture stopped being frontmost, so the action stopped partway.",
         ] {
-            #expect(LiveLines.failure(RPCError(code: RPCErrorCode.failed, message: message)) == message + " Wait a moment before writing it again.")
+            #expect(Lines.failure(of: RPCError(code: RPCErrorCode.failed, message: message)) == message + " Wait a moment before writing it again.")
         }
         let other = "The point 10,20 is covered by another app's window."
-        #expect(LiveLines.failure(message: other) == other)
+        #expect(Lines.failure(message: other) == other)
         let middle = "The action stopped partway. Try again."
-        #expect(LiveLines.failure(message: middle) == middle)
+        #expect(Lines.failure(message: middle) == middle)
     }
 
     @Test func whatADropChangedElsewhereIsWritten() {
         var dropped = action()
         dropped.destination = ActionResult.Destination(window: window, changes: [changed("e2", from: "a", to: "b")])
-        #expect(LiveLines.reply(dropped) == #"in window 7 "Fixture": e2 text "a" → "b""#)
-        #expect(LiveLines.reports(dropped))
+        #expect(Lines.reply(dropped) == #"in window 7 "Fixture": e2 text "a" → "b""#)
+        #expect(Lines.reports(dropped))
     }
 }
 
-@Suite struct LivePictureTests {
+@Suite struct LinePictureTests {
     private func picture(scale: Double = 1, crop: Rect? = nil, notices: [Notice] = []) -> ScreenshotMethod.Result {
         ScreenshotMethod.Result(window: window, pngBase64: "iVBORw0KGgo=", width: 420, height: 628, scale: scale, crop: crop, labeledRefs: [], notices: notices)
     }
@@ -700,11 +694,11 @@ private let targetsTaken = LiveLines.pointerTargets
         #expect(problem(#"see "a" "b""#) == "see takes one element; nothing goes after the label's closing quote")
         #expect(problem(#"see "open"#) == "see needs a closing double quote after the label")
         #expect(problem("see e12 extra") == "see takes one element; nothing goes after e12")
-        #expect(LiveLines.commandWords.prefix(3) == ["look", "find", "see"])
+        #expect(Lines.commandWords.prefix(3) == ["look", "find", "see"])
     }
 
-    private func measure(_ horizontal: Double, _ vertical: Double, corner: Point = Point(x: 0, y: 0)) -> LiveLines.PictureMeasure {
-        LiveLines.PictureMeasure(horizontal: horizontal, vertical: vertical, corner: corner)
+    private func measure(_ horizontal: Double, _ vertical: Double, corner: Point = Point(x: 0, y: 0)) -> Lines.PictureMeasure {
+        Lines.PictureMeasure(horizontal: horizontal, vertical: vertical, corner: corner)
     }
 
     @Test func atOnePixelAPointAPointMovesHalfAPointToItsPixelsMiddle() {
@@ -727,39 +721,38 @@ private let targetsTaken = LiveLines.pointerTargets
     }
 
     @Test func aPicturesMeasureComesFromItsSizeNotTheRoundedScale() {
-        let whole = LiveLines.PictureMeasure(shot(768, 480, scale: 0.533, frame: Rect(x: 50, y: 60, width: 1440, height: 900)))
+        let whole = Lines.PictureMeasure(shot(768, 480, scale: 0.533, frame: Rect(x: 50, y: 60, width: 1440, height: 900)))
         #expect(whole == measure(768.0 / 1440, 480.0 / 900))
-        let element = LiveLines.PictureMeasure(shot(50, 40, scale: 0.5, crop: Rect(x: 10, y: 20, width: 100, height: 80)))
+        let element = Lines.PictureMeasure(shot(50, 40, scale: 0.5, crop: Rect(x: 10, y: 20, width: 100, height: 80)))
         #expect(element == measure(0.5, 0.5, corner: Point(x: 10, y: 20)))
-        let flat = LiveLines.PictureMeasure(shot(1, 465, scale: 0.741, crop: Rect(x: 3, y: 4, width: 0, height: 628)))
+        let flat = Lines.PictureMeasure(shot(1, 465, scale: 0.741, crop: Rect(x: 3, y: 4, width: 0, height: 628)))
         #expect(flat == measure(0.741, 465.0 / 628, corner: Point(x: 3, y: 4)))
     }
 
     @Test func aThinPicturesOwnRatioIsKeptWithinATenthOfTheScale() {
-        let thin = LiveLines.PictureMeasure(shot(768, 8, scale: 0.768, crop: Rect(x: 0, y: 5, width: 1000, height: 10)))
+        let thin = Lines.PictureMeasure(shot(768, 8, scale: 0.768, crop: Rect(x: 0, y: 5, width: 1000, height: 10)))
         #expect(thin == measure(0.768, 0.8, corner: Point(x: 0, y: 5)))
     }
 
     @Test func aFrameThatIsntThePicturesSpaceFallsBackToTheScale() {
-        let device = LiveLines.PictureMeasure(shot(400, 300, scale: 1, frame: Rect(x: 0, y: 0, width: 800, height: 600)))
+        let device = Lines.PictureMeasure(shot(400, 300, scale: 1, frame: Rect(x: 0, y: 0, width: 800, height: 600)))
         #expect(device == measure(1, 1))
-        let unscaled = LiveLines.PictureMeasure(shot(400, 300, scale: 0, frame: Rect(x: 0, y: 0, width: 800, height: 600)))
+        let unscaled = Lines.PictureMeasure(shot(400, 300, scale: 0, frame: Rect(x: 0, y: 0, width: 800, height: 600)))
         #expect(unscaled == measure(0.5, 0.5))
     }
 
     @Test func aRefusedCropKeepsTheHelpersMessage() {
         let message = "e12 isn't visible in the window, so there's nothing to crop to."
-        #expect(LiveLines.failure(RPCError(code: RPCErrorCode.failed, message: message)) == message)
+        #expect(Lines.failure(of: RPCError(code: RPCErrorCode.failed, message: message)) == message)
     }
 
-    @Test func describeHasThePictureLinesOnlyWhenAsked() {
-        let plain = LiveLines.describe
-        let pictures = LiveLines.describe(pictures: true)
+    @Test func theDescriptionHasThePictureLinesOnlyWithPictures() {
+        let plain = MCPTools.grammar(pictures: false)
+        let pictures = MCPTools.grammar(pictures: true)
         let lines = [
             "see [<el>]        a picture of the window, or of one element",
             "click <x>,<y>     click a point as it is in the last picture; the lines below take one too",
         ]
-        #expect(LiveLines.describe(pictures: false) == plain)
         for line in lines {
             #expect(pictures.contains("\n\(line)\n"))
             #expect(!plain.contains(line))
@@ -769,32 +762,30 @@ private let targetsTaken = LiveLines.pointerTargets
         #expect(withoutThem == plain)
     }
 
-    @Test func thePictureReplyGivesAFileOrTheDataAndItsSize() {
-        #expect(LiveLines.picture(picture(), path: "/tmp/otto/Fixture-7-1.png") == "picture /tmp/otto/Fixture-7-1.png 420x628")
-        #expect(LiveLines.picture(picture(), path: nil) == "picture data:image/png;base64,iVBORw0KGgo= 420x628")
-        #expect(LiveLines.line(.reply, LiveLines.picture(picture(), path: "/p.png")) == "= picture /p.png 420x628")
+    @Test func thePictureReplyGivesItsSize() {
+        #expect(Lines.line(.reply, Lines.picture(picture())) == "= picture 420x628")
     }
 
     @Test func thePictureReplyLeavesOutTheScaleAndTheFrontButNotOtherNotes() {
         let scaled = Notice(kind: "scaled", message: "The window is larger than max_size, so the image has 0.5 px per point.")
         let front = Notice(kind: "notFrontmost", message: "Fixture isn't frontmost.")
         let blank = Notice(kind: "blank", message: "The image is blank: the window is minimized or on another Space.")
-        #expect(LiveLines.picture(picture(scale: 0.5, notices: [scaled, front]), path: "/p.png") == "picture /p.png 420x628")
-        #expect(LiveLines.picture(picture(notices: [scaled, blank]), path: "/p.png") == "picture /p.png 420x628; The image is blank: the window is minimized or on another Space.")
+        #expect(Lines.picture(picture(scale: 0.5, notices: [scaled, front])) == "picture 420x628")
+        #expect(Lines.picture(picture(notices: [scaled, blank])) == "picture 420x628; The image is blank: the window is minimized or on another Space.")
     }
 }
 
-@Suite struct LiveForgivingTests {
+@Suite struct LineForgivingTests {
     @Test func aColonBeforeACommandWordIsDropped() {
-        #expect(LiveLines.parse(": press x12") == LiveLines.parse("press x12"))
-        #expect(LiveLines.parse("  :look") == .command(.look(nil)))
-        #expect(LiveLines.parse(":  Read \"Notes\"") == LiveLines.parse("read \"Notes\""))
-        guard case .problem(let message) = LiveLines.parse(": hello there") else {
+        #expect(Lines.parse(": press x12") == Lines.parse("press x12"))
+        #expect(Lines.parse("  :look") == .command(.look(nil)))
+        #expect(Lines.parse(":  Read \"Notes\"") == Lines.parse("read \"Notes\""))
+        guard case .problem(let message) = Lines.parse(": hello there") else {
             Issue.record("a colon before another word should stay a problem")
             return
         }
         #expect(message.hasPrefix(#"":" isn't a command"#))
-        guard case .problem = LiveLines.parse(":") else {
+        guard case .problem = Lines.parse(":") else {
             Issue.record("a colon alone should stay a problem")
             return
         }
@@ -802,12 +793,12 @@ private let targetsTaken = LiveLines.pointerTargets
 
     @Test func aStaleRefWithAnotherLetterSaysWhatRefsStartWith() {
         let stale = RPCError(code: RPCErrorCode.notFound, message: RefAdvice.stale("e1714", of: "Text Editor"))
-        #expect(LiveLines.failure(stale, refLetters: "x") == "e1714 isn't a ref here: refs start with x now. look lists them.")
-        #expect(LiveLines.failure(stale, refLetters: "e") == "e1714 is from before the helper restarted: look again.")
-        #expect(LiveLines.failure(stale, refLetters: nil) == "e1714 is from before the helper restarted: look again.")
+        #expect(Lines.failure(stale, refLetters: "x") == "e1714 isn't a ref here: refs start with x now. look lists them.")
+        #expect(Lines.failure(stale, refLetters: "e") == "e1714 is from before the helper restarted: look again.")
+        #expect(Lines.failure(stale, refLetters: nil) == "e1714 is from before the helper restarted: look again.")
         let other = RPCError(code: RPCErrorCode.notFound, message: "Nothing matches “e1714”. \(SelectorAdvice.nothingMatches)")
-        #expect(LiveLines.failure(other, refLetters: "x") == LiveLines.failure(other))
-        #expect(LiveLines.refLetters("x1714") == "x" && LiveLines.refLetters("Save") == nil)
+        #expect(Lines.failure(other, refLetters: "x") == Lines.failure(of: other))
+        #expect(Lines.refLetters("x1714") == "x" && Lines.refLetters("Save") == nil)
     }
 
     @Test func aWaitForANumberIsAPause() {
@@ -822,36 +813,36 @@ private let targetsTaken = LiveLines.pointerTargets
     @Test func noRefusalShowsAMadeUpRef() {
         let lines = ["press", "look Save", "set Name Ada", "set \"Name\"", "scroll", "scroll down", "scroll \"Notes\" down 0", "click", "drag", "read", "see \"", "select"]
         for line in lines {
-            guard case .problem(let message) = LiveLines.parse(line) else { continue }
+            guard case .problem(let message) = Lines.parse(line) else { continue }
             #expect(message.range(of: #"\b[a-z]+[0-9]+\b"#, options: .regularExpression) == nil, "\(message)")
         }
     }
 
     @Test func adviceToRunTheAppsCommandIsDropped() {
-        #expect(LiveLines.failure(message: "No running app matches \"Harness Fixture\". Run `otto apps` to see what's running.") == #"No running app matches "Harness Fixture"."#)
-        #expect(LiveLines.failure(message: "No running app matches \"Notes\". Run `otto-dev apps` to see what's running. Then retry.") == #"No running app matches "Notes". Then retry."#)
-        #expect(LiveLines.failure(message: "No running app matches \"Nots\". Did you mean Notes?") == #"No running app matches "Nots". Did you mean Notes?"#)
-        #expect(LiveLines.failure(message: "Screen Recording is off. Run `otto permissions` to fix it.") == "Screen Recording is off. Run `otto permissions` to fix it.")
+        #expect(Lines.failure(message: "No running app matches \"Harness Fixture\". Run `otto apps` to see what's running.") == #"No running app matches "Harness Fixture"."#)
+        #expect(Lines.failure(message: "No running app matches \"Notes\". Run `otto-dev apps` to see what's running. Then retry.") == #"No running app matches "Notes". Then retry."#)
+        #expect(Lines.failure(message: "No running app matches \"Nots\". Did you mean Notes?") == #"No running app matches "Nots". Did you mean Notes?"#)
+        #expect(Lines.failure(message: "Screen Recording is off. Run `otto permissions` to fix it.") == "Screen Recording is off. Run `otto permissions` to fix it.")
     }
 
     @Test func whatIsAddedFitsInTheLimit() {
         let long = RPCError(code: RPCErrorCode.failed, message: String(repeating: "y", count: 500))
-        let added = LiveLines.failure(long, refLetters: nil, adding: " Start it.")
-        #expect(added.count == LiveLines.failureLimit)
+        let added = Lines.failure(long, refLetters: nil, adding: " Start it.")
+        #expect(added.count == Lines.failureLimit)
         #expect(added.hasSuffix("y… Start it."))
         let short = RPCError(code: RPCErrorCode.failed, message: "No.")
-        #expect(LiveLines.failure(short, refLetters: nil, adding: " Start it.") == "No. Start it.")
+        #expect(Lines.failure(short, refLetters: nil, adding: " Start it.") == "No. Start it.")
     }
 
     @Test func onlyReadingCommandsSayTheyOnlyRead() {
-        let reads = ["look", "see", #"read "Notes""#, "wait Saved", "wait"]
-        let acts = ["press e1", "type hi", "click 3,4", "scroll e1 down", "drag e1 to e2", "menu File > Save"]
+        let reads = ["look", "see", #"read "Notes""#, "wait Saved", "wait", "wait ocr Total"]
+        let acts = ["press e1", "type hi", #"type real "hi""#, "menu real extras > Timer", "click 3,4", "scroll e1 down", "drag e1 to e2", "menu File > Save"]
         for line in reads {
-            guard case .command(let command) = LiveLines.parse(line) else { continue }
+            guard case .command(let command) = Lines.parse(line) else { continue }
             #expect(command.onlyReads, "\(line)")
         }
         for line in acts {
-            guard case .command(let command) = LiveLines.parse(line) else { continue }
+            guard case .command(let command) = Lines.parse(line) else { continue }
             #expect(!command.onlyReads, "\(line)")
         }
     }

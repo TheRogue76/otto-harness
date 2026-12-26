@@ -50,13 +50,13 @@ public struct LaunchLine: Equatable, Sendable {
     /// before the request that launches, which isn't safe to send twice.
     func run(app: String, window: String?, on connection: HarnessConnection, sending: () -> Void = {}) throws -> String {
         guard Target.simulatorDevice(in: app) == nil, Target.androidDevice(in: app) == nil else {
-            throw RPCError(code: RPCErrorCode.invalidParams, message: "launch starts an app on this computer; on a device, write device launch <app id>.")
+            throw LineProblem("launch starts an app on this computer; on a device, write device launch <app id>.")
         }
         let isPlain = self == LaunchLine()
         var windows: [WindowInfo]?
         do {
             windows = try connection.call(WindowsMethod.self, .init(app: app)).windows
-        } catch let error as RPCError where newInstance || SlimMCPTools.isNotRunning(error) {}
+        } catch let error as RPCError where newInstance || MCPTools.isNotRunning(error) {}
         if isPlain, windows?.isEmpty == false { return "already running" }
         let opensIn: UInt32? = try open.isEmpty || newInstance ? nil : windows.flatMap { windows in
             try window.map { try UInt32($0) ?? WindowTitles.id(of: $0, in: windows, app: app) }
@@ -74,7 +74,7 @@ public struct LaunchLine: Equatable, Sendable {
     /// window, and unless the line `isPlain` the helper's notes.
     private func reply(_ result: LaunchMethod.Result, hadWindow: Bool, isPlain: Bool) -> String {
         let title = result.windows.first.map { "window \"\($0.title)\"" }
-        let notes = isPlain ? [] : LiveLines.messages(result.notices ?? [])
+        let notes = isPlain ? [] : Lines.messages(result.notices ?? [])
         var parts: [String]
         if !result.alreadyRunning {
             parts = [newInstance ? "launched another copy, pid \(result.app.pid)" : "launched"] + [title].compactMap(\.self)

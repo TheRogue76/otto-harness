@@ -1,16 +1,16 @@
 import Foundation
 import HarnessProtocol
 
-/// The slim MCP profile: `look`, `do` and `see`, run as the lines of one live session, kept for
-/// the app and window of the last call.
-public final class SlimMCPTools {
+/// The MCP server's tools: `look`, `do` and `see`, run as the lines of one session, kept for the
+/// app and window of the last call.
+public final class MCPTools {
     /// Whether `see` is offered and `do`'s description has the lines about pictures.
     let pictures: Bool
     private let link: HelperLink
     private let open: () throws -> HarnessConnection
     private let note: (String) -> Void
-    private var session: SlimSession?
-    private let record = LivePictureRecord()
+    private var session: ToolSession?
+    private let record = PictureRecord()
 
     init(pictures: Bool, link: HelperLink, open: @escaping () throws -> HarnessConnection, note: @escaping (String) -> Void) {
         self.pictures = pictures
@@ -26,25 +26,46 @@ public final class SlimMCPTools {
 
     /// What the server tells a model when it connects.
     static func instructions(pictures: Bool) -> String {
-        let seeing = pictures ? ", see gives a picture of it" : ""
-        return "\(HarnessProduct.displayName) operates the apps on this computer. look lists what is in an app's window, do runs commands on it\(seeing). Start with look."
+        let seeing = pictures ? "do runs commands on it, one per line, and see gives a picture of it" : "and do runs commands on it, one per line"
+        return """
+            \(HarnessProduct.displayName) operates the apps on this computer, and phones and simulators connected to it. \
+            look lists what is in an app's window, \(seeing). Look first, then name an element by its ref from the \
+            listing or by its label in double quotes. Send the lines you have already decided on together, in one do. \
+            A reply that starts with = ran and says what changed; one with ! failed and says why, and the lines after it \
+            were not run; one with ~ is a change that landed after an earlier reply. The line help <command> gives a \
+            command's options. The user can stop you at any time: when a call says so, ask them to resume, which only \
+            they can do.
+            """
     }
 
     /// The tools there are: `look`, `do` and, with `pictures`, `see`.
     static func definitions(pictures: Bool) -> [JSONValue] {
-        let app = property("App name, bundle ID or pid.")
-        let window = property("Window ID or part of its title; defaults to the focused window.")
+        let app = "App name, bundle ID or pid; sim:<device> for an iOS Simulator, android:<device> for Android."
+        let window = property("Window ID or part of its title; by default the focused window.")
         var tools = [
             tool(
-                "look", "List what is in an app's window, each element as: ref role \"label\" state. With no app, list the running apps and their windows.",
-                ["app": app, "window": window, "element": property("Its ref or its label: list only what is inside it.")], required: [], readOnly: true
+                "look", "Look at an app",
+                "List what is in an app's window, each element as: ref role \"label\" state. With no app, list the running apps and how many windows each has.",
+                [
+                    "app": property(app), "window": window,
+                    "find": property("List only the elements whose label or value holds this text, in view or not."),
+                    "inside": property("List only what is inside this element: its ref, or its label."),
+                ], required: [], readOnly: true
             ),
-            tool("do", grammar(pictures: pictures), ["app": app, "window": window, "lines": property("The commands, one per line.")], required: ["app", "lines"]),
+            tool(
+                "do", "Operate an app", grammar(pictures: pictures),
+                [
+                    "app": property(app + " Only clipboard, build, record stop and help work without one."), "window": window,
+                    "lines": property("The commands, one per line."),
+                ], required: ["lines"]
+            ),
         ]
         if pictures {
             tools.append(tool(
-                "see", "A picture of an app's window, or of one element. A point in a later click, scroll or drag is taken as it is in the last picture.",
-                ["app": app, "window": window, "element": property("Its ref or its label.")], required: ["app"], readOnly: true
+                "see", "Picture an app",
+                "A picture of an app's window, or of one element. A point in a later click, scroll or drag is a pixel of the last picture.",
+                ["app": property(app), "window": window, "on": property("Picture only this element: its ref, or its label.")],
+                required: ["app"], readOnly: true
             ))
         }
         return tools
@@ -54,8 +75,12 @@ public final class SlimMCPTools {
     /// mean.
     static func grammar(pictures: Bool) -> String {
         let intro = "Run commands in an app's window, one per line. Each line gets one line back."
-        return ([intro] + LiveLines.commandLines(pictures: pictures) + [LiveLines.elementSentence, LiveLines.replySentence]).joined(separator: "\n")
+        return ([intro] + Lines.commandLines(pictures: pictures) + [Lines.elementSentence, Lines.replySentence]).joined(separator: "\n")
     }
+
+    /// The most characters a host is sure to read of a tool's description, or of the instructions:
+    /// Claude Code cuts what is longer.
+    static let descriptionLimit = 4_096
 
     /// What a failure for an app that isn't running says after the helper's message.
     static let launchAdvice = " Start it with do and the line launch."
@@ -74,13 +99,13 @@ public final class SlimMCPTools {
 
     /// What `line` launches; nil when it isn't a `launch` line.
     static func launch(_ line: String) -> LaunchLine? {
-        guard case .command(.launch(let launch)) = LiveLines.parse(line) else { return nil }
+        guard case .command(.launch(let launch)) = Lines.parse(line) else { return nil }
         return launch
     }
 
     /// An answer's `pieces` with every `~` line before its first reply saying it landed after the
     /// last answer: an action of this call has its reply before its `~` lines.
-    static func markingLater(_ pieces: [SlimPiece]) -> [SlimPiece] {
+    static func markingLater(_ pieces: [AnswerPiece]) -> [AnswerPiece] {
         let first = pieces.firstIndex { piece in
             switch piece {
             case .picture: true
@@ -97,14 +122,18 @@ public final class SlimMCPTools {
         .object(["type": .string("string"), "description": .string(description)])
     }
 
-    private static func tool(_ name: String, _ description: String, _ properties: [String: JSONValue], required: [String], readOnly: Bool = false) -> JSONValue {
+    /// A tool as `tools/list` gives it, marked to be loaded from the start by the hosts that would
+    /// otherwise have a model search for it.
+    private static func tool(
+        _ name: String, _ title: String, _ description: String, _ properties: [String: JSONValue], required: [String], readOnly: Bool = false
+    ) -> JSONValue {
         .object([
-            "name": .string(name),
-            "description": .string(description),
+            "name": .string(name), "title": .string(title), "description": .string(description),
             "inputSchema": .object([
                 "type": .string("object"), "properties": .object(properties), "required": .array(required.map(JSONValue.string)),
             ]),
-            "annotations": .object(["readOnlyHint": .bool(readOnly)]),
+            "annotations": .object(["readOnlyHint": .bool(readOnly), "openWorldHint": .bool(false)]),
+            "_meta": .object(["anthropic/alwaysLoad": .bool(true)]),
         ])
     }
 
@@ -117,58 +146,87 @@ public final class SlimMCPTools {
     func call(_ tool: String, _ arguments: MCPArguments) -> JSONValue {
         do {
             let (pieces, failed) = try answer(tool, arguments)
-            return MCPServer.toolResult(Self.content(pieces), isError: failed)
+            return Self.result(Self.content(pieces), isError: failed)
         } catch {
-            let message = (error as? RPCError)?.message ?? String(describing: error)
-            return MCPServer.toolResult([MCPTools.text(message)], isError: true)
+            return Self.result([Self.text(Lines.line(.failure, Lines.failure(of: error)))], isError: true)
         }
     }
 
-    private func answer(_ tool: String, _ arguments: MCPArguments) throws -> (pieces: [SlimPiece], failed: Bool) {
-        let window = arguments.string("window") ?? arguments.int("window").map(String.init)
+    /// A tool call's result: its content, and whether the call failed.
+    private static func result(_ content: [JSONValue], isError: Bool) -> JSONValue {
+        .object(["content": .array(content), "isError": .bool(isError)])
+    }
+
+    private static func text(_ string: String) -> JSONValue {
+        .object(["type": .string("text"), "text": .string(string)])
+    }
+
+    private func answer(_ tool: String, _ arguments: MCPArguments) throws -> (pieces: [AnswerPiece], failed: Bool) {
+        let window = arguments.text("window")
         switch tool {
-        case "look":
-            guard let app = arguments.string("app") else { return ([.line(try appsAndWindows())], false) }
-            guard let element = arguments.string("element") else {
-                var (pieces, failed) = try run(["look"], app: app, window: window)
-                if !failed, let listed = session?.listedWindow, let others = try? otherWindows(of: app, besides: listed.id) {
-                    pieces.append(.line(others))
-                }
-                return (pieces, failed)
-            }
-            return try run(["look " + Self.elementWord(element)], app: app, window: window)
+        case "look": return try look(arguments, window: window)
         case "do":
-            let app = try arguments.requiredString("app")
-            let lines = try arguments.requiredString("lines").split(whereSeparator: \.isNewline).map(String.init)
-                .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-            guard !lines.isEmpty else { throw RPCError(code: RPCErrorCode.invalidParams, message: "Give the commands to run in lines, one per line.") }
+            let lines = (arguments.text("lines") ?? "").split(whereSeparator: \.isNewline).map(String.init)
+                .filter { !$0.allSatisfy(\.isWhitespace) }
+            guard !lines.isEmpty else { throw LineProblem("Give the commands to run in lines, one per line.") }
+            guard let app = arguments.text("app") else { return try runWithoutApp(lines) }
             return try run(lines, app: app, window: window)
         case "see" where pictures:
-            let element = arguments.string("element").map { " " + Self.elementWord($0) } ?? ""
-            return try run(["see" + element], app: try arguments.requiredString("app"), window: window)
+            let element = arguments.text("on").map { " " + Self.elementWord($0) } ?? ""
+            return try run(["see" + element], app: try arguments.required("app"), window: window)
         default:
-            throw RPCError(code: RPCErrorCode.methodNotFound, message: "Unknown tool \(tool); the tools are \(toolNames).")
+            throw LineProblem("There is no tool \(tool); the tools are \(toolNames).")
         }
+    }
+
+    /// Lists the running apps, or a window's elements, those that hold a text or those inside one
+    /// of them; a whole window's listing is followed by the app's other windows.
+    private func look(_ arguments: MCPArguments, window: String?) throws -> (pieces: [AnswerPiece], failed: Bool) {
+        let (find, inside) = (arguments.text("find"), arguments.text("inside"))
+        guard let app = arguments.text("app") else {
+            guard window == nil, find == nil, inside == nil else { throw LineProblem("window, find and inside are of an app's window: give app too.") }
+            return ([.line(try appsAndWindows())], false)
+        }
+        if let find {
+            guard inside == nil else { throw LineProblem("Give find or inside, not both: find searches the whole window.") }
+            return try run(["find " + Self.elementWord(find)], app: app, window: window)
+        }
+        if let inside { return try run(["look " + Self.elementWord(inside)], app: app, window: window) }
+        var (pieces, failed) = try run(["look"], app: app, window: window)
+        if !failed, let listed = session?.listedWindow, let others = try? otherWindows(of: app, besides: listed.id) {
+            pieces.append(.line(others))
+        }
+        return (pieces, failed)
+    }
+
+    /// Runs lines that work in no app's window, on a session for no app; when one of them needs an
+    /// app, none is run.
+    private func runWithoutApp(_ lines: [String]) throws -> (pieces: [AnswerPiece], failed: Bool) {
+        for line in lines {
+            guard case .command(let command) = Lines.parse(line, pictures: pictures), command.needsApp else { continue }
+            throw LineProblem("Give app: \(line.trimmingCharacters(in: .whitespaces)) works in an app's window, and look with no app lists the running apps. Nothing was run.")
+        }
+        return try run(lines, app: "", window: nil)
     }
 
     /// An element as a line names it: one written in a form a listing prints as it is; any other
     /// text as a label in double quotes.
     static func elementWord(_ element: String) -> String {
         if element.hasPrefix("\"") { return element }
-        if let (_, after) = LiveLines.elementPrefix(Substring(element)), after.allSatisfy(\.isWhitespace) { return element }
+        if let (_, after) = Lines.elementPrefix(Substring(element)), after.allSatisfy(\.isWhitespace) { return element }
         return "\"" + element.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
     }
 
     /// Runs `lines` on the session for `app` and `window`, ending any other session and starting
     /// this one first, after the lines that landed since the last answer. A `launch` line runs
     /// outside the session, which can't start in a window of an app that isn't running.
-    private func run(_ lines: [String], app: String, window: String?) throws -> (pieces: [SlimPiece], failed: Bool) {
+    private func run(_ lines: [String], app: String, window: String?) throws -> (pieces: [AnswerPiece], failed: Bool) {
         let (pieces, failed) = try runUnmarked(lines, app: app, window: window)
         return (Self.markingLater(pieces), failed)
     }
 
-    private func runUnmarked(_ lines: [String], app: String, window: String?) throws -> (pieces: [SlimPiece], failed: Bool) {
-        var pieces: [SlimPiece] = []
+    private func runUnmarked(_ lines: [String], app: String, window: String?) throws -> (pieces: [AnswerPiece], failed: Bool) {
+        var pieces: [AnswerPiece] = []
         if let current = session, current.app != app || current.window != window || current.isLost {
             session = nil
             pieces += current.finish()
@@ -186,10 +244,9 @@ public final class SlimMCPTools {
                     pieces += current.finish()
                 }
                 do {
-                    pieces.append(.line(LiveLines.line(.reply, try start(launch, app: app, window: window))))
+                    pieces.append(.line(Lines.line(.reply, try start(launch, app: app, window: window))))
                 } catch {
-                    let message = LiveLines.failure(message: (error as? RPCError)?.message ?? (error as? LineProblem)?.message ?? String(describing: error))
-                    pieces.append(.line(LiveLines.line(.failure, message)))
+                    pieces.append(.line(Lines.line(.failure, Lines.failure(of: error))))
                     return (pieces + Self.notRun(lines.count - index), true)
                 }
                 continue
@@ -218,12 +275,12 @@ public final class SlimMCPTools {
     /// the connection closes while a line that only reads runs, a new session runs the lines again
     /// from it, once; when an action was being sent, the session's failure stands, the lines
     /// behind it are not run, and the session is ended.
-    private func perform(_ lines: [String], app: String, window: String?) throws -> (pieces: [SlimPiece], failed: Bool) {
-        var pieces: [SlimPiece] = []
+    private func perform(_ lines: [String], app: String, window: String?) throws -> (pieces: [AnswerPiece], failed: Bool) {
+        var pieces: [AnswerPiece] = []
         var remaining = lines
         var retried = false
         while true {
-            let current = try session ?? SlimSession(app: app, window: window, pictures: pictures, record: record, open: open, note: note)
+            let current = try session ?? ToolSession(app: app, window: window, pictures: pictures, record: record, open: open, note: note)
             session = current
             let (performed, written) = current.perform(remaining)
             guard let lost = performed.lost else { return (pieces + written, performed.failed) }
@@ -240,13 +297,13 @@ public final class SlimMCPTools {
 
     /// Whether `line` is a command that only reads the window.
     static func onlyReads(_ line: String) -> Bool {
-        guard case .command(let command) = LiveLines.parse(line) else { return false }
+        guard case .command(let command) = Lines.parse(line) else { return false }
         return command.onlyReads
     }
 
     /// `count` lines saying a line wasn't run.
-    static func notRun(_ count: Int) -> [SlimPiece] {
-        Array(repeating: .line(LiveLines.line(.failure, LiveLines.notRun)), count: max(count, 0))
+    static func notRun(_ count: Int) -> [AnswerPiece] {
+        Array(repeating: .line(Lines.line(.failure, Lines.notRun)), count: max(count, 0))
     }
 
     /// The running apps and their windows, one app a line: its name, then its windows' titles;
@@ -294,69 +351,69 @@ public final class SlimMCPTools {
         }
         let more = others.count > otherWindowLimit ? " and \(others.count - otherWindowLimit) more" : ""
         let noun = others.count == 1 ? "other window" : "other windows"
-        return LiveLines.line(.reply, "\(others.count) \(noun): \(titles.joined(separator: ", "))\(more); name one in window to look at it")
+        return Lines.line(.reply, "\(others.count) \(noun): \(titles.joined(separator: ", "))\(more); name one in window to look at it")
     }
 
     /// An answer's content: each run of lines as one text block, and each picture as an image
     /// block after the text that ends with its reply line.
-    static func content(_ pieces: [SlimPiece]) -> [JSONValue] {
+    static func content(_ pieces: [AnswerPiece]) -> [JSONValue] {
         var content: [JSONValue] = []
-        var text: [String] = []
+        var lines: [String] = []
         for piece in pieces {
             switch piece {
             case .line(let line):
-                text.append(line)
+                lines.append(line)
             case .picture(let result, let line):
-                content.append(MCPTools.text((text + [line]).joined(separator: "\n")))
+                content.append(text((lines + [line]).joined(separator: "\n")))
                 content.append(.object(["type": .string("image"), "data": .string(result.pngBase64), "mimeType": .string("image/png")]))
-                text = []
+                lines = []
             }
         }
-        if !text.isEmpty { content.append(MCPTools.text(text.joined(separator: "\n"))) }
+        if !lines.isEmpty { content.append(text(lines.joined(separator: "\n"))) }
         return content
     }
 }
 
-/// A piece of a slim answer: a line a session wrote, or a picture with its reply line.
-enum SlimPiece {
+/// A piece of a tool call's answer: a line a session wrote, or a picture with its reply line.
+enum AnswerPiece {
     case line(String)
     case picture(ScreenshotMethod.Result, String)
 }
 
 /// What a session has written and no answer has given yet.
-private final class SlimWritten {
-    var pieces: [SlimPiece] = []
+private final class WrittenPieces {
+    var pieces: [AnswerPiece] = []
 
     /// Gives the pieces written and forgets them.
-    func take() -> [SlimPiece] {
+    func take() -> [AnswerPiece] {
         defer { pieces = [] }
         return pieces
     }
 }
 
-/// One live session of the slim profile, on a connection of its own, for one app and window.
-final class SlimSession {
+/// One session of the server's, on a connection of its own, for one app and window.
+final class ToolSession {
     let app: String
     /// The window as the call named it, nil for the focused one.
     let window: String?
-    private let session: LiveSession
-    private let written = SlimWritten()
+    private let session: LineSession
+    private let written = WrittenPieces()
 
-    /// Opens a connection with `open`, says hello, finds the window and asks for live mode as
-    /// `otto live` does, giving `note` the lines that say where the user answers.
+    /// Opens a connection with `open`, says hello, finds the window and asks for live mode, giving
+    /// `note` the lines that say where the user answers.
     /// `record` holds how pictures lie on their windows, and outlives the session.
-    init(app: String, window: String?, pictures: Bool, record: LivePictureRecord, open: () throws -> HarnessConnection, note: (String) -> Void) throws {
+    init(app: String, window: String?, pictures: Bool, record: PictureRecord, open: () throws -> HarnessConnection, note: (String) -> Void) throws {
         self.app = app
         self.window = window
         let connection = try open()
         let hello = try connection.helloAnnouncingPairing(kind: "mcp", note: note)
         let windowID = try window.map { try WindowTitles.resolve($0, app: app, connection: connection) }
-        try LiveSession.announce(on: connection, name: hello.caller.displayName, liveAllowed: hello.caller.liveAllowed, note: note)
+        try LineSession.announce(on: connection, name: hello.caller.displayName, liveAllowed: hello.caller.liveAllowed, note: note)
         let written = self.written
-        session = LiveSession(
+        session = LineSession(
             connection: connection, target: Target(app: app, window: windowID),
-            pictures: .handed { result, line in written.pieces.append(.picture(result, line)) }, offersPictures: pictures, record: record,
-            adding: { SlimMCPTools.isNotRunning($0) ? SlimMCPTools.launchAdvice : nil }
+            offersPictures: pictures, record: record, adding: { MCPTools.isNotRunning($0) ? MCPTools.launchAdvice : nil },
+            give: { result, line in written.pieces.append(.picture(result, line)) }
         ) { line in
             written.pieces.append(.line(line))
         }
@@ -364,7 +421,7 @@ final class SlimSession {
 
     /// Runs `lines` and gives what the session did with them and everything it wrote, starting
     /// with the lines that came since the last call.
-    func perform(_ lines: [String]) -> (LiveSession.Performed, [SlimPiece]) {
+    func perform(_ lines: [String]) -> (LineSession.Performed, [AnswerPiece]) {
         let performed = session.perform(lines)
         return (performed, written.take())
     }
@@ -377,13 +434,13 @@ final class SlimSession {
 
     /// Takes the lines that came for the running action, finding out whether the connection was
     /// lost while the session was idle, and gives everything not given yet.
-    func catchUp() -> [SlimPiece] {
+    func catchUp() -> [AnswerPiece] {
         session.catchUp()
         return written.take()
     }
 
     /// Takes the last lines of the running action, and gives everything not given yet.
-    func finish() -> [SlimPiece] {
+    func finish() -> [AnswerPiece] {
         session.finish()
         return written.take()
     }

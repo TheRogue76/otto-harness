@@ -1,115 +1,33 @@
 import Foundation
 import HarnessProtocol
 
-/// Where an `otto live` session takes the host's lines from.
-public protocol LiveInput: AnyObject {
-    /// The next line, waiting up to `timeout` for one (nil waits until a line comes or the input
-    /// ends); nil when none came.
-    func nextLine(timeout: TimeInterval?) -> String?
-    /// Whether the input has ended and every line has been taken.
-    var hasEnded: Bool { get }
-    /// Every line already read and not yet taken.
-    func takeReadLines() -> [String]
-}
-
-/// Lines handed over by another thread, such as the one reading standard input.
-public final class LiveInputQueue: LiveInput, @unchecked Sendable {
-    private let condition = NSCondition()
-    private var lines: [String] = []
-    private var ended = false
-
-    public init(_ lines: [String] = [], ended: Bool = false) {
-        self.lines = lines
-        self.ended = ended
-    }
-
-    /// Adds a line read.
-    public func append(_ line: String) {
-        condition.lock()
-        lines.append(line)
-        condition.broadcast()
-        condition.unlock()
-    }
-
-    /// Marks the input as ended: no line comes after those added.
-    public func finish() {
-        condition.lock()
-        ended = true
-        condition.broadcast()
-        condition.unlock()
-    }
-
-    public func nextLine(timeout: TimeInterval?) -> String? {
-        let deadline = timeout.map { Date().addingTimeInterval($0) }
-        condition.lock()
-        defer { condition.unlock() }
-        while lines.isEmpty, !ended {
-            if let deadline {
-                guard condition.wait(until: deadline) else { break }
-            } else {
-                condition.wait()
-            }
-        }
-        return lines.isEmpty ? nil : lines.removeFirst()
-    }
-
-    public var hasEnded: Bool {
-        condition.lock()
-        defer { condition.unlock() }
-        return ended && lines.isEmpty
-    }
-
-    public func takeReadLines() -> [String] {
-        condition.lock()
-        defer { condition.unlock() }
-        let taken = lines
-        lines = []
-        return taken
-    }
-}
-
-/// Where an `otto live` session puts the pictures `see` takes.
-public enum LivePictures {
-    /// Each in a file of its own in this directory, its path in the reply line.
-    case files(in: URL)
-    /// In the reply line, as a data URL.
-    case inline
-    /// Handed to this closure with the reply line, which then leaves out where the picture is; the
-    /// closure writes that line in place of the session.
-    case handed((ScreenshotMethod.Result, String) -> Void)
-}
-
-/// An `otto live` session: runs the commands of lines on one connection, one at a time, and
-/// writes a reply line for each and the lines that follow an action's reply.
-public final class LiveSession {
+/// A session of lines: runs the commands of lines on one connection, one at a time, and writes a
+/// reply line for each and the lines that follow an action's reply.
+final class LineSession {
     /// How long to wait for a running action's last line, for a bare `wait` and at the end.
-    public static let patience: TimeInterval = 10
-
-    /// How long to wait for an input line while an action's wait runs, so its lines keep flowing.
-    static let pollInterval: TimeInterval = 0.01
+    static let patience: TimeInterval = 10
 
     let connection: HarnessConnection
     let target: Target
     private let write: (String) -> Void
-    private let pictureSize: Int
-    private let pictures: LivePictures
+    /// Takes each picture with its reply line, and writes that line in place of the session.
+    private let give: (ScreenshotMethod.Result, String) -> Void
     /// What to add to the failure line for a helper's error; nil adds nothing.
     private let adding: (RPCError) -> String?
     /// The window the last listing showed.
-    public private(set) var listedWindow: WindowInfo?
+    private(set) var listedWindow: WindowInfo?
     /// The letters the refs of the last reply that named one start with.
     private var refLetters: String?
     /// The command being run; nil between lines.
-    private var command: LiveLines.Command?
+    private var command: Lines.Command?
     /// How the pictures given lie on their windows.
-    let record: LivePictureRecord
+    let record: PictureRecord
     /// Whether the caller can be given pictures.
     let offersPictures: Bool
     /// The request id of the live action whose wait may still be running.
     private(set) var running: Int?
     /// Whether a change or a notice has been written for the running action.
     private var reported = false
-    private var lastSucceeded = true
     /// Whether the line being handled has failed.
     private var lineFailed = false
     /// Why the connection was lost, once it has been.
@@ -123,37 +41,36 @@ public final class LiveSession {
     /// How many times running a line fails before its failure says so.
     static let repeatedFailures = 3
 
-    /// The longest edge of a picture from `see` when none is given, in pixels.
-    public static let defaultPictureSize = 768
+    /// The longest edge of a picture from `see`, in pixels.
+    static let pictureSize = 768
 
     /// A session on `connection` for the window `target` names, passing each line it writes to
-    /// `write`. A picture from `see` has a longest edge of at most `pictureSize` pixels and goes
-    /// where `pictures` says; without `offersPictures` there is no `see`. `record` holds how
-    /// pictures lie on their windows, for the points of later lines. A failure the helper gives has what `adding` returns for it after it.
-    public init(
-        connection: HarnessConnection, target: Target, pictureSize: Int = defaultPictureSize,
-        pictures: LivePictures = .files(in: TemporaryScreenshots.directory), offersPictures: Bool = true,
-        record: LivePictureRecord = LivePictureRecord(), adding: @escaping (RPCError) -> String? = { _ in nil },
+    /// `write`, but for the reply line of a picture from `see`, which goes with the picture to
+    /// `give`; without `offersPictures` there is no `see`. `record` holds how pictures lie on their
+    /// windows, for the points of later lines. A failure the helper gives has what `adding` returns
+    /// for it after it.
+    init(
+        connection: HarnessConnection, target: Target, offersPictures: Bool = true, record: PictureRecord = PictureRecord(),
+        adding: @escaping (RPCError) -> String? = { _ in nil }, give: @escaping (ScreenshotMethod.Result, String) -> Void,
         write: @escaping (String) -> Void
     ) {
         self.adding = adding
         self.connection = connection
         self.target = target
-        self.pictureSize = pictureSize
-        self.pictures = pictures
+        self.give = give
         self.offersPictures = offersPictures
         self.record = record
         self.write = write
     }
 
     /// How long `announce` waits for the helper, a little over the two minutes the prompt waits.
-    public static let announceTimeout: TimeInterval = 130
+    static let announceTimeout: TimeInterval = 130
 
     /// Tells the helper a live session starts on `connection`, so the user is asked to allow live
     /// mode now if they haven't; `liveAllowed` is what `hello` said, and when it is false `note`
     /// is given a line saying where the user answers. A helper that doesn't know `live.start` is
     /// let be; a refusal is thrown.
-    public static func announce(
+    static func announce(
         on connection: HarnessConnection, name: String, liveAllowed: Bool?, note: (String) -> Void
     ) throws {
         if liveAllowed == false {
@@ -166,35 +83,19 @@ public final class LiveSession {
         }
     }
 
-    /// Runs the lines of `input` until it ends and the last action's wait has ended, or the
-    /// connection is lost; returns whether the last command run succeeded.
-    public func run(_ input: any LiveInput) -> Bool {
-        while !lost {
-            if running != nil { pollLater() }
-            if lost { break }
-            if let line = input.nextLine(timeout: running == nil ? nil : Self.pollInterval) {
-                step(line, behind: input.takeReadLines)
-            } else if input.hasEnded {
-                settle()
-                break
-            }
-        }
-        return lastSucceeded && !lost
-    }
-
     /// What `perform` did with its lines.
-    public struct Performed {
+    struct Performed {
         /// Whether a line failed or the connection was lost.
-        public var failed: Bool
+        var failed: Bool
         /// Why the connection was lost, with the index of the line being run then; nil when it
         /// wasn't.
-        public var lost: (error: any Error, line: Int)?
+        var lost: (error: any Error, line: Int)?
     }
 
     /// Writes the lines that have come for the running action since the last call, then runs
     /// `lines` in order, a failed one writing `not run` for each line behind it, and returns
     /// without waiting for the last action's wait to end.
-    public func perform(_ lines: [String]) -> Performed {
+    func perform(_ lines: [String]) -> Performed {
         if running != nil { pollLater() }
         if let lostTo { return Performed(failed: true, lost: (lostTo, 0)) }
         for (index, line) in lines.enumerated() {
@@ -206,11 +107,11 @@ public final class LiveSession {
     }
 
     /// Whether the connection to the helper has been lost.
-    public var isLost: Bool { lost }
+    var isLost: Bool { lost }
 
     /// Writes the lines that have come for the running action, and finds out if the helper closed
     /// the connection while the session had nothing running.
-    public func catchUp() {
+    func catchUp() {
         guard !lost else { return }
         do {
             repeat {
@@ -223,7 +124,7 @@ public final class LiveSession {
     }
 
     /// Writes the lines of the running action until its last, giving up after `patience`.
-    public func finish() {
+    func finish() {
         if running != nil { settle() }
     }
 
@@ -234,15 +135,15 @@ public final class LiveSession {
         lineFailed = false
         handle(line)
         guard lineFailed else { return true }
-        for line in behind() where LiveLines.parse(line) != .blank {
-            write(LiveLines.line(.failure, LiveLines.notRun))
+        for line in behind() where Lines.parse(line) != .blank {
+            write(Lines.line(.failure, Lines.notRun))
         }
         return false
     }
 
     private func handle(_ line: String) {
         current = line.trimmingCharacters(in: .whitespacesAndNewlines)
-        switch LiveLines.parse(line, pictures: offersPictures) {
+        switch Lines.parse(line, pictures: offersPictures) {
         case .blank: return
         case .problem(let message): fail(message)
         case .command(let command):
@@ -252,7 +153,7 @@ public final class LiveSession {
         }
     }
 
-    private func execute(_ command: LiveLines.Command) {
+    private func execute(_ command: Lines.Command) {
         switch command {
         case .look(let root):
             var ref: String?
@@ -263,7 +164,7 @@ public final class LiveSession {
             guard let result = send(SnapshotMethod.self, .init(target: target, root: ref, maxNodes: 250, maxDepth: 40)) else { return }
             remember(result.root.ref)
             listedWindow = result.window
-            succeed(LiveLines.listing(result))
+            succeed(Lines.listing(result))
         case .see(let element):
             see(element)
         case .act(let action, let element, let text):
@@ -282,11 +183,12 @@ public final class LiveSession {
             point(.init(target: target, action: .swipe, element: place.selector, dx: dx, dy: dy, duration: 0.3), at: place)
         case .drag(let from, let to, let modifiers, let place):
             drag(from, to: to, modifiers: modifiers, place: place)
-        case .menu(let path, let extras):
-            act(MenuSelectMethod.self, .init(app: target.app, path: path, extras: extras ? true : nil, live: true))
+        case .menu(let path, let extras, let real):
+            act(MenuSelectMethod.self, .init(app: target.app, path: path, extras: extras ? true : nil, real: real ? true : nil, live: true))
         case .menus(let path, let extras): menus(path, extras: extras)
         case .findDrawn(let text): findDrawn(text)
-        case .realKey(let keys): act(ActMethod.self, .init(target: target, element: nil, action: .key, value: keys, real: true, live: true))
+        case .waitForDrawn(let text, let timeout): waitForDrawn(text, timeout: timeout)
+        case .real(let action, let text): act(ActMethod.self, .init(target: target, element: nil, action: action, value: text, real: true, live: true))
         case .find(let wanted): find(wanted)
         case .read(let element, let until, let max):
             read(.init(target: target, element: element.selector), until: until, max: max, named: element.written)
@@ -296,7 +198,7 @@ public final class LiveSession {
             if case .ref = wanted { return expect(wanted, Expectation(gone: gone), timeout: timeout) }
             guard let result = send(WaitMethod.self, .init(target: target, element: wanted.selector, gone: gone, timeout: timeout)) else { return }
             remember(result.node?.ref)
-            let reply = LiveLines.wait(result, for: wanted, gone: gone)
+            let reply = Lines.wait(result, for: wanted, gone: gone)
             if reply.failed {
                 fail(reply.text)
             } else {
@@ -309,14 +211,14 @@ public final class LiveSession {
                 target: target, action: action, x: action == .move ? first : nil, y: action == .move ? second : nil,
                 width: action == .resize ? first : nil, height: action == .resize ? second : nil
             )) else { return }
-            succeed(LiveLines.windowReply(result))
+            succeed(Lines.windowReply(result))
         case .tabs: tabs()
         case .tab(let tab):
             guard let ref = tabRef(tab) else { return }
             press(ref)
         case .closeTab(let tab): closeTab(tab)
         case .reload:
-            act(ActMethod.self, .init(target: target, element: nil, action: .key, value: LiveLines.shortcutKey + "+r", live: true))
+            act(ActMethod.self, .init(target: target, element: nil, action: .key, value: Lines.shortcutKey + "+r", live: true))
         case .launch(let line): launch(line)
         case .quit(let force): quit(force: force)
         case .clipboard: clipboard()
@@ -325,7 +227,7 @@ public final class LiveSession {
         case .buildStatus(let id): buildStatus(id)
         case .recordStart(let path, let seconds): startRecording(path, seconds: seconds)
         case .recordStop(let id): stopRecording(id)
-        case .help(let word): succeed(LiveLines.help(word, pictures: offersPictures))
+        case .help(let word): succeed(Lines.help(word, pictures: offersPictures))
         case .pressKey(let key):
             pressKey(key)
         case .waitUntilSettled:
@@ -335,7 +237,7 @@ public final class LiveSession {
     }
 
     /// Sends a pointer action at `place` that may answer before its wait ends.
-    private func point(_ params: PointerMethod.Params, at place: LiveLines.PointerTarget) {
+    private func point(_ params: PointerMethod.Params, at place: Lines.PointerTarget) {
         guard let (point, target) = aim(place, in: params.target) else { return }
         var params = params
         (params.point, params.target, params.live) = (point, target, true)
@@ -344,7 +246,7 @@ public final class LiveSession {
 
     /// Drags from one place onto another, the second in the window or app `other` names when it
     /// isn't in the session's.
-    private func drag(_ from: LiveLines.PointerTarget, to: LiveLines.PointerTarget, modifiers: [String], place other: String?) {
+    private func drag(_ from: Lines.PointerTarget, to: Lines.PointerTarget, modifiers: [String], place other: String?) {
         var drop: Target?
         if let other {
             guard let found = place(named: other) else { return }
@@ -361,7 +263,7 @@ public final class LiveSession {
     /// the last picture of the window `target` names, or of its app when it names none, and is sent
     /// in that window's points. An element has no point. Nil when no picture is on record, after
     /// refusing the line.
-    private func aim(_ place: LiveLines.PointerTarget, in target: Target) -> (point: Point?, target: Target)? {
+    private func aim(_ place: Lines.PointerTarget, in target: Target) -> (point: Point?, target: Target)? {
         guard let point = place.point else { return (nil, target) }
         guard let taken = record.last(of: target) else {
             let how = offersPictures ? "take one with see, then give the point as it is in the picture" : "find ocr <text> gives points, or name an element"
@@ -375,7 +277,7 @@ public final class LiveSession {
     /// The ref of an element, for the requests that take only a ref: found by reading the element
     /// when it is named another way, once the running action's wait has ended; nil when that
     /// failed, after writing why.
-    func ref(of element: LiveLines.Target) -> String? {
+    func ref(of element: Lines.Target) -> String? {
         if case .ref(let ref) = element { return ref }
         settleRunning()
         guard !lost, let found = send(ReadMethod.self, .init(target: target, element: element.selector, visible: true)) else { return nil }
@@ -383,40 +285,18 @@ public final class LiveSession {
         return found.element.ref
     }
 
-    /// Takes a picture of the window or of one element, puts it where pictures go, and remembers
-    /// how it lies on the window for the points of later lines.
-    private func see(_ element: LiveLines.Target?) {
+    /// Takes a picture of the window or of one element, gives it, and remembers how it lies on the
+    /// window for the points of later lines.
+    private func see(_ element: Lines.Target?) {
         var ref: String?
         if let element {
             guard let found = self.ref(of: element) else { return }
             ref = found
         }
-        let params = ScreenshotMethod.Params(target: target, element: ref, maxSize: pictureSize, labels: false, grid: nil, points: true)
+        let params = ScreenshotMethod.Params(target: target, element: ref, maxSize: Self.pictureSize, labels: false, grid: nil, points: true)
         guard let result = send(ScreenshotMethod.self, params) else { return }
-        switch pictures {
-        case .files(let directory):
-            guard let data = Data(base64Encoded: result.pngBase64) else {
-                fail(LiveLines.failure(message: "The picture's data from the helper isn't valid base64."))
-                return
-            }
-            let path: String
-            do {
-                let file = try TemporaryScreenshots.file(for: result.window, in: directory)
-                try data.write(to: file)
-                path = file.path
-            } catch {
-                fail(LiveLines.failure(message: "Couldn't write the picture: \(error.localizedDescription)"))
-                return
-            }
-            record.keep(.init(result), of: result.window, asked: target.app, isWhole: result.crop == nil)
-            succeed(LiveLines.picture(result, path: path))
-        case .inline:
-            record.keep(.init(result), of: result.window, asked: target.app, isWhole: result.crop == nil)
-            succeed(LiveLines.picture(result, path: nil))
-        case .handed(let give):
-            record.keep(.init(result), of: result.window, asked: target.app, isWhole: result.crop == nil)
-            succeed(LiveLines.picture(result)) { give(result, $0) }
-        }
+        record.keep(.init(result), of: result.window, asked: target.app, isWhole: result.crop == nil)
+        succeed(Lines.picture(result)) { self.give(result, $0) }
     }
 
     /// Presses the element whose label is exactly `key`, or sends `key` when there is none; when
@@ -434,7 +314,7 @@ public final class LiveSession {
             return
         } catch {
             connection.takeQueuedNotifications().forEach(take)
-            fail(LiveLines.keyRefusal(key))
+            fail(Lines.keyRefusal(key))
             return
         }
         if found.matches.isEmpty {
@@ -448,9 +328,9 @@ public final class LiveSession {
     func act<M: RPCMethod>(_ method: M.Type, _ params: M.Params) where M.Result == ActionResult {
         let result = send(method, params)
         running = result?.following == true ? connection.lastRequestID : nil
-        reported = result.map(LiveLines.reports) ?? false
+        reported = result.map(Lines.reports) ?? false
         remember(result?.changes.first?.node.ref ?? result?.focus?.element.ref)
-        if let result { succeed(LiveLines.reply(result)) }
+        if let result { succeed(Lines.reply(result)) }
     }
 
     /// Sends a request and writes the lines that came before its response; nil when it failed,
@@ -485,11 +365,7 @@ public final class LiveSession {
 
     /// Writes the failure for an error of the helper's or of a line.
     func refuse(_ error: any Error) {
-        switch error {
-        case let error as RPCError: fail(LiveLines.failure(error, refLetters: refLetters, adding: adding(error)))
-        case let error as LineProblem: fail(LiveLines.failure(message: error.message))
-        default: fail(LiveLines.failure(message: String(describing: error)))
-        }
+        fail(Lines.failure(of: error, refLetters: refLetters, adding: (error as? RPCError).flatMap(adding)))
     }
 
     /// Writes the running action's lines until its last, before a request that would cut its wait
@@ -526,15 +402,14 @@ public final class LiveSession {
     private func take(_ notification: RPCNotification) {
         guard notification.method == LaterChanges.method, let running,
               let later = try? notification.params?.decode(as: LaterChanges.self), later.request == running else { return }
-        if let text = LiveLines.later(later, reported: reported) { write(LiveLines.line(.later, text)) }
-        if LiveLines.reports(later) { reported = true }
+        if let text = Lines.later(later, reported: reported) { write(Lines.line(.later, text)) }
+        if Lines.reports(later) { reported = true }
         if later.done { self.running = nil }
     }
 
     /// Writes the reply line, or passes it to `writing` to write.
     func succeed(_ text: String, writing: ((String) -> Void)? = nil) {
-        (writing ?? write)(LiveLines.line(.reply, text))
-        lastSucceeded = true
+        (writing ?? write)(Lines.line(.reply, text))
         failing = nil
     }
 
@@ -544,23 +419,21 @@ public final class LiveSession {
         let count = failing?.line == current ? (failing?.count ?? 0) + 1 : 1
         failing = (current, count)
         let note = count >= Self.repeatedFailures ? " This line has failed \(count) times; look, then try another way." : ""
-        write(LiveLines.line(.failure, text + note))
-        lastSucceeded = false
+        write(Lines.line(.failure, text + note))
         lineFailed = true
     }
 
     /// Remembers the letters `ref` starts with, for the failure of a ref with others.
     func remember(_ ref: String?) {
-        if let letters = ref.flatMap(LiveLines.refLetters) { refLetters = letters }
+        if let letters = ref.flatMap(Lines.refLetters) { refLetters = letters }
     }
 
     /// Writes that the connection was lost and, when an action was being sent, that it may or may
     /// not have happened.
     private func lose(_ error: any Error) {
-        let lost = LiveLines.failure(message: "Lost the connection to the helper: \(String(describing: error))")
+        let lost = Lines.failure(message: "Lost the connection to the helper: \(String(describing: error))")
         let unsure = command.map { !$0.onlyReads } == true ? " The line may or may not have run; look before writing it again." : ""
-        write(LiveLines.line(.failure, lost + unsure))
-        lastSucceeded = false
+        write(Lines.line(.failure, lost + unsure))
         lostTo = error
     }
 }

@@ -3,24 +3,24 @@ import Foundation
 import HarnessProtocol
 import Testing
 
-private func command(_ line: String) -> LiveLines.Command? {
-    if case .command(let command) = LiveLines.parse(line) { return command }
+private func command(_ line: String) -> Lines.Command? {
+    if case .command(let command) = Lines.parse(line) { return command }
     return nil
 }
 
 private func problem(_ line: String) -> String? {
-    if case .problem(let message) = LiveLines.parse(line) { return message }
+    if case .problem(let message) = Lines.parse(line) { return message }
     return nil
 }
 
 private typealias Expected = HarnessClient.Expectation
 
-private let save = LiveLines.Target.named(role: "button", label: "Save")
-private let named = LiveLines.Target.identifier("save-button")
+private let save = Lines.Target.named(role: "button", label: "Save")
+private let named = Lines.Target.identifier("save-button")
 
-@Suite struct LiveElementFormTests {
+@Suite struct LineElementFormTests {
     @Test func everyLineThatTakesAnElementTakesEveryForm() {
-        let forms: [(String, LiveLines.Target)] = [
+        let forms: [(String, Lines.Target)] = [
             ("k12", .ref("k12")), (#""Save""#, .label("Save")), (#"button "Save""#, save), ("#save-button", named),
             ("textfield #name", .identifier("name", role: "textfield")), (#"<button "Save">"#, save), ("<#save-button>", named),
             (##"#"my id""##, .identifier("my id")),
@@ -49,9 +49,9 @@ private let named = LiveLines.Target.identifier("save-button")
     @Test func theFormsBecomeSelectors() {
         #expect(save.selector == ElementSelector(text: "Save", role: "button"))
         #expect(named.selector == ElementSelector(identifier: "save-button"))
-        #expect(LiveLines.Target.identifier("name", role: "textfield").selector == ElementSelector(role: "textfield", identifier: "name"))
-        #expect(LiveLines.Target.named(role: "securefield", label: "PIN").selector == ElementSelector(text: "PIN", role: "AXSecureTextField"))
-        #expect(LiveLines.Target.named(role: "screen", label: "Home").selector == ElementSelector(text: "Home"))
+        #expect(Lines.Target.identifier("name", role: "textfield").selector == ElementSelector(role: "textfield", identifier: "name"))
+        #expect(Lines.Target.named(role: "securefield", label: "PIN").selector == ElementSelector(text: "PIN", role: "AXSecureTextField"))
+        #expect(Lines.Target.named(role: "screen", label: "Home").selector == ElementSelector(text: "Home"))
     }
 
     @Test func whatAListingPrintsNamesTheElement() {
@@ -59,7 +59,7 @@ private let named = LiveLines.Target.identifier("save-button")
             UINode(ref: "e1", role: "AXWebArea", label: "To do"), UINode(ref: "e2", role: "AXCheckBox", subrole: "AXSwitch", label: "Wi-Fi"),
             UINode(ref: "e3", role: "AXButton", identifier: "close"), UINode(ref: "e4", role: "AXTextField", identifier: "first name"),
         ] {
-            let printed = String(LiveLines.element(node).dropFirst(node.ref.count + 1))
+            let printed = String(Lines.element(node).dropFirst(node.ref.count + 1))
             guard case .act(.press, let target?, nil)? = command("press \(printed)") else {
                 Issue.record("\(printed) names nothing")
                 continue
@@ -82,7 +82,7 @@ private let named = LiveLines.Target.identifier("save-button")
     }
 }
 
-@Suite struct LiveNewParsingTests {
+@Suite struct LineOptionParsingTests {
     @Test func find() {
         #expect(command("find Keyword 173") == .find(.label("Keyword 173")))
         #expect(command(#"find "Save as""#) == .find(.label("Save as")))
@@ -166,8 +166,8 @@ private let named = LiveLines.Target.identifier("save-button")
         #expect(problem("paste") == "paste needs the text to paste, like paste hello")
         #expect(command("hover 12,40 3") == .hold(.hover, .point(Point(x: 12, y: 40)), seconds: 3))
         #expect(command(#"long-press "Photo" 2s"#) == .hold(.longPress, .element(.label("Photo")), seconds: 2))
-        #expect(problem("hover") == "hover needs a target: \(LiveLines.pointerTargets)")
-        #expect(problem("hover Help") == "hover takes \(LiveLines.pointerTargets)")
+        #expect(problem("hover") == "hover needs a target: \(Lines.pointerTargets)")
+        #expect(problem("hover Help") == "hover takes \(Lines.pointerTargets)")
         #expect(problem("long-press e1 long") == "long-press takes one target, and after it only how many seconds to hold, up to 60")
         #expect(command("swipe 10,20 LEFT 50") == .swipe(.point(Point(x: 10, y: 20)), dx: -50, dy: 0))
         #expect(command("swipe e1 right") == .swipe(.element(.ref("e1")), dx: 300, dy: 0))
@@ -227,7 +227,7 @@ private let named = LiveLines.Target.identifier("save-button")
         let long = String(repeating: "word ", count: 30)
         for label in [#"Say "hi""#, #"a\b"#, "one\ntwo", long, String(repeating: "x", count: 79) + "\nmore"] {
             let node = UINode(ref: "e1", role: "AXButton", label: label)
-            let printed = LiveLines.element(node).dropFirst(3)
+            let printed = Lines.element(node).dropFirst(3)
             guard case .act(_, let target?, _)? = command("press \(printed)"), case .named(role: "button", _) = target else {
                 Issue.record("\(printed) isn't taken")
                 continue
@@ -235,7 +235,7 @@ private let named = LiveLines.Target.identifier("save-button")
             #expect(label.contains(target.selector.text ?? "?"), "\(printed)")
             #expect((target.selector.text ?? "").count >= min(label.count, 79))
         }
-        #expect(LiveLines.Target.label("Save As…").selector.text == "Save As…")
+        #expect(Lines.Target.label("Save As…").selector.text == "Save As…")
         #expect(Render.node(UINode(ref: "e1", role: "AXButton", label: #"Say "hi""#)) == #"e1 button "Say "hi"""#)
     }
 
@@ -243,17 +243,17 @@ private let named = LiveLines.Target.identifier("save-button")
         #expect(command("find ocr Total 4") == .findDrawn("Total 4"))
         #expect(command(#"find "ocr x""#) == .find(.label("ocr x")))
         #expect(command("find ocr") == .find(.label("ocr")))
-        #expect(command("key real cmd+s") == .realKey("cmd+s"))
+        #expect(command("key real cmd+s") == .real(.key, "cmd+s"))
         #expect(command(#"drag "a" to "b" in Inbox"#) == .drag(.element(.label("a")), to: .element(.label("b")), place: "Inbox"))
         #expect(command(#"drag e1 to 5,6 in "My notes""#) == .drag(.element(.ref("e1")), to: .point(Point(x: 5, y: 6)), place: "My notes"))
         #expect(problem("drag e1 to e2 in")?.hasPrefix("drag takes two targets") == true)
     }
 
     @Test func withNoPicturesThereIsNoSee() {
-        #expect(LiveLines.parse("see", pictures: false) == .problem("see isn't offered here: pictures are turned off"))
-        #expect(!LiveLines.help(nil, pictures: false).contains("see [") && !LiveLines.help(nil, pictures: false).contains("click <x>"))
-        #expect(!LiveLines.help("click", pictures: false).contains("click <x>") && LiveLines.help("click").contains("click <x>"))
-        #expect(!LiveLines.unknown("x", pictures: false).contains("see"))
+        #expect(Lines.parse("see", pictures: false) == .problem("see isn't offered here: pictures are turned off"))
+        #expect(!Lines.help(nil, pictures: false).contains("see [") && !Lines.help(nil, pictures: false).contains("click <x>"))
+        #expect(!Lines.help("click", pictures: false).contains("click <x>") && Lines.help("click").contains("click <x>"))
+        #expect(!Lines.unknown("x", pictures: false).contains("see"))
     }
 
     @Test func tabsAndTheRest() {
@@ -323,7 +323,7 @@ private let named = LiveLines.Target.identifier("save-button")
     }
 }
 
-@Suite struct LiveDeviceLineTests {
+@Suite struct LineDeviceLineTests {
     private func simulator(_ line: String) throws -> SimulatorMethod.Params {
         guard case .device(let device)? = command("device " + line) else { throw LineProblem(problem("device " + line) ?? "") }
         guard case .simulator(let params) = try device.request(for: Target(app: "sim:iPhone 18")) else { throw LineProblem("not a simulator") }
@@ -401,7 +401,7 @@ private let window = WindowInfo(
     focused: true, main: true, subrole: nil, hasSheet: false
 )
 
-@Suite struct LiveNewReplyTests {
+@Suite struct LineListReplyTests {
     private func items(_ count: Int, length: Int = 1) -> [CollectMethod.Item] {
         (1...count).map { CollectMethod.Item(ref: "r\($0)", text: "Row \($0)" + String(repeating: "x", count: length), links: []) }
     }
@@ -410,26 +410,26 @@ private let window = WindowInfo(
 
     @Test func aListSaysHowManyAndWhyItStopped() {
         let two = [CollectMethod.Item(ref: "r1", text: "a\n b", links: []), CollectMethod.Item(ref: "r2", text: "c", links: [])]
-        #expect(LiveLines.items(two, stopped: "end", columns: nil, role: "AXGroup", until: nil) == "2 items, to the end of the list\(stood): r1 a | b; r2 c")
-        #expect(LiveLines.items(two, stopped: "until", columns: ["K", "V"], role: "row", until: "c") == "2 rows, the last one holding the text: K | V; r1 a | b; r2 c")
-        #expect(LiveLines.items([two[1]], stopped: "end", columns: nil, role: "row", until: "z").hasPrefix(#"1 row, to the end of the list, and none holds "z""# + stood))
-        #expect(LiveLines.items(two, stopped: "end", columns: nil, started: "top", role: "AXGroup", until: nil) == "2 items, to the end of the list: r1 a | b; r2 c")
-        #expect(LiveLines.items(two, stopped: "end", columns: ["K"], started: "stood", role: "row", until: nil).hasPrefix("2 rows, to the end of the list\(stood): K; "))
-        #expect(LiveLines.items([two[1]], stopped: "max", columns: nil, role: "row", until: nil, interrupted: "read-only").hasPrefix("1 row, until it couldn't be read on: read-only"))
+        #expect(Lines.items(two, stopped: "end", columns: nil, role: "AXGroup", until: nil) == "2 items, to the end of the list\(stood): r1 a | b; r2 c")
+        #expect(Lines.items(two, stopped: "until", columns: ["K", "V"], role: "row", until: "c") == "2 rows, the last one holding the text: K | V; r1 a | b; r2 c")
+        #expect(Lines.items([two[1]], stopped: "end", columns: nil, role: "row", until: "z").hasPrefix(#"1 row, to the end of the list, and none holds "z""# + stood))
+        #expect(Lines.items(two, stopped: "end", columns: nil, started: "top", role: "AXGroup", until: nil) == "2 items, to the end of the list: r1 a | b; r2 c")
+        #expect(Lines.items(two, stopped: "end", columns: ["K"], started: "stood", role: "row", until: nil).hasPrefix("2 rows, to the end of the list\(stood): K; "))
+        #expect(Lines.items([two[1]], stopped: "max", columns: nil, role: "row", until: nil, interrupted: "read-only").hasPrefix("1 row, until it couldn't be read on: read-only"))
     }
 
     @Test func aVeryLongItemIsCutNotDropped() {
         let long = [CollectMethod.Item(ref: "r1", text: String(repeating: "x", count: 30_000), links: []), CollectMethod.Item(ref: "r2", text: "c", links: [])]
-        let first = LiveLines.items(long, stopped: "end", columns: [], role: "row", until: nil)
+        let first = Lines.items(long, stopped: "end", columns: [], role: "row", until: nil)
         #expect(first.hasPrefix("2 rows, to the end of the list: r1 xxx") && first.contains("more characters)") && first.contains("(+1 more;"))
-        #expect(LiveLines.items(Array(long.prefix(1)), stopped: "until", columns: [], role: "row", until: "x").contains(": r1 xxx"))
+        #expect(Lines.items(Array(long.prefix(1)), stopped: "until", columns: [], role: "row", until: "x").contains(": r1 xxx"))
     }
 
     @Test func aLongListKeepsTheEndItWasReadFor() {
         let long = items(300, length: 100)
-        let whole = LiveLines.items(long, stopped: "end", columns: nil, role: "row", until: nil)
-        #expect(whole.contains(": r1 Row 1x") && whole.hasSuffix("more; read until <text> or max <n> gives a part)") && whole.count < LiveLines.readLimit + 200)
-        let until = LiveLines.items(long, stopped: "until", columns: nil, role: "row", until: "Row 300")
+        let whole = Lines.items(long, stopped: "end", columns: nil, role: "row", until: nil)
+        #expect(whole.contains(": r1 Row 1x") && whole.hasSuffix("more; read until <text> or max <n> gives a part)") && whole.count < Lines.readLimit + 200)
+        let until = Lines.items(long, stopped: "until", columns: nil, role: "row", until: "Row 300")
         #expect(until.contains(" before these); r") && until.contains("; r300 Row 300x") && !until.contains("r1 Row 1x"))
     }
 
@@ -438,13 +438,13 @@ private let window = WindowInfo(
         let web = group("w", "AXWebArea", [
             group("nav", "AXList", [group("a")]), group("ul", "AXList", [group("b"), group("c"), group("d", "AXLink")]),
         ])
-        #expect(LiveLines.list(in: web) == LiveLines.ItemList(within: "ul", roles: ["AXGroup"]))
-        #expect(LiveLines.list(in: group("s", "AXScrollArea", [group("a", "AXButton"), group("b", "AXButton")])) == LiveLines.ItemList(within: "s", roles: ["AXButton"]))
-        #expect(LiveLines.list(in: group("s", "AXGroup", [group("a", "AXRow")])) == LiveLines.ItemList(within: "s", roles: ["row"]))
-        #expect(LiveLines.list(in: UINode(ref: "s", role: "AXGroup", children: [UINode(ref: "x", role: "AXGroup", subrole: "AXDocumentArticle")])) == LiveLines.ItemList(within: "s", roles: ["article"]))
+        #expect(Lines.list(in: web) == Lines.ItemList(within: "ul", roles: ["AXGroup"]))
+        #expect(Lines.list(in: group("s", "AXScrollArea", [group("a", "AXButton"), group("b", "AXButton")])) == Lines.ItemList(within: "s", roles: ["AXButton"]))
+        #expect(Lines.list(in: group("s", "AXGroup", [group("a", "AXRow")])) == Lines.ItemList(within: "s", roles: ["row"]))
+        #expect(Lines.list(in: UINode(ref: "s", role: "AXGroup", children: [UINode(ref: "x", role: "AXGroup", subrole: "AXDocumentArticle")])) == Lines.ItemList(within: "s", roles: ["article"]))
         let flattened = group("u", "AXList", [group("m", "AXListMarker"), group("a", "AXStaticText"), group("n", "AXListMarker"), group("b", "AXStaticText")])
-        #expect(LiveLines.list(in: flattened) == LiveLines.ItemList(within: "u", roles: ["AXGroup", "AXStaticText"]))
-        #expect(LiveLines.list(in: group("t", "AXTextArea")) == nil)
+        #expect(Lines.list(in: flattened) == Lines.ItemList(within: "u", roles: ["AXGroup", "AXStaticText"]))
+        #expect(Lines.list(in: group("t", "AXTextArea")) == nil)
     }
 
     @Test func whenAPlainReadIsntAllOfAList() {
@@ -452,29 +452,29 @@ private let window = WindowInfo(
             ReadMethod.Result(app: app, window: window, element: UINode(ref: "e1", role: role), text: "x", links: [], table: table, notices: notices)
         }
         let partial = Notice(kind: "partialList", message: "This reads a scrolling list, which shows only the rows on screen; `collect` scrolls it.")
-        #expect(LiveLines.showsPartOfList(result("AXScrollArea", notices: [partial])))
-        #expect(!LiveLines.showsPartOfList(result("AXWindow", notices: [partial])))
-        #expect(!LiveLines.showsPartOfList(result("AXList")))
-        #expect(LiveLines.showsPartOfList(result("AXTable", table: .init(columns: [], rows: [["a"]], first: 0, total: 2))))
-        #expect(!LiveLines.showsPartOfList(result("AXTable", table: .init(columns: [], rows: [["a"]], first: 0, total: 1))))
-        #expect(LiveLines.read(result("AXWindow", notices: [partial])) == "x (note: it holds a list, and only part of its items; read the list itself to read it to its end)")
+        #expect(Lines.showsPartOfList(result("AXScrollArea", notices: [partial])))
+        #expect(!Lines.showsPartOfList(result("AXWindow", notices: [partial])))
+        #expect(!Lines.showsPartOfList(result("AXList")))
+        #expect(Lines.showsPartOfList(result("AXTable", table: .init(columns: [], rows: [["a"]], first: 0, total: 2))))
+        #expect(!Lines.showsPartOfList(result("AXTable", table: .init(columns: [], rows: [["a"]], first: 0, total: 1))))
+        #expect(Lines.read(result("AXWindow", notices: [partial])) == "x (note: it holds a list, and only part of its items; read the list itself to read it to its end)")
     }
 
     @Test func aWindowActionWithNoEffectSaysSo() {
         var result = ActionResult(app: app, window: window, element: nil, performed: "resized", via: "AX", notices: [Notice(kind: "sheet", message: "A sheet is open.")])
         result.effect = "noChange"
-        #expect(LiveLines.windowReply(result) == "A sheet is open.; no change seen in the window")
+        #expect(Lines.windowReply(result) == "A sheet is open.; no change seen in the window")
         result.effect = "confirmed"
-        #expect(LiveLines.windowReply(result) == "A sheet is open.")
+        #expect(Lines.windowReply(result) == "A sheet is open.")
         result.notices = []
-        #expect(LiveLines.windowReply(result) == "ok")
+        #expect(Lines.windowReply(result) == "ok")
     }
 
     @Test func findSaysWhereEachIs() {
         let hidden = FindMethod.Match(node: UINode(ref: "e1", role: "AXButton", label: "Delete"), path: ["row \"eggs\""])
         let shown = FindMethod.Match(node: UINode(ref: "e2", role: "AXButton", label: "Delete", hit: Point(x: 1, y: 1)), path: [])
-        #expect(LiveLines.found(.init(window: window, matches: [hidden, shown], notices: []), .label("Delete")) == #"e1 button "Delete" in row "eggs" (out of view) | e2 button "Delete""#)
-        #expect(LiveLines.found(.init(window: window, matches: [], notices: []), save) == #"nothing matches button "Save""#)
+        #expect(Lines.found(.init(window: window, matches: [hidden, shown], notices: []), .label("Delete")) == #"e1 button "Delete" in row "eggs" (out of view) | e2 button "Delete""#)
+        #expect(Lines.found(.init(window: window, matches: [], notices: []), save) == #"nothing matches button "Save""#)
     }
 
     @Test func menusWindowsTabsAndClipboard() {
@@ -482,36 +482,36 @@ private let window = WindowInfo(
             MenuMethod.Item(title: title, enabled: enabled, shortcut: shortcut, mark: nil, isSeparator: separator, hasSubmenu: submenu, children: [])
         }
         let menu = MenuMethod.Result(app: app, items: [item("New", shortcut: "⌘N"), item("", separator: true), item("Open Recent", submenu: true), item("Save", enabled: false, shortcut: "⌘S")])
-        #expect(LiveLines.menus(menu) == "New ⌘N | Open Recent › | Save ⌘S disabled")
-        #expect(LiveLines.windows([window]) == #"7 "Fixture" 400x300 at 10,20 focused main"#)
-        #expect(LiveLines.windows([]) == "no windows")
+        #expect(Lines.menus(menu) == "New ⌘N | Open Recent › | Save ⌘S disabled")
+        #expect(Lines.windows([window]) == #"7 "Fixture" 400x300 at 10,20 focused main"#)
+        #expect(Lines.windows([]) == "no windows")
         let tabs = [UINode(ref: "t1", role: "AXRadioButton", label: "Inbox (3)", selected: true), UINode(ref: "t2", role: "AXRadioButton", label: "Inbox")]
-        #expect(LiveLines.tabs(.init(window: window, tabs: tabs, url: "https://a.com")) == #"t1 tab "Inbox (3)" selected | t2 tab "Inbox" | showing https://a.com"#)
-        #expect(LiveLines.clipboard(.init(types: [], text: nil, concealed: false, items: 0)) == "(empty)")
-        #expect(LiveLines.clipboard(.init(types: ["public.png"], text: nil, concealed: false, items: 1)) == "(no text; it holds public.png)")
-        #expect(LiveLines.clipboard(.init(types: [], text: "hi", concealed: false, items: 1)) == "hi")
+        #expect(Lines.tabs(.init(window: window, tabs: tabs, url: "https://a.com")) == #"t1 tab "Inbox (3)" selected | t2 tab "Inbox" | showing https://a.com"#)
+        #expect(Lines.clipboard(.init(types: [], text: nil, concealed: false, items: 0)) == "(empty)")
+        #expect(Lines.clipboard(.init(types: ["public.png"], text: nil, concealed: false, items: 1)) == "(no text; it holds public.png)")
+        #expect(Lines.clipboard(.init(types: [], text: "hi", concealed: false, items: 1)) == "hi")
     }
 
     @Test func aTabByItsTitle() throws {
         let tabs = [UINode(ref: "t1", role: "AXRadioButton", label: "Inbox (3)"), UINode(ref: "t2", role: "AXRadioButton", label: "Inbox")]
-        #expect(try LiveLines.tab(titled: "inbox", in: tabs).ref == "t2")
-        #expect(try LiveLines.tab(titled: "(3)", in: tabs).ref == "t1")
-        #expect(throws: LineProblem(#"2 tabs match "Inb": t1 tab "Inbox (3)"; t2 tab "Inbox". Use one of these refs."#)) { try LiveLines.tab(titled: "Inb", in: tabs) }
-        #expect(throws: LineProblem(#"no tab matches "z"; there are t1 tab "Inbox (3)"; t2 tab "Inbox""#)) { try LiveLines.tab(titled: "z", in: tabs) }
+        #expect(try Lines.tab(titled: "inbox", in: tabs).ref == "t2")
+        #expect(try Lines.tab(titled: "(3)", in: tabs).ref == "t1")
+        #expect(throws: LineProblem(#"2 tabs match "Inb": t1 tab "Inbox (3)"; t2 tab "Inbox". Use one of these refs."#)) { try Lines.tab(titled: "Inb", in: tabs) }
+        #expect(throws: LineProblem(#"no tab matches "z"; there are t1 tab "Inbox (3)"; t2 tab "Inbox""#)) { try Lines.tab(titled: "z", in: tabs) }
     }
 
     @Test func theCloseButtonOfATab() {
         let mute = UINode(ref: "b1", role: "AXButton", label: "Mute"), close = UINode(ref: "b2", role: "AXButton", label: "Close tab")
         func tab(_ children: [UINode]) -> UINode { UINode(ref: "t1", role: "AXRadioButton", label: "One", children: children) }
-        #expect(LiveLines.closeButton(in: tab([mute, close]))?.ref == "b2")
-        #expect(LiveLines.closeButton(in: tab([mute])) == nil)
-        #expect(LiveLines.closeButton(in: tab([mute, UINode(ref: "b3", role: "AXButton", subrole: "AXCloseButton")]))?.ref == "b3")
-        #expect(throws: LineProblem(#"k5 isn't a tab of this window; there are t1 tab "One""#)) { try LiveLines.tab("k5", in: [tab([])]) }
-        #expect(LiveLines.closeButton(in: tab([])) == nil)
+        #expect(Lines.closeButton(in: tab([mute, close]))?.ref == "b2")
+        #expect(Lines.closeButton(in: tab([mute])) == nil)
+        #expect(Lines.closeButton(in: tab([mute, UINode(ref: "b3", role: "AXButton", subrole: "AXCloseButton")]))?.ref == "b3")
+        #expect(throws: LineProblem(#"k5 isn't a tab of this window; there are t1 tab "One""#)) { try Lines.tab("k5", in: [tab([])]) }
+        #expect(Lines.closeButton(in: tab([])) == nil)
     }
 }
 
-@Suite struct LiveCountTests {
+@Suite struct LineCountTests {
     @Test func aCountIsSearchedForPastTheUsualLimit() {
         let nodes = (1...25).map { UINode(ref: "e\($0)", role: "AXRow") }
         #expect(FlowRunner.searchLimit(for: Expected(count: 25)) == 26 && FlowRunner.searchLimit(for: Expected(enabled: true)) == 20)
@@ -521,7 +521,7 @@ private let window = WindowInfo(
     }
 }
 
-@Suite struct LivePictureRecordTests {
+@Suite struct LinePictureRecordTests {
     private func shown(_ id: UInt32) -> WindowInfo {
         var other = window
         other.id = id
@@ -529,9 +529,9 @@ private let window = WindowInfo(
     }
 
     @Test func aPictureStaysWithItsWindow() {
-        let record = LivePictureRecord()
+        let record = PictureRecord()
         #expect(record.last(of: Target(app: "Fixture")) == nil)
-        let half = LiveLines.PictureMeasure(horizontal: 0.5, vertical: 0.5, corner: Point(x: 0, y: 0))
+        let half = Lines.PictureMeasure(horizontal: 0.5, vertical: 0.5, corner: Point(x: 0, y: 0))
         record.keep(half, of: shown(7), asked: "fix", isWhole: true)
         record.keep(.window, of: shown(8), asked: "fix", isWhole: true)
         for name in ["fix", "Fixture", "1"] {
@@ -542,7 +542,7 @@ private let window = WindowInfo(
     }
 
     @Test func aPointAndItsPixel() {
-        let half = LiveLines.PictureMeasure(horizontal: 0.5, vertical: 0.5, corner: Point(x: 0, y: 0))
+        let half = Lines.PictureMeasure(horizontal: 0.5, vertical: 0.5, corner: Point(x: 0, y: 0))
         #expect(half.pixel(Point(x: 201, y: 101)) == Point(x: 100, y: 50))
         #expect(half.windowPoint(half.pixel(Point(x: 201, y: 101))) == Point(x: 201, y: 101))
     }

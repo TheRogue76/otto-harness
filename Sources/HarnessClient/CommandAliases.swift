@@ -34,7 +34,7 @@ public enum CommandAliases {
 
     static var actExplanation: String {
         let list = actActions.dropLast().joined(separator: ", ") + " and " + (actActions.last ?? "")
-        return "`act` is the MCP tool's name; on the command line each action is a command of its own: \(list), as in `\(HarnessProduct.commandName) press k12 -a App` (`\(HarnessProduct.commandName) act press k12 -a App` works too)."
+        return "`act` isn't a command of its own; each action is one: \(list), as in `\(HarnessProduct.commandName) press k12 -a App` (`\(HarnessProduct.commandName) act press k12 -a App` works too)."
     }
 
     static func action(named name: String) -> String? {

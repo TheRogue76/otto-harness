@@ -1,7 +1,7 @@
 import Foundation
 import HarnessProtocol
 
-extension LiveLines {
+extension Lines {
     /// The command `body` makes, or the problem it threw.
     static func parsed(_ body: () throws -> Command) -> Parsed {
         do {
@@ -17,6 +17,9 @@ extension LiveLines {
     static func alone(_ word: String, _ argument: String, _ command: Command) -> Parsed {
         argument.isEmpty ? .command(command) : .problem("\(word) takes nothing after it")
     }
+
+    /// The word a menu path starts with to mean the app's menu bar extras.
+    static let extrasWord = "extras"
 
     /// The titles of a menu path written `File > Save`, in angle brackets or not, and whether it
     /// starts at the app's menu bar extras, which `extras` in small letters and no quotes means. A
@@ -40,7 +43,7 @@ extension LiveLines {
                 let written = rest.prefix { $0 != ">" }
                 title = written.trimmingCharacters(in: .whitespaces)
                 rest = rest.dropFirst(written.count)
-                if path.isEmpty, !extras, title == LiveSession.extrasWord {
+                if path.isEmpty, !extras, title == extrasWord {
                     extras = true
                     title = ""
                     if rest.isEmpty { return ([], true) }
@@ -53,6 +56,20 @@ extension LiveLines {
             if rest.isEmpty { return (path, extras) }
             rest = rest.dropFirst()
         }
+    }
+
+    /// `menu <path>` or `menu real extras > <path>`, from what follows the command word. Only the
+    /// extras can be clicked with the real mouse, so before any other path `real` is part of a title.
+    static func menu(_ argument: String) -> Parsed {
+        let word = argument.prefix { !$0.isWhitespace }
+        if word.lowercased() == "real", let (path, extras) = menuPath(argument.dropFirst(word.count).trimmingCharacters(in: .whitespaces)), extras {
+            guard !path.isEmpty else { return .problem("menu real extras needs the extra's name after it, like menu real extras > Timer; menus extras lists them") }
+            return .command(.menu(path, extras: true, real: true))
+        }
+        guard let (path, extras) = menuPath(argument), !path.isEmpty else {
+            return .problem("menu needs menu titles separated by >, like menu File > Save; a title that holds > goes in double quotes")
+        }
+        return .command(.menu(path, extras: extras))
     }
 
     /// `find <text>`, or a role and a label, or an identifier, or `find ocr <text>`, from what follows the command word.
@@ -146,6 +163,11 @@ extension LiveLines {
         let word = wanted.prefix { !$0.isWhitespace }
         let gone = word.lowercased() == "gone"
         if gone { wanted = wanted.dropFirst(word.count).drop { $0.isWhitespace } }
+        let marker = wanted.prefix { !$0.isWhitespace }
+        if marker.lowercased() == "ocr", marker.count < wanted.count {
+            guard !gone else { return .problem("wait ocr waits for a text to show in the window's pixels, not for one to go; find ocr <text> says whether it is still there") }
+            return waitForDrawn(String(wanted.dropFirst(marker.count)).trimmingCharacters(in: .whitespaces))
+        }
         let example = gone ? "like wait gone \"Loading\" within 60" : "like wait \"Saved\" within 60"
         guard !wanted.isEmpty else { return .problem("wait gone needs the text that should go, \(example)") }
         if let (target, after) = elementPrefix(wanted) {
@@ -167,6 +189,22 @@ extension LiveLines {
             return .command(.waitFor(.label(text), gone: gone, timeout: seconds))
         }
         return .command(.waitFor(.label(String(wanted)), gone: gone))
+    }
+
+    /// `wait ocr <text>`, with `within <seconds>` after it, from what follows `ocr`.
+    private static func waitForDrawn(_ wanted: String) -> Parsed {
+        var text = wanted
+        var timeout = 10.0
+        if let range = wanted.range(of: " within ", options: [.caseInsensitive, .backwards]), let seconds = within(wanted[range.lowerBound...]) {
+            text = wanted[..<range.lowerBound].trimmingCharacters(in: .whitespaces)
+            timeout = seconds
+        }
+        guard text.first != "\"" || wholeQuoted(text) != nil else {
+            return .problem("wait ocr takes a text in double quotes from the first word to the last, like wait ocr \"Total\" within 60")
+        }
+        text = unquoted(text)
+        guard !text.isEmpty else { return .problem("wait ocr needs the text to wait for, like wait ocr Total") }
+        return .command(.waitForDrawn(text, timeout: timeout))
     }
 
     /// The seconds `text` gives as `within <seconds>` and nothing else; nil for anything else.

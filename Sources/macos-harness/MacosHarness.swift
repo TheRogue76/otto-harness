@@ -15,7 +15,7 @@ struct MacosHarness: ParsableCommand {
             Press.self, SetValue.self, TypeText.self, Paste.self, Key.self, Focus.self, Select.self, ChooseFile.self, ScrollTo.self,
             Increment.self, Decrement.self, MenuSelect.self, WindowCommand.self, Launch.self, Quit.self, Wait.self,
             Click.self, Hover.self, Drag.self, Scroll.self, Swipe.self, LongPress.self, SimCommand.self, AndroidCommand.self, BuildCommand.self, JournalCommand.self,
-            Steps.self, ClipboardCommand.self, FlowCommand.self, RecordCommand.self, Setup.self, PermissionsCommand.self, Stop.self, Resume.self, MCP.self, Spike.self, LiveCommand.self,
+            Steps.self, ClipboardCommand.self, FlowCommand.self, RecordCommand.self, Setup.self, PermissionsCommand.self, Stop.self, Resume.self, MCP.self, Spike.self,
         ]
     )
 
@@ -60,13 +60,9 @@ enum Output {
 extension HarnessConnection {
     /// Opens a connection and, if this agent isn't paired yet, tells the user where to approve it.
     static func openAnnouncingPairing() throws -> HarnessConnection {
-        try openAnnouncingPairingWithHello().connection
-    }
-
-    /// Opens a connection as `openAnnouncingPairing` does, returning the helper's `hello` too.
-    static func openAnnouncingPairingWithHello() throws -> (connection: HarnessConnection, hello: HelloMethod.Result) {
         let connection = try HarnessConnection.open()
-        return (connection, try connection.helloAnnouncingPairing(kind: "cli", note: Output.note))
+        _ = try connection.helloAnnouncingPairing(kind: "cli", note: Output.note)
+        return connection
     }
 }
 

@@ -45,48 +45,6 @@ struct ErrorCodeTests {
     }
 }
 
-struct MCPParityTests {
-    private func properties(_ tool: String) -> Set<String> {
-        for definition in MCPTools.definitions {
-            guard case .object(let object) = definition, object["name"] == .string(tool),
-                  case .object(let schema)? = object["inputSchema"], case .object(let properties)? = schema["properties"]
-            else { continue }
-            return Set(properties.keys)
-        }
-        return []
-    }
-
-    @Test func toolsTakeWhatTheCommandsTake() {
-        #expect(properties("snapshot").isSuperset(of: ["max_nodes", "max_depth", "since", "query", "links"]))
-        #expect(properties("find").contains("links"))
-        #expect(properties("menu").contains("real"))
-        #expect(properties("menu_select").contains("real"))
-        #expect(properties("read") == ["app", "window", "ref", "text", "role", "id", "exact", "page", "visible"])
-        #expect(properties("quit").contains("timeout"))
-        #expect(properties("pointer").contains("diff"))
-        #expect(properties("menu_select").contains("diff"))
-        #expect(properties("build").contains("run"))
-        #expect(properties("simulator").isSuperset(of: ["battery_state", "wifi", "cellular", "network", "carrier"]))
-    }
-
-    @Test func recordTakesOutLikeTheCommand() {
-        #expect(properties("record").contains("out"))
-        #expect(!properties("record").contains("path"))
-    }
-
-    @Test func diffCanBeTurnedOff() throws {
-        let pointer = try MCPTools.pointerParams(MCPArguments(.object([
-            "app": .string("Fixture"), "action": .string("click"), "id": .string("ok"), "diff": .bool(false),
-        ])))
-        #expect(pointer.diff == false)
-        let menu = try MCPTools.menuSelectParams(MCPArguments(.object([
-            "app": .string("TextEdit"), "path": .array([.string("Format"), .string("Font")]), "diff": .bool(false),
-        ])))
-        #expect(menu.diff == false)
-        #expect(try MCPTools.menuSelectParams(MCPArguments(.object(["app": .string("TextEdit"), "path": .array([.string("File")])]))).diff)
-    }
-}
-
 struct WaitRecognitionTests {
     @Test func recognitionNeedsText() {
         #expect(throws: RPCError.self) { try AppControl.checkRecognizable(ElementSelector(role: "button", ocr: true)) }

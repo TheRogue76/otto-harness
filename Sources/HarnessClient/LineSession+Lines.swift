@@ -1,20 +1,33 @@
 import Foundation
 import HarnessProtocol
 
-extension LiveSession {
-    /// The word a menu path starts with to mean the app's menu bar extras.
-    static let extrasWord = "extras"
-
+extension LineSession {
     /// Finds `text` in the window's pixels and gives where it is, as pixels of the window's last
     /// picture, or of a picture as large as the window when there is none of the whole of it.
     func findDrawn(_ text: String) {
-        guard let result = send(FindMethod.self, .init(target: target, text: text, limit: LiveLines.findLimit, ocr: true)) else { return }
-        var measure = LiveLines.PictureMeasure.window
-        if let taken = record.last(of: Target(app: target.app, window: result.window.id)), taken.isWhole {
-            measure = taken.measure
-        }
-        record.keep(measure, of: result.window, asked: target.app, isWhole: true)
-        succeed(LiveLines.drawn(result, text: text, measure: measure))
+        guard let result = send(FindMethod.self, .init(target: target, text: text, limit: Lines.findLimit, ocr: true)) else { return }
+        succeed(Lines.drawn(result, text: text, measure: measure(of: result.window)))
+    }
+
+    /// Waits until `text` shows in the window's pixels and gives where it is, as `findDrawn` does;
+    /// fails with what was last read there.
+    func waitForDrawn(_ text: String, timeout: Double) {
+        guard let result = send(WaitMethod.self, .init(
+            target: target, element: ElementSelector(text: text, ocr: true), gone: false, timeout: timeout
+        )) else { return }
+        guard result.satisfied, let node = result.node else { return fail(Lines.failure(message: Lines.undrawn(text, result))) }
+        guard let window = result.window, let place = Lines.drawn(node, text: text, measure: measure(of: window)) else { return succeed("found") }
+        succeed(place)
+    }
+
+    /// The picture that points of text found in the pixels of `window` are pixels of: its last
+    /// one, when that shows the whole window, else one as large as the window, which is kept as its
+    /// last.
+    private func measure(of window: WindowInfo) -> Lines.PictureMeasure {
+        var measure = Lines.PictureMeasure.window
+        if let taken = record.last(of: Target(app: target.app, window: window.id)), taken.isWhole { measure = taken.measure }
+        record.keep(measure, of: window, asked: target.app, isWhole: true)
+        return measure
     }
 
     /// The window or app a drag ends in: a window of the session's app by its ID or title, a
@@ -46,13 +59,13 @@ extension LiveSession {
     }
 
     /// Lists the elements `wanted` names.
-    func find(_ wanted: LiveLines.Target) {
+    func find(_ wanted: Lines.Target) {
         let selector = wanted.selector
         guard let result = send(FindMethod.self, .init(
-            target: target, text: selector.text, role: selector.role, identifier: selector.identifier, limit: LiveLines.findLimit
+            target: target, text: selector.text, role: selector.role, identifier: selector.identifier, limit: Lines.findLimit
         )) else { return }
         remember(result.matches.first?.node.ref)
-        succeed(LiveLines.found(result, wanted))
+        succeed(Lines.found(result, wanted))
     }
 
     /// Reads what `params` name, `name` in a refusal. A list or table some of whose items a plain
@@ -65,13 +78,13 @@ extension LiveSession {
         if limited { params.visible = true }
         guard let result = send(ReadMethod.self, params) else { return }
         remember(result.element.ref)
-        let plain = LiveLines.read(result)
-        guard limited || LiveLines.showsPartOfList(result) else { return succeed(plain) }
+        let plain = Lines.read(result)
+        guard limited || Lines.showsPartOfList(result) else { return succeed(plain) }
         settleRunning()
         guard !lost, let found = attempt({ try items(of: result, isPage: params.page == true, until: until, max: max) }) else { return }
         switch found {
         case .success(let read?):
-            succeed(LiveLines.items(
+            succeed(Lines.items(
                 read.items, stopped: read.stopped, columns: read.columns, started: read.started, role: read.role, until: until,
                 interrupted: read.interrupted
             ))
@@ -80,7 +93,7 @@ extension LiveSession {
         case .success(nil): succeed(plain)
         case .failure(let error) where limited: refuse(error)
         case .failure(let error):
-            succeed(plain + " (note: this is only part of the list, which couldn't be scrolled: \(LiveLines.reason(error)))")
+            succeed(plain + " (note: this is only part of the list, which couldn't be scrolled: \(Lines.reason(error)))")
         }
     }
 
@@ -96,7 +109,7 @@ extension LiveSession {
             tree = try connection.call(SnapshotMethod.self, listing).root
         }
         var lists = isPage ? try rolesInPage(tree) : []
-        if let list = LiveLines.list(in: tree), !lists.contains(where: { $0.roles == list.roles }) { lists.append(list) }
+        if let list = Lines.list(in: tree), !lists.contains(where: { $0.roles == list.roles }) { lists.append(list) }
         for (index, list) in lists.enumerated() {
             do {
                 return try collect(list, until: until, max: max)
@@ -110,11 +123,11 @@ extension LiveSession {
     /// The articles and the rows of the web page `page`, those it has more of first. They are
     /// counted in view or not where the search says that they are inside a page, and else in the
     /// listing of the page, which holds only what is in view.
-    private func rolesInPage(_ page: UINode) throws -> [LiveLines.ItemList] {
+    private func rolesInPage(_ page: UINode) throws -> [Lines.ItemList] {
         let counted = try ["article", "row"].map { role in
             let found = try connection.call(FindMethod.self, .init(target: target, role: role, limit: Self.presenceLimit)).matches
             let inside = found.filter { match in match.path.contains { $0.hasPrefix("webarea ") } }.count
-            return (role: role, count: inside > 0 ? inside : LiveLines.count(role, in: page))
+            return (role: role, count: inside > 0 ? inside : Lines.count(role, in: page))
         }
         return counted.filter { $0.count > 0 }.sorted { $0.count > $1.count }.map { .init(within: page.ref, roles: [$0.role]) }
     }
@@ -126,7 +139,7 @@ extension LiveSession {
     /// all there are in `listPatience` seconds. The helper gives a limited number at a time, so
     /// it is asked again for the next ones; when it refuses those, the items so far are given with
     /// why. The items are those of the first role of the list's that any element has.
-    private func collect(_ list: LiveLines.ItemList, until: String?, max: Int?) throws -> CollectedList {
+    private func collect(_ list: Lines.ItemList, until: String?, max: Int?) throws -> CollectedList {
         let deadline = Date().addingTimeInterval(Self.listPatience)
         var roles = list.roles[...]
         var read = CollectedList(items: [], stopped: "end", columns: nil, role: roles.first ?? "row")
@@ -143,7 +156,7 @@ extension LiveSession {
                 roles = roles.dropFirst()
                 continue
             } catch let error as RPCError where !read.items.isEmpty {
-                read.interrupted = LiveLines.reason(error)
+                read.interrupted = Lines.reason(error)
                 return read
             }
             read.items += result.items
@@ -173,20 +186,20 @@ extension LiveSession {
     }
 
     /// Checks an element until it is as expected, failing after `timeout` seconds.
-    func expect(_ element: LiveLines.Target, _ expectation: Expectation, timeout: Double) {
+    func expect(_ element: Lines.Target, _ expectation: Expectation, timeout: Double) {
         let deadline = Date().addingTimeInterval(timeout)
         while true {
             guard let checked = attempt({ try matches(element, limit: FlowRunner.searchLimit(for: expectation)) }) else { return }
             switch checked {
             case .failure(let error): return refuse(error)
             case .success(let nodes):
-                guard let problem = FlowRunner.check(nodes, expectation, line: LiveLines.element) else {
+                guard let problem = FlowRunner.check(nodes, expectation, line: Lines.element) else {
                     remember(nodes.first?.ref)
-                    return succeed(expectation.gone ? "gone" : nodes.first.map(LiveLines.element) ?? "ok")
+                    return succeed(expectation.gone ? "gone" : nodes.first.map(Lines.element) ?? "ok")
                 }
                 guard deadline.timeIntervalSinceNow > 0 else {
                     let said = nodes.isEmpty ? "nothing matches \(element.written)" : problem
-                    return fail(LiveLines.failure(message: "\(said) (waited \(FlowRunner.seconds(timeout)))"))
+                    return fail(Lines.failure(message: "\(said) (waited \(FlowRunner.seconds(timeout)))"))
                 }
             }
             Thread.sleep(forTimeInterval: min(0.25, Swift.max(deadline.timeIntervalSinceNow, 0.01)))
@@ -195,7 +208,7 @@ extension LiveSession {
 
     /// The elements in the window that `element` names; none when its ref is of an element that
     /// is gone.
-    private func matches(_ element: LiveLines.Target, limit: Int) throws -> [UINode] {
+    private func matches(_ element: Lines.Target, limit: Int) throws -> [UINode] {
         guard case .ref(let ref) = element else {
             let selector = element.selector
             return try connection.call(FindMethod.self, .init(
@@ -233,14 +246,14 @@ extension LiveSession {
     func menus(_ path: [String], extras: Bool) {
         settleRunning()
         guard !lost, let result = send(MenuMethod.self, .init(app: target.app, path: path, extras: extras ? true : nil)) else { return }
-        succeed(LiveLines.menus(result))
+        succeed(Lines.menus(result))
     }
 
     /// Lists the app's windows.
     func windows() {
         settleRunning()
         guard !lost, let result = send(WindowsMethod.self, .init(app: target.app)) else { return }
-        succeed(LiveLines.windows(result.windows))
+        succeed(Lines.windows(result.windows))
     }
 
     /// Lists the window's tabs.
@@ -248,12 +261,12 @@ extension LiveSession {
         settleRunning()
         guard !lost, let result = send(TabsMethod.self, .init(target: target)) else { return }
         remember(result.tabs.first?.ref)
-        succeed(LiveLines.tabs(result))
+        succeed(Lines.tabs(result))
     }
 
     /// The ref of a tab, looked up among the window's tabs by its title, or checked to be one of
     /// them; nil when that failed, after writing why.
-    func tabRef(_ tab: LiveLines.Target) -> String? {
+    func tabRef(_ tab: Lines.Target) -> String? {
         var ref: String?
         switch tab {
         case .ref, .identifier:
@@ -264,7 +277,7 @@ extension LiveSession {
         settleRunning()
         guard !lost, let found = send(TabsMethod.self, .init(target: target)) else { return nil }
         do {
-            let chosen = if let ref { try LiveLines.tab(ref, in: found.tabs) } else { try LiveLines.tab(titled: tab.selector.text ?? "", in: found.tabs) }
+            let chosen = if let ref { try Lines.tab(ref, in: found.tabs) } else { try Lines.tab(titled: tab.selector.text ?? "", in: found.tabs) }
             remember(chosen.ref)
             return chosen.ref
         } catch {
@@ -279,11 +292,11 @@ extension LiveSession {
     }
 
     /// Presses the Close button inside a tab.
-    func closeTab(_ tab: LiveLines.Target) {
+    func closeTab(_ tab: Lines.Target) {
         guard let ref = tabRef(tab) else { return }
         guard let inside = send(SnapshotMethod.self, .init(target: target, root: ref, maxNodes: 50, maxDepth: 10)) else { return }
-        guard let button = LiveLines.closeButton(in: inside.root) else {
-            return fail("\(ref) shows no Close button; tab \(ref) and then key \(LiveLines.shortcutKey)+w closes it")
+        guard let button = Lines.closeButton(in: inside.root) else {
+            return fail("\(ref) shows no Close button; tab \(ref) and then key \(Lines.shortcutKey)+w closes it")
         }
         press(button.ref)
     }
@@ -303,7 +316,7 @@ extension LiveSession {
         if result.quit {
             succeed(result.message)
         } else {
-            fail("\(result.app.name) is still running; it may be asking to save changes. look shows what it asks; quit force kills it, and unsaved work is lost.")
+            fail(Lines.failure(message: result.message))
         }
     }
 
@@ -311,7 +324,7 @@ extension LiveSession {
     func clipboard() {
         settleRunning()
         guard !lost, let result = send(ClipboardMethod.self, .init()) else { return }
-        succeed(LiveLines.clipboard(result))
+        succeed(Lines.clipboard(result))
     }
 
     /// Does what `line` asks of the simulator or Android device the session is for.
@@ -319,11 +332,13 @@ extension LiveSession {
         do {
             switch try line.request(for: target) {
             case .simulator(let params):
-                guard let result = send(SimulatorMethod.self, params) else { return }
-                succeed(LiveLines.joined(Render.simulator(result)))
+                guard var result = send(SimulatorMethod.self, params) else { return }
+                result.notices = Lines.worded(result.notices)
+                succeed(Lines.joined(Render.simulator(result)))
             case .android(let params):
-                guard let result = send(AndroidMethod.self, params) else { return }
-                succeed(LiveLines.joined(Render.android(result)))
+                guard var result = send(AndroidMethod.self, params) else { return }
+                result.notices = Lines.worded(result.notices)
+                succeed(Lines.joined(Render.android(result)))
             }
         } catch {
             refuse(error)
@@ -333,7 +348,7 @@ extension LiveSession {
     /// Says how a build started by a line is doing.
     func buildStatus(_ id: String) {
         do {
-            succeed(LiveLines.joined(try BuildJobs.shared.status(id, inLines: true)))
+            succeed(Lines.joined(try BuildJobs.shared.status(id)))
         } catch {
             refuse(error)
         }
@@ -345,7 +360,7 @@ extension LiveSession {
         do {
             file = try path.map { LaunchMethod.openItem($0) } ?? TemporaryScreenshots.movie(of: target.app).path
         } catch {
-            return fail(LiveLines.failure(message: "Couldn't make a file for the recording: \(error.localizedDescription)"))
+            return fail(Lines.failure(message: "Couldn't make a file for the recording: \(error.localizedDescription)"))
         }
         guard let result = send(RecordStartMethod.self, .init(target: target, path: file, maxSeconds: seconds)) else { return }
         succeed("recording \(result.id) to \(result.path); record stop ends it")

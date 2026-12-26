@@ -73,7 +73,7 @@ public struct DeviceLine: Equatable, Sendable {
                 guard text.allSatisfy(\.isWhitespace) else { throw wanted }
             case "set":
                 guard !text.isEmpty else { throw wanted }
-                words = [LiveLines.unquoted(String(text))]
+                words = [Lines.unquoted(String(text))]
             default: throw wanted
             }
         default:
@@ -118,7 +118,7 @@ public struct DeviceLine: Equatable, Sendable {
 
     /// The latitude and longitude `words` give, written `37.33,-122.03` with or without a space.
     private static func place(_ words: [String]) -> (latitude: Double, longitude: Double)? {
-        LiveLines.pair(words.joined(separator: " ")).map { ($0.0, $0.1) }
+        Lines.pair(words.joined(separator: " ")).map { ($0.0, $0.1) }
     }
 
     private var statusBar: StatusBarOverrides? {

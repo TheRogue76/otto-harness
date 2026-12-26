@@ -202,17 +202,4 @@ struct MacBuildFlowTests {
         #expect(throws: FlowError.self) { try FlowParser.parse("name: x\nsteps:\n  - build: { mac: true, device: booted }\n") }
         #expect(throws: FlowError.self) { try FlowParser.parse("name: x\nsteps:\n  - build: { mac: true, as: fixture }\n") }
     }
-
-    @Test func theToolTakesMac() {
-        let build = MCPTools.definitions.first {
-            if case .object(let object) = $0 { return object["name"] == .string("build") }
-            return false
-        }
-        guard case .object(let object)? = build, case .object(let schema)? = object["inputSchema"],
-              case .object(let properties)? = schema["properties"] else {
-            Issue.record("no build tool")
-            return
-        }
-        #expect(properties["mac"] != nil && properties["run"] != nil)
-    }
 }

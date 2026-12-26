@@ -380,7 +380,7 @@ final class LineCollector: @unchecked Sendable {
     }
 }
 
-/// Builds started from the MCP server, running in the background so the tool call returns at once.
+/// Builds started from a `build` line, running in the background so the line is answered at once.
 final class BuildJobs: @unchecked Sendable {
     static let shared = BuildJobs()
 
@@ -413,7 +413,7 @@ final class BuildJobs: @unchecked Sendable {
                 if run, !plan.canRun {
                     throw RPCError(
                         code: RPCErrorCode.invalidParams,
-                        message: "\(plan.scheme) builds for the iOS Simulator, so run needs device to say which one (or mac=true to build it for this Mac)."
+                        message: "\(plan.scheme) builds for the iOS Simulator, so run needs one to run it on: write the line with app sim:<device>, or add mac to build for this Mac."
                     )
                 }
                 let outcome = try AppBuilder.build(plan) { line in
@@ -464,13 +464,12 @@ final class BuildJobs: @unchecked Sendable {
         }
     }
 
-    /// Where a build is, in a sentence or a short report, its advice naming the lines of `do` when
-    /// `inLines` and the tools otherwise.
-    func status(_ id: String, inLines: Bool = false) throws -> String {
+    /// Where a build is, in a sentence or a short report.
+    func status(_ id: String) throws -> String {
         guard let job = lock.withLock({ jobs[id] }) else {
             throw RPCError(code: RPCErrorCode.invalidParams, message: "No build \(id) in this session.")
         }
-        if let failure = job.failure { return "\(id) couldn't run: \(failure)" }
+        if let failure = job.failure { return "\(id) couldn't run: \(Lines.worded(failure))" }
         guard let outcome = job.outcome else {
             let seconds = Int(Date().timeIntervalSince(job.started))
             return "\(id) is still building (\(seconds) s so far). Last output: \(job.lastLine)"
@@ -487,11 +486,11 @@ final class BuildJobs: @unchecked Sendable {
         ]
         if let bundle = outcome.bundleIdentifier { lines.append("Bundle ID: \(bundle)") }
         if let launch = job.launch {
-            lines.append(launch)
+            lines.append(Lines.worded(launch))
         } else if let device = outcome.device {
-            lines.append("Built for \(device.name) (\(device.udid)); install it with \(inLines ? "device install <path>" : "simulator action install").")
+            lines.append("Built for \(device.name) (\(device.udid)); install it with device install <path>.")
         } else if outcome.platform.isMac {
-            lines.append("Build with \(inLines ? "run" : "run=true") to launch it in place of any running copy, or launch it by its path.")
+            lines.append("Build with run to launch it in place of any running copy, or launch it by its path.")
         }
         return lines.joined(separator: "\n")
     }

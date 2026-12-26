@@ -1,7 +1,7 @@
 import Foundation
 import HarnessProtocol
 
-extension LiveLines {
+extension Lines {
     /// Most elements `find` gives.
     static let findLimit = 20
 
@@ -26,21 +26,41 @@ extension LiveLines {
     /// The reply to `find ocr`: each place the text is drawn, as a point of the picture `measure`
     /// describes, with the line it is in.
     static func drawn(_ result: FindMethod.Result, text: String, measure: PictureMeasure) -> String {
-        var parts = result.matches.compactMap { match in
-            match.node.hit.map { hit in
-                let point = measure.pixel(hit)
-                let line = match.node.value.map { " in \(Render.quote($0, limit: 120, escaped: true))" } ?? ""
-                return "\(Render.quote(match.node.label ?? text, limit: 80, escaped: true)) at \(point.x.short),\(point.y.short)\(line)"
-            }
-        }
+        var parts = result.matches.compactMap { drawn($0.node, text: text, measure: measure) }
         if parts.isEmpty { parts = ["no text drawn in the window holds \(Render.quote(text, limit: 80, escaped: true))"] }
         if result.matches.count >= findLimit { parts.append("(the first \(findLimit); a longer text narrows it)") }
         return (parts + messages(result.notices).map { "(note: \($0))" }).joined(separator: " | ")
     }
 
+    /// One place `text` is drawn, as a point of the picture `measure` describes, with the line it is
+    /// in; nil when it has no point.
+    static func drawn(_ node: UINode, text: String, measure: PictureMeasure) -> String? {
+        node.hit.map { hit in
+            let point = measure.pixel(hit)
+            let line = node.value.map { " in \(Render.quote($0, limit: 120, escaped: true))" } ?? ""
+            return "\(Render.quote(node.label ?? text, limit: 80, escaped: true)) at \(point.x.short),\(point.y.short)\(line)"
+        }
+    }
+
+    /// Most characters of the text last read that a `wait ocr` that gave up says.
+    static let lastReadLimit = 200
+
+    /// Why `wait ocr` gave up: the text, how long it waited and what it read last.
+    static func undrawn(_ text: String, _ result: WaitMethod.Result) -> String {
+        let read = result.lastRead.map { lines in
+            lines.isEmpty ? "; no text was read there" : "; the last text read there was " + Render.quote(lines.joined(separator: " | "), limit: lastReadLimit, escaped: true)
+        }
+        return "\(Render.quote(text, limit: 80, escaped: true)) wasn't drawn in the window in \(seconds(result.milliseconds)) s" + (read ?? "")
+    }
+
+    /// Milliseconds as whole seconds.
+    static func seconds(_ milliseconds: Int) -> Int {
+        Int((Double(milliseconds) / 1000).rounded())
+    }
+
     /// An error's message as a note gives it, on one line and without its closing full stop.
     static func reason(_ error: any Error) -> String {
-        let message = failure(message: (error as? RPCError)?.message ?? String(describing: error))
+        let message = failure(of: error)
         return message.hasSuffix(".") ? String(message.dropLast()) : message
     }
 
@@ -50,13 +70,9 @@ extension LiveLines {
         return (isOne ? 1 : 0) + root.children.reduce(0) { $0 + count(role, in: $1) }
     }
 
-    /// What a read couldn't show, in the live wording.
+    /// What a read couldn't show, in the lines' wording.
     static func partial(_ result: ReadMethod.Result) -> [String] {
-        result.notices.filter { ["partialList", "truncated", "incompleteRows"].contains($0.kind) }.map { notice in
-            let text = message(notice)
-            guard let advice = text.range(of: "; `collect`") else { return text }
-            return text[..<advice.lowerBound] + "."
-        }
+        result.notices.filter { ["partialList", "truncated", "incompleteRows"].contains($0.kind) }.map(message)
     }
 
     /// Roles of elements that hold items, one below the other or in a grid.
