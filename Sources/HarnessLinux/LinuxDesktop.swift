@@ -112,7 +112,7 @@ public enum LinuxDesktop {
         let selector = ElementSelector(text: params.text, role: params.role, identifier: params.identifier, exact: params.exact)
         let hits = ElementSearch.search(raw, for: selector, clip: place.frame, limit: params.limit)
         return FindMethod.Result(
-            window: place.info, matches: hits.map { FindMethod.Match(node: shaper.makeNode($0.raw, visible: $0.visible), path: $0.path) },
+            window: place.info, matches: hits.map { $0.match(shaper) },
             notices: place.notices + place.positionNotices
         )
     }

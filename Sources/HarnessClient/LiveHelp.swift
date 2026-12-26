@@ -57,10 +57,10 @@ extension LiveLines {
         Verb(
             word: "read",
             forms: [
-                CommandHelp(form: "read <el>", meaning: "all the text of an element; a table to its end; until <text> or max <n> scrolls any list for more"),
+                CommandHelp(form: "read <el>", meaning: "all the text of an element, a list or table to its end; until <text> or max <n> reads part of one"),
                 CommandHelp(form: "read page", meaning: "the text of the web page"),
             ],
-            detail: "On a list or table, until <text> stops after the first item that holds the text and max <n> after n items. A plain read scrolls a list only when the app shows that it holds more, so give max 500 to be sure. Only a table is read from its top: any other list from where it stands. read page takes until and max too, for the longest list on the page.",
+            detail: "On a list or table, until <text> stops after the first item that holds the text and max <n> after n items; either reads from the top and says so when it couldn't. A plain read scrolls a list when the app shows that it holds more, which a web page that loads more as it scrolls doesn't: give max 500 there. read page takes until and max too, for the longest list on the page.",
             examples: [#"read "Orders" until "March 3" max 200"#]
         ),
         Verb(
@@ -83,15 +83,18 @@ extension LiveLines {
         ),
         Verb(
             word: "select",
-            forms: [CommandHelp(form: "select <el>", meaning: "select a row or item, such as a file in a list by its name")],
-            detail: "To choose in a pop-up button, press it, and then the item in the menu it opens.",
-            examples: [#"select "notes.txt""#]
+            forms: [
+                CommandHelp(form: "select <el>", meaning: "select a row or item, such as a file in a list by its name"),
+                CommandHelp(form: "select <el> <option>", meaning: "choose an option by its name in a pop-up, menu button or combo box"),
+            ],
+            detail: "It opens the menu, presses the option and closes the menu again, in the background; an option that isn't there is refused with the ones that are.",
+            examples: [#"select "notes.txt""#, #"select "Size" Large"#]
         ),
         Verb(
             word: "set",
-            forms: [CommandHelp(form: "set <el> <text>", meaning: "replace a field's text or a control's value")],
-            detail: #"The text runs to the end of the line; in double quotes it may hold \n, \t, \" and \\, and "" empties the field. A field that says it isn't kept yet wants key tab."#,
-            examples: [#"set "Name" Ada"#]
+            forms: [CommandHelp(form: "set <el> <value>", meaning: "replace a field's text, or set a switch or checkbox (on, off), slider, stepper or pop-up")],
+            detail: #"The value runs to the end of the line; in double quotes it may hold \n, \t, \" and \\, and "" empties a field. A slider or stepper goes to the nearest value it has, and the reply says which. A field that nothing else took may want key tab."#,
+            examples: [#"set "Name" Ada"#, #"set "Wi-Fi" on"#]
         ),
         Verb(
             word: "focus",
@@ -118,9 +121,15 @@ extension LiveLines {
             examples: [#"paste "first line\nsecond line""#]
         ),
         Verb(
+            word: "choose-file",
+            forms: [CommandHelp(form: "choose-file <path>", meaning: "answer the open file dialog with a file or folder")],
+            detail: "Press the button that opens the dialog first. The path is whole, starting with / or ~, and runs to the end of the line. It works in the background; a dialog that ignores that gets the real keyboard. It doesn't answer dialogs for saving.",
+            examples: ["choose-file ~/Pictures/photo.png"]
+        ),
+        Verb(
             word: "scroll-to",
             forms: [CommandHelp(form: "scroll-to <el>", meaning: "bring it into view")],
-            detail: "It scrolls whatever holds the element, without the mouse.",
+            detail: "It scrolls whatever holds the element, in the background where the window takes that, else with the user's own mouse.",
             examples: [#"scroll-to "Privacy""#]
         ),
         Verb(

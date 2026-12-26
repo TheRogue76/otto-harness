@@ -65,16 +65,15 @@ extension LiveSession {
         if limited { params.visible = true }
         guard let result = send(ReadMethod.self, params) else { return }
         remember(result.element.ref)
-        let isDevice = target.simulatorDevice != nil || target.androidDevice != nil
-        let unsure = LiveLines.mayShowPartOfList(result, onDevice: isDevice) ? " (note: a list may give only what is in view; read \(name) max 500 scrolls it for more)" : ""
-        let plain = LiveLines.read(result) + unsure
+        let plain = LiveLines.read(result)
         guard limited || LiveLines.showsPartOfList(result) else { return succeed(plain) }
         settleRunning()
         guard !lost, let found = attempt({ try items(of: result, isPage: params.page == true, until: until, max: max) }) else { return }
         switch found {
         case .success(let read?):
             succeed(LiveLines.items(
-                read.items, stopped: read.stopped, columns: read.columns, role: read.role, until: until, interrupted: read.interrupted
+                read.items, stopped: read.stopped, columns: read.columns, started: read.started, role: read.role, until: until,
+                interrupted: read.interrupted
             ))
         case .success(nil) where limited:
             fail("until and max go with a list or a table, and \(name) holds none; read it without them")
@@ -85,12 +84,17 @@ extension LiveSession {
         }
     }
 
-    /// The items of the list `result` is or holds, or of the longest on the page, scrolling it;
-    /// nil when it holds none.
+    /// The items of the list `result` is or holds, or of the longest on the page, scrolling it,
+    /// and scrolling to it first when none of it shows; nil when it holds none.
     private func items(of result: ReadMethod.Result, isPage: Bool, until: String?, max: Int?) throws -> CollectedList? {
         let ref = result.element.ref
         if result.table != nil { return try collect(.init(within: ref, roles: ["row"]), until: until, max: max) }
-        let tree = try connection.call(SnapshotMethod.self, .init(target: target, root: ref, maxNodes: 1_000, maxDepth: 40)).root
+        let listing = SnapshotMethod.Params(target: target, root: ref, maxNodes: 1_000, maxDepth: 40)
+        var tree = try connection.call(SnapshotMethod.self, listing).root
+        if tree.children.isEmpty, !isPage {
+            _ = try connection.call(ActMethod.self, .init(target: target, element: ElementSelector(ref: ref), action: .scrollTo))
+            tree = try connection.call(SnapshotMethod.self, listing).root
+        }
         var lists = isPage ? try rolesInPage(tree) : []
         if let list = LiveLines.list(in: tree), !lists.contains(where: { $0.roles == list.roles }) { lists.append(list) }
         for (index, list) in lists.enumerated() {
@@ -144,6 +148,7 @@ extension LiveSession {
             }
             read.items += result.items
             read.columns = read.columns ?? result.columns
+            read.started = read.started ?? result.started
             read.stopped = result.stopped
             guard result.stopped == "max", result.items.count < wanted, !result.items.isEmpty else { return read }
             guard deadline.timeIntervalSinceNow > 0 else {
@@ -161,6 +166,8 @@ extension LiveSession {
         var stopped: String
         var columns: [String]?
         var role: String
+        /// Where the helper says reading started, when it does.
+        var started: String?
         /// Why the helper refused to read on, when it did.
         var interrupted: String?
     }

@@ -1,25 +1,70 @@
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 import HarnessProtocol
 
-/// Spots a list that shows only part of its items in what `read` returned, and points to `collect`.
+/// Tells when what `read` returned is only part of a list that scrolls, and points to `collect`.
 public enum ListHint {
-    static let listRoles: Set<String> = ["AXTable", "AXOutline", "AXList", "AXCollectionView", "AXGrid"]
+    static let listRoles: Set<String> = ["AXTable", "AXOutline", "AXList", "AXCollectionView", "AXGrid", "AXOpaqueProviderGroup"]
+    /// Roles whose text or page is read whole however much of it shows.
+    private static let wholeRoles: Set<String> = ["AXTextArea", "AXWebArea"]
 
-    /// A notice when `node`, or something inside it, is a list in a scroll area with a scroll bar,
-    /// so reading it shows only the rows on screen; nil otherwise.
-    public static func notice(for node: RawNode) -> Notice? {
-        guard scrollingList(in: node) else { return nil }
+    /// What a platform knows of an element that scrolls.
+    public enum Scroller: Equatable, Sendable {
+        /// Its content is this high in all, in the points its frames are in.
+        case content(height: CGFloat)
+        /// The tree holds only what is in view, and there is more to scroll to or there isn't.
+        case hidesMore(Bool)
+    }
+
+    /// The notice that `node` is, or holds, a list some of whose items weren't read; nil when all
+    /// of them were, or nothing tells. `scroller` says what is known of an element that may
+    /// scroll, nil for one that doesn't or isn't known to; `around` is the nearest element around
+    /// `node` that scrolls, for a read of a list itself.
+    public static func notice(for node: RawNode, around: RawNode? = nil, scroller: (RawNode) -> Scroller? = { _ in nil }) -> Notice? {
+        guard isPartial(node, scroller: scroller, depth: 0) || isPartial(node, inside: around, scroller: scroller) else { return nil }
         return Notice(
             kind: "partialList",
-            message: "This reads a scrolling list, which shows only the rows on screen; `collect` scrolls it and returns each item once."
+            message: "This reads a scrolling list, and only part of its items; `collect` scrolls it and returns each item once."
         )
     }
 
-    static func scrollingList(in node: RawNode, depth: Int = 0) -> Bool {
-        if node.role == "AXScrollArea", node.children.contains(where: { $0.role == "AXScrollBar" }),
-           node.children.contains(where: { listRoles.contains($0.role) }) {
-            return true
+    /// Whether something in `node`, itself included, scrolls over items that weren't read.
+    private static func isPartial(_ node: RawNode, scroller: (RawNode) -> Scroller?, depth: Int) -> Bool {
+        guard depth < 40, !wholeRoles.contains(node.role) || depth == 0 else { return false }
+        let holdsWhole = node.children.contains { wholeRoles.contains($0.role) }
+        switch scroller(node) {
+        case .hidesMore(true)? where !holdsWhole: return true
+        case .content(let height)? where !holdsWhole && lacksItems(node, of: height): return true
+        default: break
         }
-        guard depth < 40 else { return false }
-        return node.children.contains { scrollingList(in: $0, depth: depth + 1) }
+        if listRoles.contains(node.role), let height = node.frame?.height, lacksItems(node, of: height) { return true }
+        return node.children.contains { isPartial($0, scroller: scroller, depth: depth + 1) }
+    }
+
+    /// Whether `node` is a list inside `around`, which scrolls over items of it that weren't read.
+    private static func isPartial(_ node: RawNode, inside around: RawNode?, scroller: (RawNode) -> Scroller?) -> Bool {
+        guard let around, listRoles.contains(node.role) else { return false }
+        switch scroller(around) {
+        case .hidesMore(let more)?: return more
+        case .content(let height)?: return around.children.count <= 1 && lacksItems(node, of: height)
+        case nil: return false
+        }
+    }
+
+    /// Whether the elements read inside `node` leave out more than two of their usual heights of a
+    /// content `height` high.
+    private static func lacksItems(_ node: RawNode, of height: CGFloat) -> Bool {
+        let frames = items(of: node).compactMap(\.frame).filter { $0.height >= 1 }
+        guard let top = frames.map(\.minY).min(), let bottom = frames.map(\.maxY).max() else { return false }
+        let usual = frames.map(\.height).sorted()[frames.count / 2]
+        return height - (bottom - top) > max(2 * usual, 48)
+    }
+
+    /// The children of `node`, or of the only container in it, without its scroll bars.
+    private static func items(of node: RawNode) -> [RawNode] {
+        let items = node.children.filter { $0.role != "AXScrollBar" }
+        guard items.count == 1, let only = items.first, !only.children.isEmpty else { return items }
+        return self.items(of: only)
     }
 }

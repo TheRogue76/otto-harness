@@ -75,6 +75,10 @@ public enum LiveLines {
         /// Presses, selects, sets, focuses, scrolls to, types, pastes or sends a key: those that
         /// act on an element name it, `setValue`, `type`, `paste` and `key` carry text.
         case act(ElementAction, element: Target?, text: String?)
+        /// Chooses an option in a pop-up button, a menu button or a combo box.
+        case choose(Target, option: String)
+        /// Answers the open file dialog with this path.
+        case chooseFile(String)
         /// Sends a key with the real keyboard.
         case realKey(String)
         /// `press` with a key's name and no quotes: presses the element whose label is exactly
@@ -137,7 +141,7 @@ public enum LiveLines {
             case .look, .find, .findDrawn, .see, .read, .readPage, .waitFor, .waitUntilSettled, .expect, .menus, .windows, .tabs, .clipboard,
                  .buildStatus, .help: true
             case .device(let line): line.action == .list
-            case .act, .realKey, .pressKey, .click, .hold, .scroll, .swipe, .drag, .menu, .window, .tab, .closeTab, .reload, .launch, .quit,
+            case .act, .choose, .chooseFile, .realKey, .pressKey, .click, .hold, .scroll, .swipe, .drag, .menu, .window, .tab, .closeTab, .reload, .launch, .quit,
                  .build, .recordStart, .recordStop: false
             }
         }
@@ -266,7 +270,11 @@ public enum LiveLines {
             let pressed = unbracketed(trimmed)
             if pressed.first != "\"", !isRef(pressed), isKey(pressed) { return .command(.pressKey(pressed)) }
             return element(pressed, for: "press").map { .command(.act(.press, element: $0, text: nil)) }
-        case "select": return element(trimmed, for: "select").map { .command(.act(.select, element: $0, text: nil)) }
+        case "select": return select(argument ?? "")
+        case "choose-file":
+            let path = unquoted(trimmed)
+            guard !path.isEmpty else { return .problem("choose-file needs the file's whole path, like choose-file ~/Pictures/photo.png") }
+            return .command(.chooseFile(path))
         case "focus": return element(trimmed, for: "focus").map { .command(.act(.focus, element: $0, text: nil)) }
         case "scroll-to": return element(trimmed, for: "scroll-to").map { .command(.act(.scrollTo, element: $0, text: nil)) }
         case "set": return set(argument ?? "")
@@ -465,15 +473,24 @@ public enum LiveLines {
         }
     }
 
-    /// `set <el> <text>`, from what follows the command word.
+    /// `select <el>` or `select <el> <option>`, from what follows the command word.
+    private static func select(_ argument: String) -> Parsed {
+        let start = argument.drop { $0.isWhitespace }
+        if let (target, after) = elementPrefix(start), after.first?.isWhitespace == true, !after.allSatisfy(\.isWhitespace) {
+            return .command(.choose(target, option: unquoted(after.trimmingCharacters(in: .whitespaces))))
+        }
+        return element(argument.trimmingCharacters(in: .whitespaces), for: "select").map { .command(.act(.select, element: $0, text: nil)) }
+    }
+
+    /// `set <el> <value>`, from what follows the command word.
     private static func set(_ argument: String) -> Parsed {
         let start = argument.drop { $0.isWhitespace }
         guard let (target, after) = elementPrefix(start) else {
             if isUnclosed(start) { return .problem("set needs a closing double quote after the label") }
-            return .problem("set needs an element first, \(elementNeeded), then the text")
+            return .problem("set needs an element first, \(elementNeeded), then the value")
         }
         guard let separator = after.first, separator.isWhitespace, after.count > 1 else {
-            return .problem("set needs text after the element, like set \"Name\" hello, or set \"Name\" \"\" to empty it")
+            return .problem("set needs a value after the element, like set \"Name\" hello or set \"Wi-Fi\" on, or set \"Name\" \"\" to empty it")
         }
         return .command(.act(.setValue, element: target, text: unquoted(String(after.dropFirst()))))
     }
@@ -780,7 +797,7 @@ extension LiveLines {
 
     /// The live wording of the notices that come up most, by kind.
     static let noticeWording = [
-        "editing": "not kept until editing ends: key tab or key return",
+        "editing": "nothing else in the window took it: if it should show elsewhere, key tab or key return ends the editing",
         "fieldHoldsText": "nothing else changed, but the field now holds the text",
         "fieldUnreadable": "the field's value can't be read",
         "unconfirmed": "the app didn't confirm it; it may be showing a dialog",
@@ -790,7 +807,7 @@ extension LiveLines {
         "backgroundUnconfirmed": "nothing visible changed after the background click; it may still have worked. If it didn't, click real uses the real mouse",
         "backgroundNoEffect": "the real mouse was used",
         "backgroundOff": "the real mouse was used: background clicks are turned off",
-        "partialList": "it holds a list that shows only its rows on screen; read the list itself to read it to its end",
+        "partialList": "it holds a list, and only part of its items; read the list itself to read it to its end",
         "launchArgumentsIgnored": "its options weren't applied: quit it first, or add new",
     ]
 
@@ -803,8 +820,6 @@ extension LiveLines {
         case "backgroundSkipped":
             guard notice.message.hasPrefix("Text fields") else { return "the real mouse was used, as sheets don't take background clicks" }
             return "the real mouse was used, as text fields don't take background clicks; set <el> <text> puts text in one without a click"
-        case "valueReverted":
-            return notice.message + " The app put it back: press it and type, or choose the value from its list"
         case "offscreen":
             let count = notice.message.prefix { $0 != ";" }
             return count + "; a label still finds them"

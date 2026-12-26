@@ -39,6 +39,11 @@ public enum ProcessInspector {
         return responsible > 0 ? responsible : nil
     }
 
+    /// Whether there is a process with this pid.
+    static func exists(_ pid: pid_t) -> Bool {
+        kill(pid, 0) == 0 || errno != ESRCH
+    }
+
     /// The process and its ancestors, nearest first, stopping before launchd.
     public static func chain(from pid: pid_t, limit: Int = 32) -> [ProcessSnapshot] {
         var result: [ProcessSnapshot] = []

@@ -406,13 +406,15 @@ private let window = WindowInfo(
         (1...count).map { CollectMethod.Item(ref: "r\($0)", text: "Row \($0)" + String(repeating: "x", count: length), links: []) }
     }
 
-    private let stood = " (read from where the list stood, so scroll it up first for anything above; items with the same text count once)"
+    private let stood = " (read from where the list stood, not from its top: scroll it up and read again for anything above)"
 
     @Test func aListSaysHowManyAndWhyItStopped() {
         let two = [CollectMethod.Item(ref: "r1", text: "a\n b", links: []), CollectMethod.Item(ref: "r2", text: "c", links: [])]
         #expect(LiveLines.items(two, stopped: "end", columns: nil, role: "AXGroup", until: nil) == "2 items, to the end of the list\(stood): r1 a | b; r2 c")
         #expect(LiveLines.items(two, stopped: "until", columns: ["K", "V"], role: "row", until: "c") == "2 rows, the last one holding the text: K | V; r1 a | b; r2 c")
         #expect(LiveLines.items([two[1]], stopped: "end", columns: nil, role: "row", until: "z").hasPrefix(#"1 row, to the end of the list, and none holds "z""# + stood))
+        #expect(LiveLines.items(two, stopped: "end", columns: nil, started: "top", role: "AXGroup", until: nil) == "2 items, to the end of the list: r1 a | b; r2 c")
+        #expect(LiveLines.items(two, stopped: "end", columns: ["K"], started: "stood", role: "row", until: nil).hasPrefix("2 rows, to the end of the list\(stood): K; "))
         #expect(LiveLines.items([two[1]], stopped: "max", columns: nil, role: "row", until: nil, interrupted: "read-only").hasPrefix("1 row, until it couldn't be read on: read-only"))
     }
 
@@ -455,7 +457,7 @@ private let window = WindowInfo(
         #expect(!LiveLines.showsPartOfList(result("AXList")))
         #expect(LiveLines.showsPartOfList(result("AXTable", table: .init(columns: [], rows: [["a"]], first: 0, total: 2))))
         #expect(!LiveLines.showsPartOfList(result("AXTable", table: .init(columns: [], rows: [["a"]], first: 0, total: 1))))
-        #expect(LiveLines.read(result("AXWindow", notices: [partial])) == "x (note: it holds a list that shows only its rows on screen; read the list itself to read it to its end)")
+        #expect(LiveLines.read(result("AXWindow", notices: [partial])) == "x (note: it holds a list, and only part of its items; read the list itself to read it to its end)")
     }
 
     @Test func aWindowActionWithNoEffectSaysSo() {

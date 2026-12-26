@@ -73,7 +73,7 @@ public enum Snapshotter {
                 ))
             }
         }
-        let matches = hits.map { FindMethod.Match(node: shaper.makeNode($0.raw, visible: $0.visible), path: $0.path) }
+        let matches = hits.map { $0.match(shaper) }
         return FindMethod.Result(window: window.info, matches: matches, notices: notices)
     }
 

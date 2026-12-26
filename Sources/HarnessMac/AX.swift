@@ -82,6 +82,15 @@ public enum AX {
         return scrollWithScrollBars(element)
     }
 
+    /// How high all a scroll area scrolls over is, items it hasn't made yet included; nil when it
+    /// doesn't say.
+    static func contentHeight(_ area: AXUIElement) -> CGFloat? {
+        guard let value = attribute(area, "AXContentSize"), CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
+        var size = CGSize.zero
+        guard AXValueGetValue(value as! AXValue, .cgSize, &size), size.height.isFinite, size.height > 0 else { return nil }
+        return size.height
+    }
+
     /// Centers `element` in its nearest scroll area by setting the scroll bars' values.
     static func scrollWithScrollBars(_ element: AXUIElement) -> AXError {
         guard let target = frame(element) else { return .failure }
@@ -89,7 +98,8 @@ public enum AX {
         while let node = current, role(node) != "AXWindow" {
             if role(node) == "AXScrollArea", let visible = frame(node),
                let content = children(node).first(where: { role($0) != "AXScrollBar" }), let document = frame(content) {
-                let vertical = scroll(node, bar: "AXVerticalScrollBar", by: target.midY - visible.midY, range: document.height - visible.height)
+                let height = max(document.height, contentHeight(node) ?? 0)
+                let vertical = scroll(node, bar: "AXVerticalScrollBar", by: target.midY - visible.midY, range: height - visible.height)
                 let horizontal = scroll(node, bar: "AXHorizontalScrollBar", by: target.midX - visible.midX, range: document.width - visible.width)
                 if vertical || horizontal { return .success }
             }

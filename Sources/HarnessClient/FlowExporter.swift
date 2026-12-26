@@ -145,8 +145,11 @@ public enum FlowExporter {
             return real.isEmpty ? "key: \(quote(combo))" : "key: { combo: \(quote(combo))\(real) }"
         case "increment", "decrement":
             guard let target else { return nil }
-            let count = Int(params?["count"]?.numberValue ?? 1)
+            let count = Int(bounded: params?["count"]?.numberValue ?? 1)
             return "\(action): { \(target)\(count > 1 ? ", count: \(count)" : "") }"
+        case "select" where params?["option"]?.stringValue != nil:
+            guard let target, let option = params?["option"]?.stringValue else { return nil }
+            return "set-value: { \(target), value: \(quote(option)) }"
         default:
             guard let target, !action.isEmpty else { return nil }
             return "\(action): { \(target) }"
@@ -211,7 +214,7 @@ public enum FlowExporter {
     }
 
     static func number(_ value: Double) -> String {
-        value == value.rounded() ? String(Int(value)) : String(value)
+        value.short
     }
 
     /// A YAML double-quoted string (JSON string syntax is valid YAML).

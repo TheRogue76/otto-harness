@@ -385,7 +385,7 @@ private func count(_ requests: Requests, _ method: String) -> Int {
     }
 }
 
-private let stood = " (read from where the list stood, so scroll it up first for anything above; items with the same text count once)"
+private let stood = " (read from where the list stood, not from its top: scroll it up and read again for anything above)"
 
 @Suite struct SlimMCPNewLinesTests {
     /// The lines of what one `do` with `lines` answered, whether it failed, and what it asked of
@@ -436,6 +436,22 @@ private let stood = " (read from where the list stood, so scroll it up first for
         let done = try await run("read #plain max 5")
         #expect(done.lines == ["= 1 text, to the end of the list\(stood): r1 Apple"])
         #expect(done.requests.params(CollectMethod.self).map(\.item.role) == ["AXGroup", "AXStaticText"])
+    }
+
+    @Test func aListReadFromItsTopSaysNothingOfWhereItStarted() async throws {
+        let done = try await run("read #hidden max 2")
+        #expect(done.lines == ["= 1 item, to the end of the list: r1 Apple"])
+        #expect(done.requests.params(ActMethod.self).map(\.action) == [.scrollTo])
+    }
+
+    @Test func selectWithAnOptionAndChooseFile() async throws {
+        let done = try await run("select \"Size\" Extra large\nselect k3 \"Small \"\nselect \"notes.txt\"\nchoose-file ~/Pictures/my photo.png")
+        #expect(done.failed == false)
+        let asked = done.requests.params(ActMethod.self)
+        #expect(asked.map(\.action) == [.select, .select, .select, .chooseFile])
+        #expect(asked.map(\.option) == ["Extra large", "Small ", nil, nil])
+        #expect(asked.map(\.value) == [nil, nil, nil, "~/Pictures/my photo.png"])
+        #expect(asked[0].element == ElementSelector(text: "Size") && asked[3].element == nil)
     }
 
     @Test func anElementItsRefStillReachesCanBeGone() async throws {
@@ -609,9 +625,9 @@ private let stood = " (read from where the list stood, so scroll it up first for
         #expect(done.lines.last == "! Fixture is read-only.")
     }
 
-    @Test func aPlainReadOfAListSaysItMayBePart() async throws {
+    @Test func aPlainReadOfAListTheHelperGaveWholeHasNoNote() async throws {
         let done = try await run("read #plain")
-        #expect(done.lines == ["= part (note: a list may give only what is in view; read #plain max 500 scrolls it for more)"])
+        #expect(done.lines == ["= part"])
         #expect(count(done.requests, CollectMethod.name) == 0)
     }
 

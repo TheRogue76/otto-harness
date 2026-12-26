@@ -34,6 +34,7 @@ public enum Render {
             var line = node(match.node)
             if match.node.hit == nil { line += " (not visible: scrolled or clipped)" }
             if !match.path.isEmpty { line += "  in " + match.path.suffix(3).joined(separator: " › ") }
+            if let row = match.row { line += "  row: " + row.replacingOccurrences(of: "\n", with: " ") }
             lines.append(line)
         }
         return lines.joined(separator: "\n")
@@ -45,7 +46,7 @@ public enum Render {
             if window.simulator != nil || window.android != nil { return "\(window.id)  " + windowHeader(window) }
             let states = states(of: window)
             let frame = window.frame
-            return "\(window.id)  \(window.app.name)  \"\(window.title)\"  \(Int(frame.width))x\(Int(frame.height)) at (\(Int(frame.x)),\(Int(frame.y)))"
+            return "\(window.id)  \(window.app.name)  \"\(window.title)\"  \(Int(bounded: frame.width))x\(Int(bounded: frame.height)) at (\(Int(bounded: frame.x)),\(Int(bounded: frame.y)))"
                 + (states.isEmpty ? "" : "  " + states.joined(separator: ", "))
         }.joined(separator: "\n")
     }
@@ -93,11 +94,11 @@ public enum Render {
     /// How to read the coordinates in a tree.
     static func coordinatesNote(_ window: WindowInfo) -> String {
         if window.android != nil {
-            return "Coordinates are the screen's pixels (\(Int(window.frame.width))x\(Int(window.frame.height)), top-left 0,0); @x,y is where to tap."
+            return "Coordinates are the screen's pixels (\(Int(bounded: window.frame.width))x\(Int(bounded: window.frame.height)), top-left 0,0); @x,y is where to tap."
         }
         guard window.simulator != nil else { return "Coordinates are window-relative points; @x,y is where to click." }
         let size = simulatorScreen(window)
-        return "Coordinates are the simulator's points (\(Int(size.width))x\(Int(size.height)), top-left 0,0); @x,y is where to tap."
+        return "Coordinates are the simulator's points (\(Int(bounded: size.width))x\(Int(bounded: size.height)), top-left 0,0); @x,y is where to tap."
     }
 
     /// The simulator's screen in points, as it's turned now.
@@ -112,18 +113,18 @@ public enum Render {
     static func windowHeader(_ window: WindowInfo) -> String {
         if let android = window.android {
             let version = android.androidVersion.map { "Android \($0)" } ?? "Android"
-            return "\(android.name) (\(version), \(android.kind)) \(android.serial) · screen \(Int(window.frame.width))x\(Int(window.frame.height)) px"
+            return "\(android.name) (\(version), \(android.kind)) \(android.serial) · screen \(Int(bounded: window.frame.width))x\(Int(bounded: window.frame.height)) px"
         }
         if let simulator = window.simulator {
             let size = simulatorScreen(window)
             let type = simulator.deviceType.map { "\($0), " } ?? ""
-            return "\(simulator.name) (\(type)\(simulator.runtime)) simulator \(simulator.udid) · screen \(Int(size.width))x\(Int(size.height)) points"
+            return "\(simulator.name) (\(type)\(simulator.runtime)) simulator \(simulator.udid) · screen \(Int(bounded: size.width))x\(Int(bounded: size.height)) points"
         }
         var states: [String] = []
         if window.focused { states.append("focused") }
         if window.minimized { states.append("minimized") }
         let state = states.isEmpty ? "" : " · " + states.joined(separator: ", ")
-        return "\(window.app.name) (pid \(window.app.pid)) window \(window.id) \"\(window.title)\" \(Int(window.frame.width))x\(Int(window.frame.height))\(state)"
+        return "\(window.app.name) (pid \(window.app.pid)) window \(window.id) \"\(window.title)\" \(Int(bounded: window.frame.width))x\(Int(bounded: window.frame.height))\(state)"
     }
 
     static func notice(_ notice: Notice) -> String {
@@ -164,7 +165,7 @@ public enum Render {
         if node.selected == true { parts.append("selected") }
         let actions = lean ? [] : node.actions.filter { $0 != "AXPress" }.map(shortAction)
         if !actions.isEmpty { parts.append("actions: " + actions.joined(separator: ", ")) }
-        if !lean, let hit = node.hit, node.role != "AXWindow" { parts.append("@\(Int(hit.x)),\(Int(hit.y))") }
+        if !lean, let hit = node.hit, node.role != "AXWindow" { parts.append("@\(Int(bounded: hit.x)),\(Int(bounded: hit.y))") }
         if node.omitted > 0 { parts.append("(+\(node.omitted) more)") }
         return parts.joined(separator: " ")
     }

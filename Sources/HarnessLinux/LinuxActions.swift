@@ -15,6 +15,9 @@ extension LinuxDesktop {
                 message: "Text found by OCR isn't an accessibility element, so it can't be pressed or edited; click it with the pointer instead."
             )
         }
+        if params.option != nil {
+            throw RPCError(code: RPCErrorCode.invalidParams, message: "select doesn't take an option on Linux yet; press the control and then the option.")
+        }
         if params.action == .key || params.action == .paste || (params.action == .type && params.real) {
             return try await realKeys(params, context: context)
         }
@@ -91,6 +94,8 @@ extension LinuxDesktop {
             performed = TypedText.performed(text, into: name, isSecure: isSecure)
         case .key, .paste:
             return try await realKeys(params, context: context)
+        case .chooseFile:
+            throw RPCError(code: RPCErrorCode.invalidParams, message: "choose-file isn't available on Linux yet.")
         }
         var notices = place.notices
         if params.action == .setValue || params.action == .type, isSecure {
@@ -110,7 +115,7 @@ extension LinuxDesktop {
             isCompared = after != nil
             if let valueCheck, let first = setOutcome, first != .unread, let value = params.value, let now = await element.heldValue() {
                 let last = valueCheck.outcome(held: now)
-                if case .refused(let held) = last { result.notices.append(SetValue.reverted(to: held)) }
+                if case .refused(let held) = last { result.notices.append(SetValue.reverted(to: held, role: target.role)) }
                 result.performed = SetValue.performed(name: name, value: value, isSecure: isSecure, outcome: last)
                 setOutcome = last
             }

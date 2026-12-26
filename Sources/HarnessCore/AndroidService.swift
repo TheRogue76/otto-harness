@@ -106,7 +106,7 @@ public enum AndroidService {
         let hits = ElementSearch.search(tree, for: selector, clip: screen.frame, limit: params.limit)
         let shaper = shaper(screen)
         return FindMethod.Result(
-            window: screen.window, matches: hits.map { FindMethod.Match(node: shaper.makeNode($0.raw, visible: $0.visible), path: $0.path) },
+            window: screen.window, matches: hits.map { $0.match(shaper) },
             notices: []
         )
     }
@@ -121,26 +121,50 @@ public enum AndroidService {
             tree
         }
         let shaper = shaper(screen)
+        let partial = ListHint.notice(for: raw, around: scroller(around: raw, in: tree)) { $0.actions.contains("scroll") ? .hidesMore(true) : nil }
         return ReadService.result(
-            raw, node: shaper.makeNode(raw, visible: raw.frame), app: screen.window.app, window: screen.window, ref: shaper.ref, notices: []
+            raw, node: shaper.makeNode(raw, visible: raw.frame), app: screen.window.app, window: screen.window, ref: shaper.ref,
+            notices: [partial].compactMap(\.self)
         )
     }
 
-    /// `collect` on an Android screen: the items of its main list, swiping it up a page at a time.
+    /// The nearest element around `node` that scrolls; nil when none does. A screen dump holds only
+    /// what shows, and marks an element that can scroll only while it has more to scroll to.
+    static func scroller(around node: RawNode, in tree: RawNode) -> RawNode? {
+        func find(_ current: RawNode, _ nearest: RawNode?) -> RawNode?? {
+            if current.key == node.key { return .some(nearest) }
+            let nearest = current.actions.contains("scroll") ? current : nearest
+            for child in current.children {
+                if let found = find(child, nearest) { return found }
+            }
+            return nil
+        }
+        return find(tree, nil) ?? nil
+    }
+
+    /// `collect` on an Android screen: the items of its main list, from its top unless it carries
+    /// on, swiping it up a page at a time.
     public static func collect(_ params: CollectMethod.Params, context: ActionContext) async throws -> CollectMethod.Result {
         let screen = try await screen(params.target.androidDevice ?? "booted")
         try await context.claim(android: screen.device)
         let memory = CollectMemory.key(owner: context.owner, place: screen.device.serial, params: params)
         var collector = try await CollectService.collector(params, memory: memory)
         collector.patience = 6
+        collector.keepsElements = false
         var tree: RawNode?
+        let read: () async throws -> RawNode = {
+            let current = try await dump(screen)
+            tree = current
+            if let within = params.within { return try node(within, in: current, screen: screen) }
+            return current
+        }
+        let start = try await CollectService.start(params, with: collector, read: read, up: { _ in
+            guard let list = tree.flatMap(mainScroller(in:)) else { return .atTop }
+            try await scrollPage(list, direction: 1, screen: screen)
+            return .asked
+        }, aborted: context.shouldAbort)
         let outcome = try await collector.run(
-            read: {
-                let current = try await dump(screen)
-                tree = current
-                if let within = params.within { return try node(within, in: current, screen: screen) }
-                return current
-            },
+            read: read,
             scroll: { _ in
                 guard let list = tree.flatMap(mainScroller(in:)) else { return false }
                 try await scrollPage(list, direction: -1, screen: screen)
@@ -149,7 +173,7 @@ public enum AndroidService {
             aborted: context.shouldAbort
         )
         await CollectMemory.shared.remember(memory, seen: collector.seen)
-        return CollectService.result(outcome, app: screen.window.app, window: screen.window, ref: shaper(screen).ref, notices: [])
+        return CollectService.result(outcome, app: screen.window.app, window: screen.window, ref: shaper(screen).ref, start: start, notices: [])
     }
 
     /// The node a ref stands for in a fresh tree.
@@ -251,9 +275,9 @@ public enum AndroidService {
     /// Swipes a scrollable element by most of its height: a negative direction shows what's below.
     static func scrollPage(_ list: RawNode, direction: Double, screen: Screen) async throws {
         guard let frame = list.frame?.intersection(screen.frame), !frame.isNull else { return }
-        let x = Int(frame.midX)
-        let top = Int(frame.minY + frame.height * 0.25)
-        let bottom = Int(frame.minY + frame.height * 0.75)
+        let x = Int(bounded: frame.midX)
+        let top = Int(bounded: frame.minY + frame.height * 0.25)
+        let bottom = Int(bounded: frame.minY + frame.height * 0.75)
         let (from, to) = direction < 0 ? (bottom, top) : (top, bottom)
         try await ADB.shell(screen.serial, "input swipe \(x) \(from) \(x) \(to) 350")
         try await Task.sleep(for: .milliseconds(450))
@@ -263,7 +287,7 @@ public enum AndroidService {
     static func signature(_ tree: RawNode) -> [String] {
         var lines: [String] = []
         func visit(_ node: RawNode) {
-            lines.append("\(node.role)|\(node.label ?? "")|\(node.value ?? "")|\(node.frame.map { "\(Int($0.minY))" } ?? "")")
+            lines.append("\(node.role)|\(node.label ?? "")|\(node.value ?? "")|\(node.frame.map { "\(Int(bounded: $0.minY))" } ?? "")")
             node.children.forEach(visit)
         }
         visit(tree)
@@ -338,12 +362,18 @@ public enum AndroidService {
     }
 
     static func tap(_ point: CGPoint, screen: Screen) async throws {
-        try await ADB.shell(screen.serial, "input tap \(Int(point.x)) \(Int(point.y))")
+        try await ADB.shell(screen.serial, "input tap \(Int(bounded: point.x)) \(Int(bounded: point.y))")
     }
 
     public static func act(_ params: ActMethod.Params, context: ActionContext) async throws -> ActionResult {
         if params.element?.ocr == true {
             throw RPCError(code: RPCErrorCode.invalidParams, message: "Text found by OCR isn't an element; tap it with `click --ocr` instead.")
+        }
+        if params.action == .chooseFile {
+            throw RPCError(code: RPCErrorCode.invalidParams, message: "choose-file answers the file dialogs of Mac apps; on Android, pick the file on the screen.")
+        }
+        if params.option != nil {
+            throw RPCError(code: RPCErrorCode.invalidParams, message: "select takes an option in Mac apps only; on Android, tap the control and then the option.")
         }
         let screen = try await screen(params.target.androidDevice ?? "booted")
         try await context.claim(android: screen.device)
@@ -371,15 +401,15 @@ public enum AndroidService {
         }
         let performed: String
         switch params.action {
-        case .paste:
-            throw RPCError(code: RPCErrorCode.invalidParams, message: "paste isn't available on Android; use type, or set-value on a text field.")
+        case .paste, .chooseFile:
+            throw RPCError(code: RPCErrorCode.invalidParams, message: "\(params.action.rawValue) isn't available on Android; use type, or set-value on a text field.")
         case .press, .select, .focus:
             try await tap(try center(target, name: name, screen: screen), screen: screen)
             performed = params.action == .focus ? "focused \(name)" : "tapped \(name)"
         case .setValue:
             let value = try ActionService.required(params.value, "set-value needs a value")
             if target.role == "AXCheckBox" || target.role == "AXRadioButton" {
-                let on = ["1", "on", "true", "yes", "checked"].contains(value.lowercased())
+                let on = try ControlValue.isOn(value, for: name)
                 if (target.value == "1") != on { try await tap(try center(target, name: name, screen: screen), screen: screen) }
                 performed = "set \(name) to \(on ? "on" : "off")"
             } else {
@@ -463,7 +493,7 @@ public enum AndroidService {
             point = try center(target, name: ActionService.describe(made), screen: screen)
         } else if let given = params.point {
             guard given.x >= 0, given.y >= 0, given.x <= screen.size.width, given.y <= screen.size.height else {
-                throw RPCError(code: RPCErrorCode.invalidParams, message: "(\(Int(given.x)), \(Int(given.y))) is outside the screen (\(Int(screen.size.width))x\(Int(screen.size.height)) px).")
+                throw RPCError(code: RPCErrorCode.invalidParams, message: "(\(Int(bounded: given.x)), \(Int(bounded: given.y))) is outside the screen (\(Int(bounded: screen.size.width))x\(Int(bounded: screen.size.height)) px).")
             }
             point = CGPoint(x: given.x, y: given.y)
         } else if params.action == .scroll || params.action == .swipe {
@@ -471,9 +501,9 @@ public enum AndroidService {
         } else {
             throw RPCError(code: RPCErrorCode.invalidParams, message: "Give the target as a ref, --text/--role/--id, or --x and --y in pixels.")
         }
-        let what = node.map(ActionService.describe) ?? "point (\(Int(point.x)), \(Int(point.y)))"
-        let x = Int(point.x)
-        let y = Int(point.y)
+        let what = node.map(ActionService.describe) ?? "point (\(Int(bounded: point.x)), \(Int(bounded: point.y)))"
+        let x = Int(bounded: point.x)
+        let y = Int(bounded: point.y)
         let performed: String
         var notices: [Notice] = []
         switch params.action {
@@ -484,7 +514,7 @@ public enum AndroidService {
             try await ADB.shell(screen.serial, "input tap \(x) \(y); input tap \(x) \(y)")
             performed = "double-tapped \(what)"
         case .rightClick, .longPress:
-            let hold = Int(max(params.hold, params.action == .rightClick ? 0.8 : 0.6) * 1000)
+            let hold = Int(bounded: max(params.hold, params.action == .rightClick ? 0.8 : 0.6) * 1000)
             try await ADB.shell(screen.serial, "input swipe \(x) \(y) \(x) \(y) \(hold)")
             performed = "long-pressed \(what)"
             if params.action == .rightClick {
@@ -494,9 +524,9 @@ public enum AndroidService {
             throw RPCError(code: RPCErrorCode.invalidParams, message: "Android has no hover; tap or long-press instead.")
         case .swipe, .scroll:
             let end = CGPoint(x: point.x + params.dx, y: point.y + params.dy)
-            let ms = Int(max(0.15, min(params.duration, 1.5)) * 1000)
-            try await ADB.shell(screen.serial, "input swipe \(x) \(y) \(Int(end.x)) \(Int(end.y)) \(ms)")
-            performed = params.action == .swipe ? "swiped \(what) by \(Int(params.dx)),\(Int(params.dy))" : "scrolled \(what) by \(Int(params.dx)),\(Int(params.dy))"
+            let ms = Int(bounded: max(0.15, min(params.duration, 1.5)) * 1000)
+            try await ADB.shell(screen.serial, "input swipe \(x) \(y) \(Int(bounded: end.x)) \(Int(bounded: end.y)) \(ms)")
+            performed = params.action == .swipe ? "swiped \(what) by \(Int(bounded: params.dx)),\(Int(bounded: params.dy))" : "scrolled \(what) by \(Int(bounded: params.dx)),\(Int(bounded: params.dy))"
         case .drag:
             let destination: CGPoint
             if let to = params.to, !to.isEmpty {
@@ -507,9 +537,9 @@ public enum AndroidService {
             } else {
                 throw RPCError(code: RPCErrorCode.invalidParams, message: "drag needs a destination")
             }
-            let ms = Int(max(0.3, params.duration) * 1000)
-            try await ADB.shell(screen.serial, "input draganddrop \(x) \(y) \(Int(destination.x)) \(Int(destination.y)) \(ms)")
-            performed = "dragged \(what) to (\(Int(destination.x)), \(Int(destination.y)))"
+            let ms = Int(bounded: max(0.3, params.duration) * 1000)
+            try await ADB.shell(screen.serial, "input draganddrop \(x) \(y) \(Int(bounded: destination.x)) \(Int(bounded: destination.y)) \(ms)")
+            performed = "dragged \(what) to (\(Int(bounded: destination.x)), \(Int(bounded: destination.y)))"
         }
         var result = ActionResult(
             app: screen.app, window: screen.window, element: node, performed: performed, via: "adb", notices: notices,

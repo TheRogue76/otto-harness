@@ -159,7 +159,7 @@ public struct MCPArguments {
         return nil
     }
 
-    func int(_ key: String) -> Int? { number(key).map { Int($0) } }
+    func int(_ key: String) -> Int? { number(key).map { Int(bounded: $0) } }
 
     func bool(_ key: String) -> Bool? {
         if case .object(let object) = raw, case .bool(let value)? = object[key] { return value }
@@ -184,7 +184,7 @@ public struct MCPArguments {
     }
 
     var target: Target {
-        get throws { Target(app: try requiredString("app"), window: int("window").map { UInt32($0) }) }
+        get throws { Target(app: try requiredString("app"), window: int("window").map { UInt32(clamping: $0) }) }
     }
 
     var selector: ElementSelector? {
@@ -378,10 +378,11 @@ public enum MCPTools {
               "extras": property("boolean", "Read the app's menu bar extras instead of its menu bar."),
               "real": property("boolean", "With extras: click the extra with the real mouse, for extras that open only on a click (SwiftUI's window-style ones).")],
              required: ["app"], readOnly: true),
-        tool("act", "Act on an element", "Press, set-value, focus, select, increment, decrement, scroll-to, type (text at the cursor), paste (text through the clipboard, for apps that ignore typing; the user's clipboard is put back) or key (e.g. cmd+s, return). Through accessibility; the user's cursor stays put. Returns what changed.",
+        tool("act", "Act on an element", "Press, set-value (a field's text, or a switch, slider, stepper or pop-up), focus, select (a row or item, or with option one of a pop-up's), increment, decrement, scroll-to, type (text at the cursor), paste (text through the clipboard, for apps that ignore typing; the user's clipboard is put back), key (e.g. cmd+s, return) or choose-file (a path for the open file dialog). Through accessibility; the user's cursor stays put. Returns what changed.",
              ["app": app, "window": window,
               "action": choice(ElementAction.allCases.map(\.rawValue), "What to do."),
-              "value": property("string", "Value for set-value, text for type and paste, combination for key."),
+              "value": property("string", "Value for set-value (on or off for a switch), text for type and paste, combination for key, path for choose-file."),
+              "option": property("string", "select only: the option to choose in a pop-up button, menu button or combo box."),
               "count": property("integer", "Repeat count for increment/decrement."),
               "real": property("boolean", "type/key/paste only: real keystrokes to the frontmost app."),
               "diff": diffProperty, "quick": quickProperty].merging(elementProperties) { $1 },
@@ -563,7 +564,7 @@ public enum MCPTools {
             ))
             let unit = result.window.android != nil ? "screen pixel" : result.window.simulator == nil ? "window point" : "simulator point"
             var summary = "\(result.width)x\(result.height) px, scale \(result.scale) px per \(unit), window \(result.window.id) “\(result.window.title)”."
-            if let crop = result.crop { summary += " Cropped to window-relative (\(Int(crop.x)),\(Int(crop.y)))." }
+            if let crop = result.crop { summary += " Cropped to window-relative (\(Int(bounded: crop.x)),\(Int(bounded: crop.y)))." }
             if !result.labeledRefs.isEmpty { summary += " Labeled: \(result.labeledRefs.prefix(60).joined(separator: " "))." }
             summary += result.notices.filter { $0.kind != "notFrontmost" }.map { " \($0.message)" }.joined()
             return [
@@ -587,7 +588,7 @@ public enum MCPTools {
                 }
                 return observe
             } ?? .changes
-            let window = arguments.int("window").map { UInt32($0) }
+            let window = arguments.int("window").map { UInt32(clamping: $0) }
             let flow: Flow
             do {
                 flow = try Batch.flow(steps: (arguments.list("steps") ?? []).map(Batch.plain), app: try arguments.requiredString("app"), window: window)
@@ -613,7 +614,7 @@ public enum MCPTools {
                 activate: arguments.bool("activate") ?? false, timeout: arguments.number("timeout") ?? 15,
                 newInstance: arguments.bool("new_instance"), appearance: arguments.string("appearance"),
                 language: arguments.string("language"), locale: arguments.string("locale"),
-                allowIdleWhenCovered: arguments.bool("allow_idle_when_covered"), window: arguments.int("window").map { UInt32($0) }
+                allowIdleWhenCovered: arguments.bool("allow_idle_when_covered"), window: arguments.int("window").map { UInt32(clamping: $0) }
             ))
             return [text(Render.launch(result))]
         case "quit":
@@ -707,7 +708,7 @@ public enum MCPTools {
         }
         let (element, value) = MCPServer.actInputs(action: action, selector: arguments.selector, value: arguments.string("value"))
         return ActMethod.Params(
-            target: try arguments.target, element: element, action: action, value: value,
+            target: try arguments.target, element: element, action: action, value: value, option: arguments.string("option"),
             count: arguments.int("count") ?? 1, diff: arguments.bool("diff") ?? true, real: arguments.bool("real") ?? false,
             quick: arguments.bool("quick") == true ? true : nil
         )
@@ -727,7 +728,7 @@ public enum MCPTools {
         return PointerMethod.Params(
             target: target, action: action, element: arguments.selector, point: point,
             to: to.isEmpty ? nil : to, toPoint: toPoint,
-            toTarget: target.drop(app: arguments.string("to_app"), window: arguments.int("to_window").map { UInt32($0) }),
+            toTarget: target.drop(app: arguments.string("to_app"), window: arguments.int("to_window").map { UInt32(clamping: $0) }),
             modifiers: arguments.strings("modifiers"), dx: arguments.number("dx") ?? 0, dy: arguments.number("dy") ?? 0,
             hold: arguments.number("hold") ?? (action == .hover ? 1.2 : 0.3), duration: arguments.number("duration") ?? 0.6,
             diff: arguments.bool("diff") ?? true, real: arguments.bool("real"), quick: arguments.bool("quick") == true ? true : nil

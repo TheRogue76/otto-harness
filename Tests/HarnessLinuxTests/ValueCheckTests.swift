@@ -103,7 +103,7 @@ struct ValueCheckTests {
             app: AppRef(name: "fixture", bundleIdentifier: nil, pid: 7), window: nil, element: UINode(ref: "b1", role: "AXSlider"),
             performed: SetValue.performed(name: "Volume", value: "5", isSecure: false, outcome: outcome), via: "at-spi"
         )
-        if reverted, case .refused(let held) = outcome { result.notices.append(SetValue.reverted(to: held)) }
+        if reverted, case .refused(let held) = outcome { result.notices.append(SetValue.reverted(to: held, role: "AXTextField")) }
         if let changed { result.changes = [UIChange(kind: "added", node: UINode(ref: changed, role: "AXStaticText"))] }
         LinuxDesktop.judge(&result, step: .element(.setValue), compared: true, outcome: outcome)
         return result

@@ -160,7 +160,7 @@ private func notRunning(_ app: String?, _ requests: Requests) throws {
 }
 
 /// What a read of the stand-in's lists gives: `table` a table read whole, `long` one of whose 3
-/// rows two were read, `feed` a list that shows only part of itself, `plain` one whose items show as text;
+/// rows two were read, `hidden` one out of view until it is scrolled to, `feed` a list that shows only part of itself, `plain` one whose items show as text;
 /// `k9` a button its ref still reaches though it left the window, `k8` a text in
 /// window 8, `k7` one that left, `k6` one gone from a device's screen, `locked` a list that may not be
 /// scrolled; nil for anything else.
@@ -181,6 +181,7 @@ private func longList(_ params: ReadMethod.Params) throws -> ReadMethod.Result? 
     switch params.element?.identifier {
     case "locked": return result("l3", "AXScrollArea", notices: [Notice(kind: "partialList", message: "Partial; `collect` scrolls it.")])
     case "plain": return result("l2", "AXList")
+    case "hidden": return result("l5", "AXList")
     case "table": return result("t1", "AXTable", table: .init(columns: ["Key"], rows: [["a"], ["b"]], first: 0, total: 2))
     case "long": return result("t2", "AXTable", table: .init(columns: ["Key"], rows: [["a"], ["b"]], first: 0, total: 3))
     case "feed": return result("s1", "AXScrollArea", notices: [Notice(kind: "partialList", message: "Partial; `collect` scrolls it.")])
@@ -212,6 +213,8 @@ private func insides(_ ref: String?, of app: String) -> UINode? {
         UINode(ref: "l3", role: "AXScrollArea", children: [UINode(ref: "l4", role: "AXList", children: [UINode(ref: "i1", role: "AXGroup")])])
     case "e5" where app == "Web":
         UINode(ref: "e5", role: "AXWebArea", children: [UINode(ref: "a1", role: "AXGroup", subrole: "AXDocumentArticle", label: "One")])
+    case "l5":
+        UINode(ref: "l5", role: "AXList", children: [UINode(ref: "i5", role: "AXStaticText", label: "Apple")])
     case "l2":
         UINode(ref: "l2", role: "AXList", children: ["Apple", "Pear"].map { UINode(ref: $0, role: "AXStaticText", label: $0) })
     case "s1":
@@ -233,6 +236,11 @@ private func registerMore(_ router: Router, _ requests: Requests) {
     router.register(CollectMethod.self) { params, _ in
         requests.record(CollectMethod.name, params)
         if params.within == "l4" { throw RPCError(code: RPCErrorCode.blockedByPolicy, message: "Fixture is read-only.") }
+        if params.within == "l5" {
+            return CollectMethod.Result(
+                app: app, window: window, items: [.init(ref: "r1", text: "Apple", links: [])], stopped: "end", started: "top", notices: []
+            )
+        }
         if params.within == "l2" {
             guard params.item.role == "AXStaticText" else { throw RPCError(code: RPCErrorCode.notFound, message: "Nothing in the list matches.") }
             return CollectMethod.Result(app: app, window: window, items: [.init(ref: "r1", text: "Apple", links: [])], stopped: "end", notices: [])
@@ -329,7 +337,8 @@ private func startServer(
     router.register(SnapshotMethod.self) { params, _ in
         requests.record(SnapshotMethod.name, params)
         try notRunning(params.target.app, requests)
-        if let inside = insides(params.root, of: params.target.app) {
+        let isHidden = params.root == "l5" && !requests.params(ActMethod.self).contains { $0.action == .scrollTo }
+        if let inside = isHidden ? UINode(ref: "l5", role: "AXList") : insides(params.root, of: params.target.app) {
             return SnapshotMethod.Result(window: window, root: inside, notices: [], shownCount: 1, readCount: 1, milliseconds: 1)
         }
         if params.target.app == "Closed" {

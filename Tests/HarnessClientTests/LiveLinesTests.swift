@@ -92,10 +92,10 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
         #expect(problem("press \"Save") == "press needs a closing double quote after the label")
         #expect(problem("press \"Save\" now") == "press takes one element; nothing goes after the label's closing quote")
         #expect(problem("press e12 now") == "press takes one element; nothing goes after e12")
-        #expect(problem("set e3") == "set needs text after the element, like set \"Name\" hello, or set \"Name\" \"\" to empty it")
-        #expect(problem("set e3 ") == "set needs text after the element, like set \"Name\" hello, or set \"Name\" \"\" to empty it")
-        #expect(problem("set Name Ada") == "set needs an element first, \(LiveLines.elementNeeded), then the text")
-        #expect(problem("set") == "set needs an element first, \(LiveLines.elementNeeded), then the text")
+        #expect(problem("set e3") == "set needs a value after the element, like set \"Name\" hello or set \"Wi-Fi\" on, or set \"Name\" \"\" to empty it")
+        #expect(problem("set e3 ") == "set needs a value after the element, like set \"Name\" hello or set \"Wi-Fi\" on, or set \"Name\" \"\" to empty it")
+        #expect(problem("set Name Ada") == "set needs an element first, \(LiveLines.elementNeeded), then the value")
+        #expect(problem("set") == "set needs an element first, \(LiveLines.elementNeeded), then the value")
         #expect(problem("set \"Name") == "set needs a closing double quote after the label")
         #expect(problem("type") == "type needs the text to type, like type hello")
         #expect(problem("type ") == "type needs the text to type, like type hello")
@@ -132,9 +132,26 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
         #expect(command(#"set <"Name"> Ada"#) == .act(.setValue, element: .label("Name"), text: "Ada"))
     }
 
+    @Test func selectTakesAnOptionAfterAnElement() {
+        #expect(command("select \"Size\" Large") == .choose(.label("Size"), option: "Large"))
+        #expect(command("select popup \"Size\"  Extra large ") == .choose(.named(role: "popup", label: "Size"), option: "Extra large"))
+        #expect(command("select #size \" Large\"") == .choose(.identifier("size"), option: " Large"))
+        #expect(command("select k3 k4") == .choose(.ref("k3"), option: "k4"))
+        #expect(command("select <\"Size\"> Large") == .choose(.label("Size"), option: "Large"))
+        #expect(command("select \"notes.txt\" ") == .act(.select, element: .label("notes.txt"), text: nil))
+        #expect(command("select My notes") == .act(.select, element: .label("My notes"), text: nil))
+        #expect(problem("select \"Size") == "select needs a closing double quote after the label")
+    }
+
+    @Test func chooseFileTakesThePathToTheEndOfTheLine() {
+        #expect(command("choose-file ~/Pictures/my photo.png ") == .chooseFile("~/Pictures/my photo.png"))
+        #expect(command("choose-file \"/tmp/a b.txt\"") == .chooseFile("/tmp/a b.txt"))
+        #expect(problem("choose-file") == "choose-file needs the file's whole path, like choose-file ~/Pictures/photo.png")
+    }
+
     @Test func anUnknownWordListsTheCommands() {
         let message = problem("I will now press the button")
-        #expect(message == "\"I\" isn't a command; the commands are look, find, see, read, wait, expect, press, select, set, focus, type, key, paste, scroll-to, click, hover, long-press, scroll, swipe, drag, menu, menus, windows, window, tabs, tab, close-tab, reload, launch, quit, clipboard, device, build, record and help")
+        #expect(message == "\"I\" isn't a command; the commands are look, find, see, read, wait, expect, press, select, set, focus, type, key, paste, choose-file, scroll-to, click, hover, long-press, scroll, swipe, drag, menu, menus, windows, window, tabs, tab, close-tab, reload, launch, quit, clipboard, device, build, record and help")
         #expect(problem("hoover e3")?.hasPrefix("\"hoover\" isn't a command") == true)
     }
 
@@ -399,7 +416,7 @@ private let editor = FocusMove(element: UINode(ref: "e122", role: "AXTextField",
 
     @Test func noticesTakeTheLiveWording() {
         let wording = [
-            "editing": "not kept until editing ends: key tab or key return",
+            "editing": "nothing else in the window took it: if it should show elsewhere, key tab or key return ends the editing",
             "fieldHoldsText": "nothing else changed, but the field now holds the text",
             "fieldUnreadable": "the field's value can't be read",
             "unconfirmed": "the app didn't confirm it; it may be showing a dialog",
@@ -427,10 +444,10 @@ private let editor = FocusMove(element: UINode(ref: "e122", role: "AXTextField",
     }
 
     @Test func aValuePutBackIsSaidInTheLastLine() {
-        let notice = Notice(kind: "valueReverted", message: "The element took the value, then held “7” again.")
+        let notice = Notice(kind: "valueReverted", message: "The element took the value, then held “off” again. `press` or `click` it to change it.")
         let later = LaterChanges(request: 1, notices: [notice], milliseconds: 300, done: true, effect: "noChange")
         #expect(LiveLines.later(later, reported: true)
-            == "The element took the value, then held “7” again. The app put it back: press it and type, or choose the value from its list")
+            == "The element took the value, then held “off” again. `press` or `click` it to change it.")
     }
 
     @Test func aTextOutsideTheTreeIsLeftOut() {
@@ -457,7 +474,7 @@ private let editor = FocusMove(element: UINode(ref: "e122", role: "AXTextField",
             #"e1 text "x""#,
             "(note: 12 elements are scrolled or clipped out of view; a label still finds them)",
             "(note: Tables show only their rows on screen; 30 more are scrolled out of view. read <ref> on the table gives every row)",
-            "(note: not kept until editing ends: key tab or key return)",
+            "(note: nothing else in the window took it: if it should show elsewhere, key tab or key return ends the editing)",
             "(note: A panel is open.)",
         ].joined(separator: " | "))
     }

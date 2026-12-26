@@ -12,6 +12,9 @@ extension PointerService {
     /// rest answer once, when they end (see `answersLive`).
     public static func pointer(_ params: PointerMethod.Params, context: ActionContext) async throws -> ActionResult {
         if params.target.androidDevice != nil { return try await AndroidService.pointer(params, context: context) }
+        var params = params
+        params.hold = min(params.hold, longestGesture)
+        params.duration = min(params.duration, longestGesture)
         let (app, window) = try await TargetResolver.resolve(TargetResolver.target(params.target, holding: params.element?.ref))
         try OwnUI.refuse(app)
         let drop = try await params.action == .drag ? dropTarget(params.toTarget, from: app, window: window) : nil
@@ -48,10 +51,10 @@ extension PointerService {
         case .doubleClick: performed = "double-clicked \(what)"
         case .rightClick: performed = "right-clicked \(what)"
         case .hover: performed = "hovered over \(what)"
-        case .scroll: performed = "scrolled \(what) by \(Int(params.dx)),\(Int(params.dy))"
+        case .scroll: performed = "scrolled \(what) by \(Int(bounded: params.dx)),\(Int(bounded: params.dy))"
         case .drag: performed = "dragged \(what) to \(destination.map { describe($0, window: dropWindow) } ?? "?")\(elsewhere)"
         case .longPress: performed = "long-pressed \(what)"
-        case .swipe: performed = "swiped \(what) by \(Int(params.dx)),\(Int(params.dy))"
+        case .swipe: performed = "swiped \(what) by \(Int(bounded: params.dx)),\(Int(bounded: params.dy))"
         }
 
         var backgroundNotice: Notice?
@@ -151,6 +154,9 @@ extension PointerService {
         return result
     }
 
+    /// Most seconds a gesture holds or moves.
+    static let longestGesture: Double = 600
+
     /// Whether a pointer action answers early when the request is live: a click, double-click or
     /// scroll, or a drag that ends in the window it starts in, on a Mac window. A right-click
     /// answers once, with its context menu's items; so do a drag into another window, a hover, a
@@ -200,7 +206,7 @@ extension PointerService {
         guard amount != 0 else { return nil }
         let direction: SimulatorInput.Direction = vertical ? (amount < 0 ? .down : .up) : (amount < 0 ? .right : .left)
         let page = max(1, (vertical ? window.space.size.height : window.space.size.width) * 0.8)
-        let pages = max(1, Int((abs(amount) / page).rounded()))
+        let pages = max(1, Int(bounded: (abs(amount) / page).rounded()))
         let moved = await SimulatorInput.scrollPages(from: target.element, direction: direction, pages: pages, window: window)
         guard moved > 0 else { return nil }
         var result = ActionResult(
@@ -251,7 +257,7 @@ extension PointerService {
                 let area = window.isSimulator ? "the simulator's screen" : "the window"
                 let hint = role == "drag destination" && !window.isSimulator
                     ? " To end the drag in another window or app, name it with --to-app and --to-window." : ""
-                throw RPCError(code: RPCErrorCode.invalidParams, message: "(\(Int(point.x)), \(Int(point.y))) is outside \(area) (\(Int(size.width))x\(Int(size.height))).\(hint)")
+                throw RPCError(code: RPCErrorCode.invalidParams, message: "(\(Int(bounded: point.x)), \(Int(bounded: point.y))) is outside \(area) (\(Int(bounded: size.width))x\(Int(bounded: size.height))).\(hint)")
             }
             return Placement(point: window.space.global(point))
         }
@@ -271,7 +277,7 @@ extension PointerService {
             throw RPCError(code: RPCErrorCode.notFound, message: "Text recognition didn't find “\(text)” in the window.")
         }
         guard candidates.count == 1 else {
-            let places = candidates.prefix(8).map { "“\($0.line)” @\(Int($0.frame.midX)),\(Int($0.frame.midY))" }.joined(separator: "; ")
+            let places = candidates.prefix(8).map { "“\($0.line)” @\(Int(bounded: $0.frame.midX)),\(Int(bounded: $0.frame.midY))" }.joined(separator: "; ")
             throw RPCError(code: RPCErrorCode.failed, message: "“\(text)” appears \(candidates.count) times: \(places). Click one with --x and --y, or be more specific.")
         }
         return Placement(
@@ -317,35 +323,16 @@ extension PointerService {
     static func wheelScroll(
         _ element: AXUIElement, session: RealInputSession, window: WindowService.Window, drop: DropTarget? = nil
     ) async throws -> Bool {
-        guard let target = AX.frame(element) else { return false }
-        let windowFrame = window.space.frame
-        var current = AX.element(element, "AXParent")
-        while let node = current, AX.role(node) != "AXWindow" {
-            if AX.role(node) == "AXScrollArea", let area = AX.frame(node) {
-                let viewport = area.intersection(windowFrame)
-                let outsideY = target.minY < viewport.minY || target.maxY > viewport.maxY
-                let outsideX = target.minX < viewport.minX || target.maxX > viewport.maxX
-                if outsideX || outsideY,
-                   let shown = onScreen(ElementResolver.visibleFrame(node, frame: area, clip: windowFrame)) {
-                    try await session.scroll(
-                        at: CGPoint(x: shown.midX, y: shown.midY),
-                        dx: outsideX ? -(target.midX - viewport.midX) : 0,
-                        dy: outsideY ? -(target.midY - viewport.midY) : 0,
-                        drop: drop
-                    )
-                    return true
-                }
-            }
-            current = AX.element(node, "AXParent")
-        }
-        return false
+        guard let turn = ScrollIntoView.turn(for: element, window: window.space.frame) else { return false }
+        try await session.scroll(at: turn.point, dx: turn.dx, dy: turn.dy, drop: drop)
+        return true
     }
 
     static func describe(_ placement: Placement, window: WindowService.Window) -> String {
         if let node = placement.node { return ActionService.describe(node) }
         guard let point = placement.point else { return "?" }
         let local = window.space.local(point)
-        return "point (\(Int(local.x)), \(Int(local.y)))"
+        return "point (\(Int(bounded: local.x)), \(Int(bounded: local.y)))"
     }
 
     /// The part of `rect` on a display, or nil when none of it is.

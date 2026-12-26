@@ -60,12 +60,12 @@ import Testing
     }
 
     @Test func rowsAreToldApartByTheirPosition() {
-        let collector = Collector(selector: ElementSelector(role: "row"), key: nil, max: 10, until: nil, deadline: .distantFuture, seen: [])
+        let collector = Collector(selector: ElementSelector(role: "row"), key: nil, max: 10, until: nil, deadline: .distantFuture, seen: .init())
         let first = Collector.describe(row(4, [("Keyword 5", 0), ("", 100)]))
         let again = Collector.describe(row(4, [("Keyword 5", 0), ("85", 100)]))
         #expect(again.text == "Keyword 5 | 85")
         #expect(collector.identity(of: first) == collector.identity(of: again))
-        #expect(collector.identity(of: Collector.describe(RawNode(role: "AXGroup", children: [RawNode(role: "AXStaticText", value: "x")]))) == "text x")
+        #expect(collector.identity(of: Collector.describe(RawNode(role: "AXGroup", children: [RawNode(role: "AXStaticText", value: "x")]))) == .text("x"))
     }
 
     @Test func aNodeDeepInsideCanBeChanged() {

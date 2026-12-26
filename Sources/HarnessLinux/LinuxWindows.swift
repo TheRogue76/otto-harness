@@ -93,7 +93,9 @@ extension LinuxDesktop {
             ? WindowStanding.unknownEffect(compositor: compositor.name)
             : ActionEffect.window(params, before: place.info, now: now, fullScreen: standing.window?.fullscreen)
         return ActionResult(
-            app: place.ref, window: now ?? place.info, element: nil, performed: performed, via: compositor.name, notices: notices,
+            app: place.ref, window: now ?? place.info, element: nil,
+            performed: params.action == .close ? ActionEffect.closed(name, stillOpen: now != nil || standing == .unknown) : performed,
+            via: compositor.name, notices: notices,
             effect: judged.effect, suggestion: judged.suggestion
         )
     }

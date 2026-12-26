@@ -12,6 +12,20 @@ public enum ElementSearch {
         public var path: [String]
         /// Visible part in global coordinates; nil when scrolled or clipped out of view.
         public var visible: CGRect?
+        /// The cells of the table row the element is in, on one line and cut to `rowLimit`
+        /// characters; nil outside a row, and when they say no more than the element itself.
+        public var row: String?
+    }
+
+    /// Most characters of a row's text a hit carries.
+    package static let rowLimit = 200
+
+    /// The text of `row` for a hit on `node` inside it.
+    private static func text(of row: RawNode?, around node: RawNode) -> String? {
+        guard let row, node.role != "AXRow" else { return nil }
+        let text = TableText.text(of: row)
+        guard !text.isEmpty, text != (node.value ?? node.label) else { return nil }
+        return text.count > rowLimit ? String(text.prefix(rowLimit)) + "…" : text
     }
 
     /// Short role names from `snapshot` output, mapped back to AX roles and subroles.
@@ -127,19 +141,19 @@ public enum ElementSearch {
     public static func search(_ root: RawNode, for selector: ElementSelector, clip: CGRect, limit: Int) -> [Hit] {
         var hits: [Hit] = []
         var seen: Set<AnyHashable> = []
-        func visit(_ node: RawNode, path: [String], clip: CGRect) {
+        func visit(_ node: RawNode, path: [String], clip: CGRect, row: RawNode?) {
             guard hits.count < limit else { return }
             if matches(node, selector), node.key.map({ seen.insert($0).inserted }) ?? true {
                 let visible = node.frame?.visiblePart(in: clip)
-                hits.append(Hit(raw: node, path: path, visible: visible))
+                hits.append(Hit(raw: node, path: path, visible: visible, row: text(of: row, around: node)))
             }
             let childClip = node.role == "AXScrollArea" ? (node.frame?.intersection(clip) ?? clip) : clip
             let name = node.role == "AXWindow" ? nil : node.label.map { "\(node.role.dropFirst(2).lowercased()) \"\($0.prefix(40))\"" }
             for child in node.children {
-                visit(child, path: name.map { path + [$0] } ?? path, clip: childClip)
+                visit(child, path: name.map { path + [$0] } ?? path, clip: childClip, row: TableText.isRow(node) ? node : row)
             }
         }
-        visit(root, path: [], clip: clip)
+        visit(root, path: [], clip: clip, row: nil)
         return hits
     }
 
@@ -212,5 +226,12 @@ public enum ElementSearch {
         if let role = selector.role { parts.append("role \(role)") }
         if let identifier = selector.identifier { parts.append("id \(identifier)") }
         return parts.isEmpty ? "that selector" : parts.joined(separator: ", ")
+    }
+}
+
+extension ElementSearch.Hit {
+    /// The hit as `find` gives it, its node made by `shaper`.
+    package func match(_ shaper: TreeShaper) -> FindMethod.Match {
+        FindMethod.Match(node: shaper.makeNode(raw, visible: visible), path: path, row: row)
     }
 }

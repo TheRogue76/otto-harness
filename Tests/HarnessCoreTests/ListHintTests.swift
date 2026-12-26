@@ -1,17 +1,57 @@
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 import HarnessCore
 import Testing
 
 @Suite struct ListHintTests {
-    @Test func aTableInAScrollingAreaPointsToCollect() {
-        let table = RawNode(role: "AXScrollArea", children: [RawNode(role: "AXTable", children: [RawNode(role: "AXRow")]), RawNode(role: "AXScrollBar")])
-        let window = RawNode(role: "AXWindow", children: [RawNode(role: "AXGroup", children: [table])])
-        #expect(ListHint.notice(for: window)?.kind == "partialList")
+    private func rows(_ count: Int, from top: CGFloat = 0, height: CGFloat = 20) -> [RawNode] {
+        (0..<count).map { RawNode(role: "AXStaticText", value: "Row \($0)", frame: CGRect(x: 0, y: top + CGFloat($0) * height, width: 100, height: height)) }
     }
 
-    @Test func aListThatDoesntScrollOrAPageGetsNoHint() {
-        let still = RawNode(role: "AXScrollArea", children: [RawNode(role: "AXTable")])
-        let page = RawNode(role: "AXScrollArea", children: [RawNode(role: "AXWebArea"), RawNode(role: "AXScrollBar")])
-        #expect(ListHint.notice(for: still) == nil)
-        #expect(ListHint.notice(for: page) == nil)
+    private func scrolling(_ children: [RawNode]) -> RawNode {
+        RawNode(role: "AXScrollArea", frame: CGRect(x: 0, y: 0, width: 100, height: 100), children: children + [RawNode(role: "AXScrollBar")])
+    }
+
+    private func content(_ height: CGFloat) -> (RawNode) -> ListHint.Scroller? {
+        { $0.role == "AXScrollArea" ? .content(height: height) : nil }
+    }
+
+    @Test func aListWhoseRowsWereNotAllReadSaysSo() {
+        let window = RawNode(role: "AXWindow", children: [RawNode(role: "AXGroup", children: [scrolling([RawNode(role: "AXList", children: rows(6))])])])
+        #expect(ListHint.notice(for: window, scroller: content(1200))?.kind == "partialList")
+    }
+
+    @Test func aListThatWasReadWholeHasNoHint() {
+        #expect(ListHint.notice(for: scrolling([RawNode(role: "AXList", children: rows(60))]), scroller: content(1200)) == nil)
+        #expect(ListHint.notice(for: scrolling(rows(2)), scroller: content(60)) == nil)
+        #expect(ListHint.notice(for: scrolling([RawNode(role: "AXTable", children: rows(3))])) == nil)
+    }
+
+    @Test func aPageOrATextIsReadWhole() {
+        for role in ["AXWebArea", "AXTextArea"] {
+            #expect(ListHint.notice(for: scrolling([RawNode(role: role, children: rows(3))]), scroller: content(5000)) == nil)
+        }
+    }
+
+    @Test func theListItselfIsJudgedByWhatScrollsAroundIt() {
+        let list = RawNode(role: "AXList", frame: CGRect(x: 0, y: 0, width: 100, height: 120), children: rows(6))
+        let around = RawNode(role: "AXScrollArea", children: [RawNode(role: "AXList")])
+        #expect(ListHint.notice(for: list, around: around, scroller: content(1200))?.kind == "partialList")
+        #expect(ListHint.notice(for: list, around: around, scroller: content(130)) == nil)
+        #expect(ListHint.notice(for: rows(1)[0], around: around, scroller: content(1200)) == nil)
+    }
+
+    @Test func aDevicesListSaysSoWhileItHasMoreToScrollTo() {
+        let list = RawNode(role: "AXList", actions: ["scroll"], children: rows(6))
+        let scroller: (RawNode) -> ListHint.Scroller? = { $0.actions.contains("scroll") ? .hidesMore(true) : nil }
+        #expect(ListHint.notice(for: list, scroller: scroller)?.kind == "partialList")
+        #expect(ListHint.notice(for: RawNode(role: "AXList", children: rows(6)), around: list, scroller: scroller)?.kind == "partialList")
+        #expect(ListHint.notice(for: RawNode(role: "AXList", children: rows(2)), scroller: scroller) == nil)
+    }
+
+    @Test func aListTallerThanItsItemsHasMore() {
+        let list = RawNode(role: "AXList", frame: CGRect(x: 0, y: 0, width: 100, height: 6000), children: rows(8))
+        #expect(ListHint.notice(for: list)?.kind == "partialList")
     }
 }

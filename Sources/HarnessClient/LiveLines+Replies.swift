@@ -5,13 +5,17 @@ extension LiveLines {
     /// Most elements `find` gives.
     static let findLimit = 20
 
-    /// The reply to `find`: each element found, saying which are out of view, and when there are
-    /// several what each is in.
+    /// Most characters of a row's text that `find` gives.
+    static let rowLimit = 120
+
+    /// The reply to `find`: each element found, saying which are out of view, what the table row
+    /// it is in says, and when there are several what each is in.
     static func found(_ result: FindMethod.Result, _ target: Target) -> String {
         var parts = result.matches.map { match in
             var text = element(match.node)
             if result.matches.count > 1, let place = match.path.last { text += " in \(place)" }
             if match.node.hit == nil { text += " (out of view)" }
+            if let row = match.row { text += " in the row \(Render.quote(row, limit: rowLimit, escaped: true))" }
             return text
         }
         if parts.isEmpty { parts = ["nothing matches \(target.written)"] }
@@ -40,14 +44,6 @@ extension LiveLines {
         return message.hasSuffix(".") ? String(message.dropLast()) : message
     }
 
-    /// Whether a plain read of a list, or on a device of what scrolls, came with nothing to say
-    /// that it is all there: a table says how many rows it holds, and some lists are said to be
-    /// partial.
-    static func mayShowPartOfList(_ result: ReadMethod.Result, onDevice: Bool) -> Bool {
-        guard result.table == nil, !result.notices.contains(where: { $0.kind == "partialList" }) else { return false }
-        return listRoles.contains(result.element.role) || (onDevice && result.element.role == "AXScrollArea")
-    }
-
     /// How many elements of a role, `article` or `row`, are in a listing.
     static func count(_ role: String, in root: UINode) -> Int {
         let isOne = role == "article" ? root.subrole == "AXDocumentArticle" : root.role == "AXRow"
@@ -64,7 +60,7 @@ extension LiveLines {
     }
 
     /// Roles of elements that hold items, one below the other or in a grid.
-    static let listRoles: Set<String> = ["AXTable", "AXOutline", "AXList", "AXCollectionView", "AXGrid"]
+    static let listRoles: Set<String> = ["AXTable", "AXOutline", "AXList", "AXCollectionView", "AXGrid", "AXOpaqueProviderGroup"]
 
     /// Whether a plain read of an element showed only part of a list the element is, or scrolls: a
     /// table some of whose rows weren't read, or a list that has only its rows on screen.
@@ -107,10 +103,10 @@ extension LiveLines {
     /// The reply to `read` for a list read by scrolling: how many items and why it stopped, where
     /// it started unless that was the top, the columns, then each item with its ref on one line,
     /// within `readLimit` characters: the last ones when it read `until` a text, otherwise the
-    /// first. Only a table that gives its columns is read from its top, and only its rows are told
-    /// apart when their text is the same.
+    /// first. A helper that doesn't say where it `started` read a table that gives its columns
+    /// from the top, and anything else from where it stood.
     static func items(
-        _ items: [CollectMethod.Item], stopped: String, columns: [String]?, role: String, until: String?, interrupted: String? = nil
+        _ items: [CollectMethod.Item], stopped: String, columns: [String]?, started: String? = nil, role: String, until: String?, interrupted: String? = nil
     ) -> String {
         let why = switch stopped {
         case _ where interrupted != nil: "until it couldn't be read on: \(interrupted ?? "")"
@@ -124,7 +120,9 @@ extension LiveLines {
         let noun = role == "AXGroup" ? "item" : Render.shortRole(role)
         var head = "\(items.count) \(noun)\(items.count == 1 ? "" : "s"), \(why)"
         if stopped == "end", interrupted == nil, let until { head += ", and none holds \(Render.quote(until, limit: 80, escaped: true))" }
-        if columns == nil { head += " (read from where the list stood, so scroll it up first for anything above; items with the same text count once)" }
+        if started == "stood" || (started == nil && columns == nil) {
+            head += " (read from where the list stood, not from its top: scroll it up and read again for anything above)"
+        }
         let texts = items.map { item in
             item.ref + " " + item.text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
                 .joined(separator: " | ")
@@ -157,7 +155,7 @@ extension LiveLines {
         return windows.map { window in
             if window.simulator != nil || window.android != nil { return "\(window.id) " + Render.windowHeader(window) }
             let frame = window.frame
-            let place = "\(Int(frame.width))x\(Int(frame.height)) at \(Int(frame.x)),\(Int(frame.y))"
+            let place = "\(Int(bounded: frame.width))x\(Int(bounded: frame.height)) at \(Int(bounded: frame.x)),\(Int(bounded: frame.y))"
             return (["\(window.id) \(Render.quote(window.title, limit: .max, escaped: true)) \(place)"] + Render.states(of: window)).joined(separator: " ")
         }.joined(separator: " | ")
     }

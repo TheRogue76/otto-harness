@@ -42,7 +42,7 @@ private final class FakeTimeline {
 struct CollectorTests {
     private let articles = ElementSelector(role: "article")
 
-    private func collector(max: Int = 500, key: String? = nil, until: String? = nil, seen: Set<String> = []) -> Collector {
+    private func collector(max: Int = 500, key: String? = nil, until: String? = nil, seen: ItemTracker = .init()) -> Collector {
         Collector(selector: articles, key: key, max: max, until: until, deadline: .distantFuture, seen: seen)
     }
 
@@ -112,7 +112,7 @@ struct CollectorTests {
         let blocked = try await stuck.run(read: { list.read() }, scroll: { _ in false }, pause: { _ in })
         #expect(blocked.stop == .stuck)
         #expect(blocked.items.count == 10)
-        var late = Collector(selector: articles, key: nil, max: 500, until: nil, deadline: .distantPast, seen: [])
+        var late = Collector(selector: articles, key: nil, max: 500, until: nil, deadline: .distantPast, seen: .init())
         let timedOut = try await run(&late, FakeTimeline(total: 40))
         #expect(timedOut.stop == .time)
         #expect(timedOut.items.count == 10)
@@ -124,7 +124,7 @@ struct CollectorTests {
             _ = try await stopped.run(read: { FakeTimeline(total: 5).read() }, scroll: { _ in true }, aborted: { true }, pause: { _ in })
         }
         #expect(stopped.seen.isEmpty)
-        var nothing = Collector(selector: ElementSelector(role: "row"), key: nil, max: 5, until: nil, deadline: .distantFuture, seen: [])
+        var nothing = Collector(selector: ElementSelector(role: "row"), key: nil, max: 5, until: nil, deadline: .distantFuture, seen: .init())
         nothing.patience = 0
         do {
             _ = try await run(&nothing, FakeTimeline(total: 5))
@@ -166,8 +166,10 @@ struct CollectMemoryTests {
     @Test func remembersWhatASessionCollectedForAnHour() async {
         let memory = CollectMemory()
         let start = Date()
-        await memory.remember("a", seen: ["text x"], now: start)
-        #expect(await memory.seen("a", now: start.addingTimeInterval(60)) == ["text x"])
+        var seen = ItemTracker()
+        seen.take([.text("x")], first: 1)
+        await memory.remember("a", seen: seen, now: start)
+        #expect(await memory.seen("a", now: start.addingTimeInterval(60)).unseen(in: [.text("x"), .text("y")]) == [false, true])
         #expect(await memory.seen("a", now: start.addingTimeInterval(3601)).isEmpty)
         #expect(await memory.seen("b", now: start).isEmpty)
     }

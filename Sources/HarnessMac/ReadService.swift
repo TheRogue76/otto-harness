@@ -52,7 +52,7 @@ extension ReadService {
             let incomplete = read.rows.filter { !TableText.isComplete($0, columns: pager.columns) }.count
             notices += TableText.notices(for: content, visibleOnly: params.visible == true, incomplete: incomplete)
         } else {
-            notices += [ListHint.notice(for: raw), params.visible == true ? TableText.rowsOutOfViewNotice(in: raw) : nil].compactMap { $0 }
+            notices += [partialList(raw, element: element, window: window), params.visible == true ? TableText.rowsOutOfViewNotice(in: raw) : nil].compactMap { $0 }
         }
         var outcome = result(raw, node: shaper.makeNode(raw, visible: visible), app: app, window: window.info, ref: shaper.ref, notices: notices)
         if let table {
@@ -62,4 +62,30 @@ extension ReadService {
         return outcome
     }
 
+    /// The notice that `raw`, read from `element`, is only part of a list. A scroll area of the
+    /// Mac's own says how high its content is, its unmade items included; on a simulator, whose
+    /// screen lists only what shows, one that can still page up or down has more.
+    static func partialList(_ raw: RawNode, element: AXUIElement, window: WindowService.Window) -> Notice? {
+        func scroller(_ node: RawNode) -> ListHint.Scroller? {
+            if window.isSimulator {
+                let pages = [SimulatorInput.Direction.up, .down].contains { node.actions.contains($0.action) }
+                return pages ? .hidesMore(true) : nil
+            }
+            guard node.role == "AXScrollArea", let area = node.element else { return nil }
+            return AX.contentHeight(area).map(ListHint.Scroller.content)
+        }
+        var around: RawNode?
+        var current = AX.element(element, "AXParent")
+        while around == nil, let node = current, !CFEqual(node, window.element) {
+            let isScroller = window.isSimulator
+                ? !AX.actions(node).filter { [SimulatorInput.Direction.up.action, SimulatorInput.Direction.down.action].contains($0) }.isEmpty
+                : AX.role(node) == "AXScrollArea"
+            if isScroller {
+                around = AXReader(maxNodes: 1, maxDepth: 0, timeBudget: 0.5).read(node)
+                around?.children = AX.children(node).map(AX.role).filter { $0 != "AXScrollBar" }.map { RawNode(role: $0) }
+            }
+            current = AX.element(node, "AXParent")
+        }
+        return ListHint.notice(for: raw, around: around, scroller: scroller)
+    }
 }

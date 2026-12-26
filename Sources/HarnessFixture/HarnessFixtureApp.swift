@@ -11,6 +11,8 @@ struct HarnessFixtureApp: App {
         WindowGroup("Harness Fixture") {
             if TablesView.isAsked {
                 TablesView()
+            } else if ControlsView.isAsked {
+                ControlsView()
             } else {
                 FixtureView()
             }

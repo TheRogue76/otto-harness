@@ -268,6 +268,10 @@ public final class LiveSession {
             see(element)
         case .act(let action, let element, let text):
             act(ActMethod.self, .init(target: target, element: element?.selector, action: action, value: text, live: true))
+        case .choose(let element, let option):
+            act(ActMethod.self, .init(target: target, element: element.selector, action: .select, option: option, live: true))
+        case .chooseFile(let path):
+            act(ActMethod.self, .init(target: target, element: nil, action: .chooseFile, value: path, live: true))
         case .click(let action, let place, let real, let modifiers):
             point(.init(target: target, action: action, element: place.selector, modifiers: modifiers, real: real ? true : nil), at: place)
         case .hold(let action, let place, let seconds):
