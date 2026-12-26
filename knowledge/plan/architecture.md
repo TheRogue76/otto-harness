@@ -1,7 +1,7 @@
 ---
 type: Architecture
 title: Architecture
-description: Proposed components, process model, observation and action model, safety and packaging.
+description: The components and processes, how a line reaches an app, how looking and acting work, guard rails, access, flows and packaging.
 tags: [architecture, design, plan]
 status: draft
 generated: { by: claude-code/claude-opus-5-5, at: 2026-10-06T15:48:51Z }
@@ -19,38 +19,47 @@ sources:
 
 # Shape
 
-Everything is Swift, in one Swift package, shipped as one signed app bundle.
+Everything is Swift, in one Swift package, shipped on the Mac as one signed app
+bundle and on Linux as packages.
 
 ```
-agent (Claude Code / Codex / pi / …)
-  ├─ shell ──► otto <command>              (CLI, thin client)
-  └─ MCP  ──► otto mcp                     (stdio MCP server, same binary)
-                   │  JSON-RPC over a Unix socket (user-only)
-                   ▼
-        Otto.app  (menu bar helper, holds the permissions)
-          ├─ HarnessMac:  AX, ScreenCaptureKit, CGEvent, Vision OCR,
-          │               windows, app lifecycle, simulators
-          └─ HarnessCore: tree shaping, policy, journal, pairing,
-                          activity (platform-neutral, builds on Linux)
+agent, script or person
+  ├─ MCP ───► otto mcp                 three tools: look, do, see
+  ├─ shell ─► otto look | do | see     the same three verbs
+  └─ file ──► otto flow run            YAML whose steps are lines
+                 │
+                 │  one line language, read by one parser (Lines),
+                 │  run by one session (LineSession), in HarnessClient
+                 ▼
+              requests: JSON-RPC over a Unix socket only the user can open
+                 │
+                 ▼
+Otto.app, or otto-helper on Linux: pairing, policy, claims, turns, Stop, journal
+  ├─ HarnessCore:  tree shaping, search, settling, Android through adb
+  ├─ HarnessMac:   AX, ScreenCaptureKit, CGEvent, Vision, simulators
+  └─ HarnessLinux: AT-SPI, compositors, portals, Tesseract
 ```
 
-The [API at a glance](../../docs/reference/api.md), generated from the code,
-is the map of every way in and every verb by what it is for and what it
-touches ([how it's made](/design/api-map.md)).
+The whole API is eleven commands: the three verbs, and `doctor`, `setup`,
+`permissions`, `stop`, `resume`, `journal`, `flow` and `mcp` beside them. The
+[API at a glance](../../docs/reference/api.md), generated from the code, is the
+map of every way in and every verb by what it is for and what it touches ([how
+it's made](/design/api-map.md)); what stays as it is until 4.0 is in the
+[interface contract](/design/interface-contract.md).
 
 | Component | Role |
 |---|---|
 | `HarnessCore` (library) | The helper's platform-neutral logic: the socket server, tree shaping and search, refs, read, collect and settle, policy, journal, pairing, activity, window claims, input turns and all of Android. Builds on macOS and Linux. Members the Mac side uses are `package`, not `public`; platform work comes in through interfaces (`ProcessIntrospection`, `ScreenImaging`) |
 | `HarnessMac` (library) | All capture, AX, input, window and app logic on macOS. Runs only inside the helper; split from `HarnessCore` for Linux support (see the [Linux plan](/plan/linux.md)) |
-| `HarnessLinux` (library) | The Linux counterparts of HarnessMac, one interface at a time as Linux support adds them: process inspection, `ScreenImaging` (rendering in `HarnessImaging`, text recognition through `tesseract`), and desktop apps through AT-SPI over `HarnessDBus` (`LinuxDesktop`: apps, windows, snapshot, find, read) |
-| `HarnessDBus` (library, Linux) | A D-Bus client in Swift: the wire format, authentication, pipelined method calls with timeouts, properties and signals, over a Unix socket with no C library. Used for AT-SPI, and later portals, compositors and notifications |
+| `HarnessLinux` (library) | The Linux counterparts of HarnessMac: desktop apps through AT-SPI over `HarnessDBus`, windows and input through each desktop's compositor and portals, `ScreenImaging` (rendering in `HarnessImaging`, text recognition through `tesseract`), recording and process inspection |
+| `HarnessDBus` (library, Linux) | A D-Bus client in Swift: the wire format, authentication, pipelined method calls with timeouts, properties and signals, over a Unix socket with no C library. Used for AT-SPI, portals, compositors and notifications |
 | `HarnessWayland` (library, Linux) | A Wayland client in Swift: the wire format, objects and listeners, round trips, globals, descriptor passing, and screen capture through wlr-screencopy into shared memory; plus Sway's IPC for windows and outputs |
 | `HarnessImaging` (library) | An RGBA `Bitmap`, a PNG codec (zlib through the `CZlib` system library, the only C it uses), scaling, cropping, and labels and grids drawn with a built-in 5×7 font, in the macOS colors |
 | `HarnessHelperCore` (library) | The helper's `@Observable` state, shared by the macOS and Linux helpers: sessions and stops, pairing, settings, the request observer |
-| `otto-helper` on Linux | A headless helper, started by systemd's socket activation (`packaging/linux/otto.socket` and `.service`) or else by the CLI in its own session (`setsid`), logging to the logs directory. Serves Android targets and refuses desktop ones for now; asks the user to pair agents with a desktop notification |
+| `otto-helper` on Linux | A headless helper, started by systemd's socket activation (`packaging/linux/otto.socket` and `.service`) or else by the CLI in its own session (`setsid`), logging to the logs directory. Drives desktop apps and Android; asks the user to pair agents with a desktop notification, and opens the Control Tower panel (`otto-tower`) from its tray icon |
 | `Otto.app` | Menu bar helper (`LSUIElement`). Holds Screen Recording and Accessibility, serves the socket, shows pairing prompts, the activity overlay and the stop hotkey. Starts at login via `SMAppService` |
-| `otto` CLI | Lives inside the app bundle, linked onto `PATH`. Compact text output by default, `--json` for machines. Starts the helper through LaunchServices if it isn't running |
-| `otto mcp` | Stdio MCP server over the same client code (official Swift MCP SDK). Returns screenshots as image content and as a file path |
+| `otto` CLI | Lives inside the app bundle, linked onto `PATH`. One line back for each line by default, `--json` for programs. Starts the helper through LaunchServices if it isn't running |
+| `otto mcp` | Stdio MCP server over the same client code. Gives pictures as image content |
 | Skill | A `SKILL.md` plus setup snippets that teach Claude Code, Codex and pi to use the CLI or MCP server[^hosts] |
 
 **Why a helper app.** Permissions are charged to the responsible process. A
@@ -64,60 +73,56 @@ the CLI, or it inherits the caller's responsibility. Spike S1 confirms this.
 runtime and notarization. Dev builds use the Apple Development identity and a
 `.dev` bundle ID, so dev and release grants don't overwrite each other.
 
-# Targets and coordinates
+# Targets and points
 
-- A target is an app (`--app Safari`, bundle ID or pid), optionally narrowed
-  to a window (`--window <id>`), `sim:<device>` for an iOS Simulator
-  ([iOS Simulator targets](/design/ios-simulator.md)), or `android:<device>`
-  for an Android emulator or phone ([Android targets](/design/android.md)).
-  `sim:` was reserved for the
-  later iOS Simulator milestone.
-- Coordinates are window-relative points, top-left origin, matching the
-  screenshot divided by its reported scale. The helper converts to global
-  display coordinates (multi-display, flipped AppKit Y) internally.
+- A target is an app (a name, bundle ID, pid or path), optionally narrowed
+  to a window (its ID or part of its title), `sim:<device>` for an iOS
+  Simulator ([iOS Simulator targets](/design/ios-simulator.md)), or
+  `android:<device>` for an Android emulator or phone
+  ([Android targets](/design/android.md)).
+- An agent gives a point as a pixel of its last picture. Inside the helper
+  everything is window-relative points, top-left origin, which it converts to
+  global display coordinates (multi-display, flipped AppKit Y).
 
-# Observing
+# Looking
 
-| Command | Returns |
+| Line | Gives |
 |---|---|
-| `apps` | Running apps: name, bundle ID, pid, frontmost, window count |
-| `windows` | Windows: ID, title, frame, on screen, key/main, minimized |
-| `snapshot` | The core "look" call: compact AX tree with refs (`e12`), role, name, value, state and a hit point per element; optional screenshot |
-| `find` | Elements matching role, name, identifier or text, as refs |
-| `screenshot` | PNG of a window, app or element, even when covered by other windows; downscaled by default; optional ref labels drawn on (for vision-only reasoning) |
-| `menu` | The app's menu bar as a tree |
+| `look` | The window's elements with refs (`k12`), role, label, value and state; without an app, the running apps |
+| `find` | Elements by text, role or identifier, in view or not |
+| `read` | An element's whole text, a list or table to its end, or the page |
+| `see` | A picture of the window or an element, even when other windows cover it |
+| `menus`, `windows`, `tabs` | The menu bar, the app's windows, a browser window's tabs |
 
-Token budget is a design constraint. The tree is pruned (non-interactive
-single-child groups collapsed), capped with "… N more" markers that `expand`
-opens, and actions return a diff against the previous snapshot instead of a
-full tree. Refs stay valid across snapshots when the element still exists;
-otherwise they're re-resolved from a fingerprint (path, role, identifier,
-title) or reported stale.
+How much a model has to read is a design constraint. The tree is pruned
+(single-child groups that do nothing collapsed) and capped, and an action
+answers with what changed instead of a tree
+([listing format](/design/snapshot-format.md)). A ref lasts while its element
+does; a stale one is an error, never another element.
 
 Poor trees (Electron, canvases) fall back in this order: enable the hidden
 tree (`AXManualAccessibility`, `AXEnhancedUserInterface`), then on-device OCR
-with Vision to find text, then coordinates read from a screenshot.
+to find text, then a point read off a picture
+([Chromium and canvases](/design/chromium-and-canvas.md)).
 
 # Acting
 
-Every action takes a ref, a selector (`role=button name="Save"`) or
-coordinates, and climbs this ladder until one works:
+Every action climbs this ladder until one rung works:
 
-1. **AX action**: press, confirm, show menu, increment, set value, focus,
-   select, scroll to visible. The cursor never moves.
-2. **Background events** posted to the target process. The cursor doesn't
-   move; many apps ignore background mouse events, so this is mostly for keys.
+1. **Accessibility**: press, set a value, focus, select, scroll into view.
+   The cursor never moves.
+2. **Background events** posted to the target process, keys, clicks and
+   scrolls, where the app takes them. The cursor doesn't move.
 3. **Real input**: activate the app, check it's frontmost, move the cursor,
-   post the events, and restore the cursor afterwards.
+   post the events, and put the cursor and the front back afterwards.
 
-The result reports which rung was used, then waits for the UI to settle (AX
-notifications quiet and the screenshot stable) and returns the tree diff.
+A browser is sent to an address by the same means, `go` and `open` setting its
+address bar and confirming it in the background
+([going to an address](/design/browser-addresses.md)).
 
-Commands: `press`, `click` (single, double, right, with modifiers), `hover`,
-`drag`, `scroll`, `type`, `key` (`cmd+shift+s`), `set-value`, `menu select
-"File > Export…"`, `window` (activate, move, resize, minimize, full screen,
-close), `launch` (args, env, appearance, language; waits for the first
-window), `quit`, `wait` (for an element or condition), `logs`.
+An action answers as soon as its own outcome is known, and says which of three
+it was: seen, sent, or nothing changed. Whatever reads the window next waits for
+it to settle ([actions](/design/actions.md)).
 
 # Guard rails for real input
 
@@ -147,28 +152,26 @@ Real input is allowed by default, with:[^requirements]
   them read-only. It ships absent (no restrictions, per the requirements).
   The test suite uses a strict policy of its own. See
   [journal and policy](/design/journal-and-policy.md).
-- **Journal.** Every request is logged as JSON Lines per session with its
-  selector, rung used and result, with typed text redacted. This feeds
+- **Journal.** Every request is logged as JSON Lines per session with the
+  element it named, the rung used and the result, with typed text redacted. This feeds
   `flow export`, debugging and the user's own audit.
 
 # Flows and recording
 
-- **Flow files** are YAML: `launch`, `find`, `press`/`click`/`type`/`key`,
-  `wait`, `expect` (element exists, value, enabled) and `screenshot` steps
-  that use selectors, never refs or raw coordinates where avoidable.
-  `otto flow run` replays them, saves a screenshot and tree on
-  failure, and can write JUnit XML for CI.
-- **Export.** `flow export --session <id>` turns a journal into a flow.
-- **Recording.** `record start/stop` writes a single window or app to a
+- **Flow files** are YAML whose steps are lines, with `expect` as the check,
+  naming elements by label or identifier and never by ref
+  ([flows](/design/flows.md)). `otto flow run` runs them, saves a picture and the
+  tree on failure, and can write JUnit XML for CI.
+- **Export.** `flow export <session>` turns a journal session into a flow.
+- **Recording.** `record start` and `stop` write an app's windows to a
   `.mov` with `SCRecordingOutput`; `record frames` pulls stills out with
-  AVFoundation, so no ffmpeg is needed.
+  AVFoundation, so no ffmpeg is needed. On Linux both go through GStreamer.
 
 # Diagnostics
 
 `otto doctor` checks that the helper is running and its version
-matches, which permissions are granted (with a button to open the right
-System Settings pane; the user flips the switch), pairing state, and whether
-Secure Input is on.
+matches, which permissions are granted, the policy file, pairing state, and
+whether Secure Input is on.
 
 [^requirements]: Requirements
 [^permissions]: macOS permissions for UI automation

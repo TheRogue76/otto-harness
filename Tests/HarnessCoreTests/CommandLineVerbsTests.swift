@@ -41,6 +41,13 @@ private func removeFolder(of file: URL) {
 }
 
 @Suite struct CommandLineVerbsTests {
+    @Test func aProblemIsTheFirstLineThatCantBeReadOrNeedsAnApp() {
+        #expect(CommandLineVerbs.problem(in: ["look", "press \"Save\""], hasApp: true) == nil)
+        #expect(CommandLineVerbs.problem(in: ["help press", "clipboard"], hasApp: false) == nil)
+        #expect(CommandLineVerbs.problem(in: ["clipboard", "look"], hasApp: false)?.hasPrefix("look: ") == true)
+        #expect(CommandLineVerbs.problem(in: ["look", "press", "nope"], hasApp: true)?.hasPrefix("press: ") == true)
+    }
+
     @Test func aCommandAnswersInTheToolsWords() async throws {
         #expect(try await answer("look", ["app": .string("Fixture")]).text == #"= e0 window "Fixture" | e3 button "Add""#)
         #expect(try await answer("look", [:]).text == "Fixture: 2 windows, in front\nIdle: no windows")

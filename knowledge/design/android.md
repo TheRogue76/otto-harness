@@ -1,7 +1,7 @@
 ---
 type: Design
 title: Android targets
-description: How `android:<device>` targets work through adb alone (uiautomator dumps for the tree, `input` for taps, swipes, text and keys, screen pixels as coordinates), how refs survive recycled list rows, the `android` command, recording, the fixture app built without Gradle, flows, policy and what's slow.
+description: How `android:<device>` targets work through adb alone (uiautomator dumps for the tree, `input` for taps, swipes, text and keys, screen pixels as coordinates), how refs survive recycled list rows, the line `device`, recording, the fixture app built without Gradle, flows, policy and what's slow.
 tags: [design, m9, android, adb, emulator, flows]
 status: stable
 generated: { by: claude-code/claude-opus-5-5, at: 2026-10-09T21:30:00Z }
@@ -19,14 +19,14 @@ sources:
 
 # Targets
 
-Any command that takes `-a`/`app` takes `android:<device>`: an adb serial
+Wherever an app goes, `android:<device>` goes: an adb serial
 (`emulator-5554`, a phone's serial), an emulator's name, a phone's model, or
-`android:booted` for the only running device. `snapshot`, `find`
-(including `--ocr`), `screenshot`, `press`, `set-value`, `type`, `key`,
-`focus`, `select`, `scroll-to`, the pointer commands (`click`, `long-press`,
-`swipe`, `drag`, `scroll`), `wait`, `windows` and `record` work on it.
-`menu`, `menu-select`, `window`, `launch` and `quit` don't; `android launch`
-and `android terminate` handle apps.[^roadmap]
+`android:booted` for the only running device. `look`, `find` (`find ocr` too),
+`read`, `see`, `wait`, `expect`, `windows`, `press`, `set`, `type`, `key`,
+`focus`, `select`, `scroll-to`, the pointer's lines (`click`, `long-press`,
+`swipe`, `drag`, `scroll`) and `record` work on it. `menu`, `menus`,
+`window`, `launch` and `quit` don't; `device launch <app id>` and `device quit
+<app id>` start and stop apps.[^roadmap]
 
 Everything goes through adb, which the helper finds in `ANDROID_HOME`,
 `ANDROID_SDK_ROOT` or `~/Library/Android/sdk` (the helper doesn't get the
@@ -59,13 +59,13 @@ element into `~ old → new` only by identifiers unique on both sides.
 | Agent asks for | On Android |
 |---|---|
 | `press`, `select`, `focus` | `input tap` at the element's center |
-| `set-value` | Text field: tap, select all, delete, type. Switch or checkbox: tap if it's not already in that state |
+| `set` | Text field: tap, select all, delete, type. Switch or checkbox: tap if it's not already in that state |
 | `type` | Tap the field unless focused, then `input text` in runs (spaces as `%s`, Enter and Tab as key events); ASCII only |
 | `key` | `input keyevent` or `input keycombination` with Android key codes (`enter`, `back`, `ctrl+a`, or any `KEYCODE_…`) |
 | `click`, `long-press`, `swipe`, `scroll`, `drag` | `input tap`, a still `input swipe` held for the press, a moving `input swipe`, `input draganddrop` |
-| `increment`, `decrement`, `hover`, right-click | Not available (a right-click becomes a long press) |
+| `hover`, right-click | Not available (a right-click becomes a long press) |
 
-Elements a selector can't find are looked for by swiping the screen's
+Elements that aren't on the screen are looked for by swiping the screen's
 largest scrollable element down, then up, until the screen stops changing;
 elements found but under the bars are swiped into reach first.
 
@@ -73,12 +73,14 @@ Every read takes 2–3 s, so an action reads once to find its target (that
 read is also the "before" for the change list) and once after.[^s8] A tap
 takes about 5 s end to end, a scroll to a far element 20–30 s.
 
-# The `android` command
+# The line `device`
 
-`android list|boot|shutdown|install|uninstall|launch|terminate|open-url|button|permission|location|appearance|rotate|status-bar`
-(MCP: `android` with an `action`).
+`list`, `boot`, `shutdown`, `install`, `uninstall`, `launch`, `quit`, `open`,
+`button`, `permission`, `location`, `appearance`, `rotate` and `status-bar`,
+which become the helper's `android` request; the same line is the
+`simulator` request on `sim:<device>`.
 
-- `boot` starts an emulator (`--headless` without a window) detached from
+- `boot` starts an emulator (`boot headless` without a window) detached from
   the helper, then waits for `sys.boot_completed`; `shutdown` uses `adb emu
   kill`. Phones are never started or stopped. Creating, wiping and deleting
   emulators stays with the user.[^roadmap]
@@ -89,7 +91,7 @@ takes about 5 s end to end, a scroll to a far element 20–30 s.
   System UI's demo mode.
 
 `record` runs `screenrecord` on the device (three minutes at most) and copies
-the file back when it stops. Screenshots are `screencap`.
+the file back when it stops. Pictures are `screencap`.
 
 # Fixture and flows
 
@@ -97,15 +99,15 @@ the file back when it stops. Screenshots are `screencap`.
 resource ID on each. `scripts/build-android-fixture.sh` builds it in about
 4 s with the SDK's `aapt2`, `javac`, `d8`, `zipalign` and `apksigner`: no
 Gradle and no network. `flows/android/fixture.yaml` builds, installs and
-runs it, with `android:` steps for the lifecycle (`device` defaults to the
-flow's `android:` target). GitHub's Apple-silicon runners can't run the
-emulator, so Android flows run on a developer's Mac; CI parses them and runs
-the unit tests.[^s8]
+runs it, with `device` lines for the lifecycle, on the flow's `android:`
+app. GitHub's Apple-silicon runners can't run the emulator,[^s8] so on the Mac
+Android flows run on a developer's; CI runs them on an Ubuntu runner with KVM,
+through the Linux helper, in a job that doesn't block.
 
 # Policy and journal
 
 The policy names every Android device `Android`, and `blocked` entries also
-match a package name in `android` calls. `android list` counts as reading.
+match a package name in `device` lines. `device list` counts as reading.
 The journal records the `android:` target.
 
 [^roadmap]: Roadmap, M9 decisions

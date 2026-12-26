@@ -30,15 +30,18 @@ otto see -a Notes                    # a picture, saved to the file it prints
 
 ## The lines
 
-```
-look [<el>]              find <text>              read <el>, read page     see [<el>]
-press <el>               set <el> <value>         select <el> [<option>]   focus <el>
-type <text>              key cmd+s                paste <text>             choose-file <path>
-scroll-to <el>           click [twice|right] <el> hover <el>               drag <el> to <el>
-scroll <el> down         swipe <el> up            long-press <el>          menu File > Save
-menus [<path>]           windows                  window activate          tabs, tab <el>, close-tab <el>
-wait [gone] <text>       expect <el> <state>      launch [<file or url>]   quit
-clipboard                record start, stop       build [<scheme>] [run]   device boot, install …
+```lines
+look [<el>]             find <text>             read <el>                 see [<el>]
+read page               press <el>              set <el> <value>          select <el> [<option>]
+focus <el>              type <text>             key cmd+s                 paste <text>
+choose-file <path>      scroll-to <el>          click [twice|right] <el>  hover <el>
+drag <el> to <el>       scroll <el> down        swipe <el> up             long-press <el>
+menu File > Save        menus [<path>]          windows                   window activate
+tabs                    tab <el>                close-tab <el>            reload
+go <url> [in <tab>]     open <url>              wait [gone] <text>        expect <el> <state>
+launch [<file or url>]  quit                    clipboard                 record start [<file>]
+record stop             build [<scheme>] [run]  device boot               device install <path>
+help [<command>]
 ```
 
 `otto do 'help'` says what each does, and `otto do 'help set'` everything about one. Lines that
@@ -50,11 +53,16 @@ read wait for the window to settle first, so no pauses are needed.
 - `click`, `scroll` and keys work in the background. `real` after the word uses the user's own
   mouse or keyboard, for an app that ignores the other: repeat with it only when nothing happened.
 - `menu extras > <name>` is an icon on the right of the menu bar.
-- An address that is `set` in a browser's address bar loads with `key return`, in the background too.
+- `go <url>` loads a page in the tab that shows, `open <url>` in a new one, in the background, in
+  Safari and Chrome on a Mac and in Firefox and Chrome on Linux; elsewhere `launch <url>`. When `go` says another tab shows than the one
+  you left, the user switched: `look`, or name yours with `in "<title>"`.
+- A slider takes the number the listing shows, 0 to 1 on an iOS simulator.
 
 ## When it can't
 
-- **The user stopped you** (error 1004): stop, and ask them to resume. Never restart Otto to get
+The numbers are the codes `--json` gives with an error.
+
+- **The user stopped you** (1004): stop, and ask them to resume. Never restart Otto to get
   around it.
 - **The policy blocks an app or makes it read-only** (1005): tell the user; don't look for another way.
 - **A window is in use by another agent** (1006): work in another, or try again when it is quiet.

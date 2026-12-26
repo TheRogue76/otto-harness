@@ -1,7 +1,7 @@
 ---
 type: Design
-title: Snapshot format and pruning rules
-description: What `snapshot`, `find` and `screenshot` show an agent, how the raw AX tree is pruned, how refs and coordinates work, and which notices exist.
+title: Listing format and pruning rules
+description: What `look`, `find` and `see` show an agent, the tree a failed flow leaves, how the raw AX tree is pruned, and how refs, coordinates and pictures work.
 tags: [design, m1, snapshot, refs, coordinates, accessibility]
 status: stable
 generated: { by: claude-code/claude-opus-5-5, at: 2026-10-06T17:55:00Z }
@@ -16,63 +16,59 @@ sources:
 
 # Output
 
-One element per line, children indented two spaces:
+A `look` answers with one line: the window's elements in tree order, with ` | `
+between them and the notices at the end.
 
 ```
-e5 button "Increment" id=increment-button @69,131
-e6 button "Locked" id=locked-button disabled @60,172
-e11 switch off id=enabled-toggle @377,286
-e16 slider "0.5" id=volume-slider actions: increment, decrement @291,415
-e11 button "London, 13°" actions: Trash, Delete @136,447
-e1 window "Cupertino" (+34 more)
+= e1 window "Harness Fixture" | e4 text "0" #count-value | e5 button "Increment" | e6 button "Locked" disabled | e11 switch off #enabled-toggle | e16 slider "Volume" = "0.5" | (note: 12 elements are scrolled out of view; a label still finds them)
 ```
 
 - `eN` is the ref. Roles are shortened (`AXStaticText` → `text`; subroles win
   where they're clearer, as with `switch`, `tab` and `searchfield`).
 - Label (title, then description, then placeholder) in quotes; a value follows
   as `= "…"`. Static text shows its text directly. Toggles show `on` or `off`.
-- `id=` appears only for identifiers a developer chose. Toolkit noise such as
-  `_NS:8` or `_TtGC7SwiftUI…` is hidden.
-- `url=` is where an element points (`AXURL`): always a web page's own
-  address (on its `webArea`), and where each link goes with `--links`
-  (MCP `links`), since pages carry hundreds of links. Lines shorten URLs past
-  100 characters; `--json` and `read` give them whole
-  ([#46](https://github.com/TheRogue76/macos-harness/issues/46)).
+- `#name` is the identifier, shown for an element without a label. Toolkit
+  noise such as `_NS:8` or `_TtGC7SwiftUI…` never is.
+- `disabled`, `focused` and `selected` appear only when true.
+- What only holds others, with neither label nor value, is left out, but for a
+  selected row.
+- What is printed is what a line takes back, so quotes and backslashes in a
+  label are escaped ([naming an element](/design/lines.md)).
 - Long labels and values are shortened (labels at 80 characters, values at
-  120, and the reader keeps 300 of any value), so a snapshot stays an
+  120, and the reader keeps 300 of any value), so a listing stays an
   overview. `read eN` gives one element whole: its label and value, all the
   text inside it in reading order (inline text such as links and spans runs
   on, each block starts a line, and a container's own label counts only when
   nothing inside it has text, since web pages often label containers with
-  their contents), and its links as refs with their URLs; without an element
-  it reads the window. Values up to 100,000 characters come back whole
+  their contents), and its links as refs with their URLs. Values up to 100,000
+  characters come back whole
   ([#44](https://github.com/TheRogue76/macos-harness/issues/44)).
 - A web page's `<article>` elements, the posts of feeds and timelines, show
-  as `article` even without a label, and `--role article` names them.
-- `disabled`, `focused` and `selected` appear only when true. `actions:` lists
-  actions other than press.
-- `@x,y` is the click point: the center of the element's visible part, in
-  window-relative points (top-left origin).
-- `(+N more)` marks descendants left out by limits; `snapshot --root eN`
-  shows them. A window's title-bar buttons are always shown, past
-  `--max-nodes` and `--max-depth`, and don't count toward the node limit, so
-  they never crowd out content.
-- `--since last` prints only what changed since the session's previous
-  snapshot of the window, in the action diff's form (`~ k4 text "0" → "2"`,
-  `+`, `-`), or "No changes since your last snapshot of this window." Refs
-  are the same. The helper keeps each session's last snapshot per window for
-  an hour (200 at most), with its `--root` and limits; with no earlier one,
-  or different limits, it prints the whole tree with a `fullSnapshot` notice.
-  Elements scrolled into view count as added, since the tree only lists what
-  can be seen. CLI calls and the MCP server of one agent session share it
-  ([#10](https://github.com/TheRogue76/macos-harness/issues/10)).
-- `--query text` keeps only elements whose label, value or identifier
-  contains the text, with the elements they're in, and the same refs. With
-  `--since` it filters the changes the same way.
-- `--json` returns the same data, structured. Failures then print
-  `{"error": {"code": 1004, "message": "…"}}` on stdout instead of text on
-  stderr, with the JSON-RPC error code (1001 pairing denied, 1002 permission
-  missing, 1003 failed, 1004 stopped by the user); the exit code is 1 either way.
+  as `article` even without a label.
+- A listing holds 200 elements at most, from a snapshot of at most 250 nodes;
+  `(+N more)` marks what was left out, and `look <el>` lists what is inside one
+  element. A window's title-bar buttons are always read, past the limits, and
+  don't count toward them, so they never crowd out content.
+- After a whole window's listing come the app's other windows.
+- `--json` has the elements whole, with what the listing leaves out:
+  `identifier`, `actions`, `url` (where an element points; always a web page's
+  own address, on its `webArea`), `hit` (the click point) and `frame`.
+- A match of `find` inside a table row ends with `in the row "…"`, the row's
+  cells cut to 120 characters (`row` in the JSON), since a cell alone doesn't say what
+  it belongs to. It is left out when the row says no more than the match.
+
+The file a failed flow leaves, `failure-tree.txt`, is the same snapshot as a
+tree, one element a line, children indented two spaces, with the identifier as
+`id=`, the actions other than press, and the click point as `@x,y`:
+
+```
+e5 button "Increment" id=increment-button @69,131
+e16 slider "0.5" id=volume-slider actions: increment, decrement @291,415
+e1 window "Cupertino" (+34 more)
+```
+
+The helper's `snapshot` request takes a root, limits, a query and a "since
+last", of which the lines use the root and the limits.
 
 # Pruning
 
@@ -88,8 +84,8 @@ The helper reads the raw tree (hard limits: 2,000+ nodes, a 3 s budget, a
 4. Names window buttons from their subrole (`close`, `minimize`, `zoom`,
    `full screen`; the name wins over any AX label) and hides their insides.
    The name is the element's label from the moment it's read, so `find`,
-   selectors (`--text close`, `--role button --text zoom`), change lists and
-   flow `expect` show and match the same names. Only buttons directly under
+   lines (`press "close"`, `press button "zoom"`), change lists and `expect`
+   show and match the same names. Only buttons directly under
    the window (or under collapsed groups there) skip the limits; one with
    these subroles deeper in the tree is named the same way but counts. When
    the reader's own limits run out partway through a window, it still reads
@@ -105,9 +101,9 @@ The helper reads the raw tree (hard limits: 2,000+ nodes, a 3 s budget, a
 
 - A letter plus a number (`k12`). The letter changes each time the helper
   starts; numbers never repeat within a launch, across all apps.
-- The same element keeps its ref across snapshots while it exists.
+- The same element keeps its ref from one look to the next while it exists.
 - Unknown refs, refs from an app that has since relaunched, and refs from an
-  earlier helper launch all give an error asking for a new snapshot, never a
+  earlier helper launch all give an error asking for a new listing, never a
   different element. Since a ref's number belongs to one app's pid, the error
   names the cause: "z14817 was from Google Chrome's previous run (pid 4998)",
   or the other app a ref belongs to; agents had blamed lost refs on the MCP
@@ -117,70 +113,49 @@ The helper reads the raw tree (hard limits: 2,000+ nodes, a 3 s budget, a
   instead of "No running app matches"
   ([#109](https://github.com/TheRogue76/macos-harness/issues/109)).
 
-# Coordinates and screenshots
+# Coordinates and pictures
 
-- Everything is in window-relative points. A screenshot reports its scale:
-  window point = pixel ÷ scale, plus the crop origin when cropped.
-- Screenshots draw one pixel per window point by default (`points`, on
-  unless `--no-points`), so a pixel read off the image is the point to click:
-  an agent had to divide every coordinate by 0.741 by hand, and got it wrong
-  ([#140](https://github.com/TheRogue76/macos-harness/issues/140)). A window
-  larger than the cap is still scaled, with a `scaled` notice giving the
-  scale; `pointer` (and the CLI's pointer commands) take that scale
-  (`scale`, `--scale`) and divide `x`, `y`, `to_x` and `to_y` by it.
-- A picture of one element (`--element`) is cut from the window before
+- The helper works in window-relative points, top-left origin. A picture
+  reports its scale: window point = pixel ÷ scale, plus the crop origin when
+  cropped. An agent gives a pixel of the picture and Otto does the sum
+  ([points](/design/lines.md)): when agents did it, one had to divide every
+  coordinate by 0.741 by hand and got it wrong
+  ([#140](https://github.com/TheRogue76/macos-harness/issues/140)). A flow gives
+  the window's own points.
+- A picture is at most 768 pixels on its longest edge, since a model's reading
+  time goes by its size; a flow's, kept for a person, is at most 1,600.
+- A picture of one element (`see <el>`) is cut from the window before
   any shrinking, so the cap applies to the element and a small element
-  in a large window comes at its own size (since
-  [otto live's step 6](/design/live.md)). Its `crop` is the area shown,
+  in a large window comes at its own size. Its `crop` is the area shown,
   the element's visible part rounded out to whole pixels, and an
-  element the snapshot calls not visible is refused.
-- Screenshots capture one window only, even when it's covered or minimized
+  element that isn't visible is refused.
+- Pictures capture one window only, even when it's covered or minimized
   (a minimized window shows its last contents). On-screen windows that one
   display holds whole are taken from that display with only the window
   included, because the single-window filter also draws child windows and
   shrinks the result; a window across two displays or past a screen edge
   is captured on its own, whole
-  ([displays](/research/displays-and-spaces.md)). The
-  default cap is 1,600 px on the longest edge (1,568 over MCP, the largest
-  image Claude reads without resizing it; 1,280 before 1.3).
-- Where screenshots go: over MCP the image is part of the tool result and
-  nothing is saved. The CLI writes the PNG to `-o`, or else to
-  `$TMPDIR/otto/`, where each screenshot run deletes PNGs older
+  ([displays](/research/displays-and-spaces.md)).
+- Where pictures go: over MCP the image is part of the tool result and
+  nothing is saved. The command line writes the PNG to `-o`, or else to a
+  temporary folder of the user's own, where each run deletes PNGs older
   than an hour, since they can show personal data
-  ([#18](https://github.com/TheRogue76/macos-harness/issues/18)). Files
-  written with `-o` are the user's and are left alone.
-- `--labels` draws refs on everything that can be acted on; `--grid 100`
-  draws window coordinates every 100 points, for canvases with no tree.
-  When `--labels` finds nothing to label, or an element covering at least
-  40% of the window (a page or canvas accessibility can't see into) has no
-  label in it, and no grid was asked for, it draws the 100-point grid under
-  the labels and says so with a `gridFallback` notice, so the agent needn't
-  guess coordinates ([#111](https://github.com/TheRogue76/macos-harness/issues/111)).
-- A match of `find` inside a table row ends with `row: ` and the row's cells
-  on one line, cut to 200 characters (`row` in the JSON), since a cell alone
-  doesn't say what it belongs to. It is left out when the row says no more
-  than the match.
-- `find --ocr` reads text from the window's pixels; its matches have refs
-  `o1`, `o2`, … with click points but can't be pressed (see [text
-  recognition](/design/chromium-and-canvas.md)).
+  ([#18](https://github.com/TheRogue76/macos-harness/issues/18),
+  [the command line](/design/command-line.md)). Files written with `-o` are the
+  user's and are left alone.
+- `find ocr` reads text from the window's pixels and answers with points to
+  click (see [text recognition](/design/chromium-and-canvas.md)).
 - AX frames can be wrong for apps that draw their own content. Chess's
   squares are flat rectangles over a 3D board, so click points near the bottom
   miss. Prefer acting through AX over clicking at coordinates.[^acceptance]
 
 # Notices
 
-Printed as `! …` above the tree:
-
-| Kind | Meaning |
-|---|---|
-| `systemDialog` | A system dialog is in front (its text and buttons are quoted); the agent shouldn't answer it for the user |
-| `notFrontmost` | The app isn't frontmost: reading works, menus and real input need it in front |
-| `sheet` | A sheet is open on the window (it's part of the tree) |
-| `minimized` | The window is minimized |
-| `secureInput` | Secure Input is on; typed keys will be blocked |
-| `truncated` | Limits left elements out |
-| `offscreen` | Elements are scrolled or clipped out of view |
-| `blank` | The screenshot came out blank |
+A listing ends with its notices, each as `(note: …)`. Their kinds are in the
+[interface contract](/design/interface-contract.md); the lines leave out
+those that say nothing an agent can use (`notFrontmost`, `outsideTree`,
+`frontRestored`, `cursor`, `scaled`) and word the commonest ones shorter than
+the helper does (`Lines+Wording.swift`).
 
 [^s3]: "S3: AX tree quality and speed"
 [^acceptance]: M1 acceptance run

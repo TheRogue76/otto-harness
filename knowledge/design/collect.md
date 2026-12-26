@@ -1,7 +1,7 @@
 ---
 type: Design
 title: Collecting the items of a long list
-description: "`collect` scrolls a list that shows only part of itself at a time (a web timeline, a long table, an iOS or Android list) and returns each item once, with its text and links: how it finds items, tells them apart, scrolls without the real mouse, stops, and picks up where it left off."
+description: "How `read` gets a list to its end: the helper's `collect` request scrolls a list that shows only part of itself at a time (a web timeline, a long table, an iOS or Android list) and returns each item once, with its text and links: how it finds items, tells them apart, scrolls without the real mouse, stops, and picks up where it left off."
 tags: [design, collect, lists, virtualised, scrolling, chromium, ios, android, tables, 1.0]
 status: draft
 generated: { by: claude-code/claude-opus-5-5, at: 2026-10-17T20:30:00Z }
@@ -22,19 +22,24 @@ list only what's on screen. Reading one means scrolling, reading,
 deduplicating and deciding when it's over, which every agent otherwise
 writes for itself, slowly, one call per step.[^issue]
 
-# Interface
+# The lines and the request
 
-`collect --role article -a App` (MCP `collect`), with:
+An agent writes `read <el>`, and scrolling is Otto's business: when `read`
+finds that a list or table holds more than was read, or is given `until` or
+`max`, it goes on with the helper's `collect` request. `read <el> more`
+carries on after the last item, and `read every <el>` takes the items of the
+whole window by what they are ([when `read` scrolls](/design/lines.md)). The
+request takes:
 
-| Option (MCP) | Meaning |
-| --- | --- |
-| `--role`, `--text`, `--id`, `--exact` (`role`, `text`, `id`, `exact`) | Which elements are the items; at least one is needed. `article` names a web page's `<article>`s, the posts of feeds and timelines |
-| `--within <ref>` (`within`) | The list or scroll area to read and scroll; default the window |
-| `--key <text>` (`key`) | Tell items apart by their first link whose URL contains this (a post's `/status/` permalink) instead of by their text |
-| `--max N` (`max`) | Most items to return, default 50, at most 500 |
-| `--until <text>` (`until`) | Stop after the first item whose text contains this (a date past the window being read) |
-| `--max-seconds S` (`max_seconds`) | Longest time to keep scrolling, default 45 s, so an MCP call returns before clients give up |
-| `--continue` (`continue`) | Leave out items this session already got from this list, to carry on after a limit |
+| Parameter | From the line | Meaning |
+| --- | --- | --- |
+| `role`, `text`, `identifier`, `exact` | `read every article`; for a list, the role its items have | Which elements are the items; at least one is needed. `article` names a web page's `<article>`s, the posts of feeds and timelines |
+| `within` | `read <el>` | The list or scroll area to read and scroll; default the window |
+| `key` | none | Tell items apart by their first link whose URL contains this (a post's permalink) instead of by their text |
+| `max` | `max <n>` | Most items to return, default 50, at most 500; a line asks again for more |
+| `until` | `until <text>` | Stop after the first item whose text contains this (a date past the window being read) |
+| `maxSeconds` | none | Longest time to keep scrolling, default 45 s, so an MCP call returns before clients give up; 180 s from the command line |
+| `continue` | `more` | Leave out items this session already got from this list, to carry on after a limit |
 
 Each item comes back with a ref (good while it's still in the tree), its
 text as `read` gives it (inline text joined into lines, a line per block)
@@ -49,12 +54,12 @@ One loop for every kind of target, with the reading and scrolling plugged
 in, so the loop itself is unit-tested against a fake list:
 
 0. Go to the top of the list, unless continuing ([below](#where-it-starts)).
-1. Read the list (`--within`, or the window) and find the items with the
+1. Read the list (`within`, or the window) and find the items with the
    same search `find` uses, in tree order, which is reading order. A first
    read with no items is tried again for 2 s (6 s on simulators and Android)
    before failing: an Android dump taken while a list is still settling
    after a scroll once left the whole list out.
-2. Take each item not seen before. Its identity is its `--key` link's URL
+2. Take each item not seen before. Its identity is its `key` link's URL
    when it has one, else its text and its place among the items read
    before ([below](#items-with-the-same-text)); an item with neither text nor
    links (a placeholder still loading) is skipped until it has some.
@@ -86,8 +91,7 @@ nothing new counts as idle, and three idle scrolls in a row end the run.
 
 # Where it starts
 
-From 3.0 every list is read from its top, as tables were before, and
-`--continue` carries on where the last call ended. The top is that of the
+Every list is read from its top, and `continue` carries on where the last call ended. The top is that of the
 items, not of what scrolls them: a list can sit far down a form or a page. So
 a scroll up is repeated only while it brings items into view above the first
 one, for at most half of the time a call has. When one goes past all the items
@@ -108,7 +112,7 @@ past them, since one can be blank while it still moves.
 
 The result has `started`: `top`, `continued` or `stood`. When nothing can
 scroll the list up it is `stood`, and a `notFromTop` notice gives the first
-item read. A helper that doesn't go to the top yet leaves `started` out.
+item read.
 
 # Items with the same text
 
@@ -150,7 +154,7 @@ get their own path, from 2.2,[^tables] because their rows out of view are slow t
 read and, in SwiftUI, come back missing cells
 ([table accessibility](/research/table-accessibility.md)):
 
-- **`collect --role row`** on a table (`--within` it, or a window holding
+- **Collecting rows** of a table (`within` it, or a window holding
   one, the one with the most rows) starts at the top (unless continuing),
   reads the rows on screen (`AXVisibleRows`), reading again up to twice any
   row missing a cell or a cell's text, then moves the vertical scroll bar
@@ -161,18 +165,18 @@ read and, in SwiftUI, come back missing cells
   (`AXIndex`), so a row whose cells filled in later isn't taken twice, and
   the result names the columns from the headers.
 - **`collect` with `cell` or `text` items** in a table adds a `tableItems`
-  notice pointing to `--role row`.
+  notice pointing to its rows.
 - **`read` on a table** (or a scroll area holding one) pages through it the
   same way, puts the scroll bar back where it was, and returns the column
-  headers and every row as cells (200 rows in 5–7 s). `--visible` reads only
-  the rows on screen and doesn't scroll. Rows still missing cells keep the
+  headers and every row as cells (200 rows in 5–7 s). With `visible` the
+  request reads only the rows on screen and doesn't scroll. Rows still missing cells keep the
   cells they have under their columns, by position, and an
   `incompleteRows` notice says how many.
-- **Snapshots and change reports** leave out the rows of tables of 40 rows
+- **Listings and change reports** leave out the rows of tables of 40 rows
   or more that are out of view, with a `rowsOutOfView` notice; other reads
   (`find`, `wait`, `read` of a window) read them last, after the rest of the
   window, so a long table no longer leaves the controls beside it unread.
-  The fixture's tables window went from 3 s to 0.2 s per snapshot.
+  The fixture's tables window went from 3 s to 0.2 s per listing.
 
 `flows/fixture/tables.yaml` collects each kind of table.
 
@@ -214,7 +218,7 @@ past its own height, so lists there fail or end early.
   stop between scrolls; a stopped run returns an error, and its items
   aren't marked as seen.
 - **Seen items** are remembered per agent session, app, window and item
-  selector for an hour, for `--continue`.
+  selector for an hour, for `continue`.
 - **Items scrolled away** keep their text and links in the result but their
   refs end once the list drops them.
 - **Up to macOS 15 a scroll area doesn't say how high its content is**
@@ -223,7 +227,7 @@ past its own height, so lists there fail or end early.
   there, so a read of a scrolling list of up to two views says that it
   may have more.
 - **Chromium pauses minimised and hidden pages**, so a list in one doesn't
-  load further; `collect` then ends with `end`. Background wheel scrolls
+  load further; the reading then ends with `end`. Background wheel scrolls
   also need the window on the current Space
   (`docs/unattended.md` has the setup that works).
 

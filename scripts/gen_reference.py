@@ -58,6 +58,7 @@ TIERS = {
     ),
     "housekeeping": ("Housekeeping", "Housekeeping", "Otto's own setup, control and files; nothing in an app."),
 }
+NUMBERS = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen".split()
 NOTHING = "Nothing."
 REAL_MOUSE = "The real mouse: the app comes to the front and your cursor moves, and both are put back afterwards."
 FIELD_CHANGE = (
@@ -446,13 +447,20 @@ def fenced(lines):
     return "```mermaid\n" + "\n".join([*DIAGRAM_CONFIG, *lines]) + "\n```\n"
 
 
+def commands_of(entries):
+    """The names of the commands, without their subcommands."""
+    return [path[0] for path, _ in entries if len(path) == 1]
+
+
 def ways_in_diagram(entries, tools, lines):
-    """The ways into Otto, the helper they all reach, and what the helper drives."""
+    """The ways into Otto, the lines they all speak, the helper that carries them out, and what it
+    drives."""
     verbs = ", ".join(tool["name"] for tool in tools)
+    every = commands_of(entries)
     ways = (
-        ("mcp", f"MCP server<br/>{verbs}<br/>as tools"),
-        ("cli", f"Command line<br/>{verbs}<br/>as commands"),
-        ("flows", "Flows<br/>YAML files<br/>whose steps are lines"),
+        ("mcp", f"MCP server<br/>{len(tools)} tools:<br/>{verbs}"),
+        ("cli", f"Command line<br/>{len(every)} commands: {verbs}<br/>and {len(every) - len(tools)} beside them"),
+        ("flows", "Flows<br/>YAML files whose<br/>steps are lines"),
     )
     targets = (
         ("mac", "Mac apps"),
@@ -463,9 +471,11 @@ def ways_in_diagram(entries, tools, lines):
     )
     drawn = ["flowchart LR"]
     drawn += [f'    {name}["{text}"]:::way' for name, text in ways]
+    drawn.append(f'    lines["One line language<br/>{len(lines)} words, such as<br/>press #quot;Save#quot;"]:::core')
     drawn.append('    helper["Otto helper<br/>pairing, policy,<br/>window claims,<br/>Stop, journal"]:::core')
     drawn += [f'    {name}["{text}"]:::target' for name, text in targets]
-    drawn += [f"    {name} --> helper" for name, _ in ways]
+    drawn += [f"    {name} --> lines" for name, _ in ways]
+    drawn.append("    lines --> helper")
     drawn += [f"    helper --> {name}" for name, _ in targets]
     return fenced([*drawn, *WAY_CLASSES])
 
@@ -531,13 +541,11 @@ def api_reference(entries, tools, lines):
     parts = [
         HEADER.format(source=f"`{COMMAND} --help`, `{COMMAND} mcp` and the tables in the script"),
         "# Otto's API at a glance\n\n",
-        "Everything an agent or a script can ask Otto to do, on one page: the ways in, and every verb by "
-        "what it is for and what it touches on your Mac. The options of each are in the reference of "
+        f"{NUMBERS[len(tools)].capitalize()} tools, {NUMBERS[len(commands_of(entries))]} commands and flows, and one language of lines "
+        "for what is done in an app. This page shows the ways in, and every line by what it is for and what it touches "
+        "on your Mac. The options of each are in the reference of "
         "[the lines](lines.md), the [MCP server](mcp.md) and the [command line](cli.md); what stays stable across "
         "versions is in the [interface contract](../../knowledge/design/interface-contract.md).\n\n",
-        f"This page is drawn from the code. A new or changed line or command has to be given its "
-        f"place in the tables at the top of `{SCRIPT}`, or the reference check in CI fails, so the page "
-        "can't fall behind the API.\n\n",
         "## The ways in\n\n",
         ways_in_diagram(entries, tools, lines),
         "\nEvery way in reaches the same helper, so pairing, the policy file, window claims, Stop and the "
@@ -560,6 +568,10 @@ def api_reference(entries, tools, lines):
         if row.command:
             link = f"[`{COMMAND} {row.name}`](cli.md#{anchor(tuple(row.name.split()))})"
             parts.append(f"| {link} | {row.group} | {TIERS[row.tier][0]} | {cell(row.note)} |\n")
+    parts.append(
+        f"\nThis page is drawn from the code. A new or changed line or command has to be given its place in the "
+        f"tables at the top of `{SCRIPT}`, or the reference check in CI fails, so the page can't fall behind the API.\n"
+    )
     return "".join(parts)
 
 

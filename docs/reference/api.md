@@ -2,9 +2,7 @@
 
 # Otto's API at a glance
 
-Everything an agent or a script can ask Otto to do, on one page: the ways in, and every verb by what it is for and what it touches on your Mac. The options of each are in the reference of [the lines](lines.md), the [MCP server](mcp.md) and the [command line](cli.md); what stays stable across versions is in the [interface contract](../../knowledge/design/interface-contract.md).
-
-This page is drawn from the code. A new or changed line or command has to be given its place in the tables at the top of `scripts/gen_reference.py`, or the reference check in CI fails, so the page can't fall behind the API.
+Three tools, eleven commands and flows, and one language of lines for what is done in an app. This page shows the ways in, and every line by what it is for and what it touches on your Mac. The options of each are in the reference of [the lines](lines.md), the [MCP server](mcp.md) and the [command line](cli.md); what stays stable across versions is in the [interface contract](../../knowledge/design/interface-contract.md).
 
 ## The ways in
 
@@ -17,18 +15,20 @@ config:
     wrappingWidth: 200
 ---
 flowchart LR
-    mcp["MCP server<br/>look, do, see<br/>as tools"]:::way
-    cli["Command line<br/>look, do, see<br/>as commands"]:::way
-    flows["Flows<br/>YAML files<br/>whose steps are lines"]:::way
+    mcp["MCP server<br/>3 tools:<br/>look, do, see"]:::way
+    cli["Command line<br/>11 commands: look, do, see<br/>and 8 beside them"]:::way
+    flows["Flows<br/>YAML files whose<br/>steps are lines"]:::way
+    lines["One line language<br/>38 words, such as<br/>press #quot;Save#quot;"]:::core
     helper["Otto helper<br/>pairing, policy,<br/>window claims,<br/>Stop, journal"]:::core
     mac["Mac apps"]:::target
     web["Chromium and<br/>Electron apps"]:::target
     simulators["iOS Simulators"]:::target
     devices["Android emulators<br/>and phones"]:::target
     linux["Linux apps"]:::target
-    mcp --> helper
-    cli --> helper
-    flows --> helper
+    mcp --> lines
+    cli --> lines
+    flows --> lines
+    lines --> helper
     helper --> mac
     helper --> web
     helper --> simulators
@@ -185,3 +185,5 @@ Where a line reaches further than its row says:
 | [`otto stop`](cli.md#otto-stop) | Setup and control | Housekeeping | Stops every agent at once, until you resume them. |
 | [`otto resume`](cli.md#otto-resume) | Setup and control | Housekeeping | Lets agents act again after a stop; agents can't run it themselves. |
 | [`otto mcp`](cli.md#otto-mcp) | Setup and control | Housekeeping | Runs the MCP server on stdin and stdout. |
+
+This page is drawn from the code. A new or changed line or command has to be given its place in the tables at the top of `scripts/gen_reference.py`, or the reference check in CI fails, so the page can't fall behind the API.

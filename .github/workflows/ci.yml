@@ -41,6 +41,9 @@ jobs:
       - name: Check the generated reference
         if: matrix.os == 'macos-15'
         run: python3 scripts/gen_reference.py --check
+      - name: Check that the examples in the guides can be read
+        if: matrix.os == 'macos-15'
+        run: python3 scripts/check_examples.py
       - name: Check for Combine-style observation, which AGENTS.md bans
         if: matrix.os == 'macos-15'
         run: |

@@ -49,7 +49,7 @@ A step that needs more than its line is a mapping, with the line under `do:`:
 
 A line goes on to the end of its line, exactly as it is written, so a comment needs a line of
 its own, here and anywhere among the steps: where YAML would take a `#` for the start of one and
-cut something off, the file is refused with the line's number. Three ways to write one that is awkward in YAML: in single quotes, with each `'` in it
+cut something off, the file is refused with the line's number. There are three ways to write one that is awkward in YAML: in single quotes, with each `'` in it
 doubled; in `{ do: '…', app: … }`, where it has to be in quotes; and folded, for a long one:
 
 ```yaml
@@ -132,8 +132,8 @@ should be true. Text that is typed or set isn't in the reports.
 
 Teardown steps that delete or close things should say what they're allowed to touch,
 with an `only_if` naming what the flow created, so a flow never closes or deletes
-something of yours, and say `exactly`: `press menuitem exactly "Delete"` can't reach "Delete All". Name elements by identifier or label and not by ref: a ref ends with the
-app.
+something of yours, and say `exactly`: `press menuitem exactly "Delete"` can't reach "Delete
+All". Name elements by identifier or label and not by ref: a ref ends with the app.
 
 ## From an agent's session
 

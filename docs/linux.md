@@ -87,8 +87,8 @@ Some things differ from the Mac:
   and brings the window forward, so it needs the permission for input on GNOME and KDE, isn't
   available to an agent kept to the background, and needs a Chrome that shows its accessibility
   tree. Use `open` there instead.
-- **`launch` options** `appearance`, `language` and `locale` do nothing, nor does `activate` for
-  an app that is already running.
+- **`launch` options** `appearance`, `language` and `locale` do nothing, nor does `activate` for an
+  app that is already running. A notice says so.
 - **Some controls can't be worked in the background.** GTK 4's check and radio buttons and
   Qt's pop-up menus don't let accessibility press them; use `click`, which is the real mouse there.
 - **File dialogs of GNOME and GTK 4** can be given only files in the folder they show or one

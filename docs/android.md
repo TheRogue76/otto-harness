@@ -32,16 +32,18 @@ from the content description or the text, and identifiers are the resource ID's 
 | `type` | Plain ASCII text, typed into the focused field |
 | `key` | Android key codes: `enter`, `back`, `ctrl+a`, or any `KEYCODE_…` |
 | `long-press`, `swipe`, `scroll`, `drag` | Swipes and drag-and-drop through `input` |
-| `hover`, `click right` | Not available (a right-click becomes a long press) |
+| `hover` | Not available |
+| `click right <el>` | A long press |
 
 A selector that matches nothing swipes the screen's main scrolling list down, then up,
 looking for it.
 
 ## The `device` line
 
-`device list|boot|shutdown|install|uninstall|launch|quit|open|button|permission|location|appearance|rotate|status-bar`
-works on the device named as the app; `otto do 'help device'` says what each takes. `boot` starts
-an emulator (`boot headless` for no window) and waits until it has booted; phones are never
+`device` works on the device named as the app: `list`, `boot`, `shutdown`, `install`, `uninstall`,
+`launch`, `quit`, `open`, `button`, `permission`, `location`, `appearance`, `rotate` and
+`status-bar`. `otto do 'help device'` says what each takes. `device boot` starts
+an emulator (`device boot headless` for no window) and waits until it has booted; phones are never
 started or stopped. `location` works on emulators only. Creating, wiping and deleting emulators
 stays with you.
 

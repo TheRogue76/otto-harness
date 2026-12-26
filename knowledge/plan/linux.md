@@ -1,7 +1,7 @@
 ---
 type: Plan
 title: Linux support
-description: Decisions, architecture seams and stacked milestones for adding GNOME, KDE and wlroots Wayland support in Swift without breaking macOS.
+description: Decisions, architecture seams and stacked milestones for adding GNOME, KDE and wlroots Wayland support in Swift without breaking macOS; built, and released with 2.0.
 tags: [linux, wayland, plan, memory-safety, ci, packaging]
 status: draft
 generated: { by: claude-code/claude-opus-5-5, at: 2026-10-25T15:45:00Z }
@@ -14,10 +14,23 @@ sources:
     title: Linux port audit
 ---
 
+# Where it stands
+
+Every milestone below is built. Linux was the headline of 2.0.0 (6 November
+2026), and the Linux helper has had its half of every change since. The
+"Progress" lists were written as each part landed, so they name the commands of
+2.x; [the lines](/design/lines.md) have taken their place, and [what became of
+each](/design/command-line.md) is in the note on the command line. What 3.0
+changed on Linux is described with the rest: outcomes, replies and reads in
+[actions](/design/actions.md), controls and file dialogs [there
+too](/design/actions.md), lists in [collect](/design/collect.md), temporary
+pictures in [the command line](/design/command-line.md). For users it is all in
+`docs/linux.md`.
+
 # Goal
 
-Linux support adds Linux to macos-harness without breaking macOS: every CLI command
-and MCP tool works on Linux, or says clearly why it can't on that
+Linux support adds Linux to Otto without breaking macOS: everything an agent
+can write works on Linux, or says clearly why it can't on that
 compositor.[^owner] Swift stays the repo's first language; C libraries
 are reached through thin system-library targets, and the only non-Swift
 code is a small GNOME Shell extension.
@@ -199,7 +212,7 @@ Progress:
 - Until the GTK Control Tower exists, pairing asks through a desktop
   notification with Allow, This session and Deny buttons, sent over D-Bus
   (`notify-send` 0.8.8 drops the buttons on GNOME 50).
-- The CLI finds the helper next to itself (or in `../libexec/macos-harness`),
+- The CLI finds the helper next to itself (or in `../libexec/otto-harness`),
   starts it with `setsid -f` and logs to the logs directory.
 - adb is found on Linux too (`~/Android/Sdk`, `/usr/bin`, `PATH`).
 - Linux `ScreenImaging`: `HarnessImaging` decodes, scales, crops and marks up
@@ -425,7 +438,7 @@ Progress:
 - Stop shortcut: `stop` and `resume` on both platforms, and Ctrl+Alt+Super+.
   through the GlobalShortcuts portal on GNOME and KDE, bound by
   `permissions grant` ([permissions](/design/permissions.md)); on Sway
-  the user binds `macos-harness stop`.
+  the user binds `otto stop`.
 - Recording: `record start` and `stop` on Sway (screen copy), GNOME and
   KDE (the ScreenCast portal, a sixth `permissions` item), and Android
   devices (shared `AndroidRecording`), encoded by GStreamer to .mov, .mp4,

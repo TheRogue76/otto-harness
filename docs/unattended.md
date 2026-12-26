@@ -83,6 +83,10 @@ otto do -a "Google Chrome" "launch new arg=\"--user-data-dir=$HOME/Library/Appli
 otto do -a <pid from the reply> quit
 ```
 
+Later pages load with `go <url>` in the tab that shows, or `open <url>` in a new one, without
+bringing the browser forward. If you switched tabs in that window meanwhile, `go` refuses and names
+both; the job can `look` again or name its tab: `go <url> in "Orders"`.
+
 ## Reading long lists
 
 `read <el>` reads a list or table to its end, scrolling it in the background and never with your
@@ -95,7 +99,7 @@ there.
 
 Accessibility actions and background clicks and scrolls don't move your cursor or change
 the front app, so a job using them doesn't interrupt you. Some steps need the real mouse
-and keyboard, such as drags, hovers, `click real`, and clicks the background route can't send
+and keyboard, such as drags, hovers, `click real <el>`, and clicks the background route can't send
 (text fields in some apps, sheets). These wait until
 you've stopped using the mouse and keyboard, bring the app forward briefly, then give the
 front back.

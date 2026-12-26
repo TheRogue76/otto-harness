@@ -17,7 +17,7 @@ The helper gives every connection (each CLI call, each agent's
 `otto mcp` server) its own thread, so reads and accessibility
 actions from different agents run at the same time. Refs are shared by all
 agents and safe to share: an element keeps its ref and a ref never names
-another element, so one agent's snapshot can't break another's refs.
+another element, so one agent's listing can't break another's refs.
 
 What can only be shared is the real input of the one login session: one
 cursor, one keyboard focus, one frontmost app.
@@ -52,19 +52,19 @@ Background keys land in the app's focused window, whatever window or
 element the action named, so with two sessions in one app they could
 reach the other session's window.
 
-- **Refused while another session holds the focused window:** `key`
-  (including over MCP with an element), and `type` when the app doesn't
+- **Refused while another session holds the focused window:** `key`, and
+  `type` when the app doesn't
   take the text through accessibility and it would go as background keys.
   The error is 1006, naming the window and the session working in it.
-- **Already safe:** `type` into a named field (`--into`, or an element over
-  MCP) goes through accessibility where the app supports it, without
-  touching focus elsewhere; typing or keys without an element aimed at a
+- **Already safe:** `set` on a field goes through accessibility, without
+  touching focus elsewhere, and so does `type` at a field that has the focus,
+  where the app supports it; typing or keys without an element aimed at a
   window that isn't focused were already refused, since the focused
   element has to be in the window named; and an action on the focused
   window itself meets that window's claim first.
 - **Background first.** The harness already prefers accessibility and
-  background keys; real input is used only when asked (`pointer`,
-  `--real`) or for an element with no accessibility action, and then it
+  background keys; real input is used only when asked (a drag, a hover,
+  `real`) or for an element with no accessibility action, and then it
   takes its turn.
 
 # One open menu at a time
@@ -72,10 +72,9 @@ reach the other session's window.
 A Mac has one open menu at a time, and any other session's step that
 brings an app forward or opens a menu closes it.
 
-- **Menu steps take a turn** with the mouse and keyboard: `menu-select`
+- **Menu steps take a turn** with the mouse and keyboard: `menu`
   (it brings the app forward and the item acts on its focused window),
-  opening a menu bar extra (`menu --extras` with a path, `menu-select
-  --extras`), and pressing a pop-up or menu button through accessibility.
+  opening a menu bar extra (`menu extras > …`, `menus extras > …`), and pressing a pop-up or menu button through accessibility.
 - **A menu left open keeps the turn.** After a right-click, or a press that
   opened a pop-up, the turn stays with the session while the menu is open
   (up to 30 s), so other sessions wait instead of closing it. The same
@@ -88,9 +87,10 @@ brings an app forward or opens a menu closes it.
 Two sessions acting in one window at once would undo each other's work,
 so acting in a Mac window claims it for the session:
 
-- **What claims.** `act`, `pointer` (a drag claims its destination window
-  too) and `window` actions, in the resolved window, before anything is
-  done. Reads (`snapshot`, `find`, `screenshot`, `wait`…) never claim, but
+- **What claims.** Every line that acts on an element, with the pointer (a
+  drag claims its destination window too) or on the window, in the resolved
+  window, before anything is done, and a `read` that scrolls. Other reads never
+  claim, but
   a read by the holder renews its claim, since it's still working there.
 - **How long.** 30 s after the holder's last step in the window. A claim
   ends at once when the holder's process ends or the user stops it (Stop
@@ -103,9 +103,8 @@ so acting in a Mac window claims it for the session:
   sees its own claims there.
 - **Devices.** Acting on a simulator or Android device claims the device
   (by UDID or serial; a device that isn't running yet by its name), the
-  same way: `act`, `pointer`, and the `sim` and `android` commands that
-  change it (install, launch, buttons, settings, boot and shut down; not
-  `list`).
+  same way: the lines that act, and the `device` lines that change it
+  (install, launch, buttons, settings, boot and shut down; not `list`).
 - **Launching with a file or an address** (3.0). A browser opens it in the
   window that was used last, whoever works there. So `launch` picks the window
   first and claims it: the one named; else one this session works in; else the
@@ -113,7 +112,7 @@ so acting in a Mac window claims it for the session:
   that is free. When every window is another session's it waits and refuses
   like an action. The window that was used last before is made that again
   afterwards.
-- **Menus.** `menu-select` claims the app's focused window, since a menu
+- **Menus.** `menu` claims the app's focused window, since a menu
   item acts on it, and is refused like a keystroke when another session
   holds that window.
 - **Not claimed:** actions without a window (`key` to an app with none),

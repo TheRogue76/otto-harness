@@ -1,7 +1,7 @@
 ---
 type: Design
-title: Actions, safety rules and the MCP server
-description: How agents act on apps (AX first, background keys second, real mouse and keyboard last with guard rails), how targets are chosen, what an action reports back and when, who waits for its window, the focus, typing and real-input guards, key combinations on any keyboard layout, stops, drags into other windows, menu bar extras, and the MCP tools.
+title: Actions and safety rules
+description: How agents act on apps (AX first, background keys second, real mouse and keyboard last with guard rails), how targets are chosen, what an action reports back and when, who waits for its window, the focus, typing and real-input guards, key combinations on any keyboard layout, stops, drags into other windows, menu bar extras, file dialogs and the clipboard.
 tags: [design, m2, m3, actions, real-input, safety, mcp]
 status: stable
 generated: { by: claude-code/claude-opus-5-5, at: 2026-10-06T19:15:00Z }
@@ -24,28 +24,33 @@ sources:
     author: claude-code/claude-opus-5-6
 ---
 
-# Commands
+# Lines and requests
 
-| CLI | MCP tool | Does |
+An agent, a script or a flow writes [lines](/design/lines.md), and the
+client turns each into a request of the helper's. The requests keep names of
+their own, which this note and [the journal](/design/journal-and-policy.md)
+use where they speak of what the helper does:
+
+| Lines | Request | Does |
 |---|---|---|
-| `press`, `set-value`, `focus`, `select`, `scroll-to`, `increment`, `decrement`, `type`, `key` | `act` (`action` = one of those) | Act on one element, or on the focused element for `type` and `key` |
-| `select <el> --option <name>` | `act` `select` with `option` | [Choose an option](#choosing-an-option) in a pop-up button, menu button or combo box |
-| `choose-file <path>` | `act` `choose-file` with `value` | [Answer an open file dialog](#out-of-process-file-panels) |
-| `menu-select -a App File "Save…"` | `menu_select` | Choose a menu item by path |
-| `menu-select --extras -a App [Extra] Item` | `menu_select` with `extras` | Choose from a menu bar extra's menu, or press the extra |
-| `window <activate\|move\|resize\|minimize\|restore\|fullscreen\|exit-fullscreen\|close>` | `window` | Window management |
-| `launch App [--open file-or-url] [--arg] [--env K=V] [--activate] [--appearance light\|dark] [--language fr] [--locale fr_FR]` | `launch` | Start an app (background by default) and wait for its first window; the presets apply to that app only, as launch arguments, so an app that's already running gets a `launchArgumentsIgnored` notice ([#22](https://github.com/TheRogue76/macos-harness/issues/22)); `--open` takes files and `scheme://` URLs, which a running browser opens in a new tab, so a page is one call ([#112](https://github.com/TheRogue76/macos-harness/issues/112)) |
-| `quit App [--force]` | `quit` | Ask it to quit; reports if it's stuck on "save changes?" |
-| `wait [--text …] [--gone]` | `wait` | Poll until an element appears or disappears, or, naming none, until the window holds still |
-| `click [--right] [--count 2]`, `hover [--dwell]`, `drag --to… [--to-app] [--to-window]`, `scroll --down/--up/--left/--right` | `pointer` (`action` = click, double-click, right-click, hover, drag, scroll; `to_app`, `to_window` for a drag into another window) | The mouse, on an element's visible center or a window-relative `--x --y`: clicks and scrolls try the background first, the rest use the real mouse |
-| `steps '[{press: {id: A}}, …]' -a App [--observe changes\|snapshot\|none]` | `steps` | Up to 64 steps in one call, written like a flow's steps, stopping at the first failure; reports each step and one observation |
-| `type --real`, `key --real` | `act` with `real: true` | Real keystrokes to the frontmost app |
+| `press`, `focus`, `select`, `scroll-to`, `type`, `key`, `paste` | `act` with that action | Acts on one element, or on the keyboard focus for `type`, `key` and `paste` |
+| `set <el> <value>` | `act` with `set-value` | [Sets any control](#setting-any-control) |
+| `select <el> <option>` | `act` with `select` and `option` | [Chooses an option](#choosing-an-option) in a pop-up button, menu button or combo box |
+| `choose-file <path>` | `act` with `choose-file` | [Answers an open file dialog](#out-of-process-file-panels) |
+| `click`, `hover`, `long-press`, `scroll`, `swipe`, `drag` | `pointer` | The mouse, on an element's visible center or a point: clicks and scrolls try the background first, the rest use the real mouse |
+| `menu`, `menus` | `menu-select`, `menu` | The menu bar, or with `extras` the app's menu bar extras |
+| `window <what>` | `window` | Window management |
+| `go`, `open` | `navigate` | [Sends a browser to an address](/design/browser-addresses.md) through its address bar |
+| `launch` | `launch` | Starts an app (background by default) and waits for its first window; the presets (`appearance`, `language`, `locale`) apply to that app only, as launch arguments, so an app that's already running gets a `launchArgumentsIgnored` notice ([#22](https://github.com/TheRogue76/macos-harness/issues/22)). It opens files and web addresses, which a running browser shows in a new tab, so a page is one line ([#112](https://github.com/TheRogue76/macos-harness/issues/112)) |
+| `quit` | `quit` | Asks it to quit; says when it's stuck on "save changes?" |
+| `wait` | `wait` | Looks until an element appears or disappears, or, naming none, until the window holds still |
+| `look`, `find`, `read`, `see` | `snapshot`, `find`, `read` and `collect`, `screenshot` | Reading |
 
 # Choosing the element
 
-A ref from `snapshot` or `find` (`k12`), or a selector: `--text` (label,
-value or identifier contains), `--role` (snapshot names like `switch`, `tab`,
-`popup` work), `--id` and `--exact`. With
+A line names an element by a ref (`k12`), by a text its label or value holds, by
+a role and such a text, or by its identifier, and `exactly` asks for the whole
+label ([naming an element](/design/lines.md)); the last three are selectors. With
 several matches, one called just that wins, in view or not, over those called
 something longer: `press "Delete"` never presses "Delete All" while there is a
 "Delete" further down. Only a control that holds a value may still be the one
@@ -60,7 +65,7 @@ The "before" picture an action diffs against comes from the same read,
 cut down to what its own read would have held (3,000 elements, 60 deep,
 1.5 s counted over the elements it keeps, rows out of view left out), so
 the window is read once where it was read twice, and the changes reported
-are the same. `act` and the pointer actions' target do this; a drag's
+are the same. `act` and the target of `pointer` do this; a drag's
 destination (placing the target may have scrolled the window), refs, the
 focused element, text recognition and a simulator's screen read as before.
 Linux always read once. Why and what it saves: the
@@ -70,9 +75,9 @@ Refs are a letter plus a number. The letter changes on every helper launch
 and numbers never repeat within one, so a stale ref fails ("from before the
 helper restarted") instead of hitting another element.
 
-A ref without `--window` targets the window that holds its element (its
-`AXWindow`), not the app's focused window, for `act`, the pointer commands,
-`wait`, `snapshot --root` and `screenshot --element`. The window decides
+A ref in a call that names no window targets the window that holds its element
+(its `AXWindow`), not the app's focused window, whatever the line. The window
+decides
 the claim, the before-and-after diff and the outline drawn on screen, so
 typing into a document behind another one used to mark and diff the one in
 front ([#7](https://github.com/TheRogue76/macos-harness/issues/7)). Elements
@@ -101,7 +106,7 @@ keep the focused window.
    read back (secure fields aside), and a `typedTextMissing` notice names the
    characters it lacks, ignoring case, spaces and their order; text with
    returns or tabs isn't checked, since those act as keys.
-3. **Background clicks and scrolls:** `pointer` clicks, double-clicks,
+3. **Background clicks and scrolls:** clicks, double clicks,
    right-clicks and scrolls, and `press` on an element with no AX action,
    first go to the window in the background through private SkyLight calls:
    the window is made key without being raised, then the events are posted
@@ -126,7 +131,7 @@ keep the focused window.
    clicked every other time and its clicks were lost
    ([#32](https://github.com/TheRogue76/macos-harness/issues/32)). The route is skipped while the user has it
    turned off in the panel's settings (a `backgroundOff` notice; see
-   [Control Tower](/design/ui-control-tower.md)), and for held keys, `--real`,
+   [Control Tower](/design/ui-control-tower.md)), and for held keys, `real`,
    drags, hovers, targets not on screen (they need scrolling
    into view), simulators and Android, and when any of the
    private calls doesn't resolve on this macOS, so a macOS without them
@@ -137,18 +142,18 @@ keep the focused window.
    [#50](https://github.com/TheRogue76/macos-harness/issues/50)), and so does one that moved to another
    Space after it was resolved: the route asks the window server where the
    window is rather than trusting the mark made when it was resolved, and
-   `collect` tries a failed scroll once more after a pause before stopping
+   reading a list tries a failed scroll once more after a pause before stopping
    with `stuck`, after a user switching desktops stopped one mid-run
    ([#51](https://github.com/TheRogue76/macos-harness/issues/51)). A right-click waits
    until the user stops typing and takes a menu turn, because the menu it
    opens takes key focus until it closes.
 4. **Real input:** mouse and keyboard events posted at the HID level, so
    they move the user's cursor and go to the frontmost app. Used by
-   `pointer` and by `press` on an element with no AX action (at its visible
+   the pointer's lines and by `press` on an element with no AX action (at its visible
    center) for clicks on text inputs and in sheets (a `backgroundSkipped`
    notice) and when the background events couldn't be sent
-   (`backgroundNoEffect`); for drags, hovers and held keys; and by `--real`,
-   `type --real` and `key --real`. See the guard rails below. Before `press`
+   (`backgroundNoEffect`); for drags, hovers and held keys; and by `click real`,
+   `type real` and `key real`. See the guard rails below. Before `press`
    falls back to a click, it hit-tests its visible center (`ClickTarget`):
    the element there must be the target, inside it, or one of its
    containers, else the press is refused, naming what covers it. Without
@@ -165,10 +170,7 @@ keep the focused window.
    in front (some apps refuse `AXRaise` with -25205). `select` reads
    `AXSelected` back: SwiftUI rows can say it's settable and ignore it, and
    a row with neither that nor a press action is refused with its actions
-   listed, pointing to `click`. Over MCP, `act` with `type` or `paste`, no
-   `value` and `text` as the only selector types that text, since agents mix
-   the two up
-   ([#184](https://github.com/TheRogue76/otto-harness/issues/184)). After
+   listed, pointing to `click`. After
    `type` or `paste` with no change in the tree, the field's own value
    decides: holding the text confirms it (`fieldHoldsText`), and a value
    that can't be read makes the result unverifiable (`fieldUnreadable`)
@@ -178,13 +180,12 @@ keep the focused window.
    ([#183](https://github.com/TheRogue76/otto-harness/issues/183)).
 
 A background click that shows no effect isn't repeated with the real mouse
-(the owner chose this hybrid for
-[#32](https://github.com/TheRogue76/macos-harness/issues/32)): it may have
+([#32](https://github.com/TheRogue76/macos-harness/issues/32)): it may have
 worked out of sight, as a Catalyst list row whose effect is scrolled away
 does (Catalyst, like iOS, lists only what's on screen, and the row's
 highlight fades before the window settles), and repeating it did the action
 twice. The result says `unverifiable` with a `backgroundUnconfirmed` notice,
-and the agent repeats it with `--real` if it didn't take. A right-click
+and the agent repeats it with `real` if it didn't take. A right-click
 that opens no menu in the background is the exception: it falls back to a
 real right-click, since a right-click only opens a menu and repeating it
 does nothing else. On GitHub's Intel runner a background right-click opened
@@ -226,7 +227,7 @@ Before acting:
 - `type` without a target refuses if the app's focused element sits in a
   different window from the one targeted. Focus lags behind a new window.
 - `type` and `paste` without a target refuse when accessibility knows of
-  no focused element, except with `--real`: then the real keys go to the
+  no focused element, except with `real`: then the real keys go to the
   window wherever the caret is, with a `focusUnknown` notice. `key` sends
   either way, real or background, with the same notice, since a key
   combination goes to the app's focused window whatever has focus in it
@@ -256,7 +257,7 @@ so a screenshot right after the click showed the page before it
 that ended up different add a `pixelsOnly` notice. Background clicks
 compare pixels themselves, watching the same way, and skip this.
 
-Every Mac `act`, `pointer` and `menu-select` result also says whether its
+Every result of `act`, `pointer`, `menu-select` and `window` also says whether its
 effect was seen ([#11](https://github.com/TheRogue76/macos-harness/issues/11)):
 `confirmed` when the tree changed, a window opened or closed, or the pixels
 changed; `unverifiable` for keys, menu commands, hovers and scrolls that
@@ -264,8 +265,7 @@ changed nothing in the tree (they can work without that: saving, copying,
 tooltips, moving content into view); `noChange` for the
 rest. An early reply never says `noChange`: with nothing to see yet it is
 `unverifiable`, and says that the action was sent and nothing has shown. When it isn't confirmed, `suggestion` names what to try next, fitted
-to the action and how it was sent; the text output prints both in place of
-the old "No visible change" line. Elements scrolled out of view aren't
+to the action and how it was sent. Elements scrolled out of view aren't
 compared, so a press that changed one reads as `noChange`.
 
 What the action itself was for is checked first; see the next section.
@@ -282,7 +282,7 @@ it. How it came about, with the measurements that chose the times, is in
 ## The reply
 
 - What can be checked directly is checked before the reply: the value a
-  `set-value` left, the option a pop-up shows, the focus, the selection, the
+  `set` left, the option a pop-up shows, the focus, the selection, the
   window a `window` action was for. Text sent as keys or pasted is waited
   for in its field while the field goes on changing, for up to a second, so
   a press right after a long `type` doesn't overtake it. `choose-file` waits
@@ -299,8 +299,8 @@ it. How it came about, with the measurements that chose the times, is in
 - `typedTextMissing` is in the reply when the field has taken something by
   then and it isn't all of the text, and is checked again at the end.
 - `following` says that the window was still settling, and
-  `settledMilliseconds` when it was read; the command line prints `seen
-  after 131 ms`, where an action that waited says `settled in`.
+  `settledMilliseconds` when it was read. The lines say `sent; nothing has shown
+  yet` when there was nothing to see.
 - Some actions answer once, because what they are for shows later: a
   right-click with its menu's items, a hover, a long press, a swipe, a drag
   into another window, a menu bar extra, and everything on a simulator or an Android device, whose screens
@@ -332,7 +332,7 @@ effect. Then come, in this order:
 
 What that adds goes to a caller that keeps its connection as `changes`
 notifications, which MCP gives with its next answer as `~` lines. A command
-on the command line has ended by then, and flows and `steps` don't take
+on the command line has ended by then, and flows don't take
 them, so there they are dropped. A last line that confirms what the reply
 couldn't gives `~ it took effect`. The journal has an entry of its own for a
 last line that says more than the reply did, or that nothing changed (see
@@ -353,14 +353,14 @@ Each request does one of four things about windows still settling
 
 | Requests | What they do |
 | --- | --- |
-| `act`, `pointer`, `menu-select` | End the wait of the same agent's action before them, on the same connection or in the same app and window on any other |
+| `act`, `pointer`, `menu-select`, `navigate` | End the wait of the same agent's action before them, on the same connection or in the same app and window on any other |
 | `snapshot`, `find`, `read`, `collect`, `menu`, `tabs`, `windows`, `clipboard`, `wait`, and `window`, `launch`, `quit` | Wait until what they name has settled, whoever acted there |
 | `screenshot`, `record stop`, `wait` with nothing named | The same, and for the pixels too |
 | The rest | Nothing |
 
 - The helper keeps the windows still settling in one place
-  (`SettlingWindows`), so it holds between separate commands: `otto press`
-  and then `otto snapshot` gives the window after the press.
+  (`SettlingWindows`), so it holds between separate commands: `otto do … 'press
+  "Next"'` and then `otto look …` gives the window after the press.
 - **What a wait covers** is the window acted on, the windows the action
   opened, and the app when a read names no window. A read of another app, or
   of a named window nothing acted on, doesn't wait. One that names no app
@@ -442,7 +442,7 @@ What is particular to Linux:
 - The reads go on until 200 ms after the first one rather than 250 ms after
   the action, since GTK clicks a pressed button 250 ms late.
 - The wait begins just before the action is sent, and again once it has been.
-  A `set-value` or a menu choice takes several calls, and a read on another
+  A `set` or a menu choice takes several calls, and a read on another
   connection would otherwise see it half done.
 - What a window that opened shows counts too, so a read of a new window waits
   until it has filled in.
@@ -502,7 +502,7 @@ error (1003), not a quiet `noChange`. The Mac and Linux helpers do this;
 simulators and Android are as before. What follows is the Mac's; what differs
 on Linux is at the end of this section.
 
-- **`set-value` reads the value back.** Chrome 157 answers success to a set
+- **A `set` reads the value back.** Chrome 157 answers success to a set
   on a checkbox, a slider, a `<select>` and a combobox built from divs, and
   changes nothing; so does a number field whose page puts its own value
   back. The value is read every 10 ms (40 ms after the first 200) until it
@@ -534,7 +534,7 @@ on Linux is at the end of this section.
   field that empties itself after taking its text (a tag field) did its
   work, and looks the same.
 - **What is as asked already is done.** `focus` on the element that has the
-  focus, `select` on what is selected and `set-value` to the value it holds
+  focus, `select` on what is selected and `set` to the value it holds
   are `confirmed` and say "as it was already"; they read as `noChange`
   before, which made agents try again. A focus, a selection and a
   `scroll-to` are read back like a value.
@@ -544,7 +544,7 @@ on Linux is at the end of this section.
   the process: LaunchServices can take five seconds more to call an app
   terminated, which made `quit` say it was still running.
 - **A password never comes back.** `performed` for a password field names the
-  field and not the text, for `set-value`, `type` and `paste`.
+  field and not the text, for `set`, `type` and `paste`.
 - **A web number field is set with text.** Chrome shows
   `<input type=number>` as an `AXIncrementor`, and a number sent to it
   emptied the field, reporting success. It takes text, so an incrementor
@@ -582,7 +582,7 @@ screen or gone.
 What an element holds is left out of the journal: the failure message ends
 with it, and the journal keeps the message up to there.
 
-`steps` and flows show the effect of each step: `✓` when it was seen, `→`
+Flows show the effect of each step: `✓` when it was seen, `→`
 when the step was delivered with nothing seen, saying whether nothing
 changed or it can't be told, and `✗` for a failure. Only `✗` fails a flow.
 For a helper that gives no effect (Android) a result that lists a change
@@ -593,7 +593,7 @@ counts as seen and one that doesn't as can't be told.
 The outcomes, notices and marks are the same, from the same shared code. What
 is particular to Linux:
 
-- **`set-value`** of a checkbox or switch is a press, so a refused one was
+- **`set`** on a checkbox or switch is a press, so a refused one was
   pressed already. A number for a slider is kept within the limits the app
   gives before it is sent, so one out of range is *changed*, and one at the
   limit already is *refused*. `inf`, `nan` and `1e400` aren't numbers.
@@ -605,8 +605,8 @@ is particular to Linux:
   cache kept one after another client had read it, and `focus` then clicked
   the real mouse where the element used to be. So the parents must lead up to
   a window that has a size and shows, and the outermost web page on the way
-  must show; what is only scrolled out of view still counts. `read`, `wait`
-  and `collect` take such refs. Not caught: the pages of a GTK stack or a Qt
+  must show; what is only scrolled out of view still counts. `read` and `wait`
+  take such refs. Not caught: the pages of a GTK stack or a Qt
   tab widget that aren't showing, which stay in the window like any other.
 - **`window activate`** is checked against the window the compositor says has
   the focus, every 50 ms for half a second, by the compositor's own ID. When
@@ -632,7 +632,7 @@ is particular to Linux:
 
 # Setting any control
 
-`set-value` takes every control, and reads each back as above:
+`set` takes every control, and reads each back as above:
 
 - **Switches, checkboxes and radio buttons** take `on`/`off`, `true`/`false`,
   `1`/`0`, `yes`/`no`. One that is as asked is left alone; any other is
@@ -660,7 +660,7 @@ On a simulator, switches are pressed and sliders stepped the same way.
 
 # Choosing an option
 
-`select` with an option, and `set-value` on a pop-up, open the control,
+`select` with an option, and `set` on a pop-up, open the control,
 press the item and read the control's value back, all in the background:
 
 - **The name** is matched whole: the first item written exactly so, else the
@@ -744,7 +744,7 @@ As on the Mac (3.0), with these differences:
 
 # Controls and file dialogs on Linux
 
-`set-value`, `select` with an option and `choose-file` work as above, through
+`set`, `select` with an option and `choose-file` work as above, through
 AT-SPI alone, with no key or pointer. What a toolkit allows differs:
 
 | | Set | Choose an option |
@@ -797,7 +797,7 @@ which one a dialog belongs to. Firefox's own file dialog is untried.
 
 # Focus and the user
 
-- `menu-select` and `window activate` bring the app to the front (menu items
+- `menu` and `window activate` bring the app to the front (menu items
   act on the key window). They first wait for the user to stop typing (1.5 s
   quiet, up to 8 s) and refuse if they don't, because the user's keystrokes
   would land in the activated app. This happened during M2
@@ -902,13 +902,11 @@ AX presses or screenshot coordinates there.[^m3]
 
 # Drags into another window
 
-A drag ends in the window it starts in unless `--to-app` and/or
-`--to-window` (MCP `to_app`, `to_window`; flows `to: { app, window, … }`)
-name another one, the way `-a` and `--window` name the source: `--to-window`
-alone means another window of the same app, `--to-app` alone that app's
-focused window. `--to`, `--to-text`/`--to-role`/`--to-id` and `--to-x
---to-y` are then in that window, and a ref resolves against the destination
-app, since refs are per app.
+A drag ends in the window it starts in unless `in <place>` at its end names
+another one: a window of the same app by its ID or title, or another app, whose
+focused window it then is ([`drag … in`](/design/lines.md)). What the drag ends
+on is then in that window, and a ref resolves against the destination app, since
+refs are per app.
 
 - **Before the session**, the destination is resolved and refused if it
   crosses targets: a Mac window and a simulator's screen, two simulators,
@@ -928,7 +926,7 @@ app, since refs are per app.
   view get the same check.
 - **What it reports:** `dragged … to … in TextEdit window 455 “Untitled”`
   (the app is left out for another window of the same app), the source
-  window's changes, then the destination window's under "Changes in …"
+  window's changes, then the destination window's
   (`destination` in JSON, whose refs belong to the destination app). Each
   window settles in turn.
 
@@ -938,8 +936,7 @@ tab out, say) isn't checked there.
 
 # The clipboard
 
-`paste` (an `act` action; CLI `paste text [--into ref] [--real]`; flows
-`paste:`) is for apps that ignore typed text. It saves every item on the
+`paste` is for apps that ignore typed text. It saves every item on the
 general pasteboard in every type, puts the text on it as one item marked
 `org.nspasteboard.TransientType` (clipboard managers skip it), sends ⌘V,
 waits for the window to settle, and puts the saved items back, unless the pasteboard's change count
@@ -951,9 +948,9 @@ active app: background keys and an AX press on the ⌘V menu item both did
 nothing in TextEdit behind another app. So ⌘V goes as background keys only
 when the app is already in front (or to an open file panel), and otherwise
 as a real keystroke after bringing the app forward (keyboard only, so the
-cursor doesn't move; the front goes back after); `--real` always does that.
+cursor doesn't move; the front goes back after).
 
-`clipboard` (MCP `clipboard`) reads the pasteboard's types and text, but
+`clipboard` reads the pasteboard's types and text, but
 not text marked `org.nspasteboard.ConcealedType`, which password managers
 set. The journal redacts pasted text like typed text and never records what
 was read ([#23](https://github.com/TheRogue76/macos-harness/issues/23)).
@@ -983,17 +980,17 @@ mouse or with modifiers stays one, and so does one on a menu item that a web
 page draws, which is part of the page.
 
 Selectors also look in the app's open menus when nothing in the window
-matches, so `press --role menuitem --text "Mark as done"` picks a context
+matches, so `press menuitem "Mark as done"` picks a context
 menu item without its ref.
 
 # Menu bar extras
 
 Status items on the right of the menu bar sit in each app's
-`AXExtrasMenuBar`, not its `AXMenuBar`, so `menu` and `menu-select` read
-them only with `--extras` (`extras` over MCP). The system's own belong to
+`AXExtrasMenuBar`, not its `AXMenuBar`, so `menus` and `menu` read
+them only in a path that starts with `extras`. The system's own belong to
 background processes (MenuBarAgent on macOS 27, where each extra sits
 inside a SwiftUI hosting group the harness looks into; Control Center on
-earlier versions; SystemUIServer for some), which `-a` resolves like any
+earlier versions; SystemUIServer for some), which are named like any
 app. The harness also takes an app's menu bar as its extras when every item
 in it is an `AXMenuExtra`, for processes that keep their extras there. The
 helper's own extra is refused, like the rest of its UI: its controls are
@@ -1013,17 +1010,17 @@ the user's.
   a menu may not return until the menu closes, so the press gets a 0.5 s AX
   timeout and the harness then looks for the menu: an `AXMenu` under the
   extra, or under the app for one it pops up itself. Its items are read and
-  pressed like the menu bar's. When an extra already lists its menu, `menu`
+  pressed like the menu bar's. When an extra already lists its menu, `menus`
   reads it without pressing. Menus that fill themselves in after opening
   (the input menu shows "Loading…" first) are read once their items stop
   changing, for up to a second.
-- **Nothing left open.** `menu` closes the menu after reading it, and both
-  commands close it when choosing fails: `AXCancel` on the menu, then Escape
+- **Nothing left open.** `menus` closes the menu after reading it, and both
+  lines close it when choosing fails: `AXCancel` on the menu, then Escape
   to the app only while it still has a window of its own at the menu level
   on screen, so a stray Escape can't reach one of its windows.
 - **Windows and clicks.** An extra may open a window instead (a panel such
-  as the helper's own). `menu-select` with just the extra as its path
-  leaves it open and returns its elements as refs to press; `menu`, or a
+  as the helper's own). `menu` with just the extra as its path
+  leaves it open and returns its elements as refs to press; `menus`, or a
   longer path, closes it again (Escape to the app, then pressing the extra
   once more) and says so. An extra that shows neither acted on the press
   itself, which the result says.
@@ -1032,20 +1029,20 @@ the user's.
   with `--menu-extra`, it opened the panel once right after launch and
   never again), and on macOS 27 the whole menu bar is one window server
   window, so there's no status item window to send a background click to.
-  `--real` (`real` over MCP) clicks the extra with the real mouse instead,
+  `menu real extras > <name>` clicks the extra with the real mouse instead,
   waiting for the user like any real input and refused when agents work in
   the background only. While open, the panel is the app's focused window
   and in its `AXWindows` (an `AXSystemDialog` at the menu level), so the
-  usual window handling applies: `menu-select` leaves it open and the app
+  usual window handling applies: `menu` leaves it open and the app
   in front (the panel closes when the app loses focus), returning its
-  elements and window ID for snapshots, screenshots and presses; Escape
+  elements and window ID for listings, pictures and presses; Escape
   closes it on macOS 27 but not on GitHub's macOS 15 and 26 runners, where a
   second click on the extra does, so closing tries Escape, the press, then
-  that click; `menu` closes it again and gives the front back. The panel
+  that click; `menus` closes it again and gives the front back. The panel
   opens with an animation, and a press on its button straight after once
-  did nothing (1 run in 10), so `menu-select` waits 0.4 s after a real click
+  did nothing (1 run in 10), so `menu` waits 0.4 s after a real click
   opens a window before listing it. A press that shows nothing suggests
-  `--real`
+  `menu real`
   ([#53](https://github.com/TheRogue76/macos-harness/issues/53)).
 - **Panels another app draws.** On macOS 27 the panels of MenuBarAgent's
   extras are Control Center's windows (Notification Center's for the
@@ -1058,11 +1055,11 @@ the user's.
   `menu-bar-overflow-indicator` ("Show Hidden Menu Bar Items"), and the app's
   `AXExtrasMenuBar` stops listing them. When the extra asked for is missing
   (the app lists none, or none of several has that name) and the button is
-  there, `menu` and `menu-select` press it, look again for up to 2 s, and
+  there, `menus` and `menu` press it, look again for up to 2 s, and
   afterwards press it once more if it still shows them, judged by its label,
   which reads "Hide Menu Bar Items" meanwhile (its identifier gains
   `-expanded`); a `hiddenExtras` notice says so. Bringing an app forward for
-  a real click hides them again, so `--real` shows them once more just before
+  a real click hides them again, so `menu real` shows them once more just before
   clicking. While they show, accessibility's hit test at a revealed extra
   can return a hidden extra of another app, so a real click on an extra
   trusts any point in the menu bar strip. `flows/fixture/menu-extra-overflow.yaml`
@@ -1072,7 +1069,7 @@ the user's.
 - **The user.** Opening waits until the user stops typing (an open menu
   takes the keyboard) and doesn't bring the app to the front.
 - **Policy.** Listing an app's extras reads; reading one's menu presses
-  it, so for read-only apps it's refused like `menu-select`.
+  it, so for read-only apps it's refused like `menu`.
 
 # Off-screen targets
 
@@ -1112,7 +1109,7 @@ or the background wheel, so the mouse is rarely needed.
 
 # Text fields
 
-`set-value` on a text field focuses it first. Written without an editing
+`set` on a text field focuses it first. Written without an editing
 session, the field shows the text but some apps never hear of it (a
 Reminders title kept its old name).[^m3] Many apps still save only when
 editing ends. The result says so with an `editing` notice (send `key tab` or
@@ -1221,35 +1218,6 @@ Each action shows a ripple where it acted, the window outline with
 "<agent> · step N", and the "<agent> is driving" panel for 8 s. Pause stops
 that agent; Stop stops everyone (see [the UI design](/design/ui-control-tower.md)).
 Real input shows them before it starts, not after.
-
-# MCP server
-
-`otto mcp` speaks MCP over stdio (protocol 2025-06-18, also 2025-03-26
-and 2024-11-05) with 20 tools: `doctor`, `apps`, `windows`, `snapshot`,
-`find`, `screenshot` (returns an image, default 1280 px), `menu`, `act`,
-`pointer`, `steps`, `menu_select`, `window`, `launch`, `quit`, `wait`,
-`simulator`, `android`, `build`, `build_status` and `record`. Outputs are the
-CLI's text.
-
-`steps` runs a list of steps written as in a flow (JSON objects such as
-`{"press": {"id": "Seven"}}`, refs allowed) through the flow runner, each
-as its own request, so pairing, the policy, claims and turns apply to every
-step. It stops at the first failure and reports each step, then one
-observation: every change the actions reported, merged to each element's
-net change (the default), a snapshot, or nothing. It saves no failure
-artifacts and refuses `shell`, `build`, `launch`, `quit`, `screenshot`,
-`sim` and `android` steps, which have their own tools; `shell` would
-otherwise let any MCP client run commands
-([#9](https://github.com/TheRogue76/macos-harness/issues/9)). `paste` is
-allowed ([#105](https://github.com/TheRogue76/macos-harness/issues/105)). The
-whole list is checked before any step runs, so a rejected batch says
-"Nothing ran." The server's instructions tell agents to prefer `act`, when to use
-`pointer`, how text fields commit, and never to restart the helper after a
-stop.
-Tool failures are results with `isError`, so the agent sees the message.
-Hosts start MCP servers outside their command sandbox, which is the clean
-way around Codex's socket block. Setup per host is in
-[agent hosts](/references/agent-hosts.md).
 
 [^acceptance]: M2 acceptance run
 [^m3]: M3 acceptance run

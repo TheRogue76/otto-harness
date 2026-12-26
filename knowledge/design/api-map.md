@@ -17,8 +17,9 @@ sources:
 
 `docs/reference/api.md`, "Otto's API at a glance", is one page for a person
 who wants to know what Otto can be asked to do without reading two
-references: a diagram of the ways in (the MCP server, the command line, flows)
-through the helper to what it drives, the three verbs, a second diagram
+references: a diagram of the ways in (the MCP server with its tools, the
+command line with its commands, flows), the one language of lines they meet in,
+the helper and what it drives, the three verbs, a second diagram
 with every line in the card of its group and coloured by what it touches, a
 table of every line with a note, and the commands beside the three verbs. It was
 added in December 2026 on one condition: it has to change when the API
@@ -39,7 +40,9 @@ Read from the build, so it can't be wrong:
   there is to know and its examples from `help <command>`. `lines.md` is
   written from the same;
 - the commands and subcommands, from `--help`, as their reference reads
-  them.
+  them;
+- the numbers in the first diagram and the first sentence, which are counted
+  from these.
 
 Judged, in tables at the top of the script: the group a verb belongs to (one
 of eight, each a purpose), what it touches (the tier), and a one-line note.
