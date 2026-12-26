@@ -114,7 +114,8 @@ sources:
 # What it is
 
 Otto live is a second way for a model to drive Otto, beside today's MCP
-tools and CLI. Otto stays tooling and never calls a model. A host (a
+tools and CLI. Otto stays tooling and never calls a model (a decision
+replaced on 26 December 2026: see [Otto for people](/plan/otto-for-people.md)). A host (a
 small loop around any model) keeps one connection open, writes one short
 command per line, and Otto answers in one line, then sends later changes
 as they happen. It is for models that are fast and near, where Otto's

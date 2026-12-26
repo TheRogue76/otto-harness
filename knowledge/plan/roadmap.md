@@ -466,6 +466,15 @@ sending a browser's tabs to an address. The owner's decisions are in
 of the work are in [the 3.0 API](/design/api-3.md). It is released as soon
 as the work is done.
 
+# Otto for people (talking, a model loop, an app window) — planned
+
+Otto also serves the person at the computer: a request by voice or
+typing runs as lines with no model when Otto knows it, and otherwise
+goes to a model loop powered by what the user chose. It is optional
+beside what Otto does today. The owner's decisions and the order of the
+work are in [Otto for people](/plan/otto-for-people.md); the design as it
+stands is in [talking to Otto](/design/talk.md).
+
 # Risks
 
 | Risk | Mitigation |
