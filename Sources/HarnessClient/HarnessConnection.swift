@@ -36,6 +36,8 @@ public final class HarnessConnection {
     private var queued: [RPCNotification] = []
     /// The id of the request sent last.
     public private(set) var lastRequestID: Int?
+    /// The helper's version, once it has said hello.
+    private var helperVersion: String?
 
     init(location: HelperLocation, socket: LineSocket) {
         self.location = location
@@ -172,6 +174,7 @@ public final class HarnessConnection {
     /// Sends one request and waits for its response; a nil `timeout` waits forever. Late replies
     /// to requests that timed out earlier are skipped.
     public func call<M: RPCMethod>(_ method: M.Type, _ params: M.Params, timeout: TimeInterval? = nil) throws -> M.Result {
+        if (params as? ActMethod.Params)?.option != nil { try requireOptions() }
         let id = nextID
         nextID += 1
         lastRequestID = id
@@ -265,10 +268,27 @@ public final class HarnessConnection {
 }
 
 extension HarnessConnection {
+    /// Throws unless the helper is of this version: an older one leaves an option it doesn't know
+    /// out of a `select`, and selects the control instead.
+    private func requireOptions() throws {
+        if helperVersion == nil { _ = try helloAnnouncingPairing(kind: "cli", note: { _ in }) }
+        if let refusal = Self.optionRefusal(helper: helperVersion ?? "", client: HarnessVersion.string) { throw refusal }
+    }
+
+    /// The error for choosing an option through a helper of another version; nil for the same one.
+    static func optionRefusal(helper: String, client: String) -> RPCError? {
+        guard helper != client else { return nil }
+        return RPCError(
+            code: RPCErrorCode.failed,
+            message: "The \(HarnessProduct.displayName) helper that is running is version \(helper) and this is \(client), so it may not know how to choose an option. Quit it from its menu bar panel and try again; `\(HarnessProduct.commandName) doctor` shows both versions."
+        )
+    }
+
     /// Says hello to the helper as a client of `kind` and, if this agent isn't paired yet, gives
     /// `note` a line saying where the user approves it.
     public func helloAnnouncingPairing(kind: String, note: (String) -> Void) throws -> HelloMethod.Result {
         let hello = try call(HelloMethod.self, .init(clientVersion: HarnessVersion.string, clientKind: kind), timeout: 10)
+        helperVersion = hello.helperVersion
         if !hello.caller.paired {
             note("Waiting for you to allow “\(hello.caller.displayName)” in the \(HarnessProduct.displayName) prompt (up to 2 minutes)…")
         }

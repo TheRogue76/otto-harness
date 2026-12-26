@@ -78,21 +78,13 @@ package enum SetValue {
     package static func failure(name: String, role: String, held: String) -> RPCError {
         let shown = shown(held, role: role)
         let state = trimmed(shown).isEmpty ? "nothing" : "“\(shortened(shown))”"
-        return RPCError(code: RPCErrorCode.failed, message: "\(name) didn't take the value. \(advice(for: role))\(heldMarker)\(state).")
-    }
-
-    /// `message` without what a `failure` in it says the element holds.
-    package static func withoutHeldValue(_ message: String) -> String {
-        guard let marker = message.range(of: heldMarker) else { return message }
-        return String(message[..<marker.lowerBound])
+        return RPCError(code: RPCErrorCode.failed, message: "\(name) didn't take the value. \(advice(for: role)) It now holds \(state).")
     }
 
     /// `text` cut to 60 characters.
     package static func shortened(_ text: String) -> String {
         text.count > 60 ? String(text.prefix(60)) + "…" : text
     }
-
-    private static let heldMarker = " It now holds "
 
     /// What to try on an element with this role that doesn't keep the value it was given.
     package static func advice(for role: String) -> String {
@@ -112,7 +104,7 @@ package enum SetValue {
 
     /// Whether two numbers are the same but for rounding.
     package static func isClose(_ left: Double, _ right: Double) -> Bool {
-        abs(left - right) <= max(abs(left), abs(right)) * 1e-6
+        abs(left - right) <= max(max(abs(left), abs(right)) * 1e-6, 1e-9)
     }
 
     /// `text` without whitespace, punctuation and invisible characters.

@@ -383,7 +383,7 @@ public enum FlowParser {
         let value = map[name] as Any
         var step = try action(name, value)
         if let app = try string(map["app"], "app", optional: true) { step.app = app }
-        if name != "window", let window = try number(map["window"], "window") { step.window = UInt32(bounded: window) }
+        if name != "window", let window = try number(map["window"], "window") { step.window = UInt32(windowID: window) }
         if let condition = map["only_if"] {
             guard let selector = try selectorIfAny(try mapping(condition, "only_if", allowed: selectorKeys)) else {
                 throw FlowError("`only_if` needs an element: `text`, `role` or `id`")
@@ -561,7 +561,7 @@ public enum FlowParser {
             }
             let (to, toPoint) = try place(map["to"], "to")
             let toApp = try string(toMap["app"], "app", optional: true)
-            let toWindow = try number(toMap["window"], "window").map { UInt32(bounded: $0) }
+            let toWindow = try number(toMap["window"], "window").map { UInt32(windowID: $0) }
             let elsewhere = [toApp, toWindow.map { "window \($0)" }].compactMap { $0 }.joined(separator: " ")
             var step = FlowStep(
                 action: .pointer(PointerStep(
@@ -809,7 +809,7 @@ public enum FlowParser {
 
     static func target(_ map: [String: Any], into step: inout FlowStep) throws {
         if let app = try string(map["app"], "app", optional: true) { step.app = app }
-        if let window = try number(map["window"], "window") { step.window = UInt32(bounded: window) }
+        if let window = try number(map["window"], "window") { step.window = UInt32(windowID: window) }
     }
 
     static func windowAction(_ name: String) throws -> WindowActionMethod.Action {

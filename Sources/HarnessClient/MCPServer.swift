@@ -159,6 +159,8 @@ public struct MCPArguments {
         return nil
     }
 
+    func windowID(_ key: String) -> UInt32? { number(key).map { UInt32(windowID: $0) } }
+
     func int(_ key: String) -> Int? { number(key).map { Int(bounded: $0) } }
 
     func bool(_ key: String) -> Bool? {
@@ -184,7 +186,7 @@ public struct MCPArguments {
     }
 
     var target: Target {
-        get throws { Target(app: try requiredString("app"), window: int("window").map { UInt32(clamping: $0) }) }
+        get throws { Target(app: try requiredString("app"), window: windowID("window")) }
     }
 
     var selector: ElementSelector? {
@@ -588,7 +590,7 @@ public enum MCPTools {
                 }
                 return observe
             } ?? .changes
-            let window = arguments.int("window").map { UInt32(clamping: $0) }
+            let window = arguments.windowID("window")
             let flow: Flow
             do {
                 flow = try Batch.flow(steps: (arguments.list("steps") ?? []).map(Batch.plain), app: try arguments.requiredString("app"), window: window)
@@ -614,7 +616,7 @@ public enum MCPTools {
                 activate: arguments.bool("activate") ?? false, timeout: arguments.number("timeout") ?? 15,
                 newInstance: arguments.bool("new_instance"), appearance: arguments.string("appearance"),
                 language: arguments.string("language"), locale: arguments.string("locale"),
-                allowIdleWhenCovered: arguments.bool("allow_idle_when_covered"), window: arguments.int("window").map { UInt32(clamping: $0) }
+                allowIdleWhenCovered: arguments.bool("allow_idle_when_covered"), window: arguments.windowID("window")
             ))
             return [text(Render.launch(result))]
         case "quit":
@@ -728,7 +730,7 @@ public enum MCPTools {
         return PointerMethod.Params(
             target: target, action: action, element: arguments.selector, point: point,
             to: to.isEmpty ? nil : to, toPoint: toPoint,
-            toTarget: target.drop(app: arguments.string("to_app"), window: arguments.int("to_window").map { UInt32(clamping: $0) }),
+            toTarget: target.drop(app: arguments.string("to_app"), window: arguments.windowID("to_window")),
             modifiers: arguments.strings("modifiers"), dx: arguments.number("dx") ?? 0, dy: arguments.number("dy") ?? 0,
             hold: arguments.number("hold") ?? (action == .hover ? 1.2 : 0.3), duration: arguments.number("duration") ?? 0.6,
             diff: arguments.bool("diff") ?? true, real: arguments.bool("real"), quick: arguments.bool("quick") == true ? true : nil

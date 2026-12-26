@@ -404,18 +404,30 @@ struct FlowExportTests {
             entry(PointerMethod.name, app: "Finder", action: "drag", params: .object([
                 "action": .string("drag"), "element": .object(["text": .string("a.txt"), "exact": .bool(false)]),
                 "toPoint": .object(["x": .number(40), "y": .number(60)]),
-                "toTarget": .object(["app": .string("TextEdit"), "window": .number(455)]),
+                "toTarget": .object(["app": .string("TextEdit"), "window": .number(4_141_263_551)]),
             ])),
         ])
-        #expect(yaml.contains(#"to: { app: "TextEdit", window: 455, x: 40, y: 60 }"#))
+        #expect(yaml.contains(#"to: { app: "TextEdit", window: 4141263551, x: 40, y: 60 }"#))
         let flow = try FlowParser.parse(yaml)
         guard case .pointer(let drag) = flow.steps.first?.action else {
             Issue.record("expected a drag step")
             return
         }
         #expect(drag.toApp == "TextEdit")
-        #expect(drag.toWindow == 455)
+        #expect(drag.toWindow == 4_141_263_551)
         #expect(drag.toPoint == Point(x: 40, y: 60))
+    }
+
+    @Test func aChosenOptionIsExportedAsAVariable() throws {
+        let yaml = FlowExporter.yaml(name: "Choose", entries: [
+            {
+                var select = entry(ActMethod.name, action: "select", element: .init(ref: "k9", role: "AXPopUpButton", label: "Size", identifier: nil))
+                select.redactedLength = 5
+                return select
+            }(),
+        ])
+        #expect(yaml.contains("set-value: {") && yaml.contains("${option_1}") && yaml.contains("option_1: null"))
+        #expect(try FlowParser.parse(yaml, overrides: ["option_1": "Large"]).steps.count == 1)
     }
 
     @Test func menuBarExtrasExportAsExtrasSteps() throws {

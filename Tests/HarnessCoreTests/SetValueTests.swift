@@ -83,15 +83,6 @@ struct SetValueTests {
         #expect(SetValue.failure(name: "x", role: "AXTextField", held: "").message.hasSuffix("It now holds nothing."))
         #expect(SetValue.failure(name: "x", role: "AXTextField", held: String(repeating: "a", count: 90)).message.contains("a…”"))
     }
-
-    @Test func theJournalLeavesOutWhatTheElementHolds() {
-        let request = RPCRequest(id: 1, method: ActMethod.name, params: .object(["action": .string("set-value"), "value": .string("secret")]))
-        let response = RPCResponse(id: 1, error: SetValue.failure(name: "textfield “Code” (k3)", role: "AXTextField", held: "private”. more"))
-        let caller = CallerIdentity(displayName: "Test", key: "test", chain: [])
-        let entry = Journal.entry(for: request, response: response, caller: caller, session: "s", milliseconds: 1, at: Date())
-        #expect(entry.error?.message == "textfield “Code” (k3) didn't take the value. `focus` it and `type` instead.")
-        #expect(entry.redactedLength == 6)
-    }
 }
 
 struct VerifiedEffectTests {

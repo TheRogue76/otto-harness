@@ -147,9 +147,10 @@ public enum FlowExporter {
             guard let target else { return nil }
             let count = Int(bounded: params?["count"]?.numberValue ?? 1)
             return "\(action): { \(target)\(count > 1 ? ", count: \(count)" : "") }"
-        case "select" where params?["option"]?.stringValue != nil:
-            guard let target, let option = params?["option"]?.stringValue else { return nil }
-            return "set-value: { \(target), value: \(quote(option)) }"
+        case "select" where entry.redactedLength != nil:
+            guard let target else { return nil }
+            variables.append(("option_\(variables.count + 1)", entry.redactedLength ?? 0))
+            return "set-value: { \(target), value: \"${\(variables.last!.name)}\" }"
         default:
             guard let target, !action.isEmpty else { return nil }
             return "\(action): { \(target) }"

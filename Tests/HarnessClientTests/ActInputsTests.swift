@@ -37,6 +37,7 @@ import Testing
 
     @Test func quickIsOffUnlessAsked() throws {
         let press: [String: JSONValue] = ["app": .string("Fixture"), "action": .string("press"), "id": .string("ok")]
+        #expect(try MCPTools.actParams(MCPArguments(.object(press.merging(["window": .number(4_141_263_551)]) { $1 }))).target.window == 4_141_263_551)
         #expect(try MCPTools.actParams(MCPArguments(.object(press))).quick == nil)
         #expect(try MCPTools.actParams(MCPArguments(.object(press.merging(["quick": .bool(true)]) { $1 }))).quick == true)
         let click: [String: JSONValue] = ["app": .string("Fixture"), "action": .string("click"), "id": .string("ok")]
@@ -45,5 +46,10 @@ import Testing
         let menu: [String: JSONValue] = ["app": .string("TextEdit"), "path": .array([.string("File"), .string("Close")])]
         #expect(try MCPTools.menuSelectParams(MCPArguments(.object(menu))).quick == nil)
         #expect(try MCPTools.menuSelectParams(MCPArguments(.object(menu.merging(["quick": .bool(true)]) { $1 }))).quick == true)
+    }
+
+    @Test func anOptionIsNotSentToAHelperOfAnotherVersion() {
+        #expect(HarnessConnection.optionRefusal(helper: "3.0.0", client: "3.0.0") == nil)
+        #expect(HarnessConnection.optionRefusal(helper: "2.4.0", client: "3.0.0")?.message.contains("version 2.4.0") == true)
     }
 }

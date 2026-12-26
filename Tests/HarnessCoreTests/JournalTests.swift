@@ -27,18 +27,60 @@ private let pressed = RPCResponse(id: 1, result: .object([
 ]))
 
 struct JournalTests {
-    @Test func aNumberThatFitsNoWindowOrCountIsKeptInRange() {
-        for (id, more) in [(1e20, 1e300), (-5, -1e300), (7.9, 2)] {
+    @Test func aWindowIDKeepsAllItsBitsAndNoNumberIsTooLarge() {
+        let cases: [(id: Double, kept: UInt32, more: Double, count: Int)] = [
+            (4_141_263_551, 4_141_263_551, 1e300, 2_147_483_647), (4_294_967_295, 4_294_967_295, 2, 2), (1e20, 4_294_967_295, 0, 0),
+            (-5, 0, -1e300, -2_147_483_648), (7.9, 7, 3, 3),
+        ]
+        for (id, kept, more, count) in cases {
             let response = RPCResponse(id: 1, result: .object([
                 "window": .object(["id": .number(id)]), "changes": .array([]), "moreChanges": .number(more), "shownCount": .number(more),
             ]))
             let entry = Journal.entry(for: act("press", value: nil), response: response, caller: caller, session: "s", milliseconds: 1, at: Date())
-            #expect(entry.window == UInt32(bounded: id) && entry.changes == Int(bounded: more))
+            #expect(entry.window == kept && entry.changes == count)
             for method in [ActMethod.name, SnapshotMethod.name] {
                 let activity = ActivityDescriber.entry(for: RPCRequest(id: 1, method: method, params: nil), response: response, agentKey: "k", agentName: "Codex")
-                #expect(activity?.windowID == UInt32(bounded: id))
+                #expect(activity?.windowID == kept)
             }
         }
+    }
+
+    @Test func noErrorCarriesATextTheAgentGaveIntoTheJournal() throws {
+        let secret = "hunter2 hunter2 hunter2 hunter2 hunter2 hunter2 hunter2 hunter2"
+        func thrown(_ body: () throws -> Void) -> RPCError {
+            do { try body() } catch { return error as? RPCError ?? RPCError(code: RPCErrorCode.internalError, message: "\(error)") }
+            return RPCError(code: RPCErrorCode.internalError, message: secret)
+        }
+        let errors = [
+            SetValue.failure(name: "textfield “Code” (k3)", role: "AXTextField", held: secret),
+            thrown { _ = try ControlValue.isOn(secret, for: "switch") }, thrown { _ = try ControlValue.number(secret, for: "slider") },
+            OptionChoice.missing(secret, in: [secret], of: "popup"), OptionChoice.ambiguous(secret, [secret, secret], of: "popup"),
+            RPCError(code: RPCErrorCode.disabled, message: "“\(secret)” in popup is disabled, so nothing was chosen."),
+            RPCError(code: RPCErrorCode.failed, message: "“\(secret)” was pressed in popup."),
+            RPCError(code: RPCErrorCode.notFound, message: "There is no file at /tmp/\(secret), so nothing was chosen."),
+            RPCError(code: RPCErrorCode.internalError, message: "A message no one has written yet: \(secret)"),
+        ]
+        for action in ElementAction.allCases where action != .key {
+            for field in ["value", "option"] {
+                for error in errors {
+                    let request = RPCRequest(id: 1, method: ActMethod.name, params: .object([
+                        "target": .object(["app": .string("Notes")]), "action": .string(action.rawValue), field: .string(secret),
+                    ]))
+                    let entry = Journal.entry(for: request, response: RPCResponse(id: 1, error: error), caller: caller, session: "s", milliseconds: 1, at: Date())
+                    let line = String(decoding: try JournalEntry.lineEncoder.encode(entry), as: UTF8.self)
+                    #expect(!line.contains("hunter2"), "\(action) \(field): \(error.message)")
+                    #expect(entry.redactedLength == secret.count && entry.error?.code == error.code)
+                }
+            }
+        }
+    }
+
+    @Test func anErrorAboutTheAgentOrTheWindowKeepsItsMessage() {
+        let stopped = RPCError(code: RPCErrorCode.stoppedByUser, message: "The user stopped this agent.")
+        let entry = Journal.entry(
+            for: act("set-value", value: "x"), response: RPCResponse(id: 1, error: stopped), caller: caller, session: "s", milliseconds: 1, at: Date()
+        )
+        #expect(entry.error == stopped)
     }
 
     @Test func typedTextIsNeverRecorded() throws {

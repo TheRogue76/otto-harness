@@ -85,7 +85,7 @@ public actor Journal {
         var entry = JournalEntry(
             time: time, session: session, agent: caller.displayName, agentKey: caller.key, method: request.method,
             app: simulatorTarget(of: request) ?? result?["app"]?["name"]?.stringValue ?? PolicyEnforcer.targetApp(of: request),
-            window: (result?["window"]?["id"]?.numberValue ?? params?["target"]?["window"]?.numberValue).map { UInt32(bounded: $0) },
+            window: (result?["window"]?["id"]?.numberValue ?? params?["target"]?["window"]?.numberValue).map { UInt32(windowID: $0) },
             via: result?["via"]?.stringValue, error: response.error, milliseconds: milliseconds
         )
         entry.selector = (params?["element"]).flatMap { try? $0.decode(as: ElementSelector.self) }
@@ -104,15 +104,12 @@ public actor Journal {
         case ActMethod.name:
             let action = params?["action"]?.stringValue
             entry.action = action
-            if [ElementAction.type, .setValue, .paste].map(\.rawValue).contains(action ?? "") {
-                entry.redactedLength = params?["value"]?.stringValue?.count
-                if let message = entry.error?.message { entry.error?.message = SetValue.withoutHeldValue(message) }
-                if case .object(var fields) = params {
-                    fields.removeValue(forKey: "value")
-                    entry.params = .object(fields)
-                }
-            } else {
+            if action == ElementAction.key.rawValue {
                 entry.value = params?["value"]?.stringValue
+            } else if case .object(var fields) = params {
+                let given = Self.givenTexts.compactMap { fields.removeValue(forKey: $0)?.stringValue }
+                if !given.isEmpty { entry.redactedLength = given.reduce(0) { $0 + $1.count } }
+                entry.params = .object(fields)
             }
         case LaunchMethod.name:
             if case .object(var fields) = params {
@@ -151,8 +148,25 @@ public actor Journal {
         default:
             break
         }
+        if entry.redactedLength != nil, let error = entry.error, !Self.plainErrors.contains(error.code) {
+            entry.error?.message = Self.unrecordedMessage
+        }
         return entry
     }
+
+    /// The parameters of an action that hold text the agent gave: what it types, sets, chooses or
+    /// opens. Only a key combination is recorded.
+    private static let givenTexts = ["value", "option"]
+
+    /// The errors whose message is kept for a request that gave a text: those about the agent or
+    /// the window and not about what was asked, which can quote it.
+    private static let plainErrors: Set<Int> = [
+        RPCErrorCode.pairingDenied, RPCErrorCode.permissionMissing, RPCErrorCode.stoppedByUser, RPCErrorCode.blockedByPolicy,
+        RPCErrorCode.windowClaimed, RPCErrorCode.inputBusy,
+    ]
+
+    /// What stands for any other error's message.
+    package static let unrecordedMessage = "The message isn't recorded, since it can hold the text the agent gave."
 
     /// How many changes an action result, or its destination window's part, lists, counting the
     /// ones left out.

@@ -191,7 +191,7 @@ public enum ActivityDescriber {
         return ActivityEntry(
             date: date, agentKey: agentKey, agentName: agentName, method: request.method,
             summary: failed ? "\(summary) (failed)" : summary, kind: failed ? "failed" : kind, app: app,
-            windowID: window?["id"]?.numberValue.map { UInt32(bounded: $0) },
+            windowID: window?["id"]?.numberValue.map { UInt32(windowID: $0) },
             windowFrame: window?["frame"].flatMap { try? $0.decode(as: Rect.self) },
             failed: failed,
             isAction: isAction,
