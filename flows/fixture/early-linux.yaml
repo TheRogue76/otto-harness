@@ -110,7 +110,7 @@ steps:
   - shell: |
       . '${files}/steps.sh'
       rest
-      [ "$XDG_CURRENT_DESKTOP" != KDE ] || exit 0
+      [ -n "$SWAYSOCK" ] || exit 0
       may clipboard
       sed 1d "$reply" > '${files}/before'
       run set-value --id code-field --value ""
