@@ -86,8 +86,29 @@ three places.[^trial]
 Private windows, Flatpak, and Firefox through its snap launcher (the trial ran
 the program inside the snap directly). KWin and GNOME.
 
+# Learned while building `go` and `open`
+
+* Firefox gives a page the place -1,-1 and the size -1 by -1 the first time
+  anything asks where it is, and the right one about 20 ms later. Everything
+  in the page then counted as out of view, so the first look at a Firefox that
+  no program had read before had no page. `PagePlaces` waits for the place,
+  once for each page. Seen in Sway, KWin and GNOME.
+* Firefox takes a request for the focus while another window is in front (the
+  page's `document.activeElement` is the field), but says so through AT-SPI
+  only once its window is in front. `focus` took that for a refusal and
+  clicked with the real mouse, which brought Firefox forward for two seconds.
+  It now goes by Firefox's answer when its window isn't in front. Chrome shows
+  the focus in the background. In both, `focus` leaves the browser where it
+  is, and so does `set` in Firefox.
+* Firefox updates the tree of a window that isn't on the screen once a second.
+* Firefox keeps elements it has removed in its AT-SPI cache for a while, with
+  a child count of -1.
+* An incognito or private window's name has "(Incognito)" or the like after
+  it, which the title the compositor has doesn't.
+
 # What follows
 
 `launch` with an address opens it in a running browser by its own command since
-3.0 ([Actions](/design/actions.md)). In the current tab, Firefox can use the
-suggestion row; Chrome needs real input, or has to refuse and name the new tab.
+3.0 ([Actions](/design/actions.md)), and so does `open`. In the current tab `go`
+uses the suggestion row in Firefox and real input in Chrome ([going to an
+address](/design/browser-addresses.md)).

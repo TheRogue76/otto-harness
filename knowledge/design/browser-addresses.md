@@ -16,6 +16,10 @@ sources:
     resource: "The same two lines through Apple Events, on the local branch `api3/7-apple-events`, against the same Chrome, 26 December 2026"
     title: The version with Apple Events
     author: claude-code/claude-opus-5-6
+  - id: linux
+    resource: "`go` and `open` through the Linux helper on throwaway profiles of Chrome 159 and Firefox 161 in private headless desktops (Sway 1.11, KWin 6.6, GNOME Shell 50), with pages from files and from a server on the same computer, 26 December 2026"
+    title: The Linux half against Chrome and Firefox
+    author: claude-code/claude-opus-5-6
 ---
 
 # What it is
@@ -23,9 +27,10 @@ sources:
 `go <url>` loads an address in the tab showing, `go <url> in <tab>` shows
 another tab and loads it there, and `open <url>` opens a tab at one, which
 then shows. The request is `navigate` (`NavigateMethod`, `BrowserNavigation`).
-They work in Safari and in Chrome and the browsers made from its source.
-Any other app, and every app on Linux, is refused with `launch <url>`, and a
-phone with `device open <url>`.
+On the Mac they work in Safari and in Chrome and the browsers made from its
+source, on Linux in Firefox and in Chrome, by other ways ([below](#on-linux)).
+Any other app is refused with `launch <url>`, and a phone with
+`device open <url>`.
 
 # Why the address bar and not Apple Events
 
@@ -183,6 +188,48 @@ address asked for until the page is there (`PageVerdict`).
 - Edge, Brave, Vivaldi and Arc weren't installed to try. Vivaldi and Arc draw
   controls of their own, and are refused if they show no address bar.
 
+# On Linux
+
+`LinuxNavigation`, `BrowserWindow` and `TabVerdict`. Chrome's address bar
+takes no text through accessibility there, and no key reaches an app that
+isn't in front, so the Mac's way isn't open. What is instead rests on [what
+the browsers take](/research/browser-addresses-on-linux.md).
+
+- **`open`** runs the browser's own program with the profile the running one
+  has open, as `launch <url>` does. It stays in the background in both
+  browsers. The browser puts the tab in the window it used last, so another
+  window that is named is refused; a private window's `open` lands in an
+  ordinary one, which the reply says. It also works in a Chrome without an
+  accessibility tree, where the reply can give only the window's title.
+- **`go` in Firefox** sets the bar and presses the row below it that return
+  would take, in the background. The row must load just the address asked for:
+  its address is compared, and one without an address counts only with a
+  page's icon, since a search has the engine's. Neither depends on the
+  language. If no such row comes, nothing is loaded and the bar gets back what
+  it held. Firefox lists none in a window that isn't on the screen, so there
+  `go` is refused and names `open`.
+- **`go` in Chrome** takes the real keyboard, in a turn: the window comes
+  forward, Ctrl+L, the address and a space, and return only once the bar holds
+  just that and the window still has the keyboard. It is refused, naming
+  `open`, for an agent kept to the background, where the desktop hasn't allowed
+  real input, and in a Chrome without a tree, where the bar can't be checked.
+- **What came of it** is told as on the Mac. Firefox gives its own error page
+  the address asked for, so it is known by what the page is made of.
+
+10 each in Sway with another window in front (Chrome 159, Firefox 161):[^linux]
+
+| | Median | Worst | Front |
+|---|---|---|---|
+| Chrome, `open` | 202 ms | 218 ms | stayed |
+| Firefox, `open` | 263 ms | 286 ms | stayed |
+| Firefox, `go` | 291 ms | 332 ms | stayed |
+| Chrome, `go` | 1033 ms | 2794 ms | goes to Chrome |
+
+In KWin and GNOME Shell `open` in both and `go` in Firefox were tried and
+work. `go` in Chrome wasn't, since real input can't be allowed in a headless
+one. A tab that changes while the line runs is refused in the code, which no
+trial hit; one that changed before the line was.
+
 # Measured
 
 20 loads each, the test app in front, a key every 4 ms typed into it:[^measured]
@@ -215,3 +262,4 @@ wasn't tried here, since only the user's own keyboard counts as theirs.
 
 [^measured]: Step 7 against Chrome and Safari
 [^parked]: The version with Apple Events
+[^linux]: The Linux half against Chrome and Firefox

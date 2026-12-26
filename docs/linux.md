@@ -80,7 +80,14 @@ Some things differ from the Mac:
 - **Addresses and files for a running browser** open in the window you used last. Another one
   can't be chosen without bringing it forward first. Browsers from snap or Flatpak can't be
   given any.
-- **`launch` options** `appearance`, `language` and `locale` do nothing.
+- **`go` and `open`** work in Firefox and in Chrome and the browsers made from its source.
+  `open` stays in the background in both, and opens the tab in the window you used last. `go`
+  stays in the background in Firefox. In Chrome it takes the real keyboard for about a second
+  and brings the window forward, so it needs the permission for input on GNOME and KDE, isn't
+  available to an agent kept to the background, and needs a Chrome that shows its accessibility
+  tree. Use `open` there instead.
+- **`launch` options** `appearance`, `language` and `locale` do nothing, nor does `activate` for
+  an app that is already running.
 - **Some controls can't be worked in the background.** GTK 4's check and radio buttons and
   Qt's pop-up menus don't let accessibility press them; use `click`, which is the real mouse there.
 - **File dialogs of GNOME and GTK 4** can be given only files in the folder they show or one

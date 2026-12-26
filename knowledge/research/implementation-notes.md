@@ -922,6 +922,14 @@ the API facts behind it, checked on macOS 27 with the installed layouts
   battery at 10% the nap didn't show at all in the same measurement that
   showed it every time on mains, so time App Nap with the Mac plugged
   in.
+- **Chrome obeys key codes, not only what the keymap says they type.** On
+  wlroots real typing brings a keymap of its own with a key for each character
+  used. The characters were put on key codes in the order they came up, so the
+  10th different one had Backspace's code and the 24th Return's, and Chrome
+  took them for those keys: letters were lost, or a form was sent. Characters
+  now go only on the codes of keys that type one on a real keyboard, a text
+  with more different ones than there are such keys is typed in pieces, and
+  Return, Backspace and the like keep their own codes.
 - **An app given `-NSAppSleepDisabled YES` must be one that reads its
   arguments as settings.** An app built on Cocoa does, for that run only
   and without touching its saved preferences. Firefox and the JetBrains
