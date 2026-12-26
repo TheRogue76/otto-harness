@@ -24,10 +24,19 @@ struct CompositorWindow: Sendable, Equatable {
     /// The window with the title bar and borders the compositor draws round it, when it draws
     /// them; markers go round this.
     var outer: CGRect?
+    /// All the app draws of the window, with the shadow and the invisible border it may have round
+    /// `frame`, when the compositor says.
+    var surface: CGRect?
     var minimized = false
     var floating = false
     /// Whether it's full screen, when the compositor says.
     var fullscreen: Bool?
+
+    /// The rectangle a compositor wrote as `[x, y, width, height]`; nil for anything else.
+    static func rect(_ value: Any?) -> CGRect? {
+        guard let values = value as? [NSNumber], values.count == 4 else { return nil }
+        return CGRect(x: values[0].doubleValue, y: values[1].doubleValue, width: values[2].doubleValue, height: values[3].doubleValue)
+    }
 }
 
 /// A change to a window that only the compositor can make.

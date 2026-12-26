@@ -670,7 +670,9 @@ extension LinuxDesktop {
         var owner = app
         owner.window = window
         owner.placed = await Compositors.placed(pid: app.app.pid, title: window.name)
-        owner.info = await info(window, app: app.app, on: app.connection, placed: owner.placed)
+        let box = await box(of: window.path, bus: app.app.bus, on: app.connection)
+        owner.info = info(window, app: app.app, box: box, placed: owner.placed)
+        owner.places = await places(in: window, box: box, placed: owner.placed, items: app.items, bus: app.app.bus, on: app.connection)
         return owner
     }
 }

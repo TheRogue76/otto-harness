@@ -103,7 +103,8 @@ struct GnomeCompositor: Compositor {
                 title: window["title"] as? String ?? "", appID: window["appId"] as? String,
                 frame: CGRect(x: number("x"), y: number("y"), width: number("width"), height: number("height")),
                 focused: window["focused"] as? Bool ?? false, visible: !(window["minimized"] as? Bool ?? false),
-                output: (window["monitor"] as? NSNumber).map { "\($0.intValue)" }, minimized: window["minimized"] as? Bool ?? false
+                output: (window["monitor"] as? NSNumber).map { "\($0.intValue)" }, surface: CompositorWindow.rect(window["surface"]),
+                minimized: window["minimized"] as? Bool ?? false
             )
         }
     }

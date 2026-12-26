@@ -332,7 +332,7 @@ extension LinuxDesktop {
     /// text selected in it.
     static func focusMove(to path: String, items: [ATSPIItem], place: Place) async -> FocusMove? {
         guard let item = items.first(where: { $0.path == path }),
-              let (raw, _) = await ATSPITree.read(items, bus: place.app.bus, from: path, on: place.connection, limit: 1) else { return nil }
+              let (raw, _) = await ATSPITree.read(items, bus: place.app.bus, from: path, places: place.places, on: place.connection, limit: 1) else { return nil }
         let shaper = TreeShaper(window: place.frame, maxNodes: 1, maxDepth: 0, ref: registrar(place))
         var node = shaper.makeNode(raw, visible: nil)
         node.children = []

@@ -254,16 +254,15 @@ enum LinuxLists {
 extension LinuxDesktop {
     /// The toolkit an app says it is made with, in small letters.
     static func toolkit(of place: Place) async -> String {
-        let name = try? await place.connection.property(place.app.bus, ATSPI.root, "org.a11y.atspi.Application", "ToolkitName", timeout: ATSPI.timeout)
-        return name?.string?.lowercased() ?? ""
+        await toolkit(on: place.app.bus, place.connection).lowercased()
     }
 
     /// Where an element is in its window now; nil when it's gone.
     static func extents(of path: String, in place: Place) async -> CGRect? {
-        let box = try? await place.connection.call(
-            place.app.bus, path, "org.a11y.atspi.Component", "GetExtents", [.uint32(1)], timeout: ATSPI.timeout
-        ).first?.fields?.compactMap(\.int)
-        return box.flatMap { $0.count == 4 ? CGRect(x: $0[0], y: $0[1], width: $0[2], height: $0[3]) : nil }
+        let isApart = !place.places.apart([path], in: place.items).isEmpty
+        let coordinates = isApart ? WindowPlaces.window : place.places.coordinates
+        return await box(of: path, bus: place.app.bus, coordinates: coordinates, on: place.connection)
+            .map { place.places.place($0, isApart: isApart) }
     }
 
     /// A GTK scroll bar as it stands; nil when it doesn't say.

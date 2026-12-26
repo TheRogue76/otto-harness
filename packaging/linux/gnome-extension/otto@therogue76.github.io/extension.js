@@ -53,12 +53,13 @@ class WindowService {
     }
 
     get Version() {
-        return 7;
+        return 8;
     }
 
     List() {
         return JSON.stringify(windows().map(window => {
             const frame = window.get_frame_rect();
+            const surface = window.get_buffer_rect();
             return {
                 id: window.get_id(),
                 pid: window.get_pid(),
@@ -69,6 +70,7 @@ class WindowService {
                 y: frame.y,
                 width: frame.width,
                 height: frame.height,
+                surface: [surface.x, surface.y, surface.width, surface.height],
                 focused: window.has_focus(),
                 minimized: window.minimized,
                 monitor: window.get_monitor(),

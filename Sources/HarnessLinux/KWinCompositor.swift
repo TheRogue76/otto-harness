@@ -31,6 +31,7 @@ struct KWinCompositor: Compositor {
                 id: w.internalId.toString(), pid: w.pid, title: w.caption, appId: w.desktopFileName || w.resourceClass,
                 x: w.clientGeometry.x, y: w.clientGeometry.y, width: w.clientGeometry.width, height: w.clientGeometry.height,
                 frame: [w.frameGeometry.x, w.frameGeometry.y, w.frameGeometry.width, w.frameGeometry.height],
+                surface: w.bufferGeometry ? [w.bufferGeometry.x, w.bufferGeometry.y, w.bufferGeometry.width, w.bufferGeometry.height] : null,
                 focused: w.active, minimized: w.minimized, fullscreen: w.fullScreen, output: w.output ? w.output.name : null,
             })),
         });
@@ -49,17 +50,14 @@ struct KWinCompositor: Compositor {
             func number(_ key: String) -> Double { (window[key] as? NSNumber)?.doubleValue ?? 0 }
             let key = window["id"] as? String ?? ""
             let client = CGRect(x: number("x"), y: number("y"), width: number("width"), height: number("height"))
-            let outer = (window["frame"] as? [NSNumber]).flatMap { values -> CGRect? in
-                guard values.count == 4 else { return nil }
-                let frame = CGRect(x: values[0].doubleValue, y: values[1].doubleValue, width: values[2].doubleValue, height: values[3].doubleValue)
-                return frame == client ? nil : frame
-            }
+            let outer = CompositorWindow.rect(window["frame"]).flatMap { $0 == client ? nil : $0 }
             return CompositorWindow(
                 id: id(for: key), pid: (window["pid"] as? NSNumber).map { Int32(truncating: $0) }, title: window["title"] as? String ?? "",
                 appID: window["appId"] as? String,
                 frame: client,
                 focused: window["focused"] as? Bool ?? false, visible: !(window["minimized"] as? Bool ?? false),
-                output: window["output"] as? String, key: key, outer: outer, minimized: window["minimized"] as? Bool ?? false,
+                output: window["output"] as? String, key: key, outer: outer, surface: CompositorWindow.rect(window["surface"]),
+                minimized: window["minimized"] as? Bool ?? false,
                 fullscreen: window["fullscreen"] as? Bool
             )
         }
