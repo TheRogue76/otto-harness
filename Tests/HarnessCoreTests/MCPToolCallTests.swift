@@ -331,10 +331,10 @@ private func count(_ requests: Requests, _ method: String) -> Int {
     @Test func linesThatNeedNoAppRunWithoutOne() async throws {
         let requests = Requests()
         let run = try await serve([
-            call("do", ["lines": "clipboard\nhelp quit\nrecord stop\nbuild status build-0"]), call("do", ["lines": "clipboard\npress \"Save\""]),
+            call("do", ["lines": "clipboard\nhelp quit\nrecord stop\nwait 0.1\nbuild status build-0"]), call("do", ["lines": "clipboard\npress \"Save\""]),
         ], requests)
         let lines = text(run.answers[0]).split(separator: "\n").map(String.init)
-        #expect(lines.count == 4 && lines[0] == "= copied" && lines[1].hasPrefix("= quit: ") && lines[3] == "! No build build-0 in this session.")
+        #expect(lines.count == 5 && lines[0] == "= copied" && lines[1].hasPrefix("= quit: ") && lines[3].hasPrefix("= ") && lines[4] == "! No build build-0 in this session.")
         #expect(text(run.answers[1]) == #"! Give app: press "Save" works in an app's window, and look with no app lists the running apps. Nothing was run."#)
         #expect(count(requests, ClipboardMethod.name) == 1 && count(requests, ActMethod.name) == 0)
     }

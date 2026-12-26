@@ -88,7 +88,8 @@ On Linux:
 - `minimize` right after another action stays minimized on Sway and KDE.
 - Lists are read from their top, elements scrolled out of view are found, and reads wait for the
   window as they do on the Mac.
-- On GNOME, the Shell extension has a new version: update it, then log out and back in.
+- On GNOME, the Shell extension has a new version, which the packages bring; extensions.gnome.org
+  has it once it has been reviewed. Log out and back in after the update.
 
 ## 2.4.0
 

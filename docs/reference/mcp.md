@@ -83,7 +83,7 @@ A reply that starts with = says what changed, and where the keyboard focus went 
 | Parameter | Type | Description |
 | --- | --- | --- |
 | `lines` (required) | string or array | The commands, one per line; or a list of them, one command each. |
-| `app` | string | App name, bundle ID or pid; sim:\<device> for an iOS Simulator, android:\<device> for Android. Only clipboard, build, record stop, record frames, device list and help work without one. |
+| `app` | string | App name, bundle ID or pid; sim:\<device> for an iOS Simulator, android:\<device> for Android. Only clipboard, build, record stop, record frames, device list, wait \<seconds> and help work without one. |
 | `window` | string | Window ID or part of its title; by default the focused window. |
 
 ## see

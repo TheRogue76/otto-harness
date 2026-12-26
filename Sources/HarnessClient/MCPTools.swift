@@ -79,7 +79,7 @@ public final class MCPTools {
             tool(
                 "do", "Operate an app", grammar(pictures: pictures),
                 [
-                    "app": property(app + " Only clipboard, build, record stop, record frames, device list and help work without one."), "window": window,
+                    "app": property(app + " Only clipboard, build, record stop, record frames, device list, wait <seconds> and help work without one."), "window": window,
                     "lines": .object([
                         "type": .array([.string("string"), .string("array")]), "items": .object(["type": .string("string")]),
                         "description": .string("The commands, one per line; or a list of them, one command each."),
