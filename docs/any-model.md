@@ -1,7 +1,7 @@
 # Connect any model
 
 Otto's MCP server has three tools, small enough to stay loaded in any model's context:
-their definitions come to about 1,500 tokens.
+their definitions come to about 1,750 tokens.
 
 | Tool | What it does |
 |---|---|
