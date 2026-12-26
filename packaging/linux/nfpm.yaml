@@ -15,9 +15,6 @@ contents:
   - src: @STAGE@/usr/
     dst: /usr/
     type: tree
-  - src: otto
-    dst: /usr/bin/macos-harness
-    type: symlink
 scripts:
   postinstall: @ROOT@/packaging/linux/postinstall.sh
   preremove: @ROOT@/packaging/linux/preremove.sh

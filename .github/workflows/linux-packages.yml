@@ -72,7 +72,6 @@ jobs:
       - name: Check the installed programs
         run: |
           otto --version
-          macos-harness --version
           helper=$(ls /usr/libexec/otto-harness/otto-helper /usr/local/libexec/otto-harness/otto-helper 2>/dev/null | head -1)
           for program in "$(command -v otto)" "$helper" "$(dirname "$helper")/otto-tower"; do
             if ldd "$program" | grep "not found"; then echo "$program is missing libraries"; exit 1; fi

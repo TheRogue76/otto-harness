@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # M1 acceptance: list what is in every tier A app's window and take a picture of it, then summarize.
 # Needs the dev helper installed with both permissions granted (`otto-dev doctor`).
-# OTTO (or MACOS_HARNESS, its name before 2.0) picks another CLI, such as the release `otto`.
+# OTTO picks another CLI, such as the release `otto`.
 set -euo pipefail
-H="${OTTO:-${MACOS_HARNESS:-otto-dev}}"
+H="${OTTO:-otto-dev}"
 SANDBOX="$HOME/macos-harness-sandbox"
 OUT="${TMPDIR:-/tmp}/macos-harness-acceptance"
 mkdir -p "$SANDBOX" "$OUT"

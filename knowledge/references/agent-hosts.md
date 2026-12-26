@@ -77,10 +77,10 @@ sandboxed agents, and the CLI the route for pi and unsandboxed use.
 
 `otto setup claude|codex|pi` does this (M4): it shows the change,
 asks (or takes `--yes`), and uses each host's own tool so their config
-formats stay theirs. `otto setup` alone shows what's connected. Before 2.0
-the server was named `macos-harness`; `setup` removes that entry in each
-host when it runs this product's CLI, and leaves an `otto` entry that runs
-another program alone.
+formats stay theirs. `otto setup` alone shows what's connected. An
+`otto` entry that runs another program is left alone, and so is one under
+any other name, `macos-harness` from before 2.0 included, which 2.x
+replaced and 3.0 doesn't look for.
 
 - **Claude Code:** `claude mcp add --scope user otto -- <cli> mcp`.
   User-scope servers live under `mcpServers` in `~/.claude.json`.
@@ -101,10 +101,9 @@ another program alone.
   without losing them, and keeps the previous file as
   `*.before-otto`; so does the Cursor edit.
 - **pi:** the skill (`skills/otto/SKILL.md`, shipped in the app's
-  Resources) goes to `~/.pi/agent/skills/otto/`; `setup pi` then removes a
-  `~/.pi/agent/skills/macos-harness/SKILL.md` whose front matter names it
-  `macos-harness`, the skill under its name before 2.0, so pi doesn't load
-  both, and keeps that folder if anything else is in it. pi implements the
+  Resources) goes to `~/.pi/agent/skills/otto/`. A skill left in
+  `~/.pi/agent/skills/macos-harness/` from before 2.0 is loaded beside it
+  until it's deleted; 2.x removed it and 3.0 doesn't. pi implements the
   Agent Skills spec and also reads `~/.agents/skills/`. pi now also has
   MCP of its own (`pi mcp add`, `~/.pi/agent/mcp.json`), so the MCP route
   would work too; the skill stays the plan for the CLI route.

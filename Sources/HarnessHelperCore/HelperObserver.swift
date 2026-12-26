@@ -8,7 +8,7 @@ package struct HelperObserver: RequestObserver {
     let activity: ActivityCenter
     let policy: PolicyStore
     let journal: Journal
-    /// Where the user stops agents, for the refusal, e.g. " from the macOS Harness menu bar".
+    /// Where the user stops agents, for the refusal, e.g. " from the Otto menu bar".
     let whereStopped: String
 
     package init(

@@ -48,8 +48,8 @@ import Testing
     }
 
     @Test func anUnrecognizedCallerIsOneSession() {
-        let script = AgentClassifier.identify(chain: [process(50, "macos-harness"), process(51, "bash", parent: 52), process(52, "bash")])
-        let next = AgentClassifier.identify(chain: [process(53, "macos-harness"), process(54, "bash", parent: 52), process(52, "bash")])
+        let script = AgentClassifier.identify(chain: [process(50, "otto"), process(51, "bash", parent: 52), process(52, "bash")])
+        let next = AgentClassifier.identify(chain: [process(53, "otto"), process(54, "bash", parent: 52), process(52, "bash")])
         #expect(!AgentClassifier.recognized(script))
         #expect(script.instanceKey == script.key)
         #expect(script.instanceKey == next.instanceKey)
@@ -66,11 +66,11 @@ import Testing
 
     @Test func stopsCoverTheSessionAndWhatItStarts() {
         let stopped = ["\(claude)#20"]
-        let session = CallerIdentity(displayName: "Claude Code", key: claude, chain: [process(30, "macos-harness"), process(20, "claude")], agentPID: 20)
-        let other = CallerIdentity(displayName: "Claude Code", key: claude, chain: [process(31, "macos-harness"), process(21, "claude")], agentPID: 21)
+        let session = CallerIdentity(displayName: "Claude Code", key: claude, chain: [process(30, "otto"), process(20, "claude")], agentPID: 20)
+        let other = CallerIdentity(displayName: "Claude Code", key: claude, chain: [process(31, "otto"), process(21, "claude")], agentPID: 21)
         let child = CallerIdentity(
             displayName: "Claude Code", key: claude,
-            chain: [process(32, "macos-harness"), process(22, "claude"), process(23, "zsh"), process(20, "claude")], agentPID: 22
+            chain: [process(32, "otto"), process(22, "claude"), process(23, "zsh"), process(20, "claude")], agentPID: 22
         )
         #expect(StopRules.covers(session, stopped: stopped))
         #expect(!StopRules.covers(other, stopped: stopped))
@@ -96,8 +96,8 @@ import Testing
     }
 
     @Test func onlyTheUserResetsPermissions() throws {
-        let agent = AgentClassifier.identify(chain: [process(60, "macos-harness", parent: 61), process(61, "bash", parent: 62), process(62, "claude")])
-        let typed = AgentClassifier.identify(chain: [process(63, "macos-harness", parent: 64), process(64, "bash")])
+        let agent = AgentClassifier.identify(chain: [process(60, "otto", parent: 61), process(61, "bash", parent: 62), process(62, "claude")])
+        let typed = AgentClassifier.identify(chain: [process(63, "otto", parent: 64), process(64, "bash")])
         #expect(AgentClassifier.isAgent(agent))
         #expect(!AgentClassifier.isAgent(typed))
         #expect(throws: RPCError.self) { try AgentClassifier.checkPermissionsChange(.reset, caller: agent) }
@@ -106,14 +106,14 @@ import Testing
     }
 
     @Test func onlyTheUserResumesAgents() throws {
-        let agent = AgentClassifier.identify(chain: [process(70, "macos-harness", parent: 71), process(71, "claude")])
-        let typed = AgentClassifier.identify(chain: [process(72, "macos-harness", parent: 73), process(73, "bash")])
+        let agent = AgentClassifier.identify(chain: [process(70, "otto", parent: 71), process(71, "claude")])
+        let typed = AgentClassifier.identify(chain: [process(72, "otto", parent: 73), process(73, "bash")])
         #expect(throws: RPCError.self) { try AgentClassifier.checkResume(caller: agent) }
         try AgentClassifier.checkResume(caller: typed)
     }
 
-    @Test func theCLIIsItsOwnProcessUnderEveryName() {
-        for name in ["otto", "otto-dev", "macos-harness", "macos-harness-dev"] {
+    @Test func theCLIIsItsOwnProcessUnderBothNames() {
+        for name in ["otto", "otto-dev"] {
             #expect(AgentClassifier.isOwnProcess(process(80, name)))
         }
         #expect(!AgentClassifier.isOwnProcess(process(81, "ottoman")))

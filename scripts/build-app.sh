@@ -8,10 +8,8 @@
 # release universal release build of "Otto" only, signed with your Developer ID
 #         (hardened runtime, secure timestamp), ready for scripts/release.sh to notarize
 #
-# --install (dev only) stops the running helper, removes the dev app under its name before 2.0
-# ("macOS Harness Dev"), copies both apps to ~/Applications and
-# links the CLI as ~/.local/bin/otto-dev, and as ~/.local/bin/macos-harness-dev, its name before
-# 2.0.
+# --install (dev only) stops the running helper, copies both apps to ~/Applications and
+# links the CLI as ~/.local/bin/otto-dev.
 #
 # HARNESS_SIGN_IDENTITY overrides the signing identity (a name or SHA-1 hash).
 set -euo pipefail
@@ -28,7 +26,6 @@ case "$VARIANT" in
     TIMESTAMP=--timestamp=none
     BUNDLE_ID="$BASE_ID.dev"
     APP_NAME="Otto Dev"
-    LEGACY_APP_NAME="macOS Harness Dev"
     IDENTITY_KIND="Apple Development"
     ;;
   release)
@@ -37,7 +34,6 @@ case "$VARIANT" in
     TIMESTAMP=--timestamp
     BUNDLE_ID="$BASE_ID"
     APP_NAME="Otto"
-    LEGACY_APP_NAME="macOS Harness"
     IDENTITY_KIND="Developer ID Application"
     ;;
   *)
@@ -129,17 +125,11 @@ if [[ "$INSTALL" == "--install" ]]; then
   DEST="$HOME/Applications"
   mkdir -p "$DEST" "$HOME/.local/bin"
   pkill -f "$DEST/$APP_NAME.app/Contents/MacOS/otto-helper" || true
-  pkill -f "$DEST/$LEGACY_APP_NAME.app/Contents/MacOS/macos-harness-helper" || true
   pkill -f "$DEST/Harness Fixture.app/Contents/MacOS/harness-fixture" || true
   sleep 0.5
-  rm -rf "$DEST/$APP_NAME.app" "$DEST/$LEGACY_APP_NAME.app" "$DEST/Harness Fixture.app"
+  rm -rf "$DEST/$APP_NAME.app" "$DEST/Harness Fixture.app"
   ditto "$HELPER_APP" "$DEST/$APP_NAME.app"
   ditto "$FIXTURE_APP" "$DEST/Harness Fixture.app"
-  OLD_LINK="$HOME/.local/bin/macos-harness"
-  for app in "$APP_NAME" "$LEGACY_APP_NAME"; do
-    if [[ -L "$OLD_LINK" && "$(readlink "$OLD_LINK")" == "$DEST/$app.app/"* ]]; then rm "$OLD_LINK"; fi
-  done
   ln -sf "$DEST/$APP_NAME.app/Contents/MacOS/otto" "$HOME/.local/bin/otto-dev"
-  ln -sf "$DEST/$APP_NAME.app/Contents/MacOS/otto" "$HOME/.local/bin/macos-harness-dev"
-  echo "Installed to $DEST; CLI linked at ~/.local/bin/otto-dev (and macos-harness-dev, its name before 2.0)"
+  echo "Installed to $DEST; CLI linked at ~/.local/bin/otto-dev"
 fi

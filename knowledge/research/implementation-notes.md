@@ -1044,6 +1044,14 @@ the API facts behind it, checked on macOS 27 with the installed layouts
 
 # The 2.0 folder rename
 
+3.0 removed the move, the old policy path and `migrateLegacyFolders`: 2.x
+moved the folders on every start of the CLI or the helper, so whoever ran it
+has their files in the new ones, and 3.0 reads and writes only those. The
+one case left out is a policy file that 2.x read from
+`~/.config/macos-harness` because `~/.config/otto` already existed without
+one; 3.0 doesn't see it, so it has to be moved by hand. What 2.x did, and
+why:
+
 - **The helper moves the old folders, not the CLI.** `HarnessPaths.migrateLegacyFolders`
   runs first thing at helper start and moves only the folders worth
   keeping: the policy's and the logs' (journal, flow results, the Linux
@@ -1064,22 +1072,29 @@ the API facts behind it, checked on macOS 27 with the installed layouts
   `ListenStream` in `packaging/linux/otto.socket` must match
   `HarnessProduct.folderName`, or the CLI looks somewhere systemd isn't
   listening.
-- **The policy store resolves its file on every read.** `PolicyStore.path`
-  is the new file, or the old one while only that exists, and the cache is
+- **The policy store resolved its file on every read (2.x).** `PolicyStore.path`
+  was the new file, or the old one while only that exists, and the cache was
   keyed by path as well as modification date, so a policy written at the
-  new path later takes over without a restart. `legacyPath` defaults to
+  new path later took over without a restart. `legacyPath` defaulted to
   nil, so tests that pass a temporary path never read the user's real old
-  policy; the helpers pass `HarnessPaths.legacyPolicyFile()`.
+  policy. In 3.0 the path is fixed.
 
 # The 2.0 command rename
+
+3.0 removed every old name kept here: the four CLI names are two, and
+`setup`, the Linux helper and `permissions grant` leave what they find under
+the old ones alone. What an older install left behind does no harm: the old
+GNOME extension serves its own bus name, the old focus guard acts only on
+the old app ID's windows and goes when KWin restarts, and an old autostart
+entry starts the old helper on its own socket.
 
 - **Linux names move together.** The helper and tower (`otto-helper`,
   `otto-tower`), the app IDs (`io.github.therogue76.Otto…`), the tray
   icon's ID and the KWin scripts' names (`linuxNameStem`), the GNOME
   extension and the systemd units changed in one step (step 5), since the
   CLI finds the helper beside itself or in `../libexec/<packageName>/` and
-  the systemd unit starts it by path. What an older helper left behind is
-  moved or cleared when the new one starts: the autostart entry moves to
+  the systemd unit starts it by path. In 2.x what an older helper left behind was
+  moved or cleared when the new one started: the autostart entry moves to
   the new app ID; the stop shortcut's marker and the hidden desktop entry
   `grant` wrote go, because the desktop binds a shortcut to one app ID, so
   the user allows it again; KWin keeps scripts loaded by name across helper
@@ -1090,12 +1105,12 @@ the API facts behind it, checked on macOS 27 with the installed layouts
   app ID, so they carry over. Panels may show the renamed tray icon as new.
   The skill kept its folder name (`skillName`) until step 6 renamed it
   `otto`; `setup pi` rewrites `` `otto `` in its text to the name the CLI
-  was run as, and removes the old `macos-harness` skill only when its front
-  matter says it's ours, since pi's skills folder is shared with others.
+  was run as, and in 2.x removed the old `macos-harness` skill only when its
+  front matter said it was ours, since pi's skills folder is shared with others.
 - **The Mac app's executables are found through the bundle.** Step 4
-  renamed the app to `Otto.app` and its helper to `otto-helper`, but a Mac
-  can still have `macOS Harness.app` from 1.x (same bundle ID) until it
-  updates, so the CLI looks for both names, and starts a found app's
+  renamed the app to `Otto.app` and its helper to `otto-helper`, and a Mac
+  could still have `macOS Harness.app` from 1.x (same bundle ID) until it
+  updated, so in 2.x the CLI looked for both names; it starts a found app's
   helper by the bundle's `CFBundleExecutable` rather than by a fixed name.
 - **A login item keeps the path it was registered from.** Background Task
   Management records the app's path when `SMAppService.mainApp` is
@@ -1107,23 +1122,24 @@ the API facts behind it, checked on macOS 27 with the installed layouts
   again when the login item is on and that path isn't its own.
 - **Links resolve on Linux.** The CLI finds itself through `/proc/self/exe`
   and the helper names callers by `/proc/<pid>/exe`, both resolved, so a CLI
-  run through the `macos-harness` link looks like `otto` to both. A `-dev`
+  run through a link of another name looks like `otto` to both. A `-dev`
   link to a release build isn't taken for the dev build by its name; set
-  `OTTO_VARIANT=dev`. The helper still treats all four names
+  `OTTO_VARIANT=dev`. The helper treats both names
   (`HarnessProduct.commandNames`) as its own CLI in a caller's chain.
-- **`setup` removes the old server only when it runs this CLI.** The entry
-  called `macos-harness` goes when its command's file name is one of the four
-  CLI names, wherever it lives (Homebrew's link, `~/.local/bin`, inside the
-  app); anything else by that name is left alone. Codex keeps its servers in
+- **`setup` tells its own server by the command's file name.** An `otto`
+  entry is replaced when it runs one of the CLI's names, wherever it lives
+  (Homebrew's link, `~/.local/bin`, inside the app); one that runs anything
+  else is left alone, and `setup` says so. 2.x removed a `macos-harness`
+  entry by the same rule. An `otto` entry that 2.x registered through the
+  `macos-harness` link counts as another program's in 3.0. Codex keeps its servers in
   TOML, but `setup` reads and changes them through `codex mcp get --json`
   and `codex mcp remove`, as it does Claude Code's and Gemini CLI's through
   their own `mcp` commands; only Cursor's and opencode's JSON files are
   edited directly.
 - **Hosts name tools after their config, not the server.** Claude Code and
   the others call the tools `mcp__<name in their config>__…`, whatever
-  `serverInfo.name` says, so the tools become `mcp__otto__…` only once
-  `setup` has replaced the entry, and agents' allowlists naming
-  `mcp__macos-harness__…` need changing then.
+  `serverInfo.name` says, so the tools are `mcp__otto__…` only where
+  the entry is called `otto`, and agents' allowlists follow that name.
 
 # Linux packages
 

@@ -25,7 +25,7 @@ UNITS="$PREFIX/share/systemd/user"
 [[ "$PREFIX" == "$HOME"/* ]] && SCOPE=--user || SCOPE=--global
 
 FILES=(
-  "bin/otto" "bin/macos-harness" "libexec/$NAME" "share/applications/$APP_ID.desktop"
+  "bin/otto" "libexec/$NAME" "share/applications/$APP_ID.desktop"
   "share/gnome-shell/extensions/$UUID" "share/icons/hicolor/scalable/apps/$APP_ID.svg"
   "share/icons/hicolor/symbolic/apps/$APP_ID-symbolic.svg" "share/$NAME" "share/doc/$NAME"
   "share/systemd/user/otto.socket" "share/systemd/user/otto.service"
@@ -42,7 +42,6 @@ fi
 mkdir -p "$PREFIX/bin" "$PREFIX/libexec/$NAME" "$PREFIX/share/applications" "$PREFIX/share/gnome-shell/extensions" \
   "$PREFIX/share/icons/hicolor/scalable/apps" "$PREFIX/share/icons/hicolor/symbolic/apps" "$PREFIX/share/doc" "$UNITS"
 install -m 755 bin/otto "$PREFIX/bin/otto"
-ln -sf otto "$PREFIX/bin/macos-harness"
 install -m 755 "libexec/$NAME/otto-helper" "libexec/$NAME/otto-tower" "$PREFIX/libexec/$NAME/"
 sed "s|^Exec=.*|Exec=$HELPER|" "share/applications/$APP_ID.desktop" > "$PREFIX/share/applications/$APP_ID.desktop"
 rm -rf "${PREFIX:?}/share/gnome-shell/extensions/$UUID" "${PREFIX:?}/share/$NAME" "${PREFIX:?}/share/doc/$NAME"

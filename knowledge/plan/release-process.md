@@ -64,11 +64,10 @@ The script refuses to publish from a dirty tree, from a branch other than
   `macos-harness@rc`): `brew upgrade` of a renamed cask installs its
   successor while the old one is still in the Caskroom, so a conflict with
   it refused the very upgrade the rename asks for (2.0.0, 6 November 2026;
-  the tap was patched the same day). From 2.0 the script also removes a cask
-  before 2.0 when it publishes its successor and records the move in the
-  tap's `cask_renames.json` (`macos-harness@rc` with the first 2.0
-  pre-release, `macos-harness` with 2.0.0), so `brew upgrade` moves its
-  users across. It then waits for the Linux packages workflow and fills
+  the tap was patched the same day). In 2.x the script also removed a cask
+  before 2.0 and recorded the move in the tap's `cask_renames.json`, so
+  `brew upgrade` moved its users across. From 3.0 it no longer does, and
+  the file is deleted from the tap by hand when 3.0 is released. It then waits for the Linux packages workflow and fills
   `packaging/otto-harness-formula.rb` with the tarballs' SHA-256s as
   `Formula/otto-harness@rc.rb`, or on a release both formulas; if that
   fails, the casks are still pushed and the script says the formulas
@@ -98,9 +97,10 @@ store-credentials`, never by an agent.
 
 # What users get
 
-`brew install --cask therogue76/tap/macos-harness` puts **Otto.app** in
-`/Applications` and links `otto`, and `macos-harness` as another name for
-it, into Homebrew's `bin`. The CLI resolves that symlink to find its app.
+`brew install --cask therogue76/tap/otto-harness` puts **Otto.app** in
+`/Applications` and links `otto` into Homebrew's `bin`. Upgrading from 2.x
+removes the `macos-harness` link, since Homebrew uninstalls the old version
+by the old cask's own list. The CLI resolves that symlink to find its app.
 Upgrades quit the helper first (`uninstall quit:`); permissions survive
 because they're tied to the bundle ID and team. `brew uninstall --zap` also
 removes the policy, journal, socket folder and preferences.

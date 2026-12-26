@@ -2,8 +2,7 @@
 # Builds, notarizes and staples a release, and with --publish also tags it, creates the GitHub
 # release and updates TheRogue76/homebrew-tap: a pre-release only the otto-harness@rc cask and
 # formula, a release both casks and both formulas.
-# Each moves people from the casks before 2.0 (macos-harness, macos-harness@rc) with
-# cask_renames.json. The formulas wait for the Linux packages workflow, which publishing starts.
+# The formulas wait for the Linux packages workflow, which publishing starts.
 #
 #   scripts/release.sh                       notarized zip in .build/apps/release
 #   scripts/release.sh --publish             also publish
@@ -76,19 +75,6 @@ write_cask() {
     packaging/otto-harness.rb > "$TAP_DIR/Casks/$1.rb"
   git -C "$TAP_DIR" add "Casks/$1.rb"
 }
-retire_cask() {
-  if [[ -f "$TAP_DIR/Casks/$1.rb" ]]; then git -C "$TAP_DIR" rm -q "Casks/$1.rb"; fi
-  python3 - "$TAP_DIR/cask_renames.json" "$1" "$2" <<'PY'
-import json, os, sys
-path, old, new = sys.argv[1:]
-renames = json.load(open(path)) if os.path.exists(path) else {}
-renames[old] = new
-with open(path, "w") as file:
-    json.dump(renames, file, indent=2, sort_keys=True)
-    file.write("\n")
-PY
-  git -C "$TAP_DIR" add cask_renames.json
-}
 write_formula() {
   local run="" assets
   for _ in $(seq 1 30); do
@@ -113,14 +99,11 @@ write_formula() {
 }
 if [[ ${#PRERELEASE[@]} -gt 0 ]]; then
   write_cask otto-harness@rc otto-harness
-  retire_cask macos-harness@rc otto-harness@rc
   write_formula otto-harness@rc OttoHarnessATRc || echo "The otto-harness@rc formula wasn't updated; the casks still are." >&2
   CASK=otto-harness@rc
 else
   write_cask otto-harness otto-harness@rc
   write_cask otto-harness@rc otto-harness
-  retire_cask macos-harness otto-harness
-  retire_cask macos-harness@rc otto-harness@rc
   if write_formula otto-harness OttoHarness; then
     sed "s/^class OttoHarness < Formula/class OttoHarnessATRc < Formula/" "$TAP_DIR/Formula/otto-harness.rb" > "$TAP_DIR/Formula/otto-harness@rc.rb"
     git -C "$TAP_DIR" add "Formula/otto-harness@rc.rb"

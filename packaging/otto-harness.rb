@@ -12,7 +12,6 @@ cask "@CASK@" do
 
   app "Otto.app"
   binary "#{appdir}/Otto.app/Contents/MacOS/otto"
-  binary "#{appdir}/Otto.app/Contents/MacOS/otto", target: "macos-harness"
 
   uninstall quit: "io.github.therogue76.macos-harness"
 
@@ -20,15 +19,12 @@ cask "@CASK@" do
     "~/.config/otto",
     "~/Library/Application Support/otto",
     "~/Library/Logs/otto",
-    "~/.config/macos-harness",
-    "~/Library/Application Support/macos-harness",
-    "~/Library/Logs/macos-harness",
     "~/Library/Preferences/io.github.therogue76.macos-harness.plist",
   ]
 
   caveats <<~EOS
     Run `otto doctor`, grant the two permissions from the menu bar icon, then
     connect your agent with `otto setup claude` (or codex, cursor, gemini,
-    opencode or pi). `macos-harness` still works as another name for `otto`.
+    opencode or pi).
   EOS
 end

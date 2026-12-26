@@ -21,8 +21,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:
-      MACOS_HARNESS_LAUNCH: child
-      MACOS_HARNESS_AUTO_APPROVE: "1"
+      OTTO_LAUNCH: child
+      OTTO_AUTO_APPROVE: "1"
     steps:
       - uses: actions/checkout@v7
       - name: Hide the Dock, which covers the bottom of the runner's small screen

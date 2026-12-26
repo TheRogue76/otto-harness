@@ -16,11 +16,8 @@ struct MacosHarness: ParsableCommand {
         ]
     )
 
-    /// Moves the product's folders from their names before 2.0 first, as the helper does, since
-    /// the CLI makes folders of its own there (the helper's log, flow results, builds) before
-    /// the helper starts; then runs the command.
+    /// Runs the command, or explains one the CLI doesn't have.
     static func main() {
-        HarnessPaths.migrateLegacyFolders()
         let names = configuration.subcommands.map { $0.configuration.commandName ?? $0._commandName }
         let arguments = Array(CommandLine.arguments.dropFirst())
         if let message = UnknownCommand.message(for: arguments, commands: names) {

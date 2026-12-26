@@ -77,7 +77,7 @@ portal needs an app ID, which an unsandboxed process gets with
 `org.freedesktop.host.portal.Registry.Register` before its first portal
 call, so the shortcut has its own session-bus connection, registered as
 `io.github.therogue76.Otto` (`…OttoDev` for the dev
-build; `…MacosHarness` before 2.0); registering the shared connection would move the other grants to
+build); registering the shared connection would move the other grants to
 that ID and make the desktop ask for them again. The app ID needs a desktop
 entry: packages ship one, and `grant` writes a hidden one to
 `~/.local/share/applications` when none is installed. Sway has no shortcuts
@@ -134,8 +134,8 @@ namespace, so the extension owns `org.gnome.Shell.Extensions.Otto`
 at `/org/gnome/Shell/Extensions/Otto`[^ego-review]. Reviews take
 days, and the listing's UUID has to match `otto@therogue76.github.io`.
 Before 2.0 they were `…MacosHarness` and `macos-harness@therogue76.github.io`:
-2.0 is a new listing, and `grant` removes the old extension once Otto's
-runs.
+2.0 is a new listing. `grant` removed the old extension in 2.x and leaves
+it alone since 3.0; it serves its own bus name, so it does no harm.
 `scripts/pack-gnome-extension.sh` builds the zip, with the MIT licence,
 which is GPL-compatible as the site requires.
 

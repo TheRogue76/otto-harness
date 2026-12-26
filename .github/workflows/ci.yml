@@ -69,12 +69,10 @@ jobs:
         timeout-minutes: 10
       - name: Run the Linux helper end to end
         env:
-          MACOS_HARNESS_LAUNCH: child
-          MACOS_HARNESS_AUTO_APPROVE: "1"
+          OTTO_LAUNCH: child
+          OTTO_AUTO_APPROVE: "1"
         run: |
           .build/debug/otto doctor
-          ln -sf "$PWD/.build/debug/otto" "$RUNNER_TEMP/macos-harness"
-          "$RUNNER_TEMP/macos-harness" doctor
           .build/debug/otto do 'help press'
           if .build/debug/otto look; then
             echo "look should refuse on Linux until desktop support exists"

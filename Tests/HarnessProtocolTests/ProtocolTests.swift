@@ -92,53 +92,10 @@ struct PathTests {
     }
 }
 
-struct LegacyNameTests {
-    @Test func newVariablesWinAndOldOnesStillCount() {
-        #expect(HarnessProduct.environmentValue("APP", in: ["OTTO_APP": "new", "MACOS_HARNESS_APP": "old"]) == "new")
-        #expect(HarnessProduct.environmentValue("APP", in: ["MACOS_HARNESS_APP": "old"]) == "old")
-        #expect(HarnessProduct.environmentValue("APP", in: ["OTTO_VARIANT": "dev"]) == nil)
-    }
-
-    private func temporaryHome() throws -> String {
-        let home = NSTemporaryDirectory() + "home-\(UUID().uuidString)"
-        try FileManager.default.createDirectory(atPath: home, withIntermediateDirectories: true)
-        return home
-    }
-
-    private func environment(home: String) -> [String: String] {
-        ["XDG_CONFIG_HOME": "\(home)/config", "XDG_STATE_HOME": "\(home)/state", "XDG_RUNTIME_DIR": "\(home)/run"]
-    }
-
-    @Test func oldFoldersMoveOnceAndOnlyWhenTheNewOnesAreMissing() throws {
-        let home = try temporaryHome()
-        defer { try? FileManager.default.removeItem(atPath: home) }
-        let environment = environment(home: home)
-        let manager = FileManager.default
-        let policy = HarnessPaths.legacyPolicyFile(home: home, environment: environment)
-        try manager.createDirectory(atPath: (policy as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
-        try "blocked: [Mail]\n".write(toFile: policy, atomically: true, encoding: .utf8)
-        let newLogs = HarnessPaths.logsDirectory(home: home, environment: environment)
-        let oldLogs = "\((newLogs as NSString).deletingLastPathComponent)/macos-harness"
-        try manager.createDirectory(atPath: "\(oldLogs)/journal", withIntermediateDirectories: true)
-        try manager.createDirectory(atPath: newLogs, withIntermediateDirectories: true)
-        try manager.createDirectory(atPath: "\(home)/run/macos-harness", withIntermediateDirectories: true)
-
-        let moved = HarnessPaths.migrateLegacyFolders(home: home, environment: environment)
-
-        #expect(moved.map(\.to) == [(HarnessPaths.policyFile(home: home, environment: environment) as NSString).deletingLastPathComponent])
-        #expect(manager.fileExists(atPath: HarnessPaths.policyFile(home: home, environment: environment)))
-        #expect(!manager.fileExists(atPath: policy))
-        #expect(manager.fileExists(atPath: "\(oldLogs)/journal"))
-        #expect(!manager.fileExists(atPath: "\(newLogs)/journal"))
-        #expect(manager.fileExists(atPath: "\(home)/run/macos-harness"))
-        #expect(HarnessPaths.migrateLegacyFolders(home: home, environment: environment).isEmpty)
-    }
-
-    @Test func nothingToMoveMovesNothing() throws {
-        let home = try temporaryHome()
-        defer { try? FileManager.default.removeItem(atPath: home) }
-        #expect(HarnessPaths.migrateLegacyFolders(home: home, environment: environment(home: home)).isEmpty)
-        #expect(try FileManager.default.contentsOfDirectory(atPath: home).isEmpty)
+struct EnvironmentTests {
+    @Test func variablesAreReadUnderTheProductsPrefixOnly() {
+        #expect(HarnessProduct.environmentValue("APP", in: ["OTTO_APP": "here"]) == "here")
+        #expect(HarnessProduct.environmentValue("APP", in: ["APP": "here", "OTTO_VARIANT": "dev"]) == nil)
     }
 }
 

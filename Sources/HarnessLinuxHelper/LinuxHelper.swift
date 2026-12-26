@@ -11,7 +11,7 @@ final class LinuxHelper {
     let variant: HarnessVariant
     let activity: ActivityCenter
     let pairing: PairingCoordinator
-    let policy = PolicyStore(legacyPath: HarnessPaths.legacyPolicyFile())
+    let policy = PolicyStore()
     let journal: Journal
     let prompt: NotificationPrompt
     let server: SocketServer
@@ -30,7 +30,6 @@ final class LinuxHelper {
     private var offered: [String: Date] = [:]
 
     init(environment: [String: String] = ProcessInfo.processInfo.environment) {
-        HarnessPaths.migrateLegacyFolders(environment: environment)
         variant = HarnessProduct.environmentValue("VARIANT", in: environment) == HarnessVariant.dev.rawValue ? .dev : .release
         let defaults = UserDefaults(suiteName: variant.bundleIdentifier) ?? .standard
         let unattended = HarnessProduct.environmentValue("LAUNCH", in: environment) == "child" && HarnessProduct.environmentValue("AUTO_APPROVE", in: environment) == "1"
@@ -132,11 +131,7 @@ final class LinuxHelper {
         let folder = URL(fileURLWithPath: CommandLine.arguments.first ?? "").resolvingSymlinksInPath().deletingLastPathComponent().path
         let besideHelper = "\(folder)/\(variant.commandName)"
         let command = FileManager.default.isExecutableFile(atPath: besideHelper) ? besideHelper : variant.commandName
-        let legacyID = variant.legacyLinuxAppID
-        let helperPath = URL(fileURLWithPath: CommandLine.arguments.first ?? "").resolvingSymlinksInPath().path
-        try? StartAtLogin.move(from: legacyID, to: appID, appName: appName, executable: helperPath)
         Task { [weak self] in
-            await LinuxShortcuts.shared.forgetLegacy(legacyID)
             await LinuxShortcuts.shared.configure(appID: appID, appName: appName, command: command)
             await LinuxShortcuts.shared.start {
                 Task { @MainActor in await self?.stopFromShortcut() }

@@ -90,6 +90,14 @@ matrix confirms `/usr/bin/otto` is free there.
 
 # What keeps working
 
+**All of this ended with 3.0**, a major version that [carries nothing from
+2.x along](/plan/otto-3.md): the links, the old variables, the old server
+and skill names, the move of the folders and of what an older Linux helper
+left, and the cask's rename entry are removed, with nothing in their place.
+The Mac app's bundle ID stays, and so do the names inside the repository
+(the Swift targets, the test app and the test areas). This is what 2.0 kept
+through 2.x:
+
 Under the [interface contract](/design/interface-contract.md), renames keep
 the old name as a hidden alias, here through all of 2.x:
 
