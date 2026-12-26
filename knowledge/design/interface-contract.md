@@ -72,6 +72,12 @@ Renamed in 0.10 by the audit[^audit]:
 
 Everything else uses the same name, with `-` in the CLI where MCP has `_`.
 
+Added in 3.0, all optional: `option` on `select` (`act` `option`, CLI
+`--option`), the action `choose-file` (its path is `value`; CLI
+`choose-file <path>`; an option isn't sent to a helper of another version, which
+could ignore it), `row` in a match of `find`, and `started` in the result
+of `collect`: `top`, `continued` or `stood`.
+
 # Vocabularies
 
 ## via
@@ -139,14 +145,15 @@ no `effect`.
 | `fieldUnreadable` | action | Nothing visible changed and the field's value can't be read, so the result is unverifiable |
 | `outsideTree` | action | The field that took the text isn't inside the window `find` reads |
 | `opened` | launch | Where a running browser opened the URLs: the window and the showing tab's ref |
-| `partialList` | read | What was read is a scrolling list showing only the rows on screen; `collect` reads all of it |
+| `partialList` | read | Only part of a list's items was read, the list itself or one inside what was read; `collect` reads all of it. Since 3.0 only when items are known to be missing, and on simulators and Android too |
+| `notFromTop` | collect | The list couldn't be scrolled up to its top, so reading started where it stood (3.0) |
 | `keyboardHidden` | action | On Android, the keyboard covered the element, so it was hidden with Back before the tap (2.2) |
 | `rowsOutOfView` | snapshot, read | Tables showed only their rows on screen (snapshots, `read --visible`); `read` on the table or `collect --role row` gets the rest (2.2) |
 | `incompleteRows` | read | Some of a table's rows came back without all their cells, left empty in place (2.2) |
 | `tableItems` | collect | The items are cells or text inside a table; `--role row` returns whole rows (2.2) |
 | `keyWindow` | action | The named window was made the app's focused window before keys went to it, or (with no window named) keys went to another window of the app |
 | `panel` | action | Keys went to an open file panel's process |
-| `editing` | action | A text field is still being edited |
+| `editing` | action | A text field holds the value `set-value` gave it and nothing outside it changed, so the app may save it only when editing ends. Before 3.0 it came with every set |
 | `unconfirmed` | action | The app didn't confirm the action |
 | `pixelsOnly` | action | Only the pixels changed |
 | `typedTextMissing` | action | The field read back after `type` or `paste` lacks some of the characters (1.2) |

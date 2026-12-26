@@ -118,10 +118,14 @@ public enum FindMethod: RPCMethod {
         public var node: UINode
         /// Labels of the nearest labeled ancestors, outermost first.
         public var path: [String]
+        /// The cells of the table row the element is in, on one line and cut short when they're
+        /// long; absent outside a row, and when they say no more than the element itself.
+        public var row: String?
 
-        public init(node: UINode, path: [String]) {
+        public init(node: UINode, path: [String], row: String? = nil) {
             self.node = node
             self.path = path
+            self.row = row
         }
     }
 
@@ -429,14 +433,21 @@ public enum CollectMethod: RPCMethod {
         /// The table's column headers, when the items are a table's rows; each item's text is then
         /// its cells, separated by " | ".
         public var columns: [String]?
+        /// Where reading started: `top` of the list, where the last call ended (`continued`), or
+        /// where the list `stood` because it couldn't be scrolled to its top. Absent when the
+        /// helper doesn't say.
+        public var started: String?
         public var notices: [Notice]
 
-        public init(app: AppRef, window: WindowInfo, items: [Item], stopped: String, columns: [String]? = nil, notices: [Notice]) {
+        public init(
+            app: AppRef, window: WindowInfo, items: [Item], stopped: String, columns: [String]? = nil, started: String? = nil, notices: [Notice]
+        ) {
             self.app = app
             self.window = window
             self.items = items
             self.stopped = stopped
             self.columns = columns
+            self.started = started
             self.notices = notices
         }
     }

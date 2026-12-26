@@ -46,13 +46,13 @@ struct LiveOptions: ParsableArguments {
 /// Shared runner for the element actions.
 struct ElementActionRunner {
     static func run(
-        _ action: ElementAction, target: TargetOptions, element: ElementSelector?, value: String? = nil,
+        _ action: ElementAction, target: TargetOptions, element: ElementSelector?, value: String? = nil, option: String? = nil,
         count: Int = 1, real: Bool = false, diff: DiffOptions, live: LiveOptions, output: OutputOptions
     ) throws {
         try reportingErrors(json: output.json) {
             let connection = try HarnessConnection.openAnnouncingPairing()
             let params = ActMethod.Params(
-                target: target.target, element: element, action: action, value: value, count: count, diff: !diff.noDiff, real: real,
+                target: target.target, element: element, action: action, value: value, option: option, count: count, diff: !diff.noDiff, real: real,
                 quick: diff.quick && !live.live ? true : nil, live: live.live ? true : nil
             )
             guard live.live else {
@@ -127,7 +127,7 @@ struct Press: ParsableCommand {
 struct SetValue: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "set-value",
-        abstract: "Set a text field, slider, checkbox or other value directly."
+        abstract: "Set a field's text, a switch or checkbox (on or off), a slider, a stepper or a pop-up button."
     )
     @OptionGroup var element: ElementOptions
     @Option(name: .shortAndLong, help: "The new value.")
@@ -156,15 +156,38 @@ struct Focus: ParsableCommand {
 }
 
 struct Select: ParsableCommand {
-    static let configuration = CommandConfiguration(abstract: "Select a row, tab or item.")
+    static let configuration = CommandConfiguration(
+        abstract: "Select a row, tab or item, or with --option choose in a pop-up button, menu button or combo box."
+    )
     @OptionGroup var element: ElementOptions
+    @Option(help: "The option to choose, by its name; an option that isn't there is refused with the ones that are.")
+    var option: String?
     @OptionGroup var target: TargetOptions
     @OptionGroup var diff: DiffOptions
     @OptionGroup var live: LiveOptions
     @OptionGroup var output: OutputOptions
 
     func run() throws {
-        try ElementActionRunner.run(.select, target: target, element: element.selector, diff: diff, live: live, output: output)
+        try ElementActionRunner.run(.select, target: target, element: element.selector, option: option, diff: diff, live: live, output: output)
+    }
+}
+
+struct ChooseFile: ParsableCommand {
+    static let configuration = CommandConfiguration(
+        commandName: "choose-file",
+        abstract: "Answer an app's open file dialog with a file or folder, in the background where the dialog takes that."
+    )
+    @Argument(help: "The file's path.")
+    var path: String
+    @OptionGroup var target: TargetOptions
+    @OptionGroup var diff: DiffOptions
+    @OptionGroup var live: LiveOptions
+    @OptionGroup var output: OutputOptions
+
+    func run() throws {
+        try ElementActionRunner.run(
+            .chooseFile, target: target, element: nil, value: LaunchMethod.openItem(path), diff: diff, live: live, output: output
+        )
     }
 }
 

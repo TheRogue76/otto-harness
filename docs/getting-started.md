@@ -152,7 +152,9 @@ change that lands a moment later, such as a label a timer updates, isn't reporte
 | `tabs -a browser` | A browser window's tabs as refs (press one to switch to it), and the address of the page showing |
 | `screenshot -a app` | One window as PNG (to `-o`, or a temporary file deleted after an hour); `--labels` draws refs, `--grid 100` draws coordinates, `--element k12` crops |
 | `menu -a app [File …]`, `menu --extras -a app [extra …]` | Menus with shortcuts and enabled state; `--extras` lists the app's menu bar extras (status items) or reads one's menu |
-| `press`, `set-value`, `type`, `key`, `focus`, `select`, `scroll-to`, `increment`, `decrement` | Act on an element by ref or `--text`/`--role`/`--id`, through accessibility; reports what changed |
+| `press`, `set-value`, `type`, `key`, `focus`, `select`, `scroll-to`, `increment`, `decrement` | Act on an element by ref or `--text`/`--role`/`--id`, through accessibility; reports what changed. `set-value` takes a field's text, `on` or `off` for a switch, a slider's or stepper's number or a pop-up's option |
+| `select … --option name` | Choose in a pop-up button, menu button or combo box; an option that isn't there is refused with the ones that are |
+| `choose-file path -a app` | Answer the app's open file dialog, in the background where it takes that |
 | `steps '[…]' -a app` | Several steps in one call, written like a flow's steps; stops at the first failure and reports what changed |
 | `click [--right] [--count 2]`, `hover`, `drag --to … [--to-app app] [--to-window id]`, `scroll --down 200`, `swipe --left 200`, `long-press` | The mouse, on an element or a window point (`--x --y`): clicks and scrolls try the window in the background first (`--real` skips that), the rest use the real mouse; a drag can end in another window or app; a right-click lists the menu's items as refs |
 | `type --real`, `key --real` | Real keystrokes, for apps that ignore background ones |

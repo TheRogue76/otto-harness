@@ -1,0 +1,67 @@
+name: Linux fixture controls set, chosen from and answered in the background
+platforms: [linux]
+app: Harness Fixture
+vars:
+  otto: ../../.build/debug/otto
+  files: /tmp/macos-harness-controls-linux
+setup:
+  - shell: ../../scripts/build-linux-fixture.sh
+  - shell: "case '${files}' in /tmp/macos-harness-*) rm -rf '${files}' && mkdir -p '${files}' && echo hello > '${files}/my letter.txt';; *) exit 1;; esac"
+  - quit: { app: Harness Fixture, force: true }
+  - launch: { app: Harness Fixture, arguments: [--controls, "--panel-folder=${files}"] }
+  - wait: { id: size-popup }
+steps:
+  - set-value: { id: airplane-switch, value: "on" }
+  - expect: { id: airplane-switch, checked: true }
+  - set-value: { id: airplane-switch, value: "true" }
+  - expect: { id: airplane-switch, checked: true }
+  - set-value: { id: level-slider, value: "70" }
+  - expect: { id: level-value, value: "Level is 70" }
+  - set-value: { id: copies-stepper, value: "4" }
+  - expect: { id: copies-value, value: "Copies are 4" }
+  - set-value: { id: copies-stepper, value: "99" }
+  - expect: { id: copies-value, value: "Copies are 5" }
+  - set-value: { id: size-popup, value: Large }
+  - expect: { id: size-value, value: "Size is Large" }
+  - shell: |
+      act() { ${otto} "$@" -a "Harness Fixture" > '${files}/reply' 2>&1; }
+      refuses() { said=$1; shift; ! act "$@" && grep -q "$said" '${files}/reply' && ! grep -q "still open" '${files}/reply'; }
+      closed() { ! ${otto} find -a "Harness Fixture" --role menuitem | grep -q Date && ! ${otto} find -a "Harness Fixture" --role row | grep -q Medium; }
+      act select --id size-popup --option medium || exit 1
+      act select --id size-popup --option Medium && grep -q "as it was already" '${files}/reply' || exit 2
+      refuses 'it has “Small”, “Medium”, “Large”, “Huge”' select --id size-popup --option Tiny && closed || exit 3
+      refuses 'isn.t one' set-value --id level-slider --value nan || exit 4
+      refuses 'takes on or off' set-value --id airplane-switch --value maybe || exit 5
+      act select --id sort-menu --option Date && closed || exit 6
+      refuses 'is disabled' select --id sort-menu --option Size && closed || exit 7
+      act select --id city-popup --option "Town 97" || exit 8
+      refuses 'has no option “Paris”' select --id city-popup --option Paris && closed || exit 9
+      refuses 'no option to choose' select --id size-value --option Small || exit 10
+      act press --id sort-menu && refuses 'Another menu is open' select --id size-popup --option Small && ! closed && act press --id sort-menu && closed || exit 11
+  - expect: { id: size-value, value: "Size is Medium" }
+  - expect: { id: sort-value, value: "Sorted by date" }
+  - expect: { id: city-value, value: "City is Town 97" }
+  - shell: |
+      ! ${otto} choose-file '${files}/my letter.txt' -a "Harness Fixture" > '${files}/reply' 2>&1 && grep -q "no file dialog open" '${files}/reply' || exit 1
+      ! ${otto} choose-file '${files}/none.txt' -a "Harness Fixture" > '${files}/reply' 2>&1 && grep -q "There is no file" '${files}/reply' || exit 2
+  - press: { id: choose-file-button }
+  - shell: |
+      answer() { for _ in $(seq 20); do ${otto} choose-file "$1" -a "Harness Fixture" > '${files}/reply' 2>&1 && return; grep -qE "no file dialog open|no file dialog of it" '${files}/reply' || break; sleep 0.5; done; cat '${files}/reply'; return 1; }
+      answer '${files}/my letter.txt'
+  - expect: { id: chosen-value, value: "Chose my letter.txt" }
+  - press: { id: choose-folder-button }
+  - shell: |
+      answer() { for _ in $(seq 20); do ${otto} choose-file "$1" -a "Harness Fixture" > '${files}/reply' 2>&1 && return; grep -qE "no file dialog open|no file dialog of it" '${files}/reply' || break; sleep 0.5; done; cat '${files}/reply'; return 1; }
+      answer '${files}'
+  - expect: { id: chosen-value, value: "Chose macos-harness-controls-linux" }
+  - press: { id: save-button }
+  - shell: |
+      for _ in $(seq 20); do
+        ! ${otto} choose-file '${files}/my letter.txt' -a "Harness Fixture" > '${files}/reply' 2>&1 || exit 1
+        grep -qE "no file dialog open|no file dialog of it" '${files}/reply' || break
+        sleep 0.5
+      done
+      grep -q "for saving" '${files}/reply'
+teardown:
+  - quit: { app: Harness Fixture, force: true }
+  - shell: "case '${files}' in /tmp/macos-harness-*) rm -rf '${files}';; esac"

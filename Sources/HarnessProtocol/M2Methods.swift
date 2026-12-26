@@ -40,6 +40,8 @@ public enum ElementAction: String, Codable, Sendable, CaseIterable {
     /// Pastes text at the focused element's cursor (or the selected element's) through the
     /// clipboard, then puts back what the user had copied.
     case paste
+    /// Answers an open file dialog with a file or folder.
+    case chooseFile = "choose-file"
 }
 
 /// Reads the clipboard: its types, and its text unless a password manager marked it concealed.
@@ -173,8 +175,12 @@ public enum ActMethod: RPCMethod {
         /// Nil acts on the app's focused element (useful for `type` and `key`).
         public var element: ElementSelector?
         public var action: ElementAction
-        /// The value for `set-value`, the text for `type`, the combination for `key`.
+        /// The value for `set-value`, the text for `type`, the combination for `key`, the path for
+        /// `choose-file`.
         public var value: String?
+        /// For `select`: the option to choose in a pop-up button, menu button or combo box. Nil
+        /// selects the element itself.
+        public var option: String?
         /// How many times for `increment` and `decrement`.
         public var count: Int
         /// Wait for the UI to settle and report what changed.
@@ -191,12 +197,13 @@ public enum ActMethod: RPCMethod {
 
         public init(
             target: Target, element: ElementSelector?, action: ElementAction, value: String? = nil,
-            count: Int = 1, diff: Bool = true, real: Bool = false, quick: Bool? = nil, live: Bool? = nil
+            option: String? = nil, count: Int = 1, diff: Bool = true, real: Bool = false, quick: Bool? = nil, live: Bool? = nil
         ) {
             self.target = target
             self.element = element
             self.action = action
             self.value = value
+            self.option = option
             self.count = count
             self.diff = diff
             self.real = real
@@ -210,6 +217,7 @@ public enum ActMethod: RPCMethod {
             element = try container.decodeIfPresent(ElementSelector.self, forKey: .element)
             action = try container.decode(ElementAction.self, forKey: .action)
             value = try container.decodeIfPresent(String.self, forKey: .value)
+            option = try container.decodeIfPresent(String.self, forKey: .option)
             count = try container.decodeIfPresent(Int.self, forKey: .count) ?? 1
             diff = try container.decodeIfPresent(Bool.self, forKey: .diff) ?? true
             real = try container.decodeIfPresent(Bool.self, forKey: .real) ?? false

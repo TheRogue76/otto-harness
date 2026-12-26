@@ -217,6 +217,7 @@ extension ActionService {
         }
         let (app, window) = try await TargetResolver.resolve(TargetResolver.target(params.target, holding: params.element?.ref))
         try OwnUI.refuse(app)
+        if params.action == .chooseFile { return try await chooseFile(params, app: app, window: window, context: context) }
         try await context.claim(window, app: app)
         let treeNotice = try await Snapshotter.prepare(window, app: app)
         let windowRead = params.diff ? ElementResolver.sharedRead(for: params.element, window: window) : nil
@@ -266,7 +267,10 @@ extension ActionService {
         var borrowedClipboard: (snapshot: Clipboard.Snapshot, changeCount: Int)?
         let performed: String
         var heldBefore: String?
+        /// What the action's own result was read back as, and for a set the value it is read against.
         var setOutcome: SetValue.Outcome?
+        var asked: String?
+        var edits = false
         var foreground: RealInputSession?
         var menuTurn: UUID?
         var changes = await watchChanges(diff: params.diff, quick: params.quick, live: context.live != nil, window: window, app: app)
@@ -330,6 +334,23 @@ extension ActionService {
             } else {
                 throw RPCError(code: RPCErrorCode.failed, message: "\(name) has no accessibility action and isn't visible to click; scroll it into view first.")
             }
+        case .setValue where setsWithoutText(target, onSimulator: window.isSimulator):
+            let value = try required(params.value, "set-value needs a value")
+            heldBefore = AX.value(target.element)
+            let done: ControlActions.Done
+            if ControlValue.switchRoles.contains(target.raw.role) {
+                done = try await ControlActions.setSwitch(value, on: target, name: name, patience: window.isSimulator ? 3 : 1, notices: &notices)
+            } else if ControlValue.numberRoles.contains(target.raw.role) {
+                done = try await ControlActions.setNumber(value, on: target, name: name, context: context)
+            } else {
+                done = try await choose(value, in: target, name: name, window: window, app: app, context: context, turn: &menuTurn, notices: &notices)
+            }
+            if case .refused(let held)? = done.outcome {
+                if let menuTurn { await context.endTurn(menuTurn) }
+                throw SetValue.failure(name: name, role: target.raw.role, held: held)
+            }
+            (asked, setOutcome) = (done.isInValue ? done.asked : nil, done.outcome)
+            performed = SetValue.performed(name: name, value: value, isSecure: false, outcome: setOutcome) + (done.wasSo ? ", as it was already" : "")
         case .setValue:
             let value = try required(params.value, "set-value needs a value")
             let isText = ["AXTextField", "AXTextArea", "AXComboBox"].contains(target.raw.role)
@@ -342,6 +363,7 @@ extension ActionService {
                     message: "\(name) shows its text but can't be edited where it is: no cursor can be put in it. To change a name in a list, select it and send `key return`, then type, or set the field that takes the focus."
                 )
             }
+            var wasChosen = false
             if isText, target.raw.focused != true, isSettable(target.element, "AXFocused") {
                 _ = AX.set(target.element, "AXFocused", kCFBooleanTrue)
             }
@@ -349,21 +371,62 @@ extension ActionService {
                 try await setValueOnSimulator(value, on: target, name: name, window: window)
             } else {
                 heldBefore = AX.value(target.element)
-                let asked = try setValue(value, on: target, name: name)
+                try setValue(value, on: target, name: name)
                 if !isSecure {
-                    setOutcome = await outcome(ofSetting: asked, on: target.element, before: heldBefore)
+                    asked = value
+                    setOutcome = await outcome(ofSetting: value, on: target.element, before: heldBefore)
+                    if case .refused? = setOutcome, target.raw.role == "AXComboBox", !value.isEmpty {
+                        do {
+                            let done = try await choose(
+                                value, in: target, name: name, window: window, app: app, context: context, turn: &menuTurn, notices: &notices
+                            )
+                            (asked, setOutcome) = (done.isInValue ? done.asked : nil, done.outcome)
+                            wasChosen = true
+                        } catch where !ControlActions.isFinal(error) {}
+                    }
                 }
             }
             performed = SetValue.performed(name: name, value: value, isSecure: isSecure, outcome: setOutcome)
-            if case .refused(let held)? = setOutcome { throw SetValue.failure(name: name, role: target.raw.role, held: held) }
-            if isText {
-                notices.append(Notice(kind: "editing", message: "The field is still being edited; many apps save it only when editing ends. If labels elsewhere don't show the new text, send `key tab` or `key return`."))
+            if case .refused(let held)? = setOutcome {
+                if let menuTurn { await context.endTurn(menuTurn) }
+                throw SetValue.failure(name: name, role: target.raw.role, held: held)
             }
+            edits = isText && !wasChosen && heldBefore != value
+        case .focus where hasKeyboardFocus(target.element, app: app):
+            setOutcome = .took
+            performed = "focused \(name), which had the focus already"
         case .focus:
             try check(AX.set(target.element, "AXFocused", kCFBooleanTrue), doing: "focus \(name)", notices: &notices)
+            for _ in 0..<15 {
+                if hasKeyboardFocus(target.element, app: app) {
+                    setOutcome = .took
+                    break
+                }
+                try? await Task.sleep(for: .milliseconds(20))
+            }
             performed = "focused \(name)"
+        case .select where params.option != nil:
+            let option = params.option ?? ""
+            guard !window.isSimulator else {
+                throw RPCError(code: RPCErrorCode.invalidParams, message: "select takes an option in Mac apps only; on a simulator, press \(name) and then the option.")
+            }
+            guard ControlActions.opens(target) else {
+                throw RPCError(code: RPCErrorCode.failed, message: "\(name) isn't a pop-up button, menu button or combo box, so it has no option to choose; select the row or item itself.")
+            }
+            heldBefore = AX.value(target.element)
+            let done = try await choose(option, in: target, name: name, window: window, app: app, context: context, turn: &menuTurn, notices: &notices)
+            if case .refused(let held)? = done.outcome {
+                if let menuTurn { await context.endTurn(menuTurn) }
+                throw SetValue.failure(name: name, role: target.raw.role, held: held)
+            }
+            (asked, setOutcome) = (done.isInValue ? done.asked : nil, done.outcome)
+            performed = "chose “\(done.asked)” in \(name)" + (done.wasSo ? ", as it was already" : "")
         case .select:
-            performed = try await select(target, name: name, window: window, notices: &notices)
+            let selected = try await select(target, name: name, window: window, notices: &notices)
+            performed = selected.performed
+            if selected.isSelected { setOutcome = .took }
+        case .chooseFile:
+            return try await chooseFile(params, app: app, window: window, context: context)
         case .increment, .decrement:
             let action = params.action == .increment ? "AXIncrement" : "AXDecrement"
             guard target.raw.actions.contains(action) else {
@@ -387,13 +450,17 @@ extension ActionService {
             }
         case .scrollTo:
             let scrolled = AX.scrollIntoView(target.element)
-            guard scrolled != .actionUnsupported else {
-                throw RPCError(
-                    code: RPCErrorCode.failed,
-                    message: "\(name) can't be scrolled into view through accessibility in this app. Use `scroll` on its scroll area (the real wheel), or `click`/`hover` it, which scroll it into view first."
-                )
+            if scrolled != .actionUnsupported { try check(scrolled, doing: "scroll to \(name)", notices: &notices) }
+            if await comesIntoView(target.element, window: window) {
+                setOutcome = .took
+            } else if let wheel = try await ScrollIntoView.withWheel(
+                target.element, name: name, window: window, app: app, context: context, mayUseMouse: scrolled == .actionUnsupported
+            ) {
+                setOutcome = .took
+                via = wheel.via
+                foreground = wheel.session
+                notices += wheel.notices + (wheel.session?.notices ?? [])
             }
-            try check(scrolled, doing: "scroll to \(name)", notices: &notices)
             performed = "scrolled \(name) into view"
         case .type where window.isSimulator:
             let text = try required(params.value, "type needs text")
@@ -474,7 +541,7 @@ extension ActionService {
                     notices += session.notices
                     via = "real input"
                 } else {
-                    if window.info.hasSheet, let panel = await panelService(for: app) {
+                    if let panel = try await FilePanels.keyTarget(in: window, of: app) {
                         post(combo, to: panel)
                     } else {
                         if let notice = try await focusNamedWindow(window, of: app, named: params.target.window != nil) { notices.append(notice) }
@@ -509,7 +576,7 @@ extension ActionService {
             performed = "pressed \(combo.display) in \(name)"
         case .key:
             let combo = try KeyCombo.parse(try required(params.value, "key needs a combination, e.g. cmd+s"), layout: await KeyLayout.current())
-            if window.info.hasSheet, let panel = await panelService(for: app) {
+            if let panel = try await FilePanels.keyTarget(in: window, of: app) {
                 post(combo, to: panel)
                 notices.append(Notice(kind: "panel", message: "A file panel is open, so the keys went to its process."))
             } else {
@@ -535,16 +602,21 @@ extension ActionService {
             result.screenPoint = Point(x: global.x, y: global.y)
         }
         if let before, settle {
+            let outcome = setOutcome
             await Settle.finish(
                 &result, before: before, window: window, app: app, changes: changes, live: context.live, focusBefore: focusBefore,
-                acted: window.isSimulator ? nil : Settle.Acted(element: target.element, before: node)
+                acted: window.isSimulator ? nil : Settle.Acted(element: target.element, before: node),
+                noting: edits ? { ActionEffect.noteEditing(&$0, outcome: outcome, text: AX.value(target.element)) } : nil
             )
-            if let first = setOutcome, first != .unread, let value = params.value, let now = AX.value(target.element) {
-                let last = SetValue.outcome(asked: askedValue(value, role: target.raw.role), before: heldBefore, now: now)
-                if case .refused(let held) = last { result.notices.append(SetValue.reverted(to: held)) }
-                result.performed = SetValue.performed(name: name, value: value, isSecure: isSecure, outcome: last)
+            if let asked, let first = setOutcome, first != .unread, let now = AX.value(target.element) {
+                let last = SetValue.outcome(asked: asked, before: heldBefore, now: now)
+                if case .refused(let held) = last { result.notices.append(SetValue.reverted(to: held, role: target.raw.role)) }
+                if last != first, let value = params.option ?? params.value {
+                    result.performed = SetValue.performed(name: name, value: value, isSecure: isSecure, outcome: last)
+                }
                 setOutcome = last
             }
+            if edits { ActionEffect.noteEditing(&result, outcome: setOutcome, text: AX.value(target.element)) }
             if [.type, .paste].contains(params.action), !window.isSimulator, !isSecure,
                let text = params.value, let value = AX.value(target.element),
                let notice = TypedText.notice(typed: text, pasted: params.action == .paste, field: name, value: value) {
@@ -619,15 +691,6 @@ extension ActionService {
             notices.append(Notice(kind: "fieldUnreadable", message: "This field's value can't be read."))
         }
         return notices
-    }
-
-    /// The pid of the "Open and Save Panel Service (<app>)" process serving this app, if any.
-    @MainActor
-    static func panelService(for app: AppRef) -> pid_t? {
-        NSWorkspace.shared.runningApplications.first {
-            $0.bundleIdentifier == "com.apple.appkit.xpc.openAndSavePanelService"
-                && ($0.localizedName ?? "").hasSuffix("(\(app.name))")
-        }?.processIdentifier
     }
 
     /// Presses a key on the simulator: the software keyboard's own key through AX when it shows
@@ -811,14 +874,18 @@ extension ActionService {
     /// when its `AXSelected` can be set, then the nearest row above it whose `AXSelected` can be
     /// set, then the nearest container above it whose selected children can be set to the element
     /// or one above it (its selection put back when none takes), then a press for tabs and radio
-    /// buttons; throws when none of them selected anything.
-    static func select(_ target: ResolvedElement, name: String, window: WindowService.Window, notices: inout [Notice]) async throws -> String {
+    /// buttons; throws when none of them selected anything. `isSelected` says whether it was seen
+    /// to be selected afterwards, also when it was before.
+    static func select(
+        _ target: ResolvedElement, name: String, window: WindowService.Window, notices: inout [Notice]
+    ) async throws -> (performed: String, isSelected: Bool) {
+        if isShownSelected(target.element) { return ("selected \(name), as it was already", true) }
         var stayedUnselected = false
         if isSettable(target.element, "AXSelected") {
             let outcome = await setSelected(target.element)
             if outcome.selected {
                 try check(outcome.error, doing: "select \(name)", notices: &notices)
-                return "selected \(name)"
+                return ("selected \(name)", isShownSelected(target.element))
             }
             stayedUnselected = true
         }
@@ -830,26 +897,72 @@ extension ActionService {
                 let outcome = await setSelected(above[index])
                 if outcome.selected {
                     try check(outcome.error, doing: "select the row holding \(name)", notices: &notices)
-                    return "selected the row holding \(name)"
+                    return ("selected the row holding \(name)", isShownSelected(above[index]))
                 }
                 stayedUnselected = true
             case .children(let index, attribute: let attribute):
                 let tried = candidates(target.element, above: above, holder: index)
                 if let error = await setSelectedChild(among: tried, of: above[index], attribute: attribute) {
                     try check(error, doing: "select \(name)", notices: &notices)
-                    return "selected \(name)"
+                    return ("selected \(name)", true)
                 }
             }
         }
         if let action = selectPressActionName(actions: target.raw.actions) {
             try check(AX.perform(target.element, action), doing: "select \(name)", notices: &notices)
-            return "selected \(name)"
+            for _ in 0..<10 where !isShownSelected(target.element) { try? await Task.sleep(for: .milliseconds(20)) }
+            return ("selected \(name)", isShownSelected(target.element))
         }
         if stayedUnselected {
             throw RPCError(code: RPCErrorCode.failed, message: "\(name) says it can be selected, but stayed unselected; `click` it instead.")
         }
         let offered = target.raw.actions.isEmpty ? "none" : target.raw.actions.map { $0.replacingOccurrences(of: "AX", with: "").lowercased() }.joined(separator: ", ")
         throw RPCError(code: RPCErrorCode.failed, message: "\(name) can't be selected through accessibility (its actions: \(offered)); `click` it instead.")
+    }
+
+    /// Whether `element` says it is selected: by its `AXSelected`, or a tab or radio button by its
+    /// value.
+    static func isShownSelected(_ element: AXUIElement) -> Bool {
+        if (AX.attribute(element, "AXSelected") as? Bool) == true { return true }
+        return AX.role(element) == "AXRadioButton" && AX.value(element) == "1"
+    }
+
+    /// Whether `set-value` sets this element some other way than by giving it a text: a switch, a
+    /// number that isn't typed, or a button with a menu. On a simulator only those it can step or
+    /// press.
+    static func setsWithoutText(_ target: ResolvedElement, onSimulator: Bool) -> Bool {
+        let role = target.raw.role
+        if ControlValue.switchRoles.contains(role) { return true }
+        if ControlValue.numberRoles.contains(role) { return !onSimulator || target.raw.actions.contains("AXIncrement") }
+        return ControlValue.menuRoles.contains(role) && !onSimulator
+    }
+
+    /// `ControlActions.choose` during a turn with the menus, which only one agent opens at a time;
+    /// `turn` is set while it lasts, for the caller to end once the window has settled.
+    static func choose(
+        _ option: String, in target: ResolvedElement, name: String, window: WindowService.Window, app: AppRef, context: ActionContext,
+        turn: inout UUID?, notices: inout [Notice]
+    ) async throws -> ControlActions.Done {
+        let granted = try await context.takeTurn()
+        if let notice = granted.notice { notices.append(notice) }
+        do {
+            let done = try await ControlActions.choose(option, in: target, name: name, window: window, app: app, context: context)
+            turn = granted.token
+            return done
+        } catch {
+            await context.endTurn(granted.token)
+            throw error
+        }
+    }
+
+    /// Whether some of `element` shows in its window within 400 ms, for an app that scrolls to it
+    /// a little at a time.
+    static func comesIntoView(_ element: AXUIElement, window: WindowService.Window) async -> Bool {
+        for _ in 0..<8 {
+            if ScrollIntoView.isInView(element, window: window) { return true }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return false
     }
 
     /// Whether a text field is one no editing reaches, so `set-value` refuses it rather than set a
@@ -876,16 +989,10 @@ extension ActionService {
         return (AX.attribute(element, "AXFocused") as? Bool) == true
     }
 
-    /// The value an element with this role reads as once it took `value`: `1` or `0` for a
-    /// checkbox or radio button, `value` itself for the rest.
-    static func askedValue(_ value: String, role: String) -> String {
-        guard ["AXCheckBox", "AXRadioButton"].contains(role) else { return value }
-        return ["1", "on", "true", "yes", "checked"].contains(value.lowercased()) ? "1" : "0"
-    }
-
     /// What `element` made of being set to `asked`, reading its value until it holds that, 100 ms
-    /// after it changed to something else, or for a second while it stays as it was `before`.
-    static func outcome(ofSetting asked: String, on element: AXUIElement, before: String?) async -> SetValue.Outcome {
+    /// after it changed to something else, or for `patience` seconds while it stays as it was
+    /// `before`.
+    static func outcome(ofSetting asked: String, on element: AXUIElement, before: String?, patience: TimeInterval = 1) async -> SetValue.Outcome {
         let started = Date()
         var changed: Date?
         while true {
@@ -894,34 +1001,20 @@ extension ActionService {
             if outcome == .took || outcome == .unread { return outcome }
             if changed == nil, now != before { changed = Date() }
             if let changed, Date().timeIntervalSince(changed) >= 0.1 { return outcome }
-            guard Date().timeIntervalSince(started) < 1 else { return outcome }
+            guard Date().timeIntervalSince(started) < patience else { return outcome }
             try? await Task.sleep(for: .milliseconds(Date().timeIntervalSince(started) < 0.2 ? 10 : 40))
         }
     }
 
-    /// Sets the element's value through accessibility and returns the value it should then read
-    /// as. A number goes as text to an element that is edited as text, as a web number field is.
-    static func setValue(_ value: String, on target: ResolvedElement, name: String) throws -> String {
+    /// Sets the element's text through accessibility.
+    static func setValue(_ value: String, on target: ResolvedElement, name: String) throws {
         guard isSettable(target.element, "AXValue") else {
             throw RPCError(code: RPCErrorCode.failed, message: "\(name)'s value can't be set directly; try `type` or `press`.")
         }
-        let cfValue: CFTypeRef
-        switch target.raw.role {
-        case "AXSlider", "AXIncrementor", "AXValueIndicator":
-            guard let number = Double(value) else {
-                throw RPCError(code: RPCErrorCode.invalidParams, message: "\(name) takes a number.")
-            }
-            cfValue = isSettable(target.element, "AXSelectedText") ? value as CFString : NSNumber(value: number)
-        case "AXCheckBox", "AXRadioButton":
-            cfValue = NSNumber(value: askedValue(value, role: target.raw.role) == "1" ? 1 : 0)
-        default:
-            cfValue = value as CFString
-        }
-        let error = AX.set(target.element, "AXValue", cfValue)
+        let error = AX.set(target.element, "AXValue", value as CFString)
         guard error == .success else {
             throw RPCError(code: RPCErrorCode.failed, message: "Couldn't set \(name) (AX error \(error.rawValue)).")
         }
-        return askedValue(value, role: target.raw.role)
     }
 
     /// Types `text` into the element and returns how it was sent: `AX` or `background keys`.
@@ -1051,6 +1144,16 @@ extension Settle {
             )
         }
 
+        /// The capture without the elements `refs` name, and without the window `window` when one
+        /// is given.
+        func leavingOut(_ refs: Set<String>, window: UInt32?) -> Capture {
+            var kept = self
+            kept.nodes.removeAll { refs.contains($0.ref) }
+            if let window { kept.windowIDs[window] = nil }
+            kept.contents = nil
+            return kept
+        }
+
         /// What counts as a change: content and state, not position.
         var signature: [String] {
             nodes.map { ref, node in
@@ -1154,13 +1257,14 @@ extension Settle {
     /// With `focusBefore`, outside simulators, the early reply, each later line and the result say
     /// where the app's keyboard focus went when it moved somewhere the changes don't show (see
     /// `movedFocus`); a later line carries it when it differs from the focus last sent.
+    /// With `noting`, the early reply and nothing else is passed to it before it goes out.
     /// With `acted`, outside simulators, each of them also lists first the acted-on element's own
     /// change when the capture doesn't hold it (see `actedChange`): a later line its change since
     /// the last one sent, the result its change since before the action.
     static func finish(
         _ result: inout ActionResult, before: Capture, window: WindowService.Window, app: AppRef, subject: String = "The window",
         watchPixels: Bool = true, changes: ChangeWatch? = nil, live: LiveReply? = nil, focusBefore: FocusBefore? = nil,
-        acted: Acted? = nil
+        acted: Acted? = nil, noting: ((inout ActionResult) -> Void)? = nil
     ) async {
         let focusFrom = window.isSimulator ? nil : focusBefore
         let actedFrom = window.isSimulator ? nil : acted
@@ -1217,6 +1321,7 @@ extension Settle {
                     prepend(change, to: &early)
                     actedSent = change.node
                 }
+                noting?(&early)
                 live.reply(early)
                 if case .open = first.look, Duration.seconds(first.began.timeIntervalSince(started)) < interval {
                     previous = original

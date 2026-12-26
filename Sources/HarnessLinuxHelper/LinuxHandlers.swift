@@ -115,6 +115,7 @@ enum LinuxHandlers {
             if params.target.androidDevice != nil { return try await AndroidService.read(params) }
             return try await LinuxDesktop.read(params)
         }
+        router.register(TabsMethod.self) { params, _ in try await LinuxDesktop.tabs(params) }
         router.register(ScreenshotMethod.self) { params, _ in
             if params.target.androidDevice != nil { return try await AndroidService.screenshot(params) }
             return try await LinuxDesktop.screenshot(params)

@@ -86,6 +86,14 @@ struct AgentClassifierTests {
         #expect(caller.displayName == "Unknown process (mystery)")
     }
 
+    @Test func aFlowsOwnShellIsTheUnknownCallerThatRanTheFlow() {
+        let runner = process("/opt/homebrew/bin/bash", id: "bash", pid: 60)
+        let flow = AgentClassifier.identify(chain: [cli, runner])
+        let nested = AgentClassifier.identify(chain: [cli, process("/bin/bash", id: "com.apple.bash", pid: 90), cli, runner])
+        #expect(nested.instanceKey == flow.instanceKey)
+        #expect(nested.agentPID == 60)
+    }
+
     @Test func emptyChainDoesNotCrash() {
         #expect(AgentClassifier.identify(chain: []).displayName == "Unknown process")
     }

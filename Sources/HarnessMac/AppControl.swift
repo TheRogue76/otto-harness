@@ -148,7 +148,7 @@ public enum AppControl {
             var point = CGPoint(x: x, y: y)
             let value = AXValueCreate(.cgPoint, &point)!
             try ActionService.check(AX.set(element, "AXPosition", value), doing: "move \(name)", notices: &notices)
-            performed = "moved \(name) to (\(Int(x)), \(Int(y)))"
+            performed = "moved \(name) to (\(Int(bounded: x)), \(Int(bounded: y)))"
         case .resize:
             guard let width = params.width, let height = params.height else {
                 throw RPCError(code: RPCErrorCode.invalidParams, message: "resize needs --width and --height (points).")
@@ -156,7 +156,7 @@ public enum AppControl {
             var size = CGSize(width: width, height: height)
             let value = AXValueCreate(.cgSize, &size)!
             try ActionService.check(AX.set(element, "AXSize", value), doing: "resize \(name)", notices: &notices)
-            performed = "resized \(name) to \(Int(width))x\(Int(height))"
+            performed = "resized \(name) to \(Int(bounded: width))x\(Int(bounded: height))"
         case .minimize, .restore:
             let minimize = params.action == .minimize
             try ActionService.check(AX.set(element, "AXMinimized", minimize ? kCFBooleanTrue : kCFBooleanFalse), doing: "\(params.action.rawValue) \(name)", notices: &notices)
@@ -182,7 +182,8 @@ public enum AppControl {
         }
         let judged = ActionEffect.window(params, before: window.info, now: now, fullScreen: AX.attribute(element, "AXFullScreen") as? Bool)
         return ActionResult(
-            app: app, window: now ?? window.info, element: nil, performed: performed, via: "AX", notices: notices,
+            app: app, window: now ?? window.info, element: nil,
+            performed: params.action == .close ? ActionEffect.closed(name, stillOpen: now != nil) : performed, via: "AX", notices: notices,
             effect: judged.effect, suggestion: judged.suggestion
         )
     }
@@ -464,10 +465,11 @@ public enum AppControl {
         }
         _ = params.force ? running.forceTerminate() : running.terminate()
         let deadline = Date().addingTimeInterval(params.timeout)
-        while Date() < deadline, !running.isTerminated {
+        func hasQuit() -> Bool { running.isTerminated || !ProcessInspector.exists(app.pid) }
+        while Date() < deadline, !hasQuit() {
             try? await Task.sleep(for: .milliseconds(150))
         }
-        if running.isTerminated {
+        if hasQuit() {
             return QuitMethod.Result(app: app, quit: true, message: "\(app.name) quit.")
         }
         return QuitMethod.Result(

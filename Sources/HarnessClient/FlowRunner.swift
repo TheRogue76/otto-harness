@@ -398,7 +398,7 @@ public final class FlowRunner {
         repeat {
             let found = try caller.call(
                 FindMethod.self,
-                .init(target: target, text: selector.text, role: selector.role, identifier: selector.identifier, exact: selector.exact, limit: 20, ocr: selector.ocr),
+                .init(target: target, text: selector.text, role: selector.role, identifier: selector.identifier, exact: selector.exact, limit: Self.searchLimit(for: expectation), ocr: selector.ocr),
                 timeout: 30
             )
             guard let reason = Self.check(found.matches.map(\.node), expectation) else { return }
@@ -409,38 +409,46 @@ public final class FlowRunner {
         throw FlowError("\(problem) (waited \(Self.seconds(timeout)))")
     }
 
-    /// Why `nodes` (the elements a selector matched) don't meet `expectation`, or nil when they do.
-    public static func check(_ nodes: [UINode], _ expectation: Expectation) -> String? {
+    /// How many elements to search for to tell whether `expectation` is met: one more than the
+    /// count it asks for, and 20 at least.
+    static func searchLimit(for expectation: Expectation) -> Int {
+        max(20, (expectation.count ?? 0) + 1)
+    }
+
+    /// Why `nodes` (the elements a selector matched) don't meet `expectation`, or nil when they do,
+    /// naming an element as `line` writes it.
+    public static func check(_ nodes: [UINode], _ expectation: Expectation, line: (UINode) -> String = Render.node) -> String? {
         if expectation.gone {
-            return nodes.isEmpty ? nil : "still there: \(Render.node(nodes[0]))"
+            return nodes.isEmpty ? nil : "still there: \(line(nodes[0]))"
         }
         guard !nodes.isEmpty else { return "nothing matches" }
         if let count = expectation.count, nodes.count != count {
-            return "found \(nodes.count) matching, expected \(count)"
+            let more = nodes.count >= searchLimit(for: expectation) ? " or more" : ""
+            return "found \(nodes.count)\(more) matching, expected \(count)"
         }
-        let failures = nodes.map { mismatch($0, expectation) }
+        let failures = nodes.map { mismatch($0, expectation, line: line) }
         if failures.contains(where: { $0 == nil }) { return nil }
         return failures.compactMap { $0 }.first
     }
 
-    static func mismatch(_ node: UINode, _ expectation: Expectation) -> String? {
+    static func mismatch(_ node: UINode, _ expectation: Expectation, line: (UINode) -> String = Render.node) -> String? {
         if let value = expectation.value, normalized(node.value ?? node.label ?? "") != normalized(value) {
-            return "found “\(normalized(node.value ?? node.label ?? ""))”, expected “\(value)” (\(Render.node(node)))"
+            return "found “\(normalized(node.value ?? node.label ?? ""))”, expected “\(value)” (\(line(node)))"
         }
         if let enabled = expectation.enabled, (node.enabled ?? true) != enabled {
-            return "\(Render.node(node)) is \(enabled ? "disabled" : "enabled")"
+            return "\(line(node)) is \(enabled ? "disabled" : "enabled")"
         }
         if let focused = expectation.focused, (node.focused ?? false) != focused {
-            return "\(Render.node(node)) is \(focused ? "not focused" : "focused")"
+            return "\(line(node)) is \(focused ? "not focused" : "focused")"
         }
         if let selected = expectation.selected, (node.selected ?? false) != selected {
-            return "\(Render.node(node)) is \(selected ? "not selected" : "selected")"
+            return "\(line(node)) is \(selected ? "not selected" : "selected")"
         }
         if let checked = expectation.checked, ["1", "on", "true"].contains((node.value ?? "").lowercased()) != checked {
-            return "\(Render.node(node)) is \(checked ? "unchecked" : "checked")"
+            return "\(line(node)) is \(checked ? "unchecked" : "checked")"
         }
         if let visible = expectation.visible, (node.hit != nil) != visible {
-            return "\(Render.node(node)) is \(visible ? "scrolled or clipped out of view" : "visible")"
+            return "\(line(node)) is \(visible ? "scrolled or clipped out of view" : "visible")"
         }
         return nil
     }
@@ -526,7 +534,7 @@ public final class FlowRunner {
     }
 
     static func seconds(_ value: Double) -> String {
-        value == value.rounded() ? "\(Int(value)) s" : "\(value.fixed(1)) s"
+        value == value.rounded() ? "\(value.short) s" : "\(value.fixed(1)) s"
     }
 
     /// The effect a step shows for its result: the result's own, or for a helper that judges none,

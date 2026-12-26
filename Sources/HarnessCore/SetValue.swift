@@ -48,10 +48,17 @@ package enum SetValue {
         }
     }
 
-    /// The notice for an element that took a value and then went back to `held`.
-    package static func reverted(to held: String) -> Notice {
-        let back = trimmed(held).isEmpty ? "was empty again" : "held “\(shortened(held))” again"
-        return Notice(kind: revertedKind, message: "The element took the value, then \(back).")
+    /// The notice for an element with this role that took a value and then went back to `held`,
+    /// with what to try instead.
+    package static func reverted(to held: String, role: String) -> Notice {
+        let shown = shown(held, role: role)
+        let back = trimmed(shown).isEmpty ? "was empty again" : "held “\(shortened(shown))” again"
+        return Notice(kind: revertedKind, message: "The element took the value, then \(back). \(advice(for: role))")
+    }
+
+    /// `held` as a person would say it: `on` or `off` for a switch.
+    private static func shown(_ held: String, role: String) -> String {
+        ControlValue.switchRoles.contains(role) ? ["0": "off", "1": "on"][held] ?? held : held
     }
 
     /// The kind of the `reverted` notice.
@@ -69,16 +76,9 @@ package enum SetValue {
 
     /// The error for an element called `name` that holds `held` instead of the value asked for.
     package static func failure(name: String, role: String, held: String) -> RPCError {
-        let isSwitch = ["AXCheckBox", "AXRadioButton"].contains(role)
-        let shown = isSwitch ? ["0": "off", "1": "on"][held] ?? held : held
+        let shown = shown(held, role: role)
         let state = trimmed(shown).isEmpty ? "nothing" : "“\(shortened(shown))”"
-        return RPCError(code: RPCErrorCode.failed, message: "\(name) didn't take the value. \(advice(for: role))\(heldMarker)\(state).")
-    }
-
-    /// `message` without what a `failure` in it says the element holds.
-    package static func withoutHeldValue(_ message: String) -> String {
-        guard let marker = message.range(of: heldMarker) else { return message }
-        return String(message[..<marker.lowerBound])
+        return RPCError(code: RPCErrorCode.failed, message: "\(name) didn't take the value. \(advice(for: role)) It now holds \(state).")
     }
 
     /// `text` cut to 60 characters.
@@ -86,15 +86,14 @@ package enum SetValue {
         text.count > 60 ? String(text.prefix(60)) + "…" : text
     }
 
-    private static let heldMarker = " It now holds "
-
-    private static func advice(for role: String) -> String {
+    /// What to try on an element with this role that doesn't keep the value it was given.
+    package static func advice(for role: String) -> String {
         switch role {
         case "AXCheckBox", "AXRadioButton": "`press` or `click` it to change it."
-        case "AXPopUpButton", "AXMenuButton": "`press` it and choose from its menu."
-        case "AXComboBox": "`press` it and choose from its list, or `type` into it."
-        case "AXSlider": "Use `increment` or `decrement`, or drag it."
-        case "AXIncrementor": "Use `increment` or `decrement`, or `focus` it and `type`."
+        case "AXPopUpButton", "AXMenuButton": "`select` it with the option to choose, or `press` it and then the item in its menu."
+        case "AXComboBox": "`select` it with the option to choose, or `focus` it and `type`."
+        case "AXSlider": "It may have no such value; if it has, `drag` its knob."
+        case "AXIncrementor": "It may have no such value; if it has, `focus` it and `type`, or `press` its arrows."
         default: "`focus` it and `type` instead."
         }
     }
@@ -103,8 +102,9 @@ package enum SetValue {
         text.replacingOccurrences(of: "\r\n", with: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private static func isClose(_ left: Double, _ right: Double) -> Bool {
-        abs(left - right) <= max(abs(left), abs(right)) * 1e-6
+    /// Whether two numbers are the same but for rounding.
+    package static func isClose(_ left: Double, _ right: Double) -> Bool {
+        abs(left - right) <= max(max(abs(left), abs(right)) * 1e-6, 1e-9)
     }
 
     /// `text` without whitespace, punctuation and invisible characters.
@@ -130,7 +130,7 @@ package enum SetValue {
             let point = decimal == "." ? "\\." : decimal
             guard plain.range(of: "^[+-]?(0|[1-9][0-9]{0,2})(\(group)[0-9]{3})*(\(point)[0-9]+)?$", options: .regularExpression) != nil else { continue }
             let digits = plain.replacingOccurrences(of: group, with: "", options: .regularExpression)
-            return Double(digits.replacingOccurrences(of: decimal, with: "."))
+            return Double(digits.replacingOccurrences(of: decimal, with: ".")).flatMap { $0.isFinite ? $0 : nil }
         }
         return nil
     }

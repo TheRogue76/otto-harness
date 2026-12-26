@@ -36,9 +36,11 @@ TextEdit is sandboxed, so its save sheet comes from an
   pre-warmed hidden window. `apps --all` lists them as `prohibited` apps;
   filter them out of window lists.
 
-# Not tested
+# Not tested here
 
-Open panels shown as separate windows (Preview's File > Open…), and
-non-sandboxed apps, whose panels run in-process. Check both in M2.
+Open panels shown as separate windows, and apps that aren't sandboxed. Both
+were since tried: they run in the service too, and a panel of its own is a
+window with the identifier `open-panel`
+([answering a file panel in the background](/research/file-panels-in-the-background.md)).
 
 [^spike]: S6 spike output

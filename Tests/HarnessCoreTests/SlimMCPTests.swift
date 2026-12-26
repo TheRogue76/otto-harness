@@ -141,8 +141,8 @@ private func count(_ requests: Requests, _ method: String) -> Int {
             call("see", ["app": "Fixture", "element": "e9"]),
             call("do", ["app": "Fixture", "lines": "click 100,50"]),
         ], requests)
-        #expect(run.answers.map(kinds) == [["image", "text"], ["image", "text"], ["text"]])
-        let image = try #require(content(run.answers[0]).first)
+        #expect(run.answers.map(kinds) == [["text", "image"], ["text", "image"], ["text"]])
+        let image = try #require(content(run.answers[0]).last)
         #expect(image["data"]?.stringValue == tinyPNG && image["mimeType"]?.stringValue == "image/png")
         #expect(run.answers.map(texts) == [["= picture 400x300"], ["= picture 50x40"], ["= ok"]])
         #expect(requests.params(ScreenshotMethod.self).map(\.element) == [nil, "e9"])
@@ -161,13 +161,17 @@ private func count(_ requests: Requests, _ method: String) -> Int {
         let run = try await slim([call("do", ["app": "Fixture", "lines": "look\nsee\nselect r2"])])
         let answer = try #require(run.answers.first)
         #expect(kinds(answer) == ["text", "image", "text"])
-        #expect(texts(answer) == [listing, "= picture 400x300\n= ok"])
+        #expect(texts(answer) == [listing + "\n= picture 400x300", "= ok"])
         #expect(content(answer)[1]["data"]?.stringValue == tinyPNG)
     }
 
-    @Test func seeInsideDoWorksWithNoPictures() async throws {
-        let run = try await slim([call("do", ["app": "Fixture", "lines": "see"])], pictures: false)
-        #expect(run.answers.map(kinds) == [["image", "text"]])
+    @Test func withNoPicturesNoLineGivesOne() async throws {
+        let requests = Requests()
+        let run = try await slim([call("do", ["app": "Fixture", "lines": "help\nhelp click\nsee"])], requests, pictures: false)
+        #expect(run.answers.map(kinds) == [["text"]])
+        #expect(!text(run.answers[0]).contains("see [<el>]") && !text(run.answers[0]).contains("click <x>,<y>"))
+        #expect(text(run.answers[0]).hasSuffix("! see isn't offered here: pictures are turned off"))
+        #expect(count(requests, ScreenshotMethod.name) == 0)
     }
 
     @Test func anotherAppOrWindowStartsAnotherSession() async throws {
@@ -378,5 +382,312 @@ private func count(_ requests: Requests, _ method: String) -> Int {
         #expect(text(run.answers[1]) == text(run.answers[0]))
         let other = try await slim([call("do", ["app": "Fixture", "lines": "press x2"])])
         #expect(!text(other.answers[0]).contains("launch"))
+    }
+}
+
+private let stood = " (read from where the list stood, not from its top: scroll it up and read again for anything above)"
+
+@Suite struct SlimMCPNewLinesTests {
+    /// The lines of what one `do` with `lines` answered, whether it failed, and what it asked of
+    /// the helper.
+    private func run(_ lines: String, app: String = "Fixture") async throws -> (lines: [String], failed: Bool?, requests: Requests) {
+        let requests = Requests()
+        let run = try await slim([call("do", ["app": app, "lines": lines])], requests)
+        return (text(run.answers[0]).split(separator: "\n").map(String.init), failed(run.answers[0]), requests)
+    }
+
+    @Test func lookInsideAnElementNamedByItsLabel() async throws {
+        let done = try await run("look \"Canvas\"\nlook e2")
+        #expect(done.lines == [listing, listing])
+        #expect(done.requests.params(ReadMethod.self).map(\.visible) == [true])
+        #expect(done.requests.params(SnapshotMethod.self).map(\.root) == ["e9", "e2"])
+    }
+
+    @Test func findAsksForTheFormWritten() async throws {
+        let done = try await run("find Tab\nfind button \"Tab\"\nfind Nothing", app: "Tabs")
+        let both = #"= e4 button "Tab" (out of view) | e4 button "New Tab" (out of view)"#
+        #expect(done.lines == [both, both, #"= nothing matches "Nothing""#])
+        #expect(done.requests.params(FindMethod.self).map(\.role) == [nil, "button", nil])
+        #expect(done.requests.params(FindMethod.self).allSatisfy { $0.limit == 20 && !$0.exact })
+    }
+
+    @Test func aTableReadWholeIsntScrolled() async throws {
+        let done = try await run("read #table")
+        #expect(done.lines == ["= Key; a; b"])
+        #expect(count(done.requests, CollectMethod.name) == 0)
+        #expect(done.requests.params(ReadMethod.self).first?.visible == nil)
+    }
+
+    @Test func aTableNotReadWholeIsScrolledToItsEnd() async throws {
+        let done = try await run("read #long")
+        #expect(done.lines == ["= 5 rows, to the end of the list\(stood): r1 Item 1; r2 Item 2; r3 Item 3; r4 Item 4; r5 Item 5"])
+        let asked = done.requests.params(CollectMethod.self)
+        #expect(asked.map(\.continue) == [nil, true, true])
+        #expect(asked.allSatisfy { $0.item == ElementSelector(role: "row") && $0.within == "t2" && $0.until == nil })
+    }
+
+    @Test func aListThatShowsPartOfItselfIsScrolled() async throws {
+        let done = try await run("read #feed")
+        #expect(done.lines.first?.hasPrefix("= 5 items, to the end of the list\(stood): r1 Item 1;") == true)
+        #expect(done.requests.params(CollectMethod.self).allSatisfy { $0.item.role == "AXGroup" && $0.within == "l1" })
+    }
+
+    @Test func aListWithNoGroupsIsReadByWhatItShows() async throws {
+        let done = try await run("read #plain max 5")
+        #expect(done.lines == ["= 1 text, to the end of the list\(stood): r1 Apple"])
+        #expect(done.requests.params(CollectMethod.self).map(\.item.role) == ["AXGroup", "AXStaticText"])
+    }
+
+    @Test func aListReadFromItsTopSaysNothingOfWhereItStarted() async throws {
+        let done = try await run("read #hidden max 2")
+        #expect(done.lines == ["= 1 item, to the end of the list: r1 Apple"])
+        #expect(done.requests.params(ActMethod.self).map(\.action) == [.scrollTo])
+    }
+
+    @Test func selectWithAnOptionAndChooseFile() async throws {
+        let done = try await run("select \"Size\" Extra large\nselect k3 \"Small \"\nselect \"notes.txt\"\nchoose-file ~/Pictures/my photo.png")
+        #expect(done.failed == false)
+        let asked = done.requests.params(ActMethod.self)
+        #expect(asked.map(\.action) == [.select, .select, .select, .chooseFile])
+        #expect(asked.map(\.option) == ["Extra large", "Small ", nil, nil])
+        #expect(asked.map(\.value) == [nil, nil, nil, "~/Pictures/my photo.png"])
+        #expect(asked[0].element == ElementSelector(text: "Size") && asked[3].element == nil)
+    }
+
+    @Test func anElementItsRefStillReachesCanBeGone() async throws {
+        let done = try await run("expect k9 gone\nexpect k9 enabled within 0.1")
+        #expect(done.lines == ["= gone", "! nothing matches k9 (waited 0.1 s)"])
+        #expect(done.requests.params(FindMethod.self).first?.text == "Closed")
+    }
+
+    @Test func untilAndMaxScrollAnyList() async throws {
+        let done = try await run("read #table until Total max 1\nread \"Notes\" max 3\nlook")
+        #expect(done.lines == [
+            "= 1 row, with maybe more below, which a higher max reads\(stood): r1 Item 1",
+            #"! until and max go with a list or a table, and "Notes" holds none; read it without them"#, notRun,
+        ])
+        #expect(done.requests.params(CollectMethod.self).first?.until == "Total")
+        #expect(done.requests.params(ReadMethod.self).map(\.visible) == [true, true])
+    }
+
+    @Test func readPage() async throws {
+        let done = try await run("read page")
+        #expect(done.lines == [#"= Body\ntext"#])
+        #expect(done.requests.params(ReadMethod.self).first?.page == true && done.requests.params(ReadMethod.self).first?.element == nil)
+    }
+
+    @Test func waitForAnElementToGo() async throws {
+        let done = try await run("wait gone button \"Saved\" within 3\nwait gone Loading")
+        #expect(done.lines == ["= gone; it wasn't there at the first look", #"! "Loading" is still there after 10 s"#])
+        let asked = done.requests.params(WaitMethod.self)
+        #expect(asked.map(\.gone) == [true, true] && asked.map(\.timeout) == [3, 10] && asked.map(\.element.role) == ["button", nil])
+    }
+
+    @Test func expectWaitsForTheState() async throws {
+        let done = try await run("expect switch \"Wi-Fi\" on\nexpect #wifi off within 0.1\nlook")
+        #expect(done.lines == [#"= e4 switch "Wi-Fi" on"#, #"! e4 switch "Wi-Fi" on is checked (waited 0.1 s)"#, notRun])
+        #expect(done.failed == true)
+        #expect(done.requests.params(FindMethod.self).count >= 3)
+        let gone = try await run("expect \"Nothing\" gone\nexpect e5 enabled\nexpect \"Nothing\" visible within 0.1")
+        #expect(gone.lines == ["= gone", "= e5 textarea", #"! nothing matches "Nothing" (waited 0.1 s)"#])
+    }
+
+    @Test func theNewActions() async throws {
+        let done = try await run("focus #name\nscroll-to \"Row 9\"\npaste a b\nreload")
+        #expect(done.lines == ["= ok", "= ok", "= ok", "= ok"])
+        let acts = done.requests.params(ActMethod.self)
+        #expect(acts.map(\.action) == [.focus, .scrollTo, .paste, .key])
+        #expect(acts.map(\.value) == [nil, nil, "a b", LiveLines.shortcutKey + "+r"])
+        #expect(acts.map(\.element) == [ElementSelector(identifier: "name"), ElementSelector(text: "Row 9"), nil, nil])
+        #expect(acts.allSatisfy { $0.live == true })
+    }
+
+    @Test func theNewPointerLines() async throws {
+        let done = try await run("hover \"Help\" 2\nsee\nlong-press 10,20\nswipe e1 up 50\nclick cmd e1\nscroll real e1 down\ndrag opt e1 to #bin")
+        #expect(done.lines.filter { $0 == "= ok" }.count == 6)
+        let sent = done.requests.params(PointerMethod.self)
+        #expect(sent.map(\.action) == [.hover, .longPress, .swipe, .click, .scroll, .drag])
+        #expect(sent[0].hold == 2 && sent[1].hold == 1 && sent[1].point == Point(x: 10.5, y: 20.5))
+        #expect(sent[2].dx == 0 && sent[2].dy == -50 && sent[2].duration == 0.3)
+        #expect(sent[3].modifiers == ["cmd"] && sent[3].real == nil && sent[4].real == true && sent[4].dy == -300)
+        #expect(sent[5].modifiers == ["opt"] && sent[5].to == ElementSelector(identifier: "bin"))
+        #expect(sent.allSatisfy { $0.live == true && $0.diff })
+    }
+
+    @Test func menusWindowsAndTheClipboard() async throws {
+        let done = try await run(
+            "menus\nmenus File > Open Recent\nmenus extras > Wi-Fi\nmenu extras > Wi-Fi > Off\nwindows\nwindow move 5,6\nwindow resize 70x80\nclipboard"
+        )
+        #expect(done.lines == ["= New ⌘N", "= New ⌘N", "= New ⌘N", "= ok", #"= 7 "Fixture" 400x300 at 0,0 focused main"#, "= ok", "= ok", "= copied"])
+        let menus = done.requests.params(MenuMethod.self)
+        #expect(menus.map(\.path) == [[], ["File", "Open Recent"], ["Wi-Fi"]] && menus.map(\.extras) == [nil, nil, true])
+        #expect(done.requests.params(MenuSelectMethod.self).first.map { $0.path == ["Wi-Fi", "Off"] && $0.extras == true } == true)
+        let windows = done.requests.params(WindowActionMethod.self)
+        #expect(windows[0].x == 5 && windows[0].y == 6 && windows[0].width == nil)
+        #expect(windows[1].width == 70 && windows[1].height == 80 && windows[1].x == nil)
+    }
+
+    @Test func aReadThatWouldCutTheRunningActionWaitsForItsEnd() async throws {
+        let done = try await run("press e1\nwindows")
+        #expect(done.lines == [#"= k1 text "0" → "1""#, #"~ k1 text "0" → "2""#, #"= 7 "Fixture" 400x300 at 0,0 focused main"#])
+    }
+
+    @Test func tabsByTitleAndClosingOne() async throws {
+        let done = try await run("tabs\ntab Inbox\ntab t9\nclose-tab \"inb\"\nclose-tab t9")
+        #expect(done.lines == [
+            #"= t8 tab "Inbox" | t9 tab "Other" selected | showing https://example.com"#, "= ok", "= ok", "= ok",
+            "! t9 shows no Close button; tab t9 and then key \(LiveLines.shortcutKey)+w closes it",
+        ])
+        #expect(done.requests.params(ActMethod.self).map(\.element?.ref) == ["t8", "t9", "b8"])
+        #expect(count(done.requests, TabsMethod.name) == 5)
+        let none = try await run("tab Archive\nlook")
+        #expect(none.lines == [#"! no tab matches "Archive"; there are t8 tab "Inbox"; t9 tab "Other" selected"#, notRun])
+    }
+
+    @Test func launchWithOptionsAlwaysLaunches() async throws {
+        let done = try await run("launch /tmp/a.txt https://a.com appearance=dark arg=-x\nlook\nlaunch new")
+        #expect(done.lines == ["= launched; window \"Fixture\"", listing, "= launched another copy, pid 1; window \"Fixture\""])
+        let launches = done.requests.params(LaunchMethod.self)
+        #expect(launches.first?.open == ["/tmp/a.txt", "https://a.com"] && launches.first?.appearance == "dark" && launches.first?.arguments == ["-x"])
+        #expect(launches.first?.openWindow == nil && launches.last?.newInstance == true && launches.last?.openWindow == true)
+    }
+
+    @Test func filesOpenInTheWindowTheCallNames() async throws {
+        let requests = Requests()
+        _ = try await slim([call("do", ["app": "Notes", "window": "Other", "lines": "launch /tmp/a.txt"])], requests)
+        #expect(requests.params(LaunchMethod.self).map(\.window) == [8])
+    }
+
+    @Test func aMalformedLaunchIsAFailedLine() async throws {
+        let done = try await run("look\nlaunch Notes\nlook")
+        #expect(done.lines.count == 3 && done.lines[1].hasPrefix("! launch starts the app the lines are for") && done.lines[2] == notRun)
+        #expect(count(done.requests, LaunchMethod.name) == 0)
+    }
+
+    @Test func quitFailsWhenTheAppStays() async throws {
+        let done = try await run("quit force\nquit\nlook")
+        #expect(done.lines == ["= Fixture quit.", "! Fixture is still running; it may be asking to save changes. look shows what it asks; quit force kills it, and unsaved work is lost.", notRun])
+        #expect(done.requests.params(QuitMethod.self).map(\.force) == [true, false])
+    }
+
+    @Test func recording() async throws {
+        let done = try await run("record start /tmp/a.mov max=5\nrecord start\nrecord stop rec-1")
+        #expect(done.lines.first == "= recording rec-1 to /tmp/a.mov; record stop ends it")
+        #expect(done.lines.last == "= rec-1: /tmp/a.mov (2 s, 10 bytes)")
+        let started = done.requests.params(RecordStartMethod.self)
+        #expect(started.map(\.maxSeconds) == [5, 600])
+        #expect(started.last?.path.hasSuffix(".mov") == true && started.last?.path.contains("Fixture-") == true)
+        #expect(done.requests.params(RecordStopMethod.self).map(\.id) == ["rec-1"])
+    }
+
+    @Test func aDeviceIsTheOneNamedAsTheApp() async throws {
+        let done = try await run("device button home", app: "sim:iPhone 18")
+        #expect(done.lines == ["= button done | one | two"])
+        #expect(done.requests.params(SimulatorMethod.self) == [.init(action: .button, device: "iPhone 18", button: .home)])
+        let other = try await run("device boot\nlook")
+        #expect(other.lines.first?.hasPrefix("! device works on the device named as the app: sim:<device>") == true && other.lines.last == notRun)
+        let unknown = try await run("build status build-0")
+        #expect(unknown.lines == ["! No build build-0 in this session."])
+    }
+
+    @Test func helpInsideDo() async throws {
+        let done = try await run("help\nhelp wait\nhelp dance")
+        #expect(done.lines.count == 3)
+        #expect(done.lines[0].hasPrefix("= look: list the window, each element as") && done.lines[0].contains(" | close-tab <el>: close a tab | "))
+        #expect(done.lines[1].hasPrefix("= wait [gone] <text>: ") && done.lines[1].contains("example: wait gone"))
+        #expect(done.lines[2].hasPrefix("! \"dance\" isn't a command"))
+    }
+
+    @Test func closeTabTakesOnlyATabAndOnlyItsCloseButton() async throws {
+        let button = try await run("close-tab k5")
+        #expect(button.lines == [#"! k5 isn't a tab of this window; there are t8 tab "Inbox"; t9 tab "Other" selected"#])
+        let named = try await run("close-tab #anything")
+        #expect(named.lines.first?.hasPrefix("! e5 isn't a tab of this window") == true)
+        let muted = try await run("close-tab t9")
+        #expect(muted.lines.first?.hasPrefix("! t9 shows no Close button") == true)
+        for done in [button, named, muted] { #expect(count(done.requests, ActMethod.name) == 0) }
+    }
+
+    @Test func aRefIsLookedForInItsOwnWindow() async throws {
+        let done = try await run("expect k8 visible within 0.1\nlook")
+        #expect(done.lines.first?.contains("nothing matches") == false)
+        #expect(done.requests.params(FindMethod.self).allSatisfy { $0.target.window == 8 && $0.text == "Loose text" })
+        let here = try await run("expect k8 enabled\nexpect k7 gone\nwait gone k7\nexpect k6 gone\nwait gone k6")
+        #expect(here.lines == [#"= k8 text "Loose text""#, "= gone", "= gone", "= gone", "= gone"])
+        let stays = try await run("expect k8 gone within 0.1")
+        #expect(stays.lines == [#"! still there: k8 text "Loose text" (waited 0.1 s)"#])
+    }
+
+    @Test func aListThatMayNotBeScrolledIsGivenAsFarAsItWasRead() async throws {
+        let done = try await run("read #locked\nread #locked max 9")
+        #expect(done.lines.first?.hasPrefix("= part (note:") == true)
+        #expect(done.lines.first?.hasSuffix("(note: this is only part of the list, which couldn't be scrolled: Fixture is read-only)") == true)
+        #expect(done.lines.last == "! Fixture is read-only.")
+    }
+
+    @Test func aPlainReadOfAListTheHelperGaveWholeHasNoNote() async throws {
+        let done = try await run("read #plain")
+        #expect(done.lines == ["= part"])
+        #expect(count(done.requests, CollectMethod.name) == 0)
+    }
+
+    @Test func aPagesItemsAreCountedInThePage() async throws {
+        let done = try await run("read page max 2", app: "Web")
+        #expect(done.lines.first?.hasPrefix("= 2 articles,") == true)
+        #expect(done.requests.params(CollectMethod.self).map(\.item.role) == ["article"])
+    }
+
+    @Test func aPointBelongsToItsWindowsPicture() async throws {
+        let requests = Requests()
+        let run = try await slim([
+            call("see", ["app": "Fixture", "element": "e9"]),
+            call("look", ["app": "Notes"]),
+            call("do", ["app": "Fixture", "lines": "click 100,50"]),
+            call("do", ["app": "Notes", "window": "Other", "lines": "click 100,50\nlook"]),
+        ], requests)
+        #expect(text(run.answers[2]) == "= ok")
+        let clicks = requests.params(PointerMethod.self)
+        #expect(clicks.map(\.point) == [Point(x: 211, y: 121)] && clicks.map(\.target.window) == [7])
+        #expect(text(run.answers[3]).hasPrefix("! 100,50 is a pixel of a picture, and none of this window has been taken: take one with see"))
+        #expect(text(run.answers[3]).hasSuffix(notRun))
+    }
+
+    @Test func aPictureOfTheFocusedWindowServesTheWindowNamed() async throws {
+        let requests = Requests()
+        _ = try await slim([
+            call("see", ["app": "Fixture", "element": "e9"]), call("do", ["app": "Fixture", "window": "Fixture", "lines": "click 100,50"]),
+        ], requests)
+        #expect(requests.params(PointerMethod.self).map(\.point) == [Point(x: 211, y: 121)])
+    }
+
+    @Test func aLaunchIsntSentTwice() async throws {
+        let requests = Requests()
+        let connections = Mutex<[Int32]>([])
+        let server = try liveStandIn(requests) { descriptor in connections.withLock { $0.append(descriptor) } }
+        defer { server.stop() }
+        let path = server.path
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.7) {
+            for descriptor in connections.withLock({ $0 }) { _ = shutdown(descriptor, Int32(SHUT_RDWR)) }
+        }
+        let run = try await slim([call("do", ["app": "Sluggish", "lines": "launch new\nlook"])]) { path }
+        #expect(text(run.answers[0]) == "! Lost the connection to the helper while launching, so it may or may not have launched; look before writing it again.\n" + notRun)
+        #expect(count(requests, LaunchMethod.name) == 1)
+    }
+
+    @Test func textInThePixelsIsAnsweredWithPoints() async throws {
+        let done = try await run("find ocr Drawn\nclick 211,101\nfind ocr Missing")
+        #expect(done.lines == [#"= "Drawn" at 211,101 in "Drawn here""#, "= ok", #"= no text drawn in the window holds "Missing""#])
+        #expect(done.requests.params(FindMethod.self).first?.ocr == true)
+        #expect(done.requests.params(PointerMethod.self).first?.point == Point(x: 211.5, y: 101.5))
+    }
+
+    @Test func aRealKeyAndADropElsewhere() async throws {
+        let done = try await run("key real cmd+s\ndrag e1 to \"Trash\" in Other\ndrag e1 to e2 in Fixture\ndrag e1 to e2 in 8", app: "Notes")
+        #expect(done.lines == ["= ok", "= ok", "= ok", "= ok"])
+        #expect(done.requests.params(ActMethod.self).first.map { $0.real && $0.action == .key && $0.value == "cmd+s" } == true)
+        #expect(done.requests.params(PointerMethod.self).map(\.toTarget) == [Target(app: "Notes", window: 8), Target(app: "Notes", window: 7), Target(app: "1", window: 8)])
+        let app = try await run("drag e1 to e2 in Many\ndrag e1 to e2 in Gone")
+        #expect(app.requests.params(PointerMethod.self).map(\.toTarget) == [Target(app: "Many")])
+        #expect(app.lines.last == #"! no window here and no running app with a window is called "Gone""#)
     }
 }

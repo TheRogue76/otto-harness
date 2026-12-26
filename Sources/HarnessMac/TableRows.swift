@@ -46,10 +46,13 @@ final class TableRows {
         return (rows.sorted { $0.key < $1.key }.map(\.value), total)
     }
 
-    /// Scrolls the table up to its first row.
-    func toTop() async {
-        guard let bar = verticalBar, firstShown > 0, AX.set(bar, "AXValue", NSNumber(value: 0)) == .success else { return }
+    /// Scrolls the table up to its first row; false when that doesn't come into view.
+    @discardableResult
+    func toTop() async -> Bool {
+        guard firstShown > 0 else { return true }
+        guard let bar = verticalBar, AX.set(bar, "AXValue", NSNumber(value: 0)) == .success else { return false }
         try? await Task.sleep(for: .milliseconds(300))
+        return firstShown == 0
     }
 
     /// Scrolls a page down; at the end of the table, or when it can't, brings the last row taken

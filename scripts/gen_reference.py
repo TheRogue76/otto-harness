@@ -86,17 +86,30 @@ API = {
     "clipboard": ("See", "reads", "Nothing; the first read may make the system ask you to allow it."),
     "act": ("Act on an element", {
         "press": ("acts", "The element's press action, through accessibility."),
-        "set-value": ("acts", "The element's value, through accessibility."),
+        "set-value": (
+            "acts",
+            "The element's value, through accessibility; a switch is pressed, a slider that takes no value stepped, and "
+            "a pop-up's menu opened and closed again.",
+        ),
         "type": (
             "acts",
             "Text at the cursor of a field, through accessibility; where a field doesn't take that, background keys "
             "to the app's focused window.",
         ),
         "focus": ("acts", "The keyboard focus inside the app."),
-        "select": ("acts", "The selection: a row, a tab or an item."),
+        "select": ("acts", "The selection: a row, a tab or an item, or with `option` a pop-up button's, menu button's or combo box's choice."),
         "increment": STEPPER,
         "decrement": STEPPER,
-        "scroll-to": ("acts", "The scroll position, to bring the element into view."),
+        "scroll-to": (
+            "acts",
+            "The scroll position, to bring the element into view; the real mouse only where neither accessibility nor "
+            "a background scroll moves it.",
+        ),
+        "choose-file": (
+            "acts",
+            "The app's open file dialog, which it answers and closes; the real keyboard only for a dialog that ignores "
+            "background keys.",
+        ),
         "key": (
             "takes",
             "The app's key window: background keys go to its focused window, wherever the keyboard focus is.",
@@ -217,24 +230,54 @@ CLI_ONLY = {
 }
 CLI_NAMES = {"simulator": "sim", "build_status": "build"}
 SPREAD = ("act", "pointer")
+EVERY = "every action"
 LIVE_LINES = {
     "look": ("snapshot", None),
+    "find": ("find", None),
     "see": ("screenshot", None),
+    "read": ("read", None),
+    "wait": ("wait", None),
+    "expect": ("find", None),
     "press": ("act", "press"),
     "select": ("act", "select"),
     "set": ("act", "set-value"),
+    "focus": ("act", "focus"),
     "type": ("act", "type"),
     "key": ("act", "key"),
+    "paste": ("act", "paste"),
+    "choose-file": ("act", "choose-file"),
+    "scroll-to": ("act", "scroll-to"),
     "click": ("pointer", "click"),
+    "hover": ("pointer", "hover"),
+    "long-press": ("pointer", "long-press"),
     "scroll": ("pointer", "scroll"),
+    "swipe": ("pointer", "swipe"),
     "drag": ("pointer", "drag"),
     "menu": ("menu_select", None),
-    "read": ("read", None),
-    "wait": ("wait", None),
+    "menus": ("menu", None),
+    "windows": ("windows", None),
+    "window": ("window", EVERY),
+    "tabs": ("tabs", None),
+    "tab": ("act", "press"),
+    "close-tab": ("act", "press"),
+    "reload": ("act", "key"),
+    "launch": ("launch", None),
+    "quit": ("quit", None),
+    "clipboard": ("clipboard", None),
+    "device": ("simulator", EVERY),
+    "build": ("build", None),
+    "record": ("record", EVERY),
+    "help": (None, None),
+}
+LINE_NOTES = {
+    "read": "`collect` too, for a list or table to scroll to its end",
+    "device": "`android` for an Android device",
+    "build": "`build_status` for `build status`",
+    "help": "Nothing: Otto's client answers it",
 }
 SLIM_TOOLS = {
     "look": ("reads", "Nothing; lists what is in a window, or the running apps and their windows."),
-    "do": ("acts", "Whatever its lines touch: `launch`, and the lines of `otto live` but `look` and `see`."),
+    "do": ("acts", "Whatever its lines touch: the lines of `otto live`."),
     "see": ("reads", NOTHING),
 }
 EXCEPTIONS = (
@@ -399,7 +442,7 @@ LINE_WANTS = "the MCP tool and action it runs as"
 def live_lines(cli):
     """The commands of `otto live`, in the order its prompt lists them."""
     described = run(cli, ["live", "--describe", "--pictures"]).splitlines()
-    found = (re.match(r"([a-z][a-z-]*)(?:  +| <)", line) for line in described)
+    found = (re.match(r"([a-z][a-z-]*)(?: |$)", line) for line in described)
     lines = list(dict.fromkeys(match.group(1) for match in found if match))
     if not lines:
         sys.exit(
@@ -417,9 +460,14 @@ def marked_read_only(tool):
 
 
 def tier_of(verb):
-    """What API says an MCP tool, or one action of it, touches; None when it doesn't classify it."""
+    """What API says an MCP tool, or one action of it, touches, or for EVERY action the furthest any of
+    them reaches; None when it doesn't classify it. No tool at all reads."""
     tool, action = verb
+    if tool is None:
+        return "reads"
     detail = API.get(tool, (None, None))[1]
+    if isinstance(detail, dict) and action == EVERY:
+        return max((tier for tier, _ in detail.values()), key=("housekeeping", "reads", "acts", "takes").index)
     if isinstance(detail, dict):
         return detail.get(action, (None,))[0]
     return detail if action is None else None
@@ -505,6 +553,7 @@ def classify(tools, entries, lines, slim):
     problems += differences("the CLI command", only, CLI_ONLY, "CLI_ONLY", TOOL_WANTS, lambda name: f"{COMMAND} {name}")
     rows += [Row(group, name, None, tier, note, True) for name, (group, tier, note) in CLI_ONLY.items() if name in only]
     problems += differences("the live line", lines, LIVE_LINES, "LIVE_LINES", LINE_WANTS)
+    problems += [f"LINE_NOTES in {SCRIPT} has `{name}`, which is no live line: remove it" for name in LINE_NOTES if name not in lines]
     problems += [
         f"LIVE_LINES in {SCRIPT} says the live line `{name}` runs as `{' '.join(filter(None, verb))}`, which API "
         "doesn't classify: name a tool, and an action when it takes one, that API has"
@@ -685,12 +734,15 @@ def api_reference(cli, entries, tools):
     parts.append(
         "\n## Experimental: Otto live and the slim MCP profile\n\n"
         "Both are hidden from `--help`; the [Otto live guide](../live.md) describes them. A line of "
-        f"`{COMMAND} live` runs as one of the verbs above and touches what that verb touches.\n\n"
+        f"`{COMMAND} live` runs as one of the verbs above and touches what that verb touches; one that covers "
+        "every action of a tool is marked with the furthest any of them reaches.\n\n"
         f"| `{COMMAND} live` line | Runs as | Touches |\n| --- | --- | --- |\n"
     )
     for name in lines:
         tool, action = LIVE_LINES[name]
-        verb = f"[`{tool}`](mcp.md#{tool})" + (f" `{action}`" if action else "")
+        verb = f"[`{tool}`](mcp.md#{tool})" if tool else ""
+        verb += f", {EVERY}" if action == EVERY else f" `{action}`" if action else ""
+        verb = "; ".join(filter(None, [verb, LINE_NOTES.get(name)]))
         parts.append(f"| `{name}` | {verb} | {TIERS[tier_of((tool, action))][0]} |\n")
     parts.append(f"\n| `{COMMAND} mcp --slim` tool | Touches | Note |\n| --- | --- | --- |\n")
     for tool in slim:

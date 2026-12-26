@@ -166,23 +166,24 @@ No parameters.
 
 ## act
 
-**Act on an element.** Press, set-value, focus, select, increment, decrement, scroll-to, type (text at the cursor), paste (text through the clipboard, for apps that ignore typing; the user's clipboard is put back) or key (e.g. cmd+s, return). Through accessibility; the user's cursor stays put. Returns what changed.
+**Act on an element.** Press, set-value (a field's text, or a switch, slider, stepper or pop-up), focus, select (a row or item, or with option one of a pop-up's), increment, decrement, scroll-to, type (text at the cursor), paste (text through the clipboard, for apps that ignore typing; the user's clipboard is put back), key (e.g. cmd+s, return) or choose-file (a path for the open file dialog). Through accessibility; the user's cursor stays put. Returns what changed.
 
 | Parameter | Type | Description |
 | --- | --- | --- |
-| `action` (required) | `press` \| `set-value` \| `focus` \| `select` \| `increment` \| `decrement` \| `scroll-to` \| `type` \| `key` \| `paste` | What to do. |
+| `action` (required) | `press` \| `set-value` \| `focus` \| `select` \| `increment` \| `decrement` \| `scroll-to` \| `type` \| `key` \| `paste` \| `choose-file` | What to do. |
 | `app` (required) | string | App name, bundle ID or pid; sim:\<device> for an iOS Simulator (UDID, name or booted); android:\<device> for an Android emulator or phone (serial, name or booted). |
 | `count` | integer | Repeat count for increment/decrement. |
 | `diff` | boolean | Report what changed (default true). |
 | `exact` | boolean | text must match the whole label, value or identifier. |
 | `id` | string | Instead of a ref: exact accessibility identifier. |
 | `ocr` | boolean | pointer only: find text in the window's pixels with text recognition instead of the tree. |
+| `option` | string | select only: the option to choose in a pop-up button, menu button or combo box. |
 | `quick` | boolean | Report what changed as soon as the app's own change events pause instead of waiting the full time; a change that lands a moment later isn't reported (default false). |
 | `real` | boolean | type/key/paste only: real keystrokes to the frontmost app. |
 | `ref` | string | Ref from snapshot or find, e.g. k12. |
 | `role` | string | Instead of a ref: role such as button, textfield, switch, tab, menuitem. |
 | `text` | string | Instead of a ref: match label, value or identifier containing this. |
-| `value` | string | Value for set-value, text for type and paste, combination for key. |
+| `value` | string | Value for set-value (on or off for a switch), text for type and paste, combination for key, path for choose-file. |
 | `window` | integer or string | Window ID from `windows`, or part of the window's title; defaults to the focused window. |
 
 ## pointer

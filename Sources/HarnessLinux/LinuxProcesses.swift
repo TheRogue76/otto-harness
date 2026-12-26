@@ -49,13 +49,39 @@ public struct LinuxProcesses: ProcessIntrospection {
     }
 
     func parentPID(of pid: pid_t) -> pid_t? {
-        guard let stat = try? String(contentsOfFile: "\(procRoot)/\(pid)/stat", encoding: .utf8) else { return nil }
-        return Self.parentPID(fromStat: stat)
+        Self.contents(of: "\(procRoot)/\(pid)/stat").flatMap { Self.parentPID(fromStat: String(decoding: $0, as: UTF8.self)) }
     }
 
     func arguments(of pid: pid_t) -> [String] {
-        guard let data = FileManager.default.contents(atPath: "\(procRoot)/\(pid)/cmdline") else { return [] }
-        return Self.arguments(fromCommandLine: data)
+        Self.contents(of: "\(procRoot)/\(pid)/cmdline").map(Self.arguments(fromCommandLine:)) ?? []
+    }
+
+    /// The variables a process was started with.
+    func environment(of pid: pid_t) -> [String: String] {
+        let entries = Self.contents(of: "\(procRoot)/\(pid)/environ").map(Self.arguments(fromCommandLine:)) ?? []
+        let pairs = entries.compactMap { entry in
+            entry.firstIndex(of: "=").map { (String(entry[..<$0]), String(entry[entry.index(after: $0)...])) }
+        }
+        return Dictionary(pairs, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// The bytes of a file whose size isn't known before it's read, as `/proc`'s aren't; nil when
+    /// it can't be read.
+    static func contents(of path: String) -> [UInt8]? {
+        let file = unsafe open(path, O_RDONLY | O_CLOEXEC)
+        guard file >= 0 else { return nil }
+        defer { close(file) }
+        var contents: [UInt8] = []
+        var chunk = [UInt8](repeating: 0, count: 4096)
+        while true {
+            let count = unsafe read(file, &chunk, chunk.count)
+            if count < 0 {
+                if errno == EINTR { continue }
+                return nil
+            }
+            if count == 0 { return contents }
+            contents += chunk[0..<count]
+        }
     }
 
     /// The parent pid in a `/proc/<pid>/stat` line, whose second field (the command name, in
@@ -68,7 +94,7 @@ public struct LinuxProcesses: ProcessIntrospection {
     }
 
     /// The arguments in a `/proc/<pid>/cmdline` buffer: NUL-separated, with a trailing NUL.
-    static func arguments(fromCommandLine data: Data) -> [String] {
+    static func arguments(fromCommandLine data: [UInt8]) -> [String] {
         data.split(separator: 0, omittingEmptySubsequences: false)
             .map { String(decoding: $0, as: UTF8.self) }
             .reversed().drop { $0.isEmpty }.reversed()

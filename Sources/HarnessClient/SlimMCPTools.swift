@@ -10,6 +10,7 @@ public final class SlimMCPTools {
     private let open: () throws -> HarnessConnection
     private let note: (String) -> Void
     private var session: SlimSession?
+    private let record = LivePictureRecord()
 
     init(pictures: Bool, link: HelperLink, open: @escaping () throws -> HarnessConnection, note: @escaping (String) -> Void) {
         self.pictures = pictures
@@ -36,7 +37,7 @@ public final class SlimMCPTools {
         var tools = [
             tool(
                 "look", "List what is in an app's window, each element as: ref role \"label\" state. With no app, list the running apps and their windows.",
-                ["app": app, "window": window, "element": property("A ref: list only what is inside it.")], required: [], readOnly: true
+                ["app": app, "window": window, "element": property("Its ref or its label: list only what is inside it.")], required: [], readOnly: true
             ),
             tool("do", grammar(pictures: pictures), ["app": app, "window": window, "lines": property("The commands, one per line.")], required: ["app", "lines"]),
         ]
@@ -49,16 +50,12 @@ public final class SlimMCPTools {
         return tools
     }
 
-    /// `do`'s description: what it does, then `launch` and the lines of `otto live` but `look` and
-    /// `see`, which are tools here, and what the marks of the replies mean.
+    /// `do`'s description: what it does, the lines there are, and what the marks of the replies
+    /// mean.
     static func grammar(pictures: Bool) -> String {
         let intro = "Run commands in an app's window, one per line. Each line gets one line back."
-        let lines = LiveLines.commandLines(pictures: pictures, leaving: ["look", "see"])
-        return ([intro, launchHelp] + lines + [LiveLines.elementSentence, LiveLines.replySentence]).joined(separator: "\n")
+        return ([intro] + LiveLines.commandLines(pictures: pictures) + [LiveLines.elementSentence, LiveLines.replySentence]).joined(separator: "\n")
     }
-
-    /// The line of `do`'s description for `launch`.
-    static let launchHelp = LiveLines.CommandHelp(form: "launch", meaning: "start the app, when it isn't running").line
 
     /// What a failure for an app that isn't running says after the helper's message.
     static let launchAdvice = " Start it with do and the line launch."
@@ -75,11 +72,10 @@ public final class SlimMCPTools {
             || (error.code == RPCErrorCode.notFound && error.message.hasPrefix("No app matching “") && error.message.contains("” has an accessibility tree."))
     }
 
-    /// Whether `line` is the `launch` line, with or without a colon before it.
-    static func isLaunch(_ line: String) -> Bool {
-        var text = Substring(line).drop { $0.isWhitespace }
-        if text.first == ":" { text = text.dropFirst().drop { $0.isWhitespace } }
-        return text.trimmingCharacters(in: .whitespaces).lowercased() == "launch"
+    /// What `line` launches; nil when it isn't a `launch` line.
+    static func launch(_ line: String) -> LaunchLine? {
+        guard case .command(.launch(let launch)) = LiveLines.parse(line) else { return nil }
+        return launch
     }
 
     /// An answer's `pieces` with every `~` line before its first reply saying it landed after the
@@ -140,7 +136,7 @@ public final class SlimMCPTools {
                 }
                 return (pieces, failed)
             }
-            return try run(["look " + element], app: app, window: window)
+            return try run(["look " + Self.elementWord(element)], app: app, window: window)
         case "do":
             let app = try arguments.requiredString("app")
             let lines = try arguments.requiredString("lines").split(whereSeparator: \.isNewline).map(String.init)
@@ -155,16 +151,17 @@ public final class SlimMCPTools {
         }
     }
 
-    /// An element as a line names it: a ref, or a label already in double quotes, as it is; any
-    /// other text as a label in double quotes.
+    /// An element as a line names it: one written in a form a listing prints as it is; any other
+    /// text as a label in double quotes.
     static func elementWord(_ element: String) -> String {
-        if LiveLines.isRef(element) || element.hasPrefix("\"") { return element }
+        if element.hasPrefix("\"") { return element }
+        if let (_, after) = LiveLines.elementPrefix(Substring(element)), after.allSatisfy(\.isWhitespace) { return element }
         return "\"" + element.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
     }
 
     /// Runs `lines` on the session for `app` and `window`, ending any other session and starting
-    /// this one first, after the lines that landed since the last answer; `launch` first starts the
-    /// app when it isn't running, and anywhere else says it is.
+    /// this one first, after the lines that landed since the last answer. A `launch` line runs
+    /// outside the session, which can't start in a window of an app that isn't running.
     private func run(_ lines: [String], app: String, window: String?) throws -> (pieces: [SlimPiece], failed: Bool) {
         let (pieces, failed) = try runUnmarked(lines, app: app, window: window)
         return (Self.markingLater(pieces), failed)
@@ -182,28 +179,39 @@ public final class SlimMCPTools {
         }
         var index = 0
         while index < lines.count {
-            if Self.isLaunch(lines[index]) {
-                if index > 0 {
-                    pieces.append(.line(LiveLines.line(.reply, "already running")))
-                } else {
-                    do {
-                        pieces.append(.line(LiveLines.line(.reply, try launch(app))))
-                    } catch {
-                        let message = (error as? RPCError).map(LiveLines.failure) ?? LiveLines.failure(message: String(describing: error))
-                        pieces.append(.line(LiveLines.line(.failure, message)))
-                        return (pieces + Self.notRun(lines.count - 1), true)
-                    }
-                }
+            if let launch = Self.launch(lines[index]) {
                 index += 1
+                if window != nil, let current = session {
+                    session = nil
+                    pieces += current.finish()
+                }
+                do {
+                    pieces.append(.line(LiveLines.line(.reply, try start(launch, app: app, window: window))))
+                } catch {
+                    let message = LiveLines.failure(message: (error as? RPCError)?.message ?? (error as? LineProblem)?.message ?? String(describing: error))
+                    pieces.append(.line(LiveLines.line(.failure, message)))
+                    return (pieces + Self.notRun(lines.count - index), true)
+                }
                 continue
             }
-            let end = lines[index...].firstIndex(where: Self.isLaunch) ?? lines.count
+            let end = lines[index...].firstIndex { Self.launch($0) != nil } ?? lines.count
             let (written, failed) = try perform(Array(lines[index..<end]), app: app, window: window)
             pieces += written
             if failed { return (pieces + Self.notRun(lines.count - end), true) }
             index = end
         }
         return (pieces, false)
+    }
+
+    /// Runs a `launch` line on the connection the tools share, once: when the connection closes
+    /// after the request that launches was sent, it may have been carried out.
+    private func start(_ launch: LaunchLine, app: String, window: String?) throws -> String {
+        var sent = false
+        do {
+            return try link.with(isRepeatable: { !sent }) { try launch.run(app: app, window: window, on: $0) { sent = true } }
+        } catch where sent && HelperLink.isClosed(error) {
+            throw LineProblem("Lost the connection to the helper while launching, so it may or may not have launched; look before writing it again.")
+        }
     }
 
     /// Runs `lines` on the session for `app` and `window`, starting one when there is none. When
@@ -215,7 +223,7 @@ public final class SlimMCPTools {
         var remaining = lines
         var retried = false
         while true {
-            let current = try session ?? SlimSession(app: app, window: window, open: open, note: note)
+            let current = try session ?? SlimSession(app: app, window: window, pictures: pictures, record: record, open: open, note: note)
             session = current
             let (performed, written) = current.perform(remaining)
             guard let lost = performed.lost else { return (pieces + written, performed.failed) }
@@ -239,23 +247,6 @@ public final class SlimMCPTools {
     /// `count` lines saying a line wasn't run.
     static func notRun(_ count: Int) -> [SlimPiece] {
         Array(repeating: .line(LiveLines.line(.failure, LiveLines.notRun)), count: max(count, 0))
-    }
-
-    /// Starts `app` unless it is running with a window, as the full profile's `launch` tool does,
-    /// asking a running app with none to open one, and says which it did: `launched` with its
-    /// window's title when it has one, `already running`, `already running; opened window` with
-    /// the title of the window it opened, or `already running, with no window` when it opened none.
-    private func launch(_ app: String) throws -> String {
-        try link.with { connection in
-            do {
-                if try !connection.call(WindowsMethod.self, .init(app: app)).windows.isEmpty { return "already running" }
-            } catch let error as RPCError where Self.isNotRunning(error) {}
-            let result = try connection.call(LaunchMethod.self, .init(app: app, openWindow: true))
-            let window = result.windows.first.map { "window \"\($0.title)\"" }
-            guard result.alreadyRunning else { return (["launched"] + [window].compactMap(\.self)).joined(separator: "; ") }
-            guard let window else { return "already running, with no window; a menu command may open one, like menu File > New" }
-            return "already running; opened \(window)"
-        }
     }
 
     /// The running apps and their windows, one app a line: its name, then its windows' titles;
@@ -307,7 +298,7 @@ public final class SlimMCPTools {
     }
 
     /// An answer's content: each run of lines as one text block, and each picture as an image
-    /// block followed by the text that starts with its reply line.
+    /// block after the text that ends with its reply line.
     static func content(_ pieces: [SlimPiece]) -> [JSONValue] {
         var content: [JSONValue] = []
         var text: [String] = []
@@ -316,9 +307,9 @@ public final class SlimMCPTools {
             case .line(let line):
                 text.append(line)
             case .picture(let result, let line):
-                if !text.isEmpty { content.append(MCPTools.text(text.joined(separator: "\n"))) }
+                content.append(MCPTools.text((text + [line]).joined(separator: "\n")))
                 content.append(.object(["type": .string("image"), "data": .string(result.pngBase64), "mimeType": .string("image/png")]))
-                text = [line]
+                text = []
             }
         }
         if !text.isEmpty { content.append(MCPTools.text(text.joined(separator: "\n"))) }
@@ -353,7 +344,8 @@ final class SlimSession {
 
     /// Opens a connection with `open`, says hello, finds the window and asks for live mode as
     /// `otto live` does, giving `note` the lines that say where the user answers.
-    init(app: String, window: String?, open: () throws -> HarnessConnection, note: (String) -> Void) throws {
+    /// `record` holds how pictures lie on their windows, and outlives the session.
+    init(app: String, window: String?, pictures: Bool, record: LivePictureRecord, open: () throws -> HarnessConnection, note: (String) -> Void) throws {
         self.app = app
         self.window = window
         let connection = try open()
@@ -363,7 +355,7 @@ final class SlimSession {
         let written = self.written
         session = LiveSession(
             connection: connection, target: Target(app: app, window: windowID),
-            pictures: .handed { result, line in written.pieces.append(.picture(result, line)) },
+            pictures: .handed { result, line in written.pieces.append(.picture(result, line)) }, offersPictures: pictures, record: record,
             adding: { SlimMCPTools.isNotRunning($0) ? SlimMCPTools.launchAdvice : nil }
         ) { line in
             written.pieces.append(.line(line))

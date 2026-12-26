@@ -61,8 +61,8 @@ extension; log out and back in once so GNOME loads it.
 
 On desktop apps: `apps`, `windows` and `window`, `launch` and `quit`, `snapshot`, `find`,
 `read`, `collect`, `wait`, menus and status icons in the tray (`menu`, `menu-select`
-with `--extras`), element actions (`press`, `set-value`, `focus`, `select`, `increment`
-and the rest), `type`, `paste` and `key`, the pointer (`click`, `hover`, `drag`, `scroll`),
+with `--extras`), element actions (`press`, `set-value`, `focus`, `select`, `choose-file`,
+`increment` and the rest), `type`, `paste` and `key`, the pointer (`click`, `hover`, `drag`, `scroll`),
 `screenshot`, text recognition, `record`, the clipboard, `steps` and flows. Android
 emulators and phones work as on the Mac (see [Android](android.md)).
 
@@ -77,8 +77,11 @@ Some things differ from the Mac:
 - **Some apps build their accessibility tree only when asked**, Chromium and Electron
   among them. `launch` starts them with it switched on; for one that's already running,
   `doctor` and the error say what to do.
-- **GTK 4 lists** don't scroll to an item when asked, so `scroll-to` fails in them and
-  `collect` stops at what shows; use `scroll` instead. Chromium's lists work.
+- **Some controls can't be worked in the background.** GTK 4's check and radio buttons and
+  Qt's pop-up menus don't let accessibility press them; use `click`.
+- **File dialogs of GNOME and GTK 4** can be given only files in the folder they show or one
+  above it; the error says how to type a path. GTK 3's and KDE's take any file.
+- **Lists in GTK 3 apps** may be read only in part once their window is scrolled far down.
 - **Dragging into another window** isn't supported yet.
 - **The stop shortcut** is bound through the desktop on GNOME and KDE. On Sway, bind
   `otto stop` yourself: `bindsym Ctrl+Alt+Mod4+period exec otto stop`.

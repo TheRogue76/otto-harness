@@ -48,13 +48,15 @@ further).
 One loop for every kind of target, with the reading and scrolling plugged
 in, so the loop itself is unit-tested against a fake list:
 
+0. Go to the top of the list, unless continuing ([below](#where-it-starts)).
 1. Read the list (`--within`, or the window) and find the items with the
    same search `find` uses, in tree order, which is reading order. A first
    read with no items is tried again for 2 s (6 s on simulators and Android)
    before failing: an Android dump taken while a list is still settling
    after a scroll once left the whole list out.
 2. Take each item not seen before. Its identity is its `--key` link's URL
-   when it has one, else its whole text; an item with neither text nor
+   when it has one, else its text and its place among the items read
+   before ([below](#items-with-the-same-text)); an item with neither text nor
    links (a placeholder still loading) is skipped until it has some.
 3. Stop at `max` or `until` as soon as they're reached.
 4. Scroll from the last item, wait for the list to redraw, and read again.
@@ -75,8 +77,66 @@ the user:
 - **Android:** a swipe up most of the main scrollable element's height
   through adb, as `find` does.
 
+A lazy SwiftUI list (`LazyVStack`) is scrolled by its bar, measured against
+the scroll area's `AXContentSize`: the list's own frame ends at the last row
+it has made, which skipped rows.
+
 Pages that load more over the network take a moment: a scroll that brings
 nothing new counts as idle, and three idle scrolls in a row end the run.
+
+# Where it starts
+
+From 3.0 every list is read from its top, as tables were before, and
+`--continue` carries on where the last call ended. The top is that of the
+items, not of what scrolls them: a list can sit far down a form or a page. So
+a scroll up is repeated only while it brings items into view above the first
+one, for at most half of the time a call has. When one goes past all the items
+to what is above them, the way back is a page at a time, as the collection
+itself scrolls, until they show again; the first to appear is the first of the
+list. A screen without items is read again for up to 2 s before it counts as
+past them, since one can be blank while it still moves.
+
+- **Mac:** the scroll bar is set to 0, and the bar says when it is there. In a
+  web page the first item is brought into view, and when that moves nothing a
+  background wheel scroll goes up twenty times the list's height. The list
+  taken to its top is the one the last item is in, since that is the one
+  scrolled on from there. When items of another list that isn't at its top are
+  among them, `started` is `stood`.
+- **Simulator:** pages up while the list has a page above.
+- **Android:** swipes down. At the top of a list that refreshes when pulled,
+  that swipe refreshes it.
+
+The result has `started`: `top`, `continued` or `stood`. When nothing can
+scroll the list up it is `stood`, and a `notFromTop` notice gives the first
+item read. A helper that doesn't go to the top yet leaves `started` out.
+
+# Items with the same text
+
+Two rows that say "Milk" are two items, and a row that is still in view after
+a scroll is one. Each read is laid over the one before it: the longest end of
+the last read that the new one starts with is what stayed in view, and what
+comes after is new. When no end fits, because something was inserted or
+changed, the most items both have in the same order stand in for it. An
+element read both times is only ever itself, so a run of identical rows is
+counted by its elements even when the list reuses the ones that left at the
+top.
+
+A list that sorts itself between two reads gives nothing twice: when items
+whose text occurs once come in another order with the same elements, every item
+is looked up by its element and text first, wherever it was. A list that
+reuses elements looks the same at first sight, and is told apart by the other
+texts that show in the reused ones.
+
+Elements count on the Mac (native and web). On simulators and Android what
+stands for an element is a place on the screen, so only text and order do: a
+run of identical items longer than what stays in view after a scroll is
+counted short there. A matching text far from the end of the last read isn't
+taken for the same item when more of what followed it is gone than matched,
+so a repeated "Advertisement" is counted each time.
+
+A row's position (`AXIndex`) tells it apart only in a Mac table. A web page's
+is its place among the rows the page has made, which starts again in a list
+that drops rows, and in a second table on the page.
 
 # Tables
 
@@ -111,6 +171,37 @@ read and, in SwiftUI, come back missing cells
 
 `flows/fixture/tables.yaml` collects each kind of table.
 
+# On Linux
+
+| Toolkit | Scrolled by | What the tree holds |
+|---|---|---|
+| GTK 4 list, grid and column views | the scroll bar's value | only rows near the view |
+| GTK 4 `ListBox`, GTK 3 `TreeView` | the scroll bar's value | every row |
+| GTK 3 `ListBox` | the scroll bar's value | every row, without a place for those out of view |
+| Qt lists and tables | nothing | every row |
+| Chrome, Firefox | AT-SPI's `ScrollTo` | what the page has made |
+
+- **GTK 4's cache goes stale as a list scrolls**: it keeps the rows that
+  left and misses the new ones, and keeps a closed menu's items too. An
+  element whose children's indexes repeat, run past its count or are too few
+  is walked again and replaces what the cache had.
+- **A GTK 4 window that isn't showing** swaps rows without placing them, so
+  the bar is put back and the reply is `listStuck`.
+- **Going to the top** sets a GTK bar to its lowest. In a page the element
+  right before the first item is brought up, and the first item itself when
+  that moves nothing.
+- **Elements keep their own paths** in GTK 4, Chrome and Firefox, except in
+  GTK 4's grid, which gives a row's path to one far away, never one in the
+  same place. So elements count for telling items apart; row numbers don't.
+- **`read`** takes in what a page has scrolled away; `visible` keeps to what
+  is on screen, and `page` reads the page alone.
+
+Not covered: a virtualised web list that hasn't made its items yet, because
+it is far below the view, gives "Nothing in the list matches"; a page that
+reuses a fixed set of row elements for items with the same texts is counted
+short; and GTK 3 stops marking what is in view once a window is scrolled
+past its own height, so lists there fail or end early.
+
 # Limits and rules
 
 - **It scrolls the app**, so the policy treats it as acting (a read-only app
@@ -121,6 +212,11 @@ read and, in SwiftUI, come back missing cells
   selector for an hour, for `--continue`.
 - **Items scrolled away** keep their text and links in the result but their
   refs end once the list drops them.
+- **Up to macOS 15 a scroll area doesn't say how high its content is**
+  (`AXContentSize` came later), and SwiftUI makes about two views' worth of
+  a lazy list ahead. A long list and a short whole one look the same
+  there, so a read of a scrolling list of up to two views says that it
+  may have more.
 - **Chromium pauses minimised and hidden pages**, so a list in one doesn't
   load further; `collect` then ends with `end`. Background wheel scrolls
   also need the window on the current Space

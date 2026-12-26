@@ -10,8 +10,10 @@ package enum ActionEffect {
     }
 
     /// Sets the result's effect and suggestion from what it saw; `checked` is false when the
-    /// result wasn't diffed. A keyboard focus that moved counts as a change. `outcome`, what a set
-    /// left in the element, decides by itself when it was read. A notice that the element went back
+    /// result wasn't diffed. A keyboard focus that moved counts as a change. `outcome`, the
+    /// action's own result read back, decides by itself when it was read: the value a set left,
+    /// or `took` for a focus, a selection or a scroll that is as asked, whether or not it was
+    /// before. A notice that the element went back
     /// to what it held means no change, unless something else in the window changed, which leaves
     /// it unverifiable.
     package static func judge(_ result: inout ActionResult, step: Step, checked: Bool, outcome: SetValue.Outcome? = nil) {
@@ -21,7 +23,7 @@ package enum ActionEffect {
             result.effect = elsewhere ? "unverifiable" : "noChange"
             result.suggestion = elsewhere
                 ? "The element is as it was, but the window changed; check whether the value was taken another way, as a tag for example."
-                : "The app put its own value back. `focus` it and `type`, or choose the value the way a user would."
+                : "The app put its own value back. \(SetValue.advice(for: result.element?.role ?? ""))"
             return
         }
         switch outcome {
@@ -41,6 +43,43 @@ package enum ActionEffect {
         let assessed = assess(step: step, via: result.via, changed: changed, notices: result.notices.map(\.kind), checked: checked)
         result.effect = assessed.effect
         result.suggestion = assessed.suggestion
+    }
+
+    /// The kind of the notice that a field is still being edited.
+    package static let editingKind = "editing"
+
+    /// Puts the notice that a field called for in `result` is still being edited among its
+    /// notices, or takes it out: it goes there when the field holds the value it was given and
+    /// nothing outside it changed, since an app that keeps a value only when editing ends shows
+    /// no other sign of it. `text` is what the field holds.
+    package static func noteEditing(_ result: inout ActionResult, outcome: SetValue.Outcome?, text: String?) {
+        result.notices.removeAll { $0.kind == editingKind }
+        guard let field = result.element, result.moreChanges == 0 else { return }
+        switch outcome {
+        case .refused?, .unread?, nil: return
+        case .took?, .reformatted?, .changed?: break
+        }
+        let sawElsewhere = result.changes.contains { !isOnlyFocus($0) && !isPart($0, of: field, holding: text) }
+            || result.notices.contains { ["windowOpened", "windowClosed", "changedOutOfView"].contains($0.kind) }
+        guard !sawElsewhere else { return }
+        result.notices.append(Notice(
+            kind: editingKind,
+            message: "The field holds the value, but nothing else in the window took it: the app may save it only when editing ends. If it should show elsewhere, send `key tab` or `key return`."
+        ))
+    }
+
+    /// Whether a change is in `field` itself: the field, or a text inside its frame that is what
+    /// it holds.
+    private static func isPart(_ change: UIChange, of field: UINode, holding text: String?) -> Bool {
+        if change.node.ref == field.ref { return true }
+        guard change.node.role == "AXStaticText", let outer = field.frame, let inner = change.node.frame ?? change.before?.frame else { return false }
+        let isInside = inner.midX >= outer.x && inner.midX <= outer.x + outer.width && inner.midY >= outer.y && inner.midY <= outer.y + outer.height
+        return isInside && (change.kind == "removed" || text == nil || change.node.value.map { text?.contains($0) == true } == true)
+    }
+
+    /// What `window close` did: the window closed, or was only asked to while it is still open.
+    package static func closed(_ name: String, stillOpen: Bool) -> String {
+        stillOpen ? "asked \(name) to close" : "closed \(name)"
     }
 
     /// Whether all that changed in an element is that it gained or lost the keyboard focus.
@@ -77,6 +116,8 @@ package enum ActionEffect {
             return ("noChange", "The field may already hold that value, or save only when editing ends: send `key tab` or `key return`.")
         case .element(.type), .element(.paste):
             return ("noChange", "If the text didn't appear, give the field focus first (`focus`) or type with real=true.")
+        case .element(.chooseFile):
+            return ("unverifiable", "Take a look at the window to see what it made of the file.")
         case .element(.focus):
             return ("noChange", "It may already have had focus.")
         case .element(.select):

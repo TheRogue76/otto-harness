@@ -105,6 +105,25 @@ enum SkyLight {
         }
     }
 
+    /// Tells the app that `window` was clicked in its title bar, off its frame, as window managers
+    /// make a window key.
+    static func makeKey(pid: pid_t, window: UInt32) -> Bool {
+        guard let postRecord = symbol("SLPSPostEventRecordTo", as: PostEventRecordTo.self), let target = psn(forWindow: window, pid: pid) else { return false }
+        var record = [UInt8](repeating: 0, count: 0xF8)
+        record[0x04] = 0xF8
+        record[0x3A] = 0x10
+        withUnsafeBytes(of: window.littleEndian) { bytes in
+            for (index, byte) in bytes.enumerated() { record[0x3C + index] = byte }
+        }
+        for index in 0x20..<0x30 { record[index] = 0xFF }
+        return [UInt8(1), 2].allSatisfy { phase in
+            record[0x08] = phase
+            return target.withUnsafeBytes { psnBytes in
+                record.withUnsafeBufferPointer { postRecord(psnBytes.baseAddress!, $0.baseAddress!) == 0 }
+            }
+        }
+    }
+
     private static func pid(fromPSN psn: [UInt8]) -> pid_t? {
         guard let toPID = symbol("GetProcessPID", as: GetProcessPID.self), psn != [UInt8](repeating: 0, count: 8) else { return nil }
         var pid: pid_t = 0
@@ -236,16 +255,19 @@ enum BackgroundClick {
 }
 
 extension BackgroundClick {
-    /// The wheel events of a scroll by `dx`, `dy` pixels: about 40 pixels each, like the real wheel.
-    static func wheelSteps(dx: Double, dy: Double) -> [(dx: Int32, dy: Int32)] {
-        let count = max(1, Int(max(abs(dx), abs(dy)) / 40))
-        return Array(repeating: (Int32(dx / Double(count)), Int32(dy / Double(count))), count: count)
+    /// The wheel events of a scroll by `dx`, `dy` pixels: about 40 pixels each, like the real
+    /// wheel, or more when that would take over 500 of them; with `count`, that many.
+    static func wheelSteps(dx: Double, dy: Double, count: Int? = nil) -> [(dx: Int32, dy: Int32)] {
+        let count = count ?? min(max(1, Int(bounded: max(abs(dx), abs(dy)) / 40)), 500)
+        return Array(repeating: (Int32(bounded: dx / Double(count)), Int32(bounded: dy / Double(count))), count: count)
     }
 
     /// Scrolls by `dx`, `dy` pixels at `point` (screen coordinates) in a background window;
-    /// positive `dy` scrolls the content up.
+    /// positive `dy` scrolls the content up. With `events` it takes that many wheel events,
+    /// however far each goes.
     static func scroll(
-        pid: pid_t, window: UInt32, at point: CGPoint, windowOrigin: CGPoint, dx: Double, dy: Double, posting: ScrollPosting = .route
+        pid: pid_t, window: UInt32, at point: CGPoint, windowOrigin: CGPoint, dx: Double, dy: Double, events: Int? = nil,
+        posting: ScrollPosting = .route
     ) async -> Bool {
         let source = CGEventSource(stateID: .hidSystemState)
         let local = CGPoint(x: point.x - windowOrigin.x, y: point.y - windowOrigin.y)
@@ -265,7 +287,7 @@ extension BackgroundClick {
         stamp(move)
         guard deliver(move) else { return false }
         try? await Task.sleep(for: .milliseconds(15))
-        for step in wheelSteps(dx: dx, dy: dy) {
+        for step in wheelSteps(dx: dx, dy: dy, count: events) {
             guard let wheel = CGEvent(scrollWheelEvent2Source: source, units: .pixel, wheelCount: 2, wheel1: step.dy, wheel2: step.dx, wheel3: 0) else {
                 return false
             }

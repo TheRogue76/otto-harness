@@ -56,8 +56,8 @@ public actor RecordingService {
         let filter = SCContentFilter(display: display, including: [scApp], exceptingWindows: [])
         let configuration = SCStreamConfiguration()
         let scale = min(1, 1440 / max(CGFloat(display.width), 1))
-        configuration.width = max(2, Int(CGFloat(display.width) * scale) / 2 * 2)
-        configuration.height = max(2, Int(CGFloat(display.height) * scale) / 2 * 2)
+        configuration.width = max(2, Int(bounded: CGFloat(display.width) * scale) / 2 * 2)
+        configuration.height = max(2, Int(bounded: CGFloat(display.height) * scale) / 2 * 2)
         configuration.minimumFrameInterval = CMTime(value: 1, timescale: 15)
         configuration.showsCursor = true
 

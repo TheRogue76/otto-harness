@@ -48,6 +48,55 @@ struct ATSPITreeTests {
         #expect(ATSPIRoles.actions(["increment", "custom"]) == ["AXIncrement", "custom"])
     }
 
+    @Test(arguments: [
+        ("open", "AXPress"), ("check", "AXPress"), ("Uncheck", "AXPress"), ("select", "AXPress"), ("jump", "AXPress"), ("cycle", "AXPress"),
+        ("showContextMenu", "AXShowMenu"), ("Increase", "AXIncrement"), ("decrement", "AXDecrement"), ("sort", "sort"),
+    ])
+    func readsTheActionNamesOfBrowsersAndQt(name: String, action: String) {
+        #expect(ATSPIRoles.action(name) == action)
+    }
+
+    @Test func leavesOutActionsThatOnlyPassAClickOn() {
+        #expect(ATSPIRoles.actions(["doDefault", "showContextMenu"]) == ["AXShowMenu"])
+        #expect(ATSPIRoles.actions(["clickAncestor", "SetFocus", ";;"]).isEmpty)
+        #expect(!ATSPIRoles.isNamed("") && !ATSPIRoles.isNamed(";;") && ATSPIRoles.isNamed("Click"))
+    }
+
+    @Test func aPressIsTheActionThatMeansOne() {
+        #expect(ATSPIRoles.actionIndex("AXPress", in: ["showContextMenu", "press"]) == 1)
+        #expect(ATSPIRoles.actionIndex("AXPress", in: ["doDefault", "showContextMenu", "decrement", "increment"]) == 0)
+        #expect(ATSPIRoles.actionIndex("AXIncrement", in: ["doDefault", "showContextMenu", "decrement", "increment"]) == 3)
+        #expect(ATSPIRoles.actionIndex("AXPress", in: ["ShowMenu", "SetFocus"]) == nil)
+        #expect(ATSPIRoles.actionIndex("AXPress", in: ["listitem.scroll-to", ""]) == nil)
+        #expect(ATSPIRoles.actionIndex("AXIncrement", in: ["press"]) == nil)
+    }
+
+    @Test func aPopUpShowsTheOptionSelectedInItsClosedList() throws {
+        func page(_ selected: Set<String>) -> [ATSPIItem] {
+            [item("/p", parent: "/w", index: 0, role: 11, name: "Size", childCount: 1), item("/m", parent: "/p", index: 0, role: 33, childCount: 2, states: states())]
+                + ["Small", "Large"].enumerated().map { index, name in
+                    item("/\(name)", parent: "/m", index: index, role: 35, name: name, states: selected.contains(name) ? states(.selected, .showing) : states())
+                }
+        }
+        func value(_ items: [ATSPIItem]) throws -> String? {
+            let chosen = ATSPITree.select(items, from: "/p", limit: 10)
+            return try #require(ATSPITree.assemble(items, chosen: chosen, bus: ":1.5", from: "/p", extras: [:])).value
+        }
+        #expect(try value(page(["Large"])) == "Large")
+        #expect(try value(page([])) == nil)
+        #expect(try value(page(["Small", "Large"])) == nil)
+        #expect(ATSPITree.ownText(" \u{fffc}\u{fffc} ") == nil && ATSPITree.ownText("France") == "France")
+    }
+
+    @Test func dropsWhatAnElementNoLongerLists() {
+        let items = [
+            item("/root", parent: "", index: -1, role: 75, childCount: 0), item("/w", parent: "/root", index: 0, role: 23, childCount: 1),
+            item("/drop", parent: "/w", index: 0, role: 11, childCount: 1), item("/toggle", parent: "/drop", index: 0, role: 62),
+            item("/popover", parent: "/drop", index: 1, role: 98), item("/list", parent: "/popover", index: 0, role: 31),
+        ]
+        #expect(ATSPI.incomplete(items).map(\.path).filter { $0 != "/root" } == ["/drop", "/popover"])
+    }
+
     @Test func readsTodaysCacheEntries() throws {
         let entry = DBusValue.structure([
             .structure([.string(":1.5"), .objectPath("/a/2")]), .structure([.string(":1.5"), .objectPath("/org/a11y/atspi/accessible/root")]),

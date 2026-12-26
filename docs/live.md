@@ -68,11 +68,14 @@ run `otto launch <app>`.
 ```
 $ otto live --describe
 You operate one app window by writing commands, one per line, and nothing else. Each line gets one line back.
-look              list what is in the window, each element as: ref role "label" state
-look <ref>        list only what is inside one element
-press <el>        press a button, link, tab or other control
+look              list the window, each element as: ref role "label" state
+look <el>         list only what is inside one element
+find <text>       elements whose label or value holds the text, in view or not
 …
 ```
+
+The line `help <command>` gives a command's options with an example, so the list can stay
+short.
 
 Add one sentence of your own saying how the model should finish, since that is between
 your loop and the model: the example uses `done <answer>`.
@@ -125,7 +128,8 @@ A model that can take images can look at the window:
   one element. Attach the file to the model's next message. With `--inline-pictures` the
   reply carries the picture as a data URL in place of the file's name, which is what the
   example uses (`--pictures`).
-- A point in a later line, `click 220,300`, is taken as it is in the last picture. The model
+- A point in a later line, `click 220,300`, is taken as it is in the last picture of the
+  window; before any picture it is refused. The model
   writes the pixel it sees; Otto works out where that is in the window.
 - Pictures are small on purpose, at most 768 pixels on their longest side, because a
   picture's size is what a model's reading time goes by. For small targets raise it:
@@ -153,10 +157,10 @@ servers through your shell, and won't find `otto` by its name alone.
 | Tool | What it does |
 |---|---|
 | `look` | Lists what is in an app's window. With no app, lists the running apps and how many windows each has. |
-| `do` | Runs lines like the ones above in an app's window, any number in one call, and answers with each line's reply. One extra line, `launch`, starts the app when it isn't running. |
+| `do` | Runs lines like the ones above in an app's window, any number in one call, and answers with each line's reply. |
 | `see` | A picture of the window or of one element, as an image. `--no-pictures` leaves this tool out, for a model that can't take images. |
 
-Its tool definitions come to about a thousand tokens where the full server's come to ten
+Its tool definitions come to between one and two thousand tokens where the full server's come to ten
 thousand. A change that lands after a call has answered opens the next call's answer as
 `~ after your last call: …`. A model behind `do` tends to write several lines in one
 call, which makes this as fast as a loop of your own.
@@ -182,9 +186,9 @@ all apply as they do to any agent (see [Staying in control](security-model.md)).
   app that repaints late can still be caught before it has; `see` again, or `wait` first.
 - **A label names the element that holds those words**, which for `read` and `see` may be
   a caption and not the control beside it. Use the ref from `look` when it matters.
-- **A field on a Mac may keep its text only when editing ends.** `set` then answers
-  with `…; not kept until editing ends: key tab or key return`, and the model has to send
-  that key.
+- **A field on a Mac may keep its text only when editing ends.** When nothing else in the
+  window took the text, `set` says `nothing else in the window took it: if it should show
+  elsewhere, key tab or key return ends the editing`.
 - **The first `look` at a Chromium or Electron app** takes four or five seconds, while the
   app turns its accessibility on. Later ones don't.
 - **The real mouse** is used only when a click can't be made in the background, as with

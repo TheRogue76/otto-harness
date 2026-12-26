@@ -76,6 +76,14 @@ struct MarkupTests {
         }
     }
 
+    @Test func aLabelFarOutsideTheImageIsNoTrouble() {
+        var image = Bitmap(width: 20, height: 20)
+        let before = image
+        Markup.draw(labels: [Markup.Label(x: 1e300, y: -1e300, width: 1e300, height: .infinity, ref: "a1")], on: &image, scale: 2, origin: (0, 0))
+        Markup.draw(labels: [Markup.Label(x: .nan, y: 1e19, width: 5, height: 5, ref: "a1")], on: &image, scale: 1, origin: (0, 0))
+        #expect(image == before)
+    }
+
     @Test func labelsOutlineTheElementAndTagItsRef() {
         var image = Bitmap(width: 200, height: 200, color: .white)
         Markup.draw(labels: [Markup.Label(x: 50, y: 60, width: 80, height: 40, ref: "a12")], on: &image, scale: 1, origin: (0, 0))

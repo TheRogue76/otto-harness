@@ -17,10 +17,10 @@ config:
     wrappingWidth: 200
 ---
 flowchart LR
-    cli["CLI<br/>44 commands"]:::way
+    cli["CLI<br/>45 commands"]:::way
     mcp["MCP server<br/>24 tools"]:::way
     slim["Slim MCP profile<br/>3 tools: look, do, see<br/>(experimental)"]:::way
-    live["otto live<br/>13 commands, one per line<br/>(experimental)"]:::way
+    live["otto live<br/>36 commands, one per line<br/>(experimental)"]:::way
     flows["Flows<br/>YAML files of steps"]:::way
     helper["Otto helper<br/>pairing, policy,<br/>window claims,<br/>Stop, journal"]:::core
     mac["Mac apps"]:::target
@@ -79,7 +79,7 @@ flowchart TB
     end
     subgraph g2["Act on an element"]
         direction TB
-        n7["act: press, set-value,<br/>type, focus, select,<br/>increment, decrement,<br/>scroll-to"]:::acts
+        n7["act: 9 actions"]:::acts
         n8["act: key, paste<br/>menu_select"]:::takes
     end
     subgraph g3["Use the pointer"]
@@ -109,9 +109,9 @@ flowchart TB
     end
     subgraph experimental["Experimental: otto live and the slim MCP profile"]
         direction TB
-        n19["otto live: look, see,<br/>read, wait<br/>slim MCP: look, see"]:::reads
-        n20["otto live: press, select,<br/>set, type, click, scroll<br/>slim MCP: do"]:::acts
-        n21["otto live: key, drag,<br/>menu"]:::takes
+        n19["otto live: look, find,<br/>see, read, wait, expect,<br/>menus, windows, tabs,<br/>clipboard, help<br/>slim MCP: look, see"]:::reads
+        n20["otto live: press, select,<br/>set, focus, type,<br/>choose-file, scroll-to,<br/>click, scroll, tab,<br/>close-tab, launch, quit,<br/>device, build, record<br/>slim MCP: do"]:::acts
+        n21["otto live: key, paste,<br/>hover, long-press, swipe,<br/>drag, menu, window,<br/>reload"]:::takes
     end
     tiers ~~~ g0 ~~~ g2 ~~~ g4 ~~~ g6 ~~~ experimental
     tiers ~~~ g1 ~~~ g3 ~~~ g5 ~~~ g7 ~~~ experimental
@@ -141,12 +141,13 @@ The names are the MCP server's tools and their actions. The CLI has the same ver
 |  | [`wait`](mcp.md#wait) |  | Reads | Nothing. |
 |  | [`clipboard`](mcp.md#clipboard) |  | Reads | Nothing; the first read may make the system ask you to allow it. |
 | **Act on an element** | [`act`](mcp.md#act) | `press` | Acts | The element's press action, through accessibility. |
-|  | [`act`](mcp.md#act) | `set-value` | Acts | The element's value, through accessibility. |
+|  | [`act`](mcp.md#act) | `set-value` | Acts | The element's value, through accessibility; a switch is pressed, a slider that takes no value stepped, and a pop-up's menu opened and closed again. |
 |  | [`act`](mcp.md#act) | `type` | Acts | Text at the cursor of a field, through accessibility; where a field doesn't take that, background keys to the app's focused window. |
 |  | [`act`](mcp.md#act) | `focus` | Acts | The keyboard focus inside the app. |
-|  | [`act`](mcp.md#act) | `select` | Acts | The selection: a row, a tab or an item. |
+|  | [`act`](mcp.md#act) | `select` | Acts | The selection: a row, a tab or an item, or with `option` a pop-up button's, menu button's or combo box's choice. |
 |  | [`act`](mcp.md#act) | `increment`, `decrement` | Acts | A slider or stepper, one step at a time. |
-|  | [`act`](mcp.md#act) | `scroll-to` | Acts | The scroll position, to bring the element into view. |
+|  | [`act`](mcp.md#act) | `scroll-to` | Acts | The scroll position, to bring the element into view; the real mouse only where neither accessibility nor a background scroll moves it. |
+|  | [`act`](mcp.md#act) | `choose-file` | Acts | The app's open file dialog, which it answers and closes; the real keyboard only for a dialog that ignores background keys. |
 |  | [`act`](mcp.md#act) | `key` | Takes | The app's key window: background keys go to its focused window, wherever the keyboard focus is. |
 |  | [`act`](mcp.md#act) | `paste` | Takes | Your clipboard, put back afterwards; an app that isn't in front comes forward for the paste, and the front goes back. |
 |  | [`menu_select`](mcp.md#menu_select) |  | Takes | The front: the app comes forward first, unless `activate` is false or the item is in a menu bar extra. |
@@ -202,26 +203,49 @@ Where a verb reaches further than its row says:
 
 ## Experimental: Otto live and the slim MCP profile
 
-Both are hidden from `--help`; the [Otto live guide](../live.md) describes them. A line of `otto live` runs as one of the verbs above and touches what that verb touches.
+Both are hidden from `--help`; the [Otto live guide](../live.md) describes them. A line of `otto live` runs as one of the verbs above and touches what that verb touches; one that covers every action of a tool is marked with the furthest any of them reaches.
 
 | `otto live` line | Runs as | Touches |
 | --- | --- | --- |
 | `look` | [`snapshot`](mcp.md#snapshot) | Reads |
+| `find` | [`find`](mcp.md#find) | Reads |
 | `see` | [`screenshot`](mcp.md#screenshot) | Reads |
+| `read` | [`read`](mcp.md#read); `collect` too, for a list or table to scroll to its end | Reads |
+| `wait` | [`wait`](mcp.md#wait) | Reads |
+| `expect` | [`find`](mcp.md#find) | Reads |
 | `press` | [`act`](mcp.md#act) `press` | Acts |
 | `select` | [`act`](mcp.md#act) `select` | Acts |
 | `set` | [`act`](mcp.md#act) `set-value` | Acts |
+| `focus` | [`act`](mcp.md#act) `focus` | Acts |
 | `type` | [`act`](mcp.md#act) `type` | Acts |
 | `key` | [`act`](mcp.md#act) `key` | Takes |
+| `paste` | [`act`](mcp.md#act) `paste` | Takes |
+| `choose-file` | [`act`](mcp.md#act) `choose-file` | Acts |
+| `scroll-to` | [`act`](mcp.md#act) `scroll-to` | Acts |
 | `click` | [`pointer`](mcp.md#pointer) `click` | Acts |
+| `hover` | [`pointer`](mcp.md#pointer) `hover` | Takes |
+| `long-press` | [`pointer`](mcp.md#pointer) `long-press` | Takes |
 | `scroll` | [`pointer`](mcp.md#pointer) `scroll` | Acts |
+| `swipe` | [`pointer`](mcp.md#pointer) `swipe` | Takes |
 | `drag` | [`pointer`](mcp.md#pointer) `drag` | Takes |
 | `menu` | [`menu_select`](mcp.md#menu_select) | Takes |
-| `read` | [`read`](mcp.md#read) | Reads |
-| `wait` | [`wait`](mcp.md#wait) | Reads |
+| `menus` | [`menu`](mcp.md#menu) | Reads |
+| `windows` | [`windows`](mcp.md#windows) | Reads |
+| `window` | [`window`](mcp.md#window), every action | Takes |
+| `tabs` | [`tabs`](mcp.md#tabs) | Reads |
+| `tab` | [`act`](mcp.md#act) `press` | Acts |
+| `close-tab` | [`act`](mcp.md#act) `press` | Acts |
+| `reload` | [`act`](mcp.md#act) `key` | Takes |
+| `launch` | [`launch`](mcp.md#launch) | Acts |
+| `quit` | [`quit`](mcp.md#quit) | Acts |
+| `clipboard` | [`clipboard`](mcp.md#clipboard) | Reads |
+| `device` | [`simulator`](mcp.md#simulator), every action; `android` for an Android device | Acts |
+| `build` | [`build`](mcp.md#build); `build_status` for `build status` | Acts |
+| `record` | [`record`](mcp.md#record), every action | Acts |
+| `help` | Nothing: Otto's client answers it | Reads |
 
 | `otto mcp --slim` tool | Touches | Note |
 | --- | --- | --- |
 | `look` | Reads | Nothing; lists what is in a window, or the running apps and their windows. |
-| `do` | Acts | Whatever its lines touch: `launch`, and the lines of `otto live` but `look` and `see`. |
+| `do` | Acts | Whatever its lines touch: the lines of `otto live`. |
 | `see` | Reads | Nothing. |

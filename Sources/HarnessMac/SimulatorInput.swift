@@ -311,7 +311,7 @@ enum SimulatorScrolling {
         static func signature(of screen: RawNode) -> [String] {
             var lines: [String] = []
             func visit(_ node: RawNode) {
-                let place = node.frame.map { "\(Int($0.minX.rounded())),\(Int($0.minY.rounded()))" } ?? "-"
+                let place = node.frame.map { "\(Int(bounded: $0.minX.rounded())),\(Int(bounded: $0.minY.rounded()))" } ?? "-"
                 lines.append("\(node.role)|\(node.identifier ?? "")|\(node.label ?? "")|\(place)")
                 node.children.forEach(visit)
             }

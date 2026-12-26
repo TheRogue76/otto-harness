@@ -103,7 +103,7 @@ struct ValueCheckTests {
             app: AppRef(name: "fixture", bundleIdentifier: nil, pid: 7), window: nil, element: UINode(ref: "b1", role: "AXSlider"),
             performed: SetValue.performed(name: "Volume", value: "5", isSecure: false, outcome: outcome), via: "at-spi"
         )
-        if reverted, case .refused(let held) = outcome { result.notices.append(SetValue.reverted(to: held)) }
+        if reverted, case .refused(let held) = outcome { result.notices.append(SetValue.reverted(to: held, role: "AXTextField")) }
         if let changed { result.changes = [UIChange(kind: "added", node: UINode(ref: changed, role: "AXStaticText"))] }
         LinuxDesktop.judge(&result, step: .element(.setValue), compared: true, outcome: outcome)
         return result
@@ -113,19 +113,19 @@ struct ValueCheckTests {
         #expect(ATSPITree.checkedValue(ATSPIStates(bits: 1 << ATSPIState.checked.rawValue)) == "1")
         #expect(ATSPITree.checkedValue(ATSPIStates(bits: 1 << ATSPIState.pressed.rawValue)) == "1")
         #expect(ATSPITree.checkedValue(ATSPIStates(bits: 0)) == "0")
+        #expect(ATSPITree.checkedValue(ATSPIStates(bits: 1 << ATSPIState.indeterminate.rawValue)) == "2")
+        let selected = ATSPIStates(bits: 1 << ATSPIState.selected.rawValue)
+        #expect(ATSPITree.checkedValue(selected, role: ATSPIRoles.tab) == "1" && ATSPITree.checkedValue(selected) == "0")
+        #expect(ATSPITree.shownNumber(0.8, text: "0.80") == "0.80" && ATSPITree.shownNumber(4, text: "four") == "4")
+        #expect(ATSPITree.shownNumber(4, text: nil) == "4" && ATSPITree.shownNumber(50, text: "50%") == "50")
     }
 
     @Test(arguments: [
-        (0, "0"), (-0.0, "0"), (0.5, "0.5"), (3, "3"), (-3, "-3"), (1e15, "1000000000000000"), (1e300, "1e+300"), (.infinity, "inf"),
+        (0, "0"), (-0.0, "0"), (0.5, "0.5"), (0.800000011920929, "0.8"), (0.1, "0.1"), (3, "3"), (-3, "-3"), (1e15, "1000000000000000"), (1e300, "1e+300"), (.infinity, "inf"),
         (-.infinity, "-inf"), (.nan, "nan"), (.greatestFiniteMagnitude, "1.7976931348623157e+308"),
     ] as [(Double, String)])
     func anyNumberAnAppReportsCanBeShown(number: Double, shown: String) {
         #expect(ATSPITree.decimal(number) == shown)
-    }
-
-    @Test func onlyAFiniteNumberIsANumberToSet() {
-        #expect(LinuxDesktop.Element.number("0.5") == 0.5 && LinuxDesktop.Element.number("-3") == -3)
-        for text in ["inf", "-inf", "infinity", "nan", "1e400", "", "loud"] { #expect(LinuxDesktop.Element.number(text) == nil) }
     }
 
     @Test func aNumberIsKeptWithinTheLimitsThatAreNumbers() {
@@ -133,5 +133,6 @@ struct ValueCheckTests {
         #expect(LinuxDesktop.Element.kept(5, from: nil, to: nil) == 5)
         #expect(LinuxDesktop.Element.kept(5, from: .nan, to: .nan) == 5)
         #expect(LinuxDesktop.Element.kept(5, from: -.infinity, to: .infinity) == 5)
+        #expect(LinuxDesktop.Element.kept(5, from: 0, to: 0) == 5)
     }
 }

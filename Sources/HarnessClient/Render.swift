@@ -34,6 +34,7 @@ public enum Render {
             var line = node(match.node)
             if match.node.hit == nil { line += " (not visible: scrolled or clipped)" }
             if !match.path.isEmpty { line += "  in " + match.path.suffix(3).joined(separator: " › ") }
+            if let row = match.row { line += "  row: " + row.replacingOccurrences(of: "\n", with: " ") }
             lines.append(line)
         }
         return lines.joined(separator: "\n")
@@ -43,22 +44,29 @@ public enum Render {
         guard !result.windows.isEmpty else { return "No windows." }
         return result.windows.map { window in
             if window.simulator != nil || window.android != nil { return "\(window.id)  " + windowHeader(window) }
-            var states: [String] = []
-            if window.focused { states.append("focused") }
-            if window.main { states.append("main") }
-            if window.minimized { states.append("minimized") }
-            if window.otherSpace == true {
-                states.append("on another Space")
-            } else if !window.onScreen && !window.minimized {
-                states.append("off screen")
-            }
-            if window.hasSheet { states.append("sheet open") }
-            if let subrole = window.subrole, subrole != "AXStandardWindow" { states.append(shortRole(subrole)) }
-            if let holder = window.claimedBy { states.append("in use by \(holder)") }
+            let states = states(of: window)
             let frame = window.frame
-            return "\(window.id)  \(window.app.name)  \"\(window.title)\"  \(Int(frame.width))x\(Int(frame.height)) at (\(Int(frame.x)),\(Int(frame.y)))"
+            return "\(window.id)  \(window.app.name)  \"\(window.title)\"  \(Int(bounded: frame.width))x\(Int(bounded: frame.height)) at (\(Int(bounded: frame.x)),\(Int(bounded: frame.y)))"
                 + (states.isEmpty ? "" : "  " + states.joined(separator: ", "))
         }.joined(separator: "\n")
+    }
+
+    /// What a list of windows says about `window` after its place: `focused`, `minimized`, `sheet
+    /// open` and the like.
+    static func states(of window: WindowInfo) -> [String] {
+        var states: [String] = []
+        if window.focused { states.append("focused") }
+        if window.main { states.append("main") }
+        if window.minimized { states.append("minimized") }
+        if window.otherSpace == true {
+            states.append("on another Space")
+        } else if !window.onScreen && !window.minimized {
+            states.append("off screen")
+        }
+        if window.hasSheet { states.append("sheet open") }
+        if let subrole = window.subrole, subrole != "AXStandardWindow" { states.append(shortRole(subrole)) }
+        if let holder = window.claimedBy { states.append("in use by \(holder)") }
+        return states
     }
 
     public static func menu(_ result: MenuMethod.Result, path: [String], extras: Bool = false) -> String {
@@ -86,11 +94,11 @@ public enum Render {
     /// How to read the coordinates in a tree.
     static func coordinatesNote(_ window: WindowInfo) -> String {
         if window.android != nil {
-            return "Coordinates are the screen's pixels (\(Int(window.frame.width))x\(Int(window.frame.height)), top-left 0,0); @x,y is where to tap."
+            return "Coordinates are the screen's pixels (\(Int(bounded: window.frame.width))x\(Int(bounded: window.frame.height)), top-left 0,0); @x,y is where to tap."
         }
         guard window.simulator != nil else { return "Coordinates are window-relative points; @x,y is where to click." }
         let size = simulatorScreen(window)
-        return "Coordinates are the simulator's points (\(Int(size.width))x\(Int(size.height)), top-left 0,0); @x,y is where to tap."
+        return "Coordinates are the simulator's points (\(Int(bounded: size.width))x\(Int(bounded: size.height)), top-left 0,0); @x,y is where to tap."
     }
 
     /// The simulator's screen in points, as it's turned now.
@@ -105,18 +113,18 @@ public enum Render {
     static func windowHeader(_ window: WindowInfo) -> String {
         if let android = window.android {
             let version = android.androidVersion.map { "Android \($0)" } ?? "Android"
-            return "\(android.name) (\(version), \(android.kind)) \(android.serial) · screen \(Int(window.frame.width))x\(Int(window.frame.height)) px"
+            return "\(android.name) (\(version), \(android.kind)) \(android.serial) · screen \(Int(bounded: window.frame.width))x\(Int(bounded: window.frame.height)) px"
         }
         if let simulator = window.simulator {
             let size = simulatorScreen(window)
             let type = simulator.deviceType.map { "\($0), " } ?? ""
-            return "\(simulator.name) (\(type)\(simulator.runtime)) simulator \(simulator.udid) · screen \(Int(size.width))x\(Int(size.height)) points"
+            return "\(simulator.name) (\(type)\(simulator.runtime)) simulator \(simulator.udid) · screen \(Int(bounded: size.width))x\(Int(bounded: size.height)) points"
         }
         var states: [String] = []
         if window.focused { states.append("focused") }
         if window.minimized { states.append("minimized") }
         let state = states.isEmpty ? "" : " · " + states.joined(separator: ", ")
-        return "\(window.app.name) (pid \(window.app.pid)) window \(window.id) \"\(window.title)\" \(Int(window.frame.width))x\(Int(window.frame.height))\(state)"
+        return "\(window.app.name) (pid \(window.app.pid)) window \(window.id) \"\(window.title)\" \(Int(bounded: window.frame.width))x\(Int(bounded: window.frame.height))\(state)"
     }
 
     static func notice(_ notice: Notice) -> String {
@@ -136,30 +144,35 @@ public enum Render {
     }
 
     /// An element's line; `lean` leaves out the click point, the actions, the URL, and the
-    /// identifier of an element that has a label.
+    /// identifier of an element that has a label, and writes the rest as a line names it.
     static func node(_ node: UINode, lean: Bool) -> String {
         var parts = [node.ref, shortRole(node.subrole.flatMap { subroleNames[$0] } ?? node.role)]
         let whole = node.subrole == "AXOCRText"
-        if let label = node.label { parts.append(quote(label, limit: whole ? .max : 80)) }
+        if let label = node.label { parts.append(quote(label, limit: whole ? .max : 80, escaped: lean)) }
         if let value = node.value {
             if toggleRoles.contains(node.role) {
-                parts.append(value == "1" ? "on" : value == "0" ? "off" : "value=\(quote(value, limit: 40))")
+                parts.append(value == "1" ? "on" : value == "0" ? "off" : "value=\(quote(value, limit: 40, escaped: lean))")
             } else if node.label == nil {
-                parts.append(quote(value, limit: whole ? .max : 120))
+                parts.append(quote(value, limit: whole ? .max : 120, escaped: lean))
             } else {
-                parts.append("= " + quote(value, limit: whole ? .max : 80))
+                parts.append("= " + quote(value, limit: whole ? .max : 80, escaped: lean))
             }
         }
-        if let identifier = node.identifier, !lean || node.label == nil { parts.append("id=\(identifier)") }
+        if let identifier = node.identifier, !lean || node.label == nil { parts.append(lean ? identifierWord(identifier) : "id=\(identifier)") }
         if !lean, let url = node.url { parts.append("url=" + (url.count > urlLimit ? String(url.prefix(urlLimit)) + "…" : url)) }
         if node.enabled == false { parts.append("disabled") }
         if node.focused == true { parts.append("focused") }
         if node.selected == true { parts.append("selected") }
         let actions = lean ? [] : node.actions.filter { $0 != "AXPress" }.map(shortAction)
         if !actions.isEmpty { parts.append("actions: " + actions.joined(separator: ", ")) }
-        if !lean, let hit = node.hit, node.role != "AXWindow" { parts.append("@\(Int(hit.x)),\(Int(hit.y))") }
+        if !lean, let hit = node.hit, node.role != "AXWindow" { parts.append("@\(Int(bounded: hit.x)),\(Int(bounded: hit.y))") }
         if node.omitted > 0 { parts.append("(+\(node.omitted) more)") }
         return parts.joined(separator: " ")
+    }
+
+    /// An identifier as a line names it: `#save-button`, in quotes when it holds a space.
+    static func identifierWord(_ identifier: String) -> String {
+        identifier.contains(where: { $0.isWhitespace || $0 == "\"" }) ? "#" + quote(identifier, limit: .max, escaped: true) : "#" + identifier
     }
 
     static let toggleRoles: Set<String> = ["AXCheckBox", "AXRadioButton", "AXMenuItemCheckbox"]
@@ -246,6 +259,15 @@ public enum Render {
         "AXRadioGroup": "radiogroup", "AXTabGroup": "tabs", "AXComboBox": "combobox", "AXValueIndicator": "indicator",
     ]
 
+    /// The roles as a listing prints them, lowercased.
+    static let printedRoles = Set((Array(roleNames.values) + Array(subroleNames.values) + [
+        "application", "browser", "busyIndicator", "button", "cell", "collectionView", "colorWell", "column", "columnHeader", "dateField",
+        "dateTimeArea", "dialog", "dockItem", "drawer", "grid", "group", "growArea", "handle", "heading", "helpTag", "image", "incrementor",
+        "layoutArea", "layoutItem", "levelIndicator", "link", "list", "listMarker", "matte", "menu", "menuBar", "menuBarItem", "menuItem",
+        "outline", "outlineRow", "page", "popover", "progressIndicator", "relevanceIndicator", "row", "ruler", "rulerMarker", "scrollBar",
+        "segmentedControl", "sheet", "slider", "splitter", "stepper", "tab", "table", "timeField", "toolbar", "unknown", "webArea", "window",
+    ]).map { $0.lowercased() })
+
     static func shortRole(_ role: String) -> String {
         if let name = roleNames[role] { return name }
         guard role.hasPrefix("AX") else { return role }
@@ -258,10 +280,16 @@ public enum Render {
         return String(action.dropFirst(2)).lowercased()
     }
 
-    static func quote(_ text: String, limit: Int) -> String {
+    /// The lengths a listing cuts labels and values to.
+    static let cuts: Set<Int> = [40, 60, 80, 120]
+
+    /// `text` in double quotes on one line, cut to `limit` characters; `escaped` puts a backslash
+    /// before the quotes and backslashes in it, as a line reads them.
+    static func quote(_ text: String, limit: Int, escaped: Bool = false) -> String {
         let flat = text.replacingOccurrences(of: "\n", with: " ⏎ ")
         let clipped = flat.count > limit ? String(flat.prefix(limit)) + "…" : flat
-        return "\"\(clipped)\""
+        guard escaped else { return "\"\(clipped)\"" }
+        return "\"" + clipped.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
     }
 }
 
@@ -396,8 +424,8 @@ extension Render {
         return sentence + (suggestion.map { " " + $0 } ?? "")
     }
 
-    /// `~ k6 text "79" → "797"`, `+ k45 sheet "save"`, `- k12 button "OK"`.
-    public static func change(_ change: UIChange) -> String {
+    /// `~ k6 text "79" → "797"`, `+ k45 sheet "save"`, `- k12 button "OK"`; `escaped` as `quote` takes it.
+    public static func change(_ change: UIChange, escaped: Bool = false) -> String {
         switch change.kind {
         case "added": return "+ " + node(change.node)
         case "removed": return "- " + node(change.node)
@@ -405,14 +433,14 @@ extension Render {
             guard let before = change.before else { return "~ " + node(change.node) }
             var parts: [String] = []
             if before.label != change.node.label {
-                parts.append("\(quote(before.label ?? "", limit: 40)) → \(quote(change.node.label ?? "", limit: 40))")
+                parts.append("\(quote(before.label ?? "", limit: 40, escaped: escaped)) → \(quote(change.node.label ?? "", limit: 40, escaped: escaped))")
             }
             if before.value != change.node.value {
                 if toggleRoles.contains(change.node.role) {
-                    func state(_ value: String?) -> String { value == "1" ? "on" : value == "0" ? "off" : quote(value ?? "", limit: 20) }
+                    func state(_ value: String?) -> String { value == "1" ? "on" : value == "0" ? "off" : quote(value ?? "", limit: 20, escaped: escaped) }
                     parts.append("\(state(before.value)) → \(state(change.node.value))")
                 } else {
-                    parts.append("\(quote(before.value ?? "", limit: 60)) → \(quote(change.node.value ?? "", limit: 60))")
+                    parts.append("\(quote(before.value ?? "", limit: 60, escaped: escaped)) → \(quote(change.node.value ?? "", limit: 60, escaped: escaped))")
                 }
             }
             if before.enabled != change.node.enabled {
@@ -425,7 +453,7 @@ extension Render {
                 parts.append(change.node.selected == true ? "now selected" : "deselected")
             }
             let role = shortRole(change.node.subrole.flatMap { subroleNames[$0] } ?? change.node.role)
-            let name = (change.node.label ?? before.label).map { " \(quote($0, limit: 40))" } ?? ""
+            let name = (change.node.label ?? before.label).map { " \(quote($0, limit: 40, escaped: escaped))" } ?? ""
             let what = parts.contains { $0.contains("→") } ? "" : name
             return "~ \(change.node.ref) \(role)\(what) " + parts.joined(separator: ", ")
         }

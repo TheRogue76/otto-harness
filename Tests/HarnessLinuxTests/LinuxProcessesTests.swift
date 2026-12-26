@@ -53,9 +53,9 @@ struct LinuxProcessesTests {
     }
 
     @Test func splitsCommandLines() {
-        #expect(LinuxProcesses.arguments(fromCommandLine: Data("node\0/opt/pi\0--print\0".utf8)) == ["node", "/opt/pi", "--print"])
-        #expect(LinuxProcesses.arguments(fromCommandLine: Data("bash\0\0x\0".utf8)) == ["bash", "", "x"])
-        #expect(LinuxProcesses.arguments(fromCommandLine: Data()) == [])
+        #expect(LinuxProcesses.arguments(fromCommandLine: Array("node\0/opt/pi\0--print\0".utf8)) == ["node", "/opt/pi", "--print"])
+        #expect(LinuxProcesses.arguments(fromCommandLine: Array("bash\0\0x\0".utf8)) == ["bash", "", "x"])
+        #expect(LinuxProcesses.arguments(fromCommandLine: []) == [])
     }
 
     @Test func goneProcessesHaveNoSnapshot() throws {
@@ -67,5 +67,26 @@ struct LinuxProcessesTests {
         #expect(fake.snapshot(of: 77)?.parentPID == 1)
         #expect(fake.snapshot(of: 78) == nil)
         #expect(fake.chain(from: 77).map(\.pid) == [77])
+    }
+
+    @Test(arguments: [4000, 4095, 4096, 4097, 5000, 20000])
+    func readsACommandLineOfAnyLength(length: Int) throws {
+        let long = String(repeating: "x", count: length)
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = ["-c", "read line", "sh", long]
+        process.standardInput = Pipe()
+        try process.run()
+        defer {
+            kill(process.processIdentifier, SIGKILL)
+            process.waitUntilExit()
+        }
+        let started = Date()
+        while LinuxProcesses().arguments(of: process.processIdentifier).first != "/bin/sh", Date().timeIntervalSince(started) < 10 {
+            usleep(10_000)
+        }
+        for _ in 0..<200 {
+            #expect(LinuxProcesses().arguments(of: process.processIdentifier) == ["/bin/sh", "-c", "read line", "sh", long])
+        }
     }
 }

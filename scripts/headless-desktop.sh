@@ -18,6 +18,8 @@
 # and PipeWire, which GNOME's remote desktop needs, when it's installed), or kwin_wayland (KDE's
 # compositor, with XDG_CURRENT_DESKTOP=KDE so KDE's portals answer, PipeWire, which its remote
 # desktop needs, and its checks of privileged clients off, as nobody's there to approve them).
+# GNOME's file system service is kept from looking for Windows computers on the network: AppArmor
+# lets nobody but root end the wsdd it starts for that, which would outlive the desktop.
 # When the command fails, the logs of the harness's helper are copied to a new folder in
 # ${TMPDIR:-/tmp}, which is named on standard error with the last 40 lines of each.
 # The compositor's log is copied to $HEADLESS_DESKTOP_LOG when that's set, and PipeWire's next to it.
@@ -44,6 +46,12 @@ if [ -z "${HEADLESS_DESKTOP_INNER:-}" ]; then
         export HEADLESS_DESKTOP_REPO="$(cd "$(dirname "$0")/.." && pwd)" HOME="$runtime/home"
     fi
     export XDG_DATA_HOME="$runtime/data" XDG_CONFIG_HOME="$runtime/config" XDG_CACHE_HOME="$runtime/cache" XDG_STATE_HOME="$runtime/state"
+    if [ -d /usr/share/gvfs/mounts ]; then
+        mkdir -p "$runtime/mounts"
+        cp /usr/share/gvfs/mounts/*.mount "$runtime/mounts/"
+        rm -f "$runtime/mounts/wsdd.mount"
+        export GVFS_MOUNTABLE_DIR="$runtime/mounts"
+    fi
     status=0
     XDG_RUNTIME_DIR="$runtime" HEADLESS_DESKTOP_INNER=1 dbus-run-session -- "$0" "$@" 2> >(grep -v '^dbus-daemon\[' >&2) || status=$?
     for pid in $(pgrep -u "$(id -u)"); do

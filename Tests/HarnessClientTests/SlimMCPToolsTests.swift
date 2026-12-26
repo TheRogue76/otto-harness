@@ -54,13 +54,13 @@ private let fullToolNames = [
         #expect(names(listed) == ["look", "do", "see"])
         #expect(listed.map(required) == [[], ["app", "lines"], ["app"]])
         #expect(listed.map(properties) == [["app", "window", "element"], ["app", "window", "lines"], ["app", "window", "element"]])
-        #expect(description(listed, "do").contains("\nclick <x>,<y>     click a point as it is in the last picture\n"))
+        #expect(description(listed, "do").contains("\nclick <x>,<y>     click a point as it is in the last picture; "))
     }
 
     @Test func withNoPicturesThereIsNoSeeAndNoPoint() throws {
         let listed = try tools(MCPServer(profile: .slim(pictures: false)))
         #expect(names(listed) == ["look", "do"])
-        #expect(!description(listed, "do").contains("<x>,<y>"))
+        #expect(!description(listed, "do").contains("click <x>,<y>"))
         #expect(!description(listed, "do").contains("picture"))
     }
 
@@ -71,25 +71,20 @@ private let fullToolNames = [
         #expect(try tools(MCPServer(profile: .full)) == listed)
     }
 
-    @Test(arguments: [true, false]) func doCarriesTheLinesOfDescribeButLookAndSee(pictures: Bool) {
+    @Test(arguments: [true, false]) func doCarriesTheLinesOfDescribe(pictures: Bool) {
         let described = LiveLines.describe(pictures: pictures).split(separator: "\n").map(String.init)
         let grammar = SlimMCPTools.grammar(pictures: pictures).split(separator: "\n").map(String.init)
-        let commands = described.dropFirst().dropLast(2).filter { !["look", "see"].contains($0.prefix { $0 != " " }) }
         #expect(grammar.first == "Run commands in an app's window, one per line. Each line gets one line back.")
-        #expect(grammar.dropFirst().first == "launch            start the app, when it isn't running")
-        #expect(Array(grammar.dropFirst(2).dropLast(2)) == Array(commands))
-        #expect(commands.count == (pictures ? 12 : 11))
-        #expect(grammar.dropLast().last == described.dropLast().last)
-        #expect(grammar.dropLast().last?.hasPrefix("<el> is the element's label in double quotes") == true)
-        #expect(grammar.last == described.last)
+        #expect(grammar.dropFirst() == described.dropFirst())
+        #expect(grammar.contains { $0.hasPrefix("see ") } == pictures)
     }
 
     @Test func theSlimListAndInstructionsAreShort() throws {
         let encoded = try HarnessJSON.encoder.encode(JSONValue.array(SlimMCPTools.definitions(pictures: true)))
         let size = encoded.count + SlimMCPTools.instructions(pictures: true).count
-        #expect(size < 3_300)
+        #expect(size < 5_500)
         let full = try HarnessJSON.encoder.encode(JSONValue.array(MCPTools.definitions)).count + MCPTools.instructions.count
-        #expect(size * 10 < full)
+        #expect(size * 6 < full)
     }
 
     @Test func anUnknownToolNamesTheToolsThereAre() throws {
@@ -103,8 +98,9 @@ private let fullToolNames = [
     }
 
     @Test func launchIsALineOfItsOwn() {
-        #expect(SlimMCPTools.isLaunch("launch") && SlimMCPTools.isLaunch("  Launch ") && SlimMCPTools.isLaunch(": launch"))
-        #expect(!SlimMCPTools.isLaunch("launch Notes") && !SlimMCPTools.isLaunch("press launch"))
+        for line in ["launch", "  Launch ", ": launch"] { #expect(SlimMCPTools.launch(line) == LaunchLine()) }
+        #expect(SlimMCPTools.launch("launch ~/notes.txt")?.open == ["~/notes.txt"])
+        #expect(SlimMCPTools.launch("launch Notes") == nil && SlimMCPTools.launch("press launch") == nil)
     }
 
     @Test func anAppThatIsntRunningIsToldFromTheHelpersError() {
@@ -122,6 +118,8 @@ private let fullToolNames = [
     @Test func anElementIsWrittenAsALineNamesIt() {
         #expect(SlimMCPTools.elementWord("e12") == "e12")
         #expect(SlimMCPTools.elementWord(#""Save""#) == #""Save""#)
+        #expect(SlimMCPTools.elementWord(#"button "Save""#) == #"button "Save""#)
+        #expect(SlimMCPTools.elementWord("#save") == "#save")
         #expect(SlimMCPTools.elementWord("Save As") == #""Save As""#)
         #expect(SlimMCPTools.elementWord(#"a "b" \c"#) == #""a \"b\" \\c""#)
     }

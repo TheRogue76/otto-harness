@@ -464,8 +464,9 @@ final class BuildJobs: @unchecked Sendable {
         }
     }
 
-    /// Where a build is, in a sentence or a short report.
-    func status(_ id: String) throws -> String {
+    /// Where a build is, in a sentence or a short report, its advice naming the lines of `do` when
+    /// `inLines` and the tools otherwise.
+    func status(_ id: String, inLines: Bool = false) throws -> String {
         guard let job = lock.withLock({ jobs[id] }) else {
             throw RPCError(code: RPCErrorCode.invalidParams, message: "No build \(id) in this session.")
         }
@@ -488,9 +489,9 @@ final class BuildJobs: @unchecked Sendable {
         if let launch = job.launch {
             lines.append(launch)
         } else if let device = outcome.device {
-            lines.append("Built for \(device.name) (\(device.udid)); install it with simulator action install.")
+            lines.append("Built for \(device.name) (\(device.udid)); install it with \(inLines ? "device install <path>" : "simulator action install").")
         } else if outcome.platform.isMac {
-            lines.append("Build with run=true to launch it in place of any running copy, or launch it by its path.")
+            lines.append("Build with \(inLines ? "run" : "run=true") to launch it in place of any running copy, or launch it by its path.")
         }
         return lines.joined(separator: "\n")
     }

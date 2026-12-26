@@ -4,16 +4,31 @@ import HarnessProtocol
 /// The lines of `otto live`: what a host writes, parsed into commands, and what Otto writes back,
 /// one line each.
 public enum LiveLines {
-    /// An element a command names: a ref from a listing or a change, or a label to find.
+    /// An element a command names, written as a listing prints it: a ref, a label, a role and a
+    /// label, or an identifier, with or without the role before it.
     public enum Target: Equatable, Sendable {
         case ref(String)
         case label(String)
+        case named(role: String, label: String)
+        case identifier(String, role: String? = nil)
 
         /// The selector the helper takes for it.
         public var selector: ElementSelector {
             switch self {
             case .ref(let ref): ElementSelector(ref: ref)
-            case .label(let label): ElementSelector(text: label)
+            case .label(let label): ElementSelector(text: LiveLines.wholeLabel(label))
+            case .named(let role, let label): ElementSelector(text: LiveLines.wholeLabel(label), role: LiveLines.searchRole(role))
+            case .identifier(let identifier, let role): ElementSelector(role: role.flatMap(LiveLines.searchRole), identifier: identifier)
+            }
+        }
+
+        /// The element as a line writes it.
+        public var written: String {
+            switch self {
+            case .ref(let ref): ref
+            case .label(let label): Render.quote(label, limit: .max, escaped: true)
+            case .named(let role, let label): "\(role) " + Render.quote(label, limit: .max, escaped: true)
+            case .identifier(let identifier, let role): (role.map { $0 + " " } ?? "") + Render.identifierWord(identifier)
             }
         }
     }
@@ -38,37 +53,96 @@ public enum LiveLines {
 
     /// One command a host wrote.
     public enum Command: Equatable, Sendable {
-        /// Lists the window, or only what is inside the element with this ref.
-        case look(root: String?)
+        /// Lists the window, or only what is inside one element.
+        case look(Target?)
+        /// Lists the elements that hold a text, or have a role and a label, or an identifier.
+        case find(Target)
+        /// Finds a text in the window's pixels, answering with points to click.
+        case findDrawn(String)
         /// Takes a picture of the window, or only of one element.
         case see(Target?)
-        /// Presses, selects, sets, types or sends a key: `press`, `select` and `setValue` name an
-        /// element, `setValue`, `type` and `key` carry text.
-        case act(ElementAction, element: Target?, text: String?)
-        /// Chooses from the menu bar, down this path of titles.
-        case menu([String])
-        /// Reads one element whole.
-        case read(Target)
-        /// Waits for this text to show in the window.
-        case waitFor(String)
+        /// Reads one element whole, a list or table to its end, or through the first item that
+        /// holds `until`, or `max` items.
+        case read(Target, until: String? = nil, max: Int? = nil)
+        /// Reads the web page, or a list in it as `read` does with `until` and `max`.
+        case readPage(until: String? = nil, max: Int? = nil)
+        /// Waits for an element or a text to show in the window, or to go.
+        case waitFor(Target, gone: Bool = false, timeout: Double = 10)
         /// Waits until the last action's wait has ended.
         case waitUntilSettled
-        /// Clicks once, twice or with the right button, with the real mouse when `real`.
-        case click(PointerAction, PointerTarget, real: Bool)
-        /// Scrolls over a target by these amounts, as `pointer` takes them: positive `dx` left,
-        /// positive `dy` up.
-        case scroll(PointerTarget, dx: Double, dy: Double)
-        /// Drags from one target onto another.
-        case drag(PointerTarget, to: PointerTarget)
+        /// Fails unless the element is as expected within `timeout` seconds.
+        case expect(Target, Expectation, timeout: Double = 5)
+        /// Presses, selects, sets, focuses, scrolls to, types, pastes or sends a key: those that
+        /// act on an element name it, `setValue`, `type`, `paste` and `key` carry text.
+        case act(ElementAction, element: Target?, text: String?)
+        /// Chooses an option in a pop-up button, a menu button or a combo box.
+        case choose(Target, option: String)
+        /// Answers the open file dialog with this path.
+        case chooseFile(String)
+        /// Sends a key with the real keyboard.
+        case realKey(String)
         /// `press` with a key's name and no quotes: presses the element whose label is exactly
         /// that, or sends the key when there is none.
         case pressKey(String)
+        /// Clicks once, twice or with the right button, with the real mouse when `real`, holding
+        /// `modifiers`.
+        case click(PointerAction, PointerTarget, real: Bool, modifiers: [String] = [])
+        /// Hovers or presses and holds for this many seconds.
+        case hold(PointerAction, PointerTarget, seconds: Double)
+        /// Scrolls over a target by these amounts, as `pointer` takes them: positive `dx` left,
+        /// positive `dy` up.
+        case scroll(PointerTarget, dx: Double, dy: Double, real: Bool = false)
+        /// Swipes from a target, moving the finger by these amounts: positive `dx` right, positive
+        /// `dy` down.
+        case swipe(PointerTarget, dx: Double, dy: Double)
+        /// Drags from one target onto another, holding `modifiers`; `place` names the other window
+        /// or app the second is in.
+        case drag(PointerTarget, to: PointerTarget, modifiers: [String] = [], place: String? = nil)
+        /// Chooses from the menu bar, or from the app's menu bar extras, down this path of titles.
+        case menu([String], extras: Bool = false)
+        /// Lists the menu bar, or the app's menu bar extras, or the menu at this path of titles.
+        case menus([String], extras: Bool = false)
+        /// Lists the app's windows.
+        case windows
+        /// Activates, moves, resizes, minimizes, restores or closes the window, or takes it in or
+        /// out of full screen; the pair is where it moves to or its new size.
+        case window(WindowActionMethod.Action, Double? = nil, Double? = nil)
+        /// Lists a browser window's tabs.
+        case tabs
+        /// Shows a tab.
+        case tab(Target)
+        /// Presses the Close button inside a tab.
+        case closeTab(Target)
+        /// Loads the page again.
+        case reload
+        /// Starts the app, or opens files and addresses with it.
+        case launch(LaunchLine)
+        /// Quits the app, or kills it.
+        case quit(force: Bool)
+        /// Reads the clipboard.
+        case clipboard
+        /// Manages the simulator or Android device the session is for.
+        case device(DeviceLine)
+        /// Starts building an Xcode project.
+        case build(BuildLine)
+        /// Says how a build is doing.
+        case buildStatus(String)
+        /// Starts recording the app to this file, or to one of Otto's own, for at most so many
+        /// seconds.
+        case recordStart(String?, seconds: Double = 600)
+        /// Stops one recording, or every one of the caller's.
+        case recordStop(String?)
+        /// Lists the commands, or explains one.
+        case help(String?)
 
-        /// Whether the command only reads the window, so running it again changes nothing.
+        /// Whether the command only reads, so running it again changes nothing.
         public var onlyReads: Bool {
             switch self {
-            case .look, .see, .read, .waitFor, .waitUntilSettled: true
-            case .act, .menu, .click, .scroll, .drag, .pressKey: false
+            case .look, .find, .findDrawn, .see, .read, .readPage, .waitFor, .waitUntilSettled, .expect, .menus, .windows, .tabs, .clipboard,
+                 .buildStatus, .help: true
+            case .device(let line): line.action == .list
+            case .act, .choose, .chooseFile, .realKey, .pressKey, .click, .hold, .scroll, .swipe, .drag, .menu, .window, .tab, .closeTab, .reload, .launch, .quit,
+                 .build, .recordStart, .recordStop: false
             }
         }
     }
@@ -92,7 +166,7 @@ public enum LiveLines {
     }
 
     /// The command words, in the order they're listed.
-    public static let commandWords = ["look", "see", "press", "select", "set", "type", "key", "click", "scroll", "drag", "menu", "read", "wait"]
+    public static let commandWords = verbs.map(\.word)
 
     /// The reply to each line read behind one that failed.
     public static let notRun = "not run: the line before it failed"
@@ -104,14 +178,14 @@ public enum LiveLines {
     public static let changeLimit = 12
 
     /// Most characters a `read` reply holds.
-    public static let readLimit = 2_000
+    public static let readLimit = 20_000
 
     /// Most characters a failure's message holds.
     public static let failureLimit = 400
 
-    private static let elementNeeded = "a ref from a listing or a label in double quotes"
+    static let elementNeeded = #"a ref from a listing, a label in double quotes, a role and a label like button "Save", or an identifier like #save-button"#
 
-    private static let pointerTargets = "a ref, a label in double quotes, or a point like 120,45"
+    static let pointerTargets = #"a ref, a label in double quotes, a role and a label like button "Save", an identifier like #save-button, or a point like 120,45"#
 
     /// How a picture's pixels lie on the window: pixels per window point across and down, and the
     /// window's point at the picture's top-left corner.
@@ -145,6 +219,16 @@ public enum LiveLines {
             return abs(own / scale - 1) <= 0.1 ? own : scale
         }
 
+        /// One pixel to a window point, from the window's corner.
+        static let window = PictureMeasure(horizontal: 1, vertical: 1, corner: Point(x: 0, y: 0))
+
+        /// The picture's pixel at the window's point `point`.
+        func pixel(_ point: Point) -> Point {
+            let across = horizontal > 0 ? horizontal : 1
+            let down = vertical > 0 ? vertical : 1
+            return Point(x: max(((point.x - corner.x) * across - 0.5).rounded(), 0), y: max(((point.y - corner.y) * down - 0.5).rounded(), 0))
+        }
+
         /// The window's point at the middle of the picture's pixel `point`.
         public func windowPoint(_ point: Point) -> Point {
             let across = horizontal > 0 ? horizontal : 1
@@ -156,15 +240,15 @@ public enum LiveLines {
     /// How far `scroll` goes when no amount is given, in points.
     public static let scrollAmount: Double = 300
 
-    /// What one line of a host's input says.
-    public static func parse(_ line: String) -> Parsed {
+    /// What one line of a host's input says; without `pictures` there is no `see`.
+    public static func parse(_ line: String, pictures: Bool = true) -> Parsed {
         var text = Substring(line)
         if text.hasSuffix("\r") { text = text.dropLast() }
         text = text.drop { $0.isWhitespace }
         guard !text.isEmpty else { return .blank }
         if text.first == ":" {
             let rest = text.dropFirst().drop { $0.isWhitespace }
-            if commandWords.contains(String(rest.prefix { !$0.isWhitespace }).lowercased()) { return parse(String(rest)) }
+            if commandWords.contains(String(rest.prefix { !$0.isWhitespace }).lowercased()) { return parse(String(rest), pictures: pictures) }
         }
         let word = String(text.prefix { !$0.isWhitespace })
         let rest = text.dropFirst(word.count)
@@ -172,51 +256,87 @@ public enum LiveLines {
         let trimmed = argument?.trimmingCharacters(in: .whitespaces) ?? ""
         switch word.lowercased() {
         case "look":
-            if trimmed.isEmpty { return .command(.look(root: nil)) }
-            let root = unbracketed(trimmed)
-            if isRef(root) { return .command(.look(root: root)) }
-            return .problem("look takes nothing, or a ref from a listing to list inside one element")
+            guard !trimmed.isEmpty else { return .command(.look(nil)) }
+            return element(trimmed, for: "look").map { .command(.look($0)) }
+        case "find": return find(argument ?? "")
         case "see":
-            if trimmed.isEmpty { return .command(.see(nil)) }
-            return element(unbracketed(trimmed), for: "see").map { .command(.see($0)) }
+            guard pictures else { return .problem("see isn't offered here: pictures are turned off") }
+            guard !trimmed.isEmpty else { return .command(.see(nil)) }
+            return element(trimmed, for: "see").map { .command(.see($0)) }
+        case "read": return read(trimmed)
+        case "wait": return wait(argument ?? "")
+        case "expect": return expect(trimmed)
         case "press":
             let pressed = unbracketed(trimmed)
             if pressed.first != "\"", !isRef(pressed), isKey(pressed) { return .command(.pressKey(pressed)) }
             return element(pressed, for: "press").map { .command(.act(.press, element: $0, text: nil)) }
-        case "select":
-            return element(unbracketed(trimmed), for: "select").map { .command(.act(.select, element: $0, text: nil)) }
-        case "read":
-            return element(unbracketed(trimmed), for: "read").map { .command(.read($0)) }
-        case "set":
-            return set(argument ?? "")
+        case "select": return select(argument ?? "")
+        case "choose-file":
+            let path = unquoted(trimmed)
+            guard !path.isEmpty else { return .problem("choose-file needs the file's whole path, like choose-file ~/Pictures/photo.png") }
+            return .command(.chooseFile(path))
+        case "focus": return element(trimmed, for: "focus").map { .command(.act(.focus, element: $0, text: nil)) }
+        case "scroll-to": return element(trimmed, for: "scroll-to").map { .command(.act(.scrollTo, element: $0, text: nil)) }
+        case "set": return set(argument ?? "")
         case "type":
             guard let argument, !argument.isEmpty else { return .problem("type needs the text to type, like type hello") }
             return .command(.act(.type, element: nil, text: unquoted(argument)))
+        case "paste":
+            guard let argument, !argument.isEmpty else { return .problem("paste needs the text to paste, like paste hello") }
+            return .command(.act(.paste, element: nil, text: unquoted(argument)))
         case "key":
+            let first = trimmed.prefix { !$0.isWhitespace }
+            let keys = trimmed.dropFirst(first.count).trimmingCharacters(in: .whitespaces)
+            if first.lowercased() == "real", !keys.isEmpty { return .command(.realKey(keys)) }
             guard !trimmed.isEmpty else { return .problem("key needs a key or shortcut, like return or \(exampleShortcut)") }
             return .command(.act(.key, element: nil, text: trimmed))
+        case "click": return click(argument ?? "")
+        case "hover": return hold(.hover, trimmed, seconds: 1.2)
+        case "long-press": return hold(.longPress, trimmed, seconds: 1)
+        case "scroll": return scroll(argument ?? "")
+        case "swipe": return swipe(argument ?? "")
+        case "drag": return drag(argument ?? "")
         case "menu":
-            let bare = trimmed.count >= 2 && trimmed.hasPrefix("<") && trimmed.hasSuffix(">") ? String(trimmed.dropFirst().dropLast()) : trimmed
-            let path = bare.split(separator: ">", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
-            guard !bare.trimmingCharacters(in: .whitespaces).isEmpty, !path.contains(where: \.isEmpty) else {
-                return .problem("menu needs menu titles separated by >, like menu File > Save")
+            guard let (path, extras) = menuPath(trimmed), !path.isEmpty else {
+                return .problem(#"menu needs menu titles separated by >, like menu File > Save; a title that holds > goes in double quotes"#)
             }
-            return .command(.menu(path))
-        case "click":
-            return click(argument ?? "")
-        case "scroll":
-            return scroll(argument ?? "")
-        case "drag":
-            return drag(argument ?? "")
-        case "wait":
-            guard let argument, !argument.isEmpty, !isPause(trimmed) else { return .command(.waitUntilSettled) }
-            let wanted = unquoted(argument)
-            guard !wanted.isEmpty else { return .problem("wait needs the text to wait for, like wait Saved") }
-            return .command(.waitFor(wanted))
+            return .command(.menu(path, extras: extras))
+        case "menus":
+            guard let (path, extras) = menuPath(trimmed) else {
+                return .problem("menus takes nothing, or menu titles separated by >, like menus File > Open Recent; a title that holds > goes in double quotes")
+            }
+            return .command(.menus(path, extras: extras))
+        case "windows": return alone("windows", trimmed, .windows)
+        case "window": return window(trimmed)
+        case "tabs": return alone("tabs", trimmed, .tabs)
+        case "tab": return element(trimmed, for: "tab").map { .command(.tab($0)) }
+        case "close-tab": return element(trimmed, for: "close-tab").map { .command(.closeTab($0)) }
+        case "reload": return alone("reload", trimmed, .reload)
+        case "launch": return parsed { .launch(try LaunchLine(trimmed)) }
+        case "quit":
+            guard ["", "force"].contains(trimmed.lowercased()) else {
+                return .problem("quit takes nothing, or force to kill the app without saving; it quits the app the lines are for")
+            }
+            return .command(.quit(force: !trimmed.isEmpty))
+        case "clipboard": return alone("clipboard", trimmed, .clipboard)
+        case "device": return parsed { .device(try DeviceLine(argument ?? "")) }
+        case "build": return parsed { try build(trimmed) }
+        case "record": return parsed { try record(trimmed) }
+        case "help":
+            guard !trimmed.isEmpty else { return .command(.help(nil)) }
+            let asked = unquoted(trimmed).prefix { !$0.isWhitespace }.lowercased()
+            guard commandWords.contains(asked) else { return .problem(unknown(asked, pictures: pictures)) }
+            return .command(.help(asked))
         default:
-            let list = commandWords.dropLast().joined(separator: ", ") + " and " + (commandWords.last ?? "")
-            return .problem("\"\(word)\" isn't a command; the commands are \(list)")
+            return .problem(unknown(word, pictures: pictures))
         }
+    }
+
+    /// The refusal of a word that isn't a command, with the words that are.
+    static func unknown(_ word: String, pictures: Bool = true) -> String {
+        let words = commandWords.filter { pictures || $0 != "see" }
+        let list = words.dropLast().joined(separator: ", ") + " and " + (words.last ?? "")
+        return "\"\(word)\" isn't a command; the commands are \(list)"
     }
 
     /// The refusal of `press` with a key's name, for when the window couldn't be searched for an
@@ -250,25 +370,33 @@ public enum LiveLines {
         return !letters.isEmpty && !digits.isEmpty && digits.allSatisfy { $0.isASCII && $0.isNumber }
     }
 
-    /// The one element of `press`, `select` or `read`: a ref, a quoted label, or any other text as
-    /// a label.
-    private static func element(_ argument: String, for command: String) -> ParsedTarget {
+    /// The one element of a command that takes nothing else: in any form a listing prints, or any
+    /// other text as a label.
+    static func element(_ given: String, for command: String) -> ParsedTarget {
+        let argument = unbracketed(given)
         guard !argument.isEmpty else { return .problem("\(command) needs an element: \(elementNeeded)") }
-        if argument.first == "\"" {
-            guard let (label, after) = quotedLabel(argument) else {
-                return .problem("\(command) needs a closing double quote after the label")
-            }
-            guard after.allSatisfy(\.isWhitespace) else {
-                return .problem("\(command) takes one element; nothing goes after the label's closing quote")
-            }
-            return .target(.label(label))
+        if let (target, after) = elementPrefix(Substring(argument)) {
+            guard after.allSatisfy(\.isWhitespace) else { return .problem("\(command) takes one element; nothing goes after \(end(of: target))") }
+            return .target(target)
         }
-        let first = String(argument.prefix { !$0.isWhitespace })
-        if isRef(first) {
-            guard first == argument else { return .problem("\(command) takes one element; nothing goes after \(first)") }
-            return .target(.ref(first))
-        }
+        guard !isUnclosed(argument) else { return .problem("\(command) needs a closing double quote after the label") }
         return .target(.label(argument))
+    }
+
+    /// The last thing written of an element, as a refusal names it.
+    private static func end(of target: Target) -> String {
+        switch target {
+        case .ref(let ref): ref
+        case .label, .named: "the label's closing quote"
+        case .identifier: target.written
+        }
+    }
+
+    /// Whether `text` starts with a double quote, or a role and one, that nothing closes.
+    static func isUnclosed<S: StringProtocol>(_ text: S) -> Bool {
+        var rest = Substring(text)
+        if rest.first != "\"", let (_, after) = roleWord(rest) { rest = after }
+        return rest.first == "\"" && quotedLabel(rest) == nil
     }
 
     /// An element written in angle brackets, `<e12>` or `<"Save">`, without them; anything else
@@ -276,59 +404,113 @@ public enum LiveLines {
     static func unbracketed(_ argument: String) -> String {
         guard argument.count >= 2, argument.hasPrefix("<"), argument.hasSuffix(">") else { return argument }
         let inner = argument.dropFirst().dropLast().trimmingCharacters(in: .whitespaces)
-        if isRef(inner) { return inner }
-        if inner.first == "\"", let (_, after) = quotedLabel(inner), after.allSatisfy(\.isWhitespace) { return inner }
-        return argument
+        guard let (_, after) = elementPrefix(Substring(inner)), after.allSatisfy(\.isWhitespace) else { return argument }
+        return inner
     }
 
-    /// The element `<e3>` or `<"Name">` at the start of `text`, and what follows its closing
-    /// bracket; nil when it doesn't start with one.
-    private static func bracketedElement(_ text: Substring) -> (Target, Substring)? {
-        guard text.first == "<" else { return nil }
-        let inner = text.dropFirst()
-        if inner.first == "\"" {
-            guard let (label, after) = quotedLabel(inner), after.first == ">" else { return nil }
-            return (.label(label), after.dropFirst())
+    /// The element `text` starts with, in any form a listing prints and in angle brackets or not,
+    /// and what follows it; nil when it doesn't start with one.
+    static func elementPrefix(_ text: Substring) -> (Target, Substring)? {
+        guard text.first == "<" else { return bareElement(text, until: nil) }
+        guard let (target, after) = bareElement(text.dropFirst(), until: ">"), after.first == ">" else { return nil }
+        return (target, after.dropFirst())
+    }
+
+    /// The element `text` starts with and what follows it, a ref or an identifier ending at a
+    /// space or at `closing`.
+    private static func bareElement(_ text: Substring, until closing: Character?) -> (Target, Substring)? {
+        if text.first == "\"" { return quotedLabel(text).map { (.label($0), $1) } }
+        if let (identifier, after) = identifier(text, until: closing) { return (.identifier(identifier), after) }
+        if let (role, rest) = roleWord(text) {
+            if let (identifier, after) = identifier(rest, until: closing) { return (.identifier(identifier, role: role), after) }
+            return quotedLabel(rest).map { (.named(role: role, label: $0), $1) }
         }
-        let ref = String(inner.prefix { $0 != ">" && !$0.isWhitespace })
-        let after = inner.dropFirst(ref.count)
-        guard isRef(ref), after.first == ">" else { return nil }
-        return (.ref(ref), after.dropFirst())
+        let word = String(text.prefix { !$0.isWhitespace && $0 != closing })
+        return isRef(word) ? (.ref(word), text.dropFirst(word.count)) : nil
     }
 
-    /// `set <el> <text>`, from what follows the command word.
+    /// The identifier `text` starts with, written `#name` or `#"a name"`, and what follows it.
+    private static func identifier(_ text: Substring, until closing: Character?) -> (String, Substring)? {
+        guard text.first == "#" else { return nil }
+        let inner = text.dropFirst()
+        if inner.first == "\"" { return quotedLabel(inner) }
+        let word = inner.prefix { !$0.isWhitespace && $0 != closing }
+        return word.isEmpty ? nil : (String(word), inner.dropFirst(word.count))
+    }
+
+    /// The role `text` starts with, when a quoted label or an identifier follows it, and the text
+    /// from there.
+    private static func roleWord(_ text: Substring) -> (String, Substring)? {
+        let word = text.prefix { $0.isASCII && $0.isLetter }
+        let rest = text.dropFirst(word.count)
+        let named = rest.drop { $0 == " " || $0 == "\t" }
+        guard !word.isEmpty, rest.first?.isWhitespace == true, named.first == "\"" || named.first == "#" else { return nil }
+        return Render.printedRoles.contains(word.lowercased()) ? (String(word), named) : nil
+    }
+
+    /// The part of `label` to search for when it was copied from a listing, which cuts a long
+    /// label, ending it in `…`, and prints a line break as ` ⏎ `: a label of a length a listing
+    /// cuts to is the start of one.
+    static func wholeLabel(_ label: String) -> String {
+        var text = label
+        if text.last == "…", Render.cuts.contains(text.count - 1) {
+            text = String(text.dropLast())
+            for rest in [" ⏎ ", " ⏎", " "] where text.hasSuffix(rest) {
+                text = String(text.dropLast(rest.count))
+                break
+            }
+        }
+        return text.replacingOccurrences(of: " ⏎ ", with: "\n")
+    }
+
+    /// The role the helper searches by for one a listing prints; nil for one it can't search by.
+    static func searchRole(_ printed: String) -> String? {
+        switch printed.lowercased() {
+        case "securefield": "AXSecureTextField"
+        case "indicator": "AXValueIndicator"
+        case "screen": nil
+        default: printed
+        }
+    }
+
+    /// `select <el>` or `select <el> <option>`, from what follows the command word.
+    private static func select(_ argument: String) -> Parsed {
+        let start = argument.drop { $0.isWhitespace }
+        if let (target, after) = elementPrefix(start), after.first?.isWhitespace == true, !after.allSatisfy(\.isWhitespace) {
+            return .command(.choose(target, option: unquoted(after.trimmingCharacters(in: .whitespaces))))
+        }
+        return element(argument.trimmingCharacters(in: .whitespaces), for: "select").map { .command(.act(.select, element: $0, text: nil)) }
+    }
+
+    /// `set <el> <value>`, from what follows the command word.
     private static func set(_ argument: String) -> Parsed {
         let start = argument.drop { $0.isWhitespace }
-        let target: Target
-        let after: Substring
-        if let (bracketed, rest) = bracketedElement(start) {
-            target = bracketed
-            after = rest
-        } else if start.first == "\"" {
-            guard let (label, rest) = quotedLabel(start) else { return .problem("set needs a closing double quote after the label") }
-            target = .label(label)
-            after = rest
-        } else {
-            let first = String(start.prefix { !$0.isWhitespace })
-            guard isRef(first) else { return .problem("set needs an element first, \(elementNeeded), then the text") }
-            target = .ref(first)
-            after = start.dropFirst(first.count)
+        guard let (target, after) = elementPrefix(start) else {
+            if isUnclosed(start) { return .problem("set needs a closing double quote after the label") }
+            return .problem("set needs an element first, \(elementNeeded), then the value")
         }
         guard let separator = after.first, separator.isWhitespace, after.count > 1 else {
-            return .problem("set needs text after the element, like set \"Name\" hello, or set \"Name\" \"\" to empty it")
+            return .problem("set needs a value after the element, like set \"Name\" hello or set \"Wi-Fi\" on, or set \"Name\" \"\" to empty it")
         }
         return .command(.act(.setValue, element: target, text: unquoted(String(after.dropFirst()))))
     }
 
-    /// `click [twice] [right] [real] <target>`, from what follows the command word.
+    /// `click [twice] [right] [real] [cmd|shift|opt|ctrl] <target>`, from what follows the command
+    /// word.
     private static func click(_ argument: String) -> Parsed {
         var rest = Substring(argument).drop { $0.isWhitespace }
         var words: Set<String> = []
+        var modifiers: [String] = []
         while true {
             let word = rest.prefix { !$0.isWhitespace }
             let lowered = word.lowercased()
-            guard ["twice", "right", "real"].contains(lowered) else { break }
-            guard words.insert(lowered).inserted else { return .problem("click takes \(lowered) once") }
+            if ["twice", "right", "real"].contains(lowered) {
+                guard words.insert(lowered).inserted else { return .problem("click takes \(lowered) once") }
+            } else if let held = heldKeys(lowered) {
+                modifiers += held
+            } else {
+                break
+            }
             rest = rest.dropFirst(word.count).drop { $0.isWhitespace }
         }
         if words.contains("twice"), words.contains("right") {
@@ -338,45 +520,90 @@ public enum LiveLines {
         guard let (target, after) = pointerTarget(rest) else { return .problem("click takes \(pointerTargets)") }
         guard after.allSatisfy(\.isWhitespace) else { return .problem("click takes one target; nothing goes after it") }
         let action: PointerAction = words.contains("twice") ? .doubleClick : words.contains("right") ? .rightClick : .click
-        return .command(.click(action, target, real: words.contains("real")))
+        return .command(.click(action, target, real: words.contains("real"), modifiers: modifiers))
     }
 
-    private static let scrollDirections = ["up", "down", "left", "right"]
+    /// The keys `word` holds during a click or a drag, such as `cmd` or `cmd+shift`; nil when it
+    /// names anything else.
+    static func heldKeys(_ word: String) -> [String]? {
+        let names = [
+            "cmd": "cmd", "command": "cmd", "shift": "shift", "opt": "opt", "option": "opt", "alt": "opt", "ctrl": "ctrl", "control": "ctrl",
+        ]
+        let keys = word.split(separator: "+", omittingEmptySubsequences: false).map { names[String($0)] }
+        let held = keys.compactMap(\.self)
+        return held.count == keys.count ? held : nil
+    }
 
-    /// `scroll <target> <direction> [amount]`, from what follows the command word.
-    private static func scroll(_ argument: String) -> Parsed {
-        let start = Substring(argument).drop { $0.isWhitespace }
-        let example = "like scroll \"Notes\" down"
-        guard !start.isEmpty else { return .problem("scroll needs a target, then a direction, \(example)") }
+    private static let directions = ["up", "down", "left", "right"]
+
+    /// What `scroll` and `swipe` take: a target, a direction and how far.
+    private struct Movement {
+        var target: PointerTarget
+        var direction: String
+        var amount: Double
+    }
+
+    /// `<target> <direction> [amount]`, from what follows `verb`.
+    private static func movement(_ argument: Substring, for verb: String) throws -> Movement {
+        let start = argument.drop { $0.isWhitespace }
+        let example = "like \(verb) \"Notes\" down"
+        guard !start.isEmpty else { throw LineProblem("\(verb) needs a target, then a direction, \(example)") }
         guard let (target, after) = pointerTarget(start) else {
             let first = start.prefix { !$0.isWhitespace }.lowercased()
-            if scrollDirections.contains(first) { return .problem("scroll needs a target before the direction, \(example)") }
-            return .problem("scroll takes \(pointerTargets)")
+            if directions.contains(first) { throw LineProblem("\(verb) needs a target before the direction, \(example)") }
+            throw LineProblem("\(verb) takes \(pointerTargets)")
         }
         let words = after.split(whereSeparator: \.isWhitespace)
         guard after.first?.isWhitespace == true, let direction = words.first?.lowercased() else {
-            return .problem("scroll needs a direction after the target: up, down, left or right")
+            throw LineProblem("\(verb) needs a direction after the target: up, down, left or right")
         }
-        guard scrollDirections.contains(direction) else { return .problem("scroll's direction is up, down, left or right") }
-        guard words.count <= 2 else { return .problem("scroll takes a target, a direction and an amount; nothing goes after the amount") }
-        var amount = scrollAmount
-        if words.count == 2 {
-            guard let given = Double(words[1]), given.isFinite, given > 0 else {
-                return .problem("scroll's amount is a positive number of points, like scroll \"Notes\" down 300")
+        guard directions.contains(direction) else { throw LineProblem("\(verb)'s direction is up, down, left or right") }
+        guard words.count <= 2 else { throw LineProblem("\(verb) takes a target, a direction and an amount; nothing goes after the amount") }
+        guard words.count == 2 else { return Movement(target: target, direction: direction, amount: scrollAmount) }
+        guard let amount = Double(words[1]), amount.isFinite, amount > 0 else {
+            throw LineProblem("\(verb)'s amount is a positive number of points, like \(verb) \"Notes\" down 300")
+        }
+        return Movement(target: target, direction: direction, amount: amount)
+    }
+
+    /// `scroll [real] <target> <direction> [amount]`, from what follows the command word.
+    private static func scroll(_ argument: String) -> Parsed {
+        var rest = Substring(argument).drop { $0.isWhitespace }
+        let first = rest.prefix { !$0.isWhitespace }
+        let real = first.lowercased() == "real"
+        if real { rest = rest.dropFirst(first.count) }
+        return parsed {
+            let moved = try movement(rest, for: "scroll")
+            switch moved.direction {
+            case "up": return .scroll(moved.target, dx: 0, dy: moved.amount, real: real)
+            case "down": return .scroll(moved.target, dx: 0, dy: -moved.amount, real: real)
+            case "left": return .scroll(moved.target, dx: moved.amount, dy: 0, real: real)
+            default: return .scroll(moved.target, dx: -moved.amount, dy: 0, real: real)
             }
-            amount = given
-        }
-        switch direction {
-        case "up": return .command(.scroll(target, dx: 0, dy: amount))
-        case "down": return .command(.scroll(target, dx: 0, dy: -amount))
-        case "left": return .command(.scroll(target, dx: amount, dy: 0))
-        default: return .command(.scroll(target, dx: -amount, dy: 0))
         }
     }
 
-    /// `drag <target> to <target>`, from what follows the command word.
+    /// `swipe <target> <direction> [amount]`, from what follows the command word.
+    private static func swipe(_ argument: String) -> Parsed {
+        parsed {
+            let moved = try movement(Substring(argument), for: "swipe")
+            switch moved.direction {
+            case "up": return .swipe(moved.target, dx: 0, dy: -moved.amount)
+            case "down": return .swipe(moved.target, dx: 0, dy: moved.amount)
+            case "left": return .swipe(moved.target, dx: -moved.amount, dy: 0)
+            default: return .swipe(moved.target, dx: moved.amount, dy: 0)
+            }
+        }
+    }
+
+    /// `drag [cmd|shift|opt|ctrl] <target> to <target> [in <window or app>]`, from what follows the command word.
     private static func drag(_ argument: String) -> Parsed {
-        let start = Substring(argument).drop { $0.isWhitespace }
+        var start = Substring(argument).drop { $0.isWhitespace }
+        var modifiers: [String] = []
+        while let held = heldKeys(start.prefix { !$0.isWhitespace }.lowercased()) {
+            modifiers += held
+            start = start.drop { !$0.isWhitespace }.drop { $0.isWhitespace }
+        }
         let example = "like drag \"Report\" to \"Trash\""
         guard !start.isEmpty else { return .problem("drag needs two targets, \(example)") }
         guard let (from, after) = pointerTarget(start) else { return .problem("drag takes \(pointerTargets)") }
@@ -391,22 +618,20 @@ public enum LiveLines {
         guard second.first?.isWhitespace == true, let (to, end) = pointerTarget(destination) else {
             return .problem("drag takes \(pointerTargets)")
         }
-        guard end.allSatisfy(\.isWhitespace) else { return .problem("drag takes two targets; nothing goes after the second") }
-        return .command(.drag(from, to: to))
+        let rest = end.trimmingCharacters(in: .whitespaces)
+        guard !rest.isEmpty else { return .command(.drag(from, to: to, modifiers: modifiers)) }
+        let place = unquoted(rest.dropFirst(2).trimmingCharacters(in: .whitespaces))
+        guard end.first?.isWhitespace == true, rest.prefix(3).lowercased() == "in ", !place.isEmpty else {
+            return .problem("drag takes two targets; after the second goes only in and the window or app it is in")
+        }
+        return .command(.drag(from, to: to, modifiers: modifiers, place: place))
     }
 
-    /// The pointer target `text` starts with, and what follows it: a ref, a label in double
-    /// quotes, either in angle brackets, or a point `x,y`; nil when it starts with none of them.
+    /// The pointer target `text` starts with, and what follows it: a point `x,y`, or an element in
+    /// any form a listing prints; nil when it starts with neither.
     static func pointerTarget(_ text: Substring) -> (PointerTarget, Substring)? {
-        if let (target, after) = bracketedElement(text) { return (.element(target), after) }
-        if text.first == "\"" {
-            guard let (label, after) = quotedLabel(text) else { return nil }
-            return (.element(.label(label)), after)
-        }
         if let (point, after) = point(text) { return (.point(point), after) }
-        let word = String(text.prefix { !$0.isWhitespace })
-        guard isRef(word) else { return nil }
-        return (.element(.ref(word)), text.dropFirst(word.count))
+        return elementPrefix(text).map { (.element($0), $1) }
     }
 
     /// The point `x,y` `text` starts with, spaces allowed around the comma, and what follows it;
@@ -427,7 +652,7 @@ public enum LiveLines {
 
     /// The label inside the double quotes `text` starts with, unescaped, and what follows the
     /// closing quote; nil when there is none.
-    private static func quotedLabel<S: StringProtocol>(_ text: S) -> (String, Substring)? {
+    static func quotedLabel<S: StringProtocol>(_ text: S) -> (String, Substring)? {
         let inner = Substring(text).dropFirst()
         var index = inner.startIndex
         while index < inner.endIndex {
@@ -445,12 +670,18 @@ public enum LiveLines {
         return nil
     }
 
-    /// The text of `set`, `type` or `wait`: one pair of surrounding double quotes taken off, then
-    /// unescaped.
+    /// A line's text exactly as it is written, unless the whole of it, spaces at its ends aside, is
+    /// one string in double quotes: then what is inside them, unescaped.
     static func unquoted(_ text: String) -> String {
-        var inner = Substring(text)
-        if inner.count >= 2, inner.first == "\"", inner.last == "\"" { inner = inner.dropFirst().dropLast() }
-        return unescaped(String(inner), escapes: textEscapes)
+        wholeQuoted(text) ?? text
+    }
+
+    /// What is inside the double quotes when `text`, spaces at its ends aside, is one string in
+    /// them, unescaped; nil when it is anything else.
+    static func wholeQuoted(_ text: String) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        guard trimmed.first == "\"", let (_, after) = quotedLabel(trimmed), after.isEmpty else { return nil }
+        return unescaped(String(trimmed.dropFirst().dropLast()), escapes: textEscapes)
     }
 
     private static let textEscapes: [Character: Character] = ["n": "\n", "t": "\t", "\"": "\"", "\\": "\\"]
@@ -473,8 +704,8 @@ public enum LiveLines {
         return result
     }
 
-    /// An element of `press`, `select` or `read`, or what was wrong with it.
-    private enum ParsedTarget {
+    /// The one element of a command, or what was wrong with it.
+    enum ParsedTarget {
         case target(Target)
         case problem(String)
 
@@ -524,7 +755,7 @@ extension LiveLines {
         }
         visit(result.root)
         var parts = Array(elements.prefix(listingLimit))
-        if elements.count > listingLimit { parts.append("(+\(elements.count - listingLimit) more; look <ref> lists inside one element)") }
+        if elements.count > listingLimit { parts.append("(+\(elements.count - listingLimit) more; look <el> lists inside one element)") }
         if parts.isEmpty { parts.append("nothing listed") }
         parts += messages(result.notices).map { "(note: \($0))" }
         return parts.joined(separator: " | ")
@@ -542,7 +773,7 @@ extension LiveLines {
         case "removed": return "- " + element(change.node)
         default:
             guard change.before != nil else { return element(change.node) }
-            let worded = Render.change(change)
+            let worded = Render.change(change, escaped: true)
             return worded.hasPrefix("~ ") ? String(worded.dropFirst(2)) : worded
         }
     }
@@ -566,7 +797,7 @@ extension LiveLines {
 
     /// The live wording of the notices that come up most, by kind.
     static let noticeWording = [
-        "editing": "not kept until editing ends: key tab or key return",
+        "editing": "nothing else in the window took it: if it should show elsewhere, key tab or key return ends the editing",
         "fieldHoldsText": "nothing else changed, but the field now holds the text",
         "fieldUnreadable": "the field's value can't be read",
         "unconfirmed": "the app didn't confirm it; it may be showing a dialog",
@@ -576,6 +807,8 @@ extension LiveLines {
         "backgroundUnconfirmed": "nothing visible changed after the background click; it may still have worked. If it didn't, click real uses the real mouse",
         "backgroundNoEffect": "the real mouse was used",
         "backgroundOff": "the real mouse was used: background clicks are turned off",
+        "partialList": "it holds a list, and only part of its items; read the list itself to read it to its end",
+        "launchArgumentsIgnored": "its options weren't applied: quit it first, or add new",
     ]
 
     /// A notice's message in the live wording: wording of its own for the common kinds and for a
@@ -587,8 +820,6 @@ extension LiveLines {
         case "backgroundSkipped":
             guard notice.message.hasPrefix("Text fields") else { return "the real mouse was used, as sheets don't take background clicks" }
             return "the real mouse was used, as text fields don't take background clicks; set <el> <text> puts text in one without a click"
-        case "valueReverted":
-            return notice.message + " The app put it back: press it and type, or choose the value from its list"
         case "offscreen":
             let count = notice.message.prefix { $0 != ";" }
             return count + "; a label still finds them"
@@ -604,7 +835,7 @@ extension LiveLines {
     /// with "notes" selected`.
     static func focus(_ focus: FocusMove) -> String {
         var text = "focus is now in " + element(focus.element)
-        if let selected = focus.selectedText, !selected.isEmpty { text += ", with \(Render.quote(selected, limit: 40)) selected" }
+        if let selected = focus.selectedText, !selected.isEmpty { text += ", with \(Render.quote(selected, limit: 40, escaped: true)) selected" }
         return text
     }
 
@@ -614,10 +845,15 @@ extension LiveLines {
     }
 
     /// The items of a reply: what a set element holds when that isn't as asked, then the changes
-    /// so far, where the focus went and the notices.
+    /// so far, where the focus went and the notices, and what a drag changed in the other window
+    /// it ended in.
     static func items(_ result: ActionResult) -> [String] {
         let held = HeldValue.stated(in: result.performed).map { $0 + (result.effect == "unverifiable" ? ", not what was asked: check it" : "") }
+        let there = result.destination.flatMap { there in
+            changes(there.changes, more: there.moreChanges).map { "in window \(there.window.id) \(Render.quote(there.window.title, limit: 80, escaped: true)): \($0)" }
+        }
         return [held].compactMap { $0 } + items(changes: result.changes, more: result.moreChanges, focus: result.focus, notices: result.notices)
+            + [there].compactMap { $0 }
     }
 
     /// The reply to an action: its `items`, or with none of them, the verdict of an action that
@@ -627,6 +863,12 @@ extension LiveLines {
         if !parts.isEmpty { return parts.joined(separator: "; ") }
         guard result.following != true else { return "ok" }
         return verdict(result.effect) ?? "ok"
+    }
+
+    /// The reply to a window action: its `items`, and the verdict when its effect wasn't seen.
+    static func windowReply(_ result: ActionResult) -> String {
+        let parts = items(result) + [verdict(result.effect)].compactMap { $0 }
+        return parts.isEmpty ? "ok" : parts.joined(separator: "; ")
     }
 
     /// Whether a reply shows a change, a focus that moved or a notice.
@@ -658,15 +900,16 @@ extension LiveLines {
         }
     }
 
-    /// The reply to `read`: the element's text, else its table's rows, else its whole value, else
-    /// its whole label, else the element; cut at `readLimit` characters.
+    /// The reply to `read`: a table's columns and rows, else the element's text, else its whole
+    /// value, else its whole label, else the element; cut at `readLimit` characters.
+    /// What it couldn't show follows.
     public static func read(_ result: ReadMethod.Result) -> String {
         let whole: String
-        if let text = result.text, !text.isEmpty {
-            whole = text
-        } else if let table = result.table {
+        if let table = result.table {
             let rows = (table.columns.isEmpty ? [] : [table.columns]) + table.rows
             whole = rows.isEmpty ? "no rows" : rows.map { $0.joined(separator: " | ") }.joined(separator: "; ")
+        } else if let text = result.text, !text.isEmpty {
+            whole = text
         } else if let value = result.element.value, !value.isEmpty {
             whole = value
         } else if let label = result.element.label, !label.isEmpty {
@@ -674,17 +917,23 @@ extension LiveLines {
         } else {
             whole = element(result.element)
         }
-        guard whole.count > readLimit else { return whole }
-        return String(whole.prefix(readLimit)) + "…(+\(whole.count - readLimit) more characters)"
+        let shown = whole.count > readLimit ? String(whole.prefix(readLimit)) + "…(+\(whole.count - readLimit) more characters)" : whole
+        return ([shown] + partial(result).map { "(note: \($0))" }).joined(separator: " ")
     }
 
-    /// The reply to `wait <text>`: the element found, or why it failed.
-    public static func wait(_ result: WaitMethod.Result, text: String) -> (failed: Bool, text: String) {
+    /// How long the helper waits between two looks, in milliseconds: a wait that ended sooner ended
+    /// at the first.
+    static let firstLook = 200
+
+    /// The reply to `wait` for a text or an element: the element found, `gone`, or why it failed.
+    public static func wait(_ result: WaitMethod.Result, for target: Target, gone: Bool = false) -> (failed: Bool, text: String) {
         guard result.satisfied else {
             let seconds = Int((Double(result.milliseconds) / 1000).rounded())
-            return (true, "\"\(text)\" didn't show in \(seconds) s")
+            let notes = messages(result.notices ?? []).map { "; \($0)" }.joined()
+            return (true, "\(target.written) \(gone ? "is still there after" : "didn't show in") \(seconds) s\(notes)")
         }
-        return (false, result.node.map(element) ?? "found")
+        guard gone else { return (false, result.node.map(element) ?? "found") }
+        return (false, result.milliseconds < firstLook ? "gone; it wasn't there at the first look" : "gone")
     }
 
     /// The reply to `see`: `picture`, the file at `path` or, with no path, the picture itself as a
@@ -735,6 +984,8 @@ extension LiveLines {
     static let advice = [
         (SelectorAdvice.nothingMatches, "look lists what is there."),
         (SelectorAdvice.severalMatch, "Use one of these refs."),
+        ("; `find --role tab` searches it too.", "."),
+        ("Try `find` or `snapshot` to see what's there.", "look lists what is there."),
     ]
 
     /// The ending of the message for real input stopped because the user moved the mouse, typed,
@@ -791,79 +1042,15 @@ extension LiveLines {
         return nil
     }
 
-    /// The shortcut the examples show: `cmd+s` on the Mac, `ctrl+s` elsewhere.
-    static var exampleShortcut: String {
+    /// The key that starts an app's shortcuts: `cmd` on the Mac, `ctrl` elsewhere.
+    static var shortcutKey: String {
         #if os(macOS)
-        "cmd+s"
+        "cmd"
         #else
-        "ctrl+s"
+        "ctrl"
         #endif
     }
 
-    /// The command list for a model's prompt, as `otto live --describe` prints it.
-    public static var describe: String { describe(pictures: false) }
-
-    /// The command list for a model's prompt, with the lines about pictures when `pictures`, as
-    /// `otto live --describe --pictures` prints it.
-    public static func describe(pictures: Bool) -> String {
-        ([opening] + commandLines(pictures: pictures) + [elementSentence, replySentence]).joined(separator: "\n")
-    }
-
-    /// The first line of the command list.
-    static let opening = "You operate one app window by writing commands, one per line, and nothing else. Each line gets one line back."
-
-    /// One line of the command list: a command's form, padded, and what it does; `pictures` when it
-    /// is one of the lines about pictures.
-    struct CommandHelp {
-        var form: String
-        var meaning: String
-        var pictures = false
-
-        /// The line as the list shows it.
-        var line: String {
-            form.padding(toLength: max(form.count, 17), withPad: " ", startingAt: 0) + " " + meaning
-        }
-
-        /// The command word it starts with.
-        var word: String { String(form.prefix { $0 != " " }) }
-    }
-
-    /// Every line of the command list, in order.
-    static var commandHelp: [CommandHelp] {
-        [
-            CommandHelp(form: "look", meaning: #"list what is in the window, each element as: ref role "label" state"#),
-            CommandHelp(form: "look <ref>", meaning: "list only what is inside one element"),
-            CommandHelp(form: "see", meaning: "a picture of the window", pictures: true),
-            CommandHelp(form: "see <el>", meaning: "a picture of one element", pictures: true),
-            CommandHelp(form: "press <el>", meaning: "press a button, link, tab or other control"),
-            CommandHelp(form: "select <el>", meaning: "select a row or item, such as a file in a list by its name"),
-            CommandHelp(form: "set <el> <text>", meaning: "replace a field's text or a control's value"),
-            CommandHelp(form: "type <text>", meaning: "type at the keyboard focus"),
-            CommandHelp(form: "key <keys>", meaning: "send a key or shortcut: return, tab, escape, \(exampleShortcut)"),
-            CommandHelp(
-                form: "click <el>",
-                meaning: "click it with the mouse when press can't reach it; click twice <el>; click right <el> opens a menu whose items come back to press"
-            ),
-            CommandHelp(form: "click <x>,<y>", meaning: "click a point as it is in the last picture", pictures: true),
-            CommandHelp(form: "scroll <el> <dir>", meaning: "scroll over it: up, down, left or right"),
-            CommandHelp(form: "drag <el> to <el>", meaning: "drag one thing onto another"),
-            CommandHelp(form: "menu <path>", meaning: "choose a menu bar command, written like: menu File > Save"),
-            CommandHelp(form: "read <el>", meaning: "the whole text of one element"),
-            CommandHelp(form: "wait <text>", meaning: "wait until that text shows in the window"),
-        ]
-    }
-
-    /// The command list's lines, with those about pictures when `pictures`, leaving out the commands
-    /// in `leaving`.
-    static func commandLines(pictures: Bool, leaving: Set<String> = []) -> [String] {
-        commandHelp.filter { (pictures || !$0.pictures) && !leaving.contains($0.word) }.map(\.line)
-    }
-
-    /// What the list says `<el>` is.
-    static let elementSentence =
-        #"<el> is the element's label in double quotes, like "Save", or its ref, copied from a listing exactly as it is written there; use the ref when a label is shared or missing."#
-
-    /// What the list says the marks of the replies mean.
-    static let replySentence =
-        "A reply that starts with = says what changed, and where the keyboard focus went if it moved. One that starts with ! says why the line failed: the lines before it ran, and the lines after it were not run. A line that starts with ~ is a change that landed after the reply."
+    /// The shortcut the examples show.
+    static var exampleShortcut: String { shortcutKey + "+s" }
 }

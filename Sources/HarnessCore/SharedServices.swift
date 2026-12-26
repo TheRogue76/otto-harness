@@ -151,17 +151,45 @@ public enum CollectService {
 
     /// The collector for a call, carrying on from what this session already got when asked.
     package static func collector(_ params: CollectMethod.Params, memory: String) async throws -> Collector {
-        let seen: Set<String> = params.continue == true ? await CollectMemory.shared.seen(memory) : []
+        let seen = params.continue == true ? await CollectMemory.shared.seen(memory) : ItemTracker()
         return Collector(
             selector: params.item, key: params.key, max: min(max(params.max, 1), ceiling), until: params.until,
             deadline: Date().addingTimeInterval(max(params.maxSeconds, 1)), seen: seen
         )
     }
 
-    /// The result for what the collector found, with refs for the items and their links.
+    /// Where a collection started reading.
+    package enum Start: String, Sendable {
+        case top, continued, stood
+    }
+
+    /// Takes the list to its top for a call that doesn't carry on from the last one, and says
+    /// where reading starts. `up` scrolls the list up from the item it is given, and `down`, which
+    /// scrolls as the collection itself does, goes back to the items when the way up passed them
+    /// for what is above; without it that ends where no item shows.
+    package static func start(
+        _ params: CollectMethod.Params, with collector: Collector, read: () async throws -> RawNode,
+        up: (RawNode) async throws -> Collector.Up, down: ((RawNode) async throws -> Bool)? = nil, aborted: () async -> Bool
+    ) async throws -> Start {
+        guard params.continue != true else { return .continued }
+        return try await collector.goToTop(read: read, up: up, down: down, aborted: aborted) ? .top : .stood
+    }
+
+    /// The notice that a list wasn't read from its top but from `first`.
+    package static func notFromTop(_ first: Collector.Found?) -> Notice {
+        let text = first.map { $0.text.split(whereSeparator: \.isNewline).joined(separator: " ") } ?? ""
+        let place = text.isEmpty ? "" : ", at “\(SetValue.shortened(text))”"
+        return Notice(
+            kind: "notFromTop",
+            message: "The list couldn't be scrolled up to its top, so reading started where it stood\(place). Scroll it up and collect again for anything above."
+        )
+    }
+
+    /// The result for what the collector found, with refs for the items and their links; `start`
+    /// is where it started, nil when that isn't known.
     package static func result(
         _ outcome: (items: [Collector.Found], stop: Collector.Stop), app: AppRef, window: WindowInfo, ref: (RawNode) -> String,
-        notices: [Notice]
+        start: Start? = nil, notices: [Notice]
     ) -> CollectMethod.Result {
         let items = outcome.items.map { found in
             CollectMethod.Item(
@@ -169,7 +197,10 @@ public enum CollectService {
                 links: found.links.map { ReadMethod.Link(ref: ref($0.node), label: $0.label, url: $0.url) }
             )
         }
-        return CollectMethod.Result(app: app, window: window, items: items, stopped: outcome.stop.rawValue, notices: notices)
+        return CollectMethod.Result(
+            app: app, window: window, items: items, stopped: outcome.stop.rawValue, started: start?.rawValue,
+            notices: notices + (start == .stood ? [notFromTop(outcome.items.first)] : [])
+        )
     }
 }
 

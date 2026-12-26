@@ -37,14 +37,14 @@ Read from the build, so it can't be wrong:
   already reads them;
 - the slim profile's tools, from `otto mcp --slim`;
 - the lines of `otto live`, from `otto live --describe --pictures`: a line
-  of that text counts as a command when it starts with a word followed by an
-  argument in angle brackets or by two spaces.
+  of that text is a command when it starts with a word in small letters.
 
 Judged, in tables at the top of the script: the group a verb belongs to (one
 of eight, each a purpose), what it touches (the tier), and a one-line note.
 `API` holds the MCP tools and actions, `CLI_ONLY` the commands with no tool,
-`LIVE_LINES` the MCP verb each live line runs as, `SLIM_TOOLS` the slim
-profile's three.
+`LIVE_LINES` the MCP verb each live line runs as (`EVERY` for a line that
+covers all of a tool's actions, which takes the furthest tier of theirs),
+`LINE_NOTES` what else one runs as, `SLIM_TOOLS` the slim profile's three.
 
 The script stops before writing anything, with a list of what to add or
 remove, when the two disagree:
