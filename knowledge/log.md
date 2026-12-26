@@ -2,6 +2,7 @@
 
 ## 2026-12-26
 
+* **Update**: [The lines](/design/lines.md) and [Linux](/plan/linux.md): what 2.x could ask for and no line does is out of the helper as well: a listing's changes and search with the memory behind them, links in listings and reads, numbered labels and a grid on pictures, a menu's levels, the increment and decrement actions. Found by reading the compiler's index for what nothing refers to and for what no client sends.
 * **New**: [The home page](/design/home-page.md): the one-page site, the films in it and the made-up app of its pictures.
 * **Update**: [Platform quirks](/research/implementation-notes.md): Otto's driving panel sometimes keeps the keyboard focus in KDE: how often, what was tried and what wasn't; [Going to an address](/design/browser-addresses.md) points there.
 * **Update**: [Linux](/plan/linux.md): the tarball's `install.sh` removes 2.x's `macos-harness` link, from 3.0.1 on.

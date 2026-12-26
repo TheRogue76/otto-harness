@@ -249,5 +249,5 @@ tools did and no line does, dropped on purpose: `links`, a snapshot's `since` an
 `diff=false`, a menu's `depth`, choosing a menu item without bringing the app
 forward (but for `--background-only`, where it never is), choosing from the
 menu bar extras without the extra's name, pasting with the real keyboard, a
-quit's timeout, `collect`'s `key`, background apps in `apps`, and `doctor`. `wait ocr`, `type real` and
-`menu real extras` came with [step 3](/design/three-tools.md).
+quit's timeout, `collect`'s `key`, background apps in `apps`, and `doctor`. The helper lost the code behind most of these after 3.0.0.
+`wait ocr`, `type real` and `menu real extras` came with [step 3](/design/three-tools.md).
