@@ -323,9 +323,9 @@ enum Compositors {
         title == window.title || !window.title.isEmpty && title.hasPrefix(window.title + " - ")
     }
 
-    /// The compositor window an AT-SPI window is: the app's only window, the one with its title,
-    /// also when the app's own ends with a browser's profile besides, the focused one, one whose title holds the other's, or the app's only window of a usable
-    /// size when the others are popups and tooltips.
+    /// The compositor window an AT-SPI window is: the app's only window, the one with its title as
+    /// `isTitle` goes, the focused one, one whose title holds the other's, or the app's only window
+    /// of a usable size when the others are popups and tooltips.
     static func match(_ windows: [CompositorWindow], pid: Int32?, title: String) -> CompositorWindow? {
         let mine = windows.filter { pid != nil && $0.pid == pid }
         if mine.count == 1 { return mine[0] }

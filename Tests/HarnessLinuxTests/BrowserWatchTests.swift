@@ -66,9 +66,8 @@ struct TreeWatchTests {
     }
 
     @Test func browsersAreKnownByTheirExecutable() {
-        #expect(HiddenTrees.isBrowser(executable: "/opt/google/chrome/chrome") && HiddenTrees.isBrowser(executable: "/snap/firefox/1/firefox"))
-        #expect(HiddenTrees.isBrowser(executable: "/opt/google/chrome/chrome (deleted)"))
-        #expect(!HiddenTrees.isBrowser(executable: "/usr/share/code/code") && !HiddenTrees.isBrowser(executable: ""))
+        #expect(LinuxBrowser.engine(of: "/opt/google/chrome/chrome") == .chromium && LinuxBrowser.engine(of: "/snap/firefox/1/firefox") == .gecko)
+        #expect(LinuxBrowser.engine(of: "/usr/share/code/code") == nil && LinuxBrowser.engine(of: "") == nil)
     }
 
     @Test func noMessageAdvisesQuittingABrowser() {

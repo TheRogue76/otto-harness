@@ -27,6 +27,11 @@ struct LinuxBrowser: Equatable {
         engines[(path as NSString).lastPathComponent]
     }
 
+    /// What the browser that runs as `pid` is built on; nil for a process that is no known browser.
+    static func engine(of pid: pid_t, processes: LinuxProcesses = LinuxProcesses()) -> Engine? {
+        processes.program(of: pid).flatMap(engine(of:))
+    }
+
     /// The browser that runs as `pid`; nil when that is none. Throws, naming it `name`, when it runs
     /// in a sandbox or its profile can't be told.
     static func running(_ pid: pid_t, name: String, processes: LinuxProcesses = LinuxProcesses()) throws -> LinuxBrowser? {
@@ -85,7 +90,7 @@ struct LinuxBrowser: Equatable {
     private static func refusal(_ reason: String) -> RPCError {
         RPCError(
             code: RPCErrorCode.failed,
-            message: "\(reason), so nothing was opened. An address can be put in its address bar by hand: click real on the bar, type the address and key real return."
+            message: "\(reason), so nothing was opened. An address can be put in its address bar by hand: key ctrl+l, key ctrl+a, type real \"<address>\" and key return."
         )
     }
 }

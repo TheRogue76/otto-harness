@@ -275,7 +275,7 @@ public enum LinuxDesktop {
                 for await entry in group { kept.append(entry) }
                 return kept.sorted { $0.0 < $1.0 }.compactMap(\.1)
             }
-            guard let chosen = showing.first(where: { $0.states.contains(.active) }) ?? showing.first(where: { $0.states.contains(.modal) })
+            guard let chosen = await focused(among: showing, of: app) ?? showing.first(where: { $0.states.contains(.active) }) ?? showing.first(where: { $0.states.contains(.modal) })
                 ?? showing.first(where: { !$0.name.isEmpty }) ?? showing.first ?? windows.first(where: { $0.states.contains(.active) }) ?? windows.first else {
                 throw RPCError(code: RPCErrorCode.notFound, message: "\(ref.name) has no windows open.")
             }
@@ -294,6 +294,15 @@ public enum LinuxDesktop {
         )
     }
 
+    /// The one of a Chromium app's several `windows` that the compositor gives the focus, whatever
+    /// they say of themselves; nil when it tells none, and for other apps.
+    private static func focused(among windows: [ATSPIItem], of app: ATSPIApp) async -> ATSPIItem? {
+        guard windows.count > 1, let pid = app.pid, HiddenTrees.isChromium(pid: pid),
+              let placed = try? await Compositors.current()?.windows().first(where: { $0.pid == pid && $0.focused && !$0.minimized }) else { return nil }
+        let named = windows.filter { Compositors.isTitle($0.name, of: placed) }
+        return named.count == 1 ? named[0] : nil
+    }
+
     /// The notice the session being answered is due for `window`, looked at as `finding` says, before
     /// it is read or acted in; nil without `isTelling`, when it stays due.
     private static func due(
@@ -308,7 +317,7 @@ public enum LinuxDesktop {
 
     /// The tab a browser shows in the window at `window`; nil for an app that is no browser.
     static func showingTab(in window: String, of app: ATSPIApp, items: [ATSPIItem]) -> BrowserWatch.Tab? {
-        guard let pid = app.pid, HiddenTrees.isBrowser(pid: pid) else { return nil }
+        guard let pid = app.pid, LinuxBrowser.engine(of: pid) != nil else { return nil }
         return BrowserWatch.showingTab(in: window, of: items)
     }
 

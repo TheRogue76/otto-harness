@@ -42,8 +42,18 @@ extension LinuxApps {
             )] + (result.notices ?? [])
         }
         if !items.isEmpty || windows.isEmpty { settle(result, owner: context.owner) }
+        result.notices = (result.notices ?? []) + notApplied(params, isRunning: result.alreadyRunning)
+        if result.notices?.isEmpty == true { result.notices = nil }
         result.milliseconds = milliseconds(since: started)
         return result
+    }
+
+    /// The notice that names the options of a launch that do nothing on Linux.
+    static func notApplied(_ params: LaunchMethod.Params, isRunning: Bool) -> [Notice] {
+        let named = [("appearance", params.appearance), ("language", params.language), ("locale", params.locale)].filter { $0.1 != nil }.map(\.0)
+        let options = named.isEmpty ? [] : ["\(named.joined(separator: ", ")) \(named.count == 1 ? "does" : "do") nothing on Linux; apps go by their own settings or what env= gives them"]
+        let front = isRunning && params.activate ? ["launch doesn't bring a running app forward on Linux; window activate does"] : []
+        return (options + front).map { Notice(kind: "launchOptionsIgnored", message: "\($0).") }
     }
 
     /// Starts what `target` means and waits for its first window.
@@ -77,7 +87,7 @@ extension LinuxApps {
                 LinuxDepartures.shared.remember(app)
                 let launched = LaunchMethod.Result(
                     app: app, windows: windows, alreadyRunning: false, milliseconds: milliseconds(since: started),
-                    notices: treeNotice.map { [$0] }
+                    notices: [treeNotice].compactMap(\.self) + notApplied(params, isRunning: false)
                 )
                 settle(launched, owner: context.owner)
                 return launched

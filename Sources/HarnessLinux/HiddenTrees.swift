@@ -54,25 +54,6 @@ enum HiddenTrees {
         return ([flag], Notice(kind: "treeEnabled", message: "Started with \(flag), so its accessibility tree is on."))
     }
 
-    /// The executables of web browsers.
-    private static let browsers: Set<String> = [
-        "chrome", "chromium", "chromium-browser", "brave", "msedge", "vivaldi-bin", "opera", "firefox", "firefox-bin", "librewolf", "waterfox",
-    ]
-
-    /// Whether a program is a web browser, by the name of its file, also once an update has replaced it.
-    static func isBrowser(executable: String) -> Bool {
-        let path = executable.hasSuffix(replaced) ? String(executable.dropLast(replaced.count)) : executable
-        return browsers.contains((path as NSString).lastPathComponent)
-    }
-
-    /// What Linux puts after the path of a running program whose file is gone.
-    private static let replaced = " (deleted)"
-
-    /// Whether a running process is a web browser.
-    static func isBrowser(pid: Int32) -> Bool {
-        (try? FileManager.default.destinationOfSymbolicLink(atPath: "/proc/\(pid)/exe")).map(isBrowser(executable:)) ?? false
-    }
-
     /// Whether a process with these arguments was started so that it gives its tree; Chrome puts all
     /// of its own in one, with spaces between them.
     static func givesTree(_ arguments: [String]) -> Bool {
@@ -131,7 +112,7 @@ enum HiddenTrees {
         }
         guard step == .say else { return (nil, .bare) }
         return (nil, .missing(Notice(
-            kind: "treeHidden", message: missing(of: name, isBrowser: isBrowser(pid: pid), hasGiven: hasGiven, wasAsked: mayAsk)
+            kind: "treeHidden", message: missing(of: name, isBrowser: LinuxBrowser.engine(of: pid) != nil, hasGiven: hasGiven, wasAsked: mayAsk)
         )))
     }
 

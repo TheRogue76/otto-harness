@@ -8,7 +8,7 @@ enum AddressBar {
     /// Whether `item` is the address bar of a browser, in the window at `window`: a text to edit in a
     /// toolbar of the browser's own, not in one that a page draws.
     static func holds(_ item: ATSPIItem, in window: String, of items: [ATSPIItem], pid: Int32) -> Bool {
-        isInBrowsersBar(item, in: window, of: items) && HiddenTrees.isBrowser(pid: pid)
+        isInBrowsersBar(item, in: window, of: items) && LinuxBrowser.engine(of: pid) != nil
     }
 
     /// Whether `item` is a text to edit, with a toolbar around it in the window at `window` and no

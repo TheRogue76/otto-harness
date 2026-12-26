@@ -7,12 +7,12 @@ extension LinuxDesktop {
     /// `tabs` on a desktop app: a browser window's tabs in order, read again until two reads give
     /// the same, for at most a second, and the address of the page showing.
     public static func tabs(_ params: TabsMethod.Params) async throws -> TabsMethod.Result {
-        var place = try await place(params.target)
+        var place = try await place(params.target, isTelling: false)
         var raw = try await tree(of: place, limit: 8000)
         for _ in 0..<4 {
             try await Task.sleep(for: .milliseconds(250))
             let before = state(of: ElementSearch.tabs(in: raw))
-            place = try await self.place(params.target)
+            place = try await self.place(params.target, isTelling: false)
             raw = try await tree(of: place, limit: 8000)
             if state(of: ElementSearch.tabs(in: raw)) == before { break }
         }

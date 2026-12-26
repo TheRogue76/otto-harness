@@ -129,6 +129,13 @@ struct LinuxDeparturesTests {
         #expect(departures.past(app.pid) == LinuxDepartures.Past(app: app, command: command))
         #expect(departures.past(999_999_997) == nil)
     }
+
+    @Test func optionsThatDoNothingAreSaid() {
+        let dark = LaunchMethod.Params(app: "Notes", activate: true, appearance: "dark", locale: "fr_FR")
+        #expect(LinuxApps.notApplied(dark, isRunning: false).map(\.message) == ["appearance, locale do nothing on Linux; apps go by their own settings or what env= gives them."])
+        #expect(LinuxApps.notApplied(dark, isRunning: true).count == 2)
+        #expect(LinuxApps.notApplied(LaunchMethod.Params(app: "Notes"), isRunning: true).isEmpty)
+    }
 }
 
 struct SpawnedProcessTests {

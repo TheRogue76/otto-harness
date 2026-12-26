@@ -59,6 +59,7 @@ struct LinuxOpening {
         if let landed, landed.id != place?.id { try await claimIfFree(landed) }
         var result = LaunchMethod.Result(app: ref, windows: (try? await LinuxApps.windows(of: ref)) ?? windows, alreadyRunning: true, milliseconds: 0)
         result.notices = [await opened(in: landed)]
+        if let landed { await remember(landed) }
         return result
     }
 
@@ -235,7 +236,7 @@ struct LinuxOpening {
     private func countingTabs(_ windows: [LaunchWindow]) async -> [LaunchWindow] {
         var counted = windows
         for index in counted.indices {
-            guard let place = try? await LinuxDesktop.place(Target(app: String(ref.pid), window: counted[index].id)),
+            guard let place = try? await LinuxDesktop.place(Target(app: String(ref.pid), window: counted[index].id), isTelling: false),
                   let tree = try? await LinuxDesktop.tree(of: place, limit: 8000) else { continue }
             counted[index].tabs = ElementSearch.tabs(in: tree).count
         }
@@ -257,6 +258,12 @@ struct LinuxOpening {
             }
             return nil
         }
+    }
+
+    /// Remembers the tab `window` shows as what this session's own launch left there.
+    private func remember(_ window: LaunchWindow) async {
+        guard let place = try? await LinuxDesktop.place(Target(app: String(ref.pid), window: window.id), isTelling: false) else { return }
+        await BrowserWatch.shared.acted(in: window.id, showing: LinuxDesktop.showingTab(in: place.window.path, of: app, items: place.items))
     }
 
     private func claimIfFree(_ window: LaunchWindow) async throws {
