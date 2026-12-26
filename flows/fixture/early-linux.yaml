@@ -13,90 +13,91 @@ setup:
       reply='${files}/reply'
       data=$XDG_DATA_HOME
       [ -n "$data" ] || data=$HOME/.local/share
-      run() { ${otto} "$@" -a "$app" > "$reply" 2>&1 || { cat "$reply"; exit 1; }; }
+      run() { ${otto} do -a "$app" "$@" > "$reply" 2>&1 || { cat "$reply"; exit 1; }; }
       says() { grep -q -- "$1" "$reply" || { echo "no “$1” in:"; cat "$reply"; exit 1; }; }
       lacks() { ! grep -q -- "$1" "$reply" || { echo "“$1” in:"; cat "$reply"; exit 1; }; }
       now() { echo $(($(date +%s%N) / 1000000)); }
       rest() { sleep 2.2; }
-      may() { ${otto} "$@" > "$reply" 2>&1 || { says 'needs a compositor\|offer data control'; exit 0; }; }
+      may() { ${otto} do -a "$app" "$@" > "$reply" 2>&1 || { says 'needs a compositor\|offer data control'; exit 0; }; }
       SCRIPT
-  - quit: { app: Harness Fixture, force: true }
+  - quit force
 steps:
   - shell: |
       . '${files}/steps.sh'
-      ${otto} launch "$app" --arg=--late > "$reply" 2>&1 || { cat "$reply"; exit 1; }
-      run snapshot
+      run 'launch arg=--late'
+      run look
       says '"Started"'
   - shell: |
       . '${files}/steps.sh'
       rest
-      run press --id load-button
-      run snapshot
+      run 'press #load-button'
+      run look
       says '"Loaded"'
   - shell: |
       . '${files}/steps.sh'
       rest
-      run press --id later-button
+      run 'press #later-button'
       lacks 'Came later'
-      run snapshot
+      run look
       says '"Came later"'
   - shell: |
       . '${files}/steps.sh'
       rest
-      run press --id details-button
-      run find -w Details --role statictext
+      run 'press #details-button'
+      run -w Details 'find #details-value'
       says '"All details"'
-      run press --id close-button -w Details
+      run -w Details 'press #close-button'
       rest
-      run set-value --id code-field --value one
-      run press --id send-button
-      run find --id send-value
+      run 'set #code-field one'
+      run 'press #send-button'
+      run 'find #send-value'
       says '"Sent one"'
   - shell: |
       . '${files}/steps.sh'
       rest
-      run set-value --id code-field --value two
-      run menu-select More "Send Now"
-      run find --id send-value
+      run 'set #code-field two'
+      run 'menu More > Send Now'
+      run 'find #send-value'
       says '"Sent by the menu"'
   - shell: |
       . '${files}/steps.sh'
       rest
       started=$(now)
-      ! ${otto} press --id nothing-like-it -a "$app" > "$reply" 2>&1 || exit 1
+      ! ${otto} do -a "$app" 'press #nothing-like-it' > "$reply" 2>&1 || exit 1
       took=$(($(now) - started))
       says 'Nothing matches'
       [ "$took" -lt 1500 ] || { echo "the failure took $took ms"; exit 1; }
   - shell: |
       . '${files}/steps.sh'
       rest
-      run press --id add-button
-      run press --id added-button
-      run find --id added-value
+      run 'press #add-button'
+      run 'press #added-button'
+      run 'find #added-value'
       says '"Pressed what was added"'
   - shell: |
       . '${files}/steps.sh'
       rest
-      run press --id long-button
+      run 'press #long-button'
       run wait
-      run find --id long-value
+      run 'find #long-value'
       says '"Worked"'
   - shell: |
       . '${files}/steps.sh'
       rest
-      run press --id restless-button
-      ! ${otto} wait --timeout 1 -a "$app" > "$reply" 2>&1 || { echo "it waited for something else:"; cat "$reply"; exit 1; }
-      says 'still changing'
-      run wait --timeout 10
+      run 'press #restless-button'
+      run wait
+      says 'still changing after 5 s'
+      run wait
+      lacks 'still changing'
   - shell: |
       . '${files}/steps.sh'
       rest
       "$data/macos-harness/fixtures/harness-fixture" --named=HarnessOther > /dev/null 2>&1 &
       other=$!
-      for _ in $(seq 40); do ${otto} find --id count-value -a HarnessOther > "$reply" 2>&1 && says '"0"' && break; sleep 0.25; done
-      run press --id long-button
+      for _ in $(seq 40); do ${otto} do -a HarnessOther 'find #count-value' > "$reply" 2>&1 && grep -q '"0"' "$reply" && break; sleep 0.25; done
+      run 'press #long-button'
       started=$(now)
-      ${otto} find --id count-value -a HarnessOther > "$reply" 2>&1
+      ${otto} do -a HarnessOther 'find #count-value' > "$reply" 2>&1
       took=$(($(now) - started))
       kill "$other"
       says '"0"'
@@ -104,37 +105,38 @@ steps:
   - shell: |
       . '${files}/steps.sh'
       rest
-      may window resize --width 600 --height 600 -a "$app"
-      run find --id size-value
+      may 'window resize 600,600'
+      run 'find #size-value'
       says '"Arranged"'
   - shell: |
       . '${files}/steps.sh'
       rest
       [ -n "$SWAYSOCK" ] || exit 0
       may clipboard
-      sed 1d "$reply" > '${files}/before'
-      run set-value --id code-field --value ""
-      may window activate -a "$app"
-      run focus --id code-field
-      run paste "from the clipboard"
-      ${otto} clipboard 2>&1 | sed 1d > '${files}/after'
+      cp "$reply" '${files}/before'
+      run 'set #code-field ""'
+      may 'window activate'
+      run 'focus #code-field'
+      run 'paste from the clipboard'
+      run clipboard
+      cp "$reply" '${files}/after'
       cmp '${files}/before' '${files}/after' || { cat '${files}/before' '${files}/after'; exit 1; }
-      run find --id code-field
+      run 'find #code-field'
       says '"from the clipboard"'
   - shell: |
       . '${files}/steps.sh'
       rest
-      run press --id end-button
+      run 'press #end-button'
       says 'quit\.'
   - shell: |
       . '${files}/steps.sh'
       for _ in 1 2 3 4 5; do
-        ${otto} launch "$app" --arg=--late > "$reply" 2>&1 || { cat "$reply"; exit 1; }
+        run 'launch arg=--late'
         lacks 'already running'
-        run snapshot
+        run look
         says '"Started"'
-        ${otto} quit "$app" > "$reply" 2>&1 || { cat "$reply"; exit 1; }
+        run quit
       done
 teardown:
-  - quit: { app: Harness Fixture, force: true }
+  - quit force
   - shell: "case '${files}' in /tmp/macos-harness-*) rm -rf '${files}';; *) exit 1;; esac"
