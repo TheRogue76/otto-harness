@@ -206,7 +206,19 @@ public final class MCPTools {
             guard case .command(let command) = Lines.parse(line, pictures: pictures), command.needsApp else { continue }
             throw LineProblem("Give app: \(line.trimmingCharacters(in: .whitespaces)) works in an app's window, and look with no app lists the running apps. Nothing was run.")
         }
+        if let answers = helpAlone(lines) { return (answers, false) }
         return try run(lines, app: "", window: nil)
+    }
+
+    /// The answers to `lines` when every one is a `help` line, which needs no helper; nil when one
+    /// isn't.
+    private func helpAlone(_ lines: [String]) -> [AnswerPiece]? {
+        var answers: [AnswerPiece] = []
+        for line in lines {
+            guard case .command(.help(let word)) = Lines.parse(line, pictures: pictures) else { return nil }
+            answers.append(.line(Lines.line(.reply, Lines.help(word, pictures: pictures))))
+        }
+        return answers
     }
 
     /// An element as a line names it: one written in a form a listing prints as it is; any other

@@ -13,8 +13,8 @@ otto swipe -a sim:booted --up 400
 otto sim button booted home
 ```
 
-MCP agents use the same tools with `app="sim:<device>"`, plus `simulator` for the device
-itself and `build`/`build_status` for builds.
+MCP agents use the same three tools with `app: sim:<device>`, and the lines `device` for the
+device itself and `build` for builds.
 
 ## How it works
 
@@ -41,7 +41,7 @@ around them and no Screen Recording permission needed.
 ## The `sim` command
 
 `sim list|boot|shutdown|install|uninstall|launch|terminate|open-url|button|privacy|push|location|appearance|status-bar|pasteboard`
-(MCP: `simulator` with an `action`). For example, `sim status-bar booted --time 9:41
+(over MCP, the line `device`; `help device` lists what it takes). For example, `sim status-bar booted --time 9:41
 --battery 100` gives clean screenshots, and `sim privacy booted grant photos <bundle-id>`
 skips a permission prompt. Creating, erasing and deleting simulators stays with you
 (`xcrun simctl`).
@@ -51,9 +51,9 @@ skips a permission prompt. Creating, erasing and deleting simulators stays with 
 `build` finds the `.xcworkspace` or `.xcodeproj` in the current folder (or `--project`,
 `--workspace`, `--scheme`), builds it for the simulator with `xcodebuild`, and reports
 errors and the built app. `--device booted --run` installs and launches it afterwards. The
-full log goes to `~/Library/Logs/otto/builds`. Over MCP, `build` returns an ID at
-once (builds outlast tool timeouts) and `build_status` reports progress and the result;
-`run=true` installs and launches it. A scheme with no iOS Simulator, or `--mac`, builds for
+full log goes to `~/Library/Logs/otto/builds`. Over MCP, the line `build` answers with an ID at
+once (builds outlast tool timeouts) and `build status <id>` reports progress and the result;
+`build <scheme> run` installs and launches it. A scheme with no iOS Simulator, or `--mac`, builds for
 this Mac instead ([your own Mac app](getting-started.md#your-own-mac-app)).
 
 ## Device Hub

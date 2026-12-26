@@ -106,8 +106,8 @@ CLI calls. Steps that would need the real mouse or keyboard, or bring an app to 
 `menu-select` chooses without bringing the app forward. To hold every agent to this, put
 `background_only: true` in the policy file.
 
-`--no-diff` (`diff=false` over MCP) keeps clicks and scrolls in the background; it only
-skips checking what changed. `--quick` (`quick=true`) shortens that check instead: it
+`--no-diff` keeps clicks and scrolls in the background; it only
+skips checking what changed. `--quick` shortens that check instead: it
 reports what changed as soon as the app's own change events pause, so a change that
 lands a moment later is missed.
 

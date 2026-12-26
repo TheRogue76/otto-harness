@@ -105,6 +105,7 @@ CLI directly. The first time each agent uses Otto, you're asked to allow it, onc
 - [Getting started](docs/getting-started.md): install, permissions, pairing, first
   commands, and every command at a glance
 - [Linux](docs/linux.md): installing on GNOME, KDE Plasma and Sway, and what differs there
+- [Connect any model](docs/any-model.md): the three MCP tools and an example host
 - [Flows](docs/flows.md): repeatable UI checks, exporting sessions, CI
 - [iOS Simulators](docs/ios-simulators.md) and [Android](docs/android.md)
 - [Unattended runs](docs/unattended.md): agents on a schedule, with nobody watching

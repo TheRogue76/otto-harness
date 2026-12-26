@@ -21,12 +21,12 @@ check() {
 now() { python3 -c 'import time; print(time.time())'; }
 # between <low> <high> <seconds>: whether low <= seconds <= high.
 between() { python3 -c "import sys; sys.exit(0 if $1 <= $3 <= $2 else 1)"; }
-# mcp_act <json arguments>: calls the MCP act tool and prints its text result.
-mcp_act() {
+# mcp_do <json arguments>: calls the MCP server's do tool and prints its text result.
+mcp_do() {
   printf '%s\n' \
     '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"acceptance","version":"1"}}}' \
     '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
-    "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"act\",\"arguments\":$1}}" \
+    "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"do\",\"arguments\":$1}}" \
     | (cat; sleep 5) | $H mcp 2>/dev/null | tail -1 \
     | python3 -c 'import json,sys; print(json.loads(sys.stdin.read())["result"]["content"][0]["text"])'
 }
@@ -66,7 +66,7 @@ mine=$($H windows -a TextEdit | awk '/"m10-mine.txt"/ { print $1 }')
 theirs=$($H windows -a TextEdit | awk '/"m10-theirs.txt"/ { print $1 }')
 field=$($H find -a TextEdit -w "$mine" --role textarea | awk 'NR == 2 { print $1 }')
 $H spike claim-demo "$theirs" >/dev/null
-mcp_act "{\"app\":\"TextEdit\",\"window\":$mine,\"action\":\"key\",\"value\":\"cmd+a\",\"ref\":\"$field\"}" > "$OUT/key.txt" 2>&1
+mcp_do "{\"app\":\"TextEdit\",\"window\":\"$mine\",\"lines\":\"key cmd+a\"}" > "$OUT/key.txt" 2>&1
 check "a key aimed at this session's window, which would land in theirs, is refused" grep -q 'would go to TextEdit' "$OUT/key.txt"
 check "a menu command acting on their focused window is refused" bash -c "! $H menu-select -a TextEdit Edit 'Select All' --no-diff"
 check "typing into a field of this session's own window works" $H type " ok" --into "$field" -a TextEdit -w "$mine" --no-diff

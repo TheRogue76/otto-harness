@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
-"""Writes docs/reference/cli.md from the CLI's --help, docs/reference/mcp.md from the MCP
-server's instructions and tool schemas, and docs/reference/api.md, a map of the whole API, from
-both, so the reference can't drift from the code.
+"""Writes docs/reference/cli.md from the CLI's --help, docs/reference/mcp.md from the MCP server's
+instructions, its tools and what its line `help` says of every line, and docs/reference/api.md, a
+map of the whole API, from both, so the reference can't drift from the code.
 
-The map sorts every tool, action and command into a group and says what it touches on the
-user's Mac. Those judgements are the tables API, CLI_ONLY, LIVE_LINES and SLIM_TOOLS below; the
-tools, actions, commands and lines themselves are read from the code. One that the tables
-don't classify, or that they classify and the code no longer has, stops the script with what to
-add or remove, so the map changes with the API or the check fails. UNMARKED_READS names the
-tools the map counts as reading though the server doesn't mark them read only.
+The map sorts every line and command into a group and says what it touches on the user's Mac. Those
+judgements are the tables LINES, TOOLS and CLI_ONLY below; the tools, lines and commands themselves
+are read from the code, and CLI_LINES says which line a command of another name is. One that the
+tables don't classify, or that they classify and the code no longer has, stops the script with what
+to add or remove, so the map changes with the API or the check fails.
 
 Usage:
     python3 scripts/gen_reference.py [--cli PATH] [--check]
@@ -19,7 +18,6 @@ Usage:
 
 import argparse
 import collections
-import itertools
 import json
 import os
 import re
@@ -40,7 +38,7 @@ GROUPS = (
     "Act on an element",
     "Use the pointer",
     "Manage a window",
-    "Several steps in one call",
+    "Film and automate",
     "Devices and builds",
     "Setup and control",
 )
@@ -62,156 +60,117 @@ TIERS = {
 }
 NOTHING = "Nothing."
 REAL_MOUSE = "The real mouse: the app comes to the front and your cursor moves, and both are put back afterwards."
-SIMULATOR_ONLY = ("acts", "The simulator only.")
-ANDROID_ONLY = ("acts", "The device or emulator only, through adb.")
-STEPPER = ("acts", "A slider or stepper, one step at a time.")
-MINIMIZED = ("acts", "Whether the window is minimized.")
-FULL_SCREEN = ("acts", "Whether the window is full screen.")
-API = {
-    "apps": ("Find the app", "reads", NOTHING),
+FIELD_CHANGE = (
+    "The element's value, through accessibility; a switch is pressed, a slider that takes no value stepped, and a "
+    "pop-up's menu opened and closed again."
+)
+LINES = {
+    "look": ("See", "reads", NOTHING),
+    "find": ("See", "reads", NOTHING),
+    "see": ("See", "reads", NOTHING),
+    "read": ("See", "reads", "Scrolls a list or table to read all of it, in the background."),
+    "wait": ("See", "reads", NOTHING),
+    "expect": ("See", "reads", NOTHING),
+    "menus": ("See", "reads", "Nothing; for one extra's menu, that extra is pressed to read it, then closed."),
+    "clipboard": ("See", "reads", "Nothing; the first read may make the system ask you to allow it."),
+    "press": ("Act on an element", "acts", "The element's press action, through accessibility."),
+    "select": (
+        "Act on an element", "acts",
+        "The selection: a row, a tab or an item, or a pop-up button's, menu button's or combo box's choice.",
+    ),
+    "set": ("Act on an element", "acts", FIELD_CHANGE),
+    "focus": ("Act on an element", "acts", "The keyboard focus inside the app."),
+    "type": (
+        "Act on an element", "acts",
+        "Text at the cursor of a field, through accessibility; where a field doesn't take that, background keys to "
+        "the app's focused window.",
+    ),
+    "key": (
+        "Act on an element", "takes",
+        "The app's key window: background keys go to its focused window, wherever the keyboard focus is.",
+    ),
+    "paste": (
+        "Act on an element", "takes",
+        "Your clipboard, put back afterwards; an app that isn't in front comes forward for the paste, and the front "
+        "goes back.",
+    ),
+    "choose-file": (
+        "Act on an element", "acts",
+        "The app's open file dialog, which it answers and closes; the real keyboard only for a dialog that ignores "
+        "background keys.",
+    ),
+    "scroll-to": (
+        "Act on an element", "acts",
+        "The scroll position, to bring the element into view; the real mouse only where neither accessibility nor a "
+        "background scroll moves it.",
+    ),
+    "menu": (
+        "Act on an element", "takes",
+        "The front: the app comes forward first, unless the item is in a menu bar extra.",
+    ),
+    "click": (
+        "Use the pointer", "acts",
+        "A click sent to the window in the background; the context menu of a right click holds the keyboard until "
+        "it closes.",
+    ),
+    "scroll": ("Use the pointer", "acts", "A scroll sent to the window in the background."),
+    "hover": ("Use the pointer", "takes", REAL_MOUSE),
+    "long-press": ("Use the pointer", "takes", REAL_MOUSE),
+    "swipe": ("Use the pointer", "takes", REAL_MOUSE),
+    "drag": ("Use the pointer", "takes", REAL_MOUSE),
     "windows": ("Find the app", "reads", NOTHING),
     "tabs": ("Find the app", "reads", NOTHING),
     "launch": (
         "Find the app", "acts",
         "Starts the app, or opens files and addresses in it, behind your windows; `activate` brings it to the front.",
     ),
-    "quit": ("Find the app", "acts", "Asks the app to quit; `force` kills it, and unsaved work is lost."),
-    "snapshot": ("See", "reads", NOTHING),
-    "find": ("See", "reads", NOTHING),
-    "read": ("See", "reads", "Nothing; a table is paged through to read every row and then put back, unless `visible`."),
-    "collect": ("See", "reads", "Scrolls the list it gathers, in the background."),
-    "screenshot": ("See", "reads", NOTHING),
-    "menu": ("See", "reads", "Nothing; with `extras` and a path, that extra is pressed to read its menu, then closed."),
-    "wait": ("See", "reads", NOTHING),
-    "clipboard": ("See", "reads", "Nothing; the first read may make the system ask you to allow it."),
-    "act": ("Act on an element", {
-        "press": ("acts", "The element's press action, through accessibility."),
-        "set-value": (
-            "acts",
-            "The element's value, through accessibility; a switch is pressed, a slider that takes no value stepped, and "
-            "a pop-up's menu opened and closed again.",
-        ),
-        "type": (
-            "acts",
-            "Text at the cursor of a field, through accessibility; where a field doesn't take that, background keys "
-            "to the app's focused window.",
-        ),
-        "focus": ("acts", "The keyboard focus inside the app."),
-        "select": ("acts", "The selection: a row, a tab or an item, or with `option` a pop-up button's, menu button's or combo box's choice."),
-        "increment": STEPPER,
-        "decrement": STEPPER,
-        "scroll-to": (
-            "acts",
-            "The scroll position, to bring the element into view; the real mouse only where neither accessibility nor "
-            "a background scroll moves it.",
-        ),
-        "choose-file": (
-            "acts",
-            "The app's open file dialog, which it answers and closes; the real keyboard only for a dialog that ignores "
-            "background keys.",
-        ),
-        "key": (
-            "takes",
-            "The app's key window: background keys go to its focused window, wherever the keyboard focus is.",
-        ),
-        "paste": (
-            "takes",
-            "Your clipboard, put back afterwards; an app that isn't in front comes forward for the paste, and the "
-            "front goes back.",
-        ),
-    }),
-    "menu_select": (
-        "Act on an element", "takes",
-        "The front: the app comes forward first, unless `activate` is false or the item is in a menu bar extra.",
+    "quit": ("Find the app", "acts", "Asks the app to quit; `quit force` kills it, and unsaved work is lost."),
+    "window": (
+        "Manage a window", "takes",
+        "`activate`: the front, as the app and that window come forward. The others change only the window, in the "
+        "background.",
     ),
-    "pointer": ("Use the pointer", {
-        "click": ("acts", "A click sent to the window in the background."),
-        "double-click": ("acts", "A click sent to the window in the background."),
-        "right-click": ("acts", "As a click; the context menu it opens holds the keyboard until it closes."),
-        "scroll": ("acts", "A scroll sent to the window in the background."),
-        "hover": ("takes", REAL_MOUSE),
-        "drag": ("takes", REAL_MOUSE),
-        "swipe": ("takes", REAL_MOUSE),
-        "long-press": ("takes", REAL_MOUSE),
-    }),
-    "window": ("Manage a window", {
-        "move": ("acts", "The window's position."),
-        "resize": ("acts", "The window's size."),
-        "minimize": MINIMIZED,
-        "restore": MINIMIZED,
-        "fullscreen": FULL_SCREEN,
-        "exit-fullscreen": FULL_SCREEN,
-        "close": ("acts", "Closes the window."),
-        "activate": ("takes", "The front: the app and that window come forward."),
-    }),
-    "steps": (
-        "Several steps in one call", "acts",
-        "Whatever its steps touch; each step passes the same checks as its own tool.",
+    "tab": ("Manage a window", "acts", "Which tab the browser window shows."),
+    "close-tab": ("Manage a window", "acts", "Closes the tab."),
+    "reload": ("Manage a window", "takes", "The app's key window, as `key` does."),
+    "record": ("Film and automate", "acts", "Records that app's windows, and no other app's, to a movie file."),
+    "device": (
+        "Devices and builds", "acts",
+        "The simulator, emulator or phone only. `boot` opens Device Hub to show a simulator, and some buttons use "
+        "Device Hub's Controls menu, which brings it forward; `list` only reads.",
     ),
-    "record": ("Several steps in one call", {
-        "start": ("acts", "Records that app's windows, and no other app's, to a movie file."),
-        "stop": ("acts", "Ends recordings you started."),
-    }),
-    "simulator": ("Devices and builds", {
-        "list": ("reads", NOTHING),
-        "boot": (
-            "acts",
-            "Boots the simulator and opens Device Hub to show it, restarting Device Hub when it is open with no "
-            "simulator running.",
-        ),
-        "shutdown": SIMULATOR_ONLY,
-        "install": SIMULATOR_ONLY,
-        "uninstall": SIMULATOR_ONLY,
-        "launch": SIMULATOR_ONLY,
-        "terminate": SIMULATOR_ONLY,
-        "open-url": SIMULATOR_ONLY,
-        "button": (
-            "acts",
-            "The simulator, through Device Hub's own controls; lock, siri, app-switcher and action use its Controls "
-            "menu, which brings Device Hub forward.",
-        ),
-        "privacy": SIMULATOR_ONLY,
-        "push": SIMULATOR_ONLY,
-        "location": SIMULATOR_ONLY,
-        "appearance": SIMULATOR_ONLY,
-        "status-bar": SIMULATOR_ONLY,
-        "pasteboard": SIMULATOR_ONLY,
-    }),
-    "android": ("Devices and builds", {
-        "list": ("reads", NOTHING),
-        "boot": ("acts", "Starts an emulator, in a window of its own unless `headless`."),
-        "shutdown": ANDROID_ONLY,
-        "install": ANDROID_ONLY,
-        "uninstall": ANDROID_ONLY,
-        "launch": ANDROID_ONLY,
-        "terminate": ANDROID_ONLY,
-        "open-url": ANDROID_ONLY,
-        "button": ANDROID_ONLY,
-        "permission": ANDROID_ONLY,
-        "location": ANDROID_ONLY,
-        "appearance": ANDROID_ONLY,
-        "rotate": ANDROID_ONLY,
-        "status-bar": ANDROID_ONLY,
-    }),
     "build": (
         "Devices and builds", "acts",
-        "Runs xcodebuild; with `run` the app is installed and launched, on this Mac in place of any running copy.",
+        "Runs xcodebuild; with `run` the app is installed and launched, on this Mac in place of any running copy. "
+        "`build status` only reads.",
     ),
-    "build_status": ("Devices and builds", "reads", NOTHING),
-    "doctor": ("Setup and control", "reads", NOTHING),
+    "help": ("Setup and control", "reads", NOTHING),
 }
-UNMARKED_READS = ("collect",)
+TOOLS = {
+    "look": ("reads", "Nothing. Lists what is in an app's window, or the running apps."),
+    "do": ("acts", "Whatever its lines touch, below."),
+    "see": ("reads", "Nothing. Gives a picture of an app's window, or of one element."),
+}
+CLI_LINES = {
+    "apps": "look",
+    "snapshot": "look",
+    "screenshot": "see",
+    "collect": "read",
+    "set-value": "set",
+    "increment": "set",
+    "decrement": "set",
+    "menu": "menus",
+    "menu-select": "menu",
+    "sim": "device",
+    "android": "device",
+}
 CLI_ONLY = {
-    "flow run": ("Several steps in one call", "acts", "Whatever the flow's steps touch."),
-    "flow check": (
-        "Several steps in one call", "housekeeping",
-        "Only files: checks flows for mistakes without running them.",
-    ),
-    "flow export": (
-        "Several steps in one call", "housekeeping",
-        "Only files: turns a session in the journal into a flow.",
-    ),
-    "record frames": ("Several steps in one call", "housekeeping", "Only files: saves stills from a movie."),
+    "steps": ("Film and automate", "acts", "Whatever its steps touch, written as a flow writes them."),
+    "flow run": ("Film and automate", "acts", "Whatever the flow's steps touch."),
+    "flow check": ("Film and automate", "housekeeping", "Only files: checks flows for mistakes without running them."),
+    "flow export": ("Film and automate", "housekeeping", "Only files: turns a session in the journal into a flow."),
+    "record frames": ("Film and automate", "housekeeping", "Only files: saves stills from a movie."),
+    "doctor": ("Setup and control", "reads", "Nothing; says whether the helper runs, has its permissions and knows you."),
     "journal": ("Setup and control", "reads", "Nothing; lists agent sessions and what each one asked for."),
     "setup": (
         "Setup and control", "housekeeping",
@@ -228,73 +187,20 @@ CLI_ONLY = {
     ),
     "mcp": ("Setup and control", "housekeeping", "Runs the MCP server on stdin and stdout."),
 }
-CLI_NAMES = {"simulator": "sim", "build_status": "build"}
-SPREAD = ("act", "pointer")
-EVERY = "every action"
-LIVE_LINES = {
-    "look": ("snapshot", None),
-    "find": ("find", None),
-    "see": ("screenshot", None),
-    "read": ("read", None),
-    "wait": ("wait", None),
-    "expect": ("find", None),
-    "press": ("act", "press"),
-    "select": ("act", "select"),
-    "set": ("act", "set-value"),
-    "focus": ("act", "focus"),
-    "type": ("act", "type"),
-    "key": ("act", "key"),
-    "paste": ("act", "paste"),
-    "choose-file": ("act", "choose-file"),
-    "scroll-to": ("act", "scroll-to"),
-    "click": ("pointer", "click"),
-    "hover": ("pointer", "hover"),
-    "long-press": ("pointer", "long-press"),
-    "scroll": ("pointer", "scroll"),
-    "swipe": ("pointer", "swipe"),
-    "drag": ("pointer", "drag"),
-    "menu": ("menu_select", None),
-    "menus": ("menu", None),
-    "windows": ("windows", None),
-    "window": ("window", EVERY),
-    "tabs": ("tabs", None),
-    "tab": ("act", "press"),
-    "close-tab": ("act", "press"),
-    "reload": ("act", "key"),
-    "launch": ("launch", None),
-    "quit": ("quit", None),
-    "clipboard": ("clipboard", None),
-    "device": ("simulator", EVERY),
-    "build": ("build", None),
-    "record": ("record", EVERY),
-    "help": (None, None),
-}
-LINE_NOTES = {
-    "read": "`collect` too, for a list or table to scroll to its end",
-    "device": "`android` for an Android device",
-    "build": "`build_status` for `build status`",
-    "help": "Nothing: Otto's client answers it",
-}
-SLIM_TOOLS = {
-    "look": ("reads", "Nothing; lists what is in a window, or the running apps and their windows."),
-    "do": ("acts", "Whatever its lines touch: the lines of `otto live`."),
-    "see": ("reads", NOTHING),
-}
 EXCEPTIONS = (
-    "`act` press on an element with no press action becomes a click: sent in the background where the window "
-    "takes that, and made with the real mouse where it doesn't.",
-    "`pointer` click on a text field or in a sheet, which ignore background clicks, uses the real mouse, as a "
-    "drag does. So does any click or scroll with `modifiers` or `real`, and every one while background clicks "
-    "are turned off in the menu bar settings.",
-    "`act` type, key and paste with `real` send real keystrokes, which go to the app in front, so the app is "
-    "brought forward first.",
-    "`act` key and paste with a `window` named, and typing with no field to take the text, make that window the "
-    "app's focused window first, since background keys go to an app's focused window.",
-    "`launch` with `open` and `window` makes that window the app's main window first, since a browser opens an "
-    "address in the window it used last.",
-    "`collect` scrolls the list it gathers; `read` pages through a table and puts its scroll bar back.",
-    "On an iOS Simulator, `pointer` click, drag, swipe and long-press are real input in Device Hub's window. On "
-    "Android every action goes through adb.",
+    "`press` on an element with no press action becomes a click: sent in the background where the window takes "
+    "that, and made with the real mouse where it doesn't.",
+    "`click` on a text field or in a sheet, which ignore background clicks, uses the real mouse, as a drag does. "
+    "So does any click or scroll with `real` or with keys held, and every one while background clicks are turned "
+    "off in the menu bar settings.",
+    "`key real` and `type real` send real keystrokes, which go to the app in front, so the app is brought forward "
+    "first. `menu real extras` clicks the extra with the real mouse.",
+    "`key` and `paste` in a call that names a window, and `type` with no field to take the text, make that window "
+    "the app's focused window first, since background keys go to an app's focused window.",
+    "`launch` with a file or address in a call that names a window makes that window the app's main window first, "
+    "since a browser opens an address in the window it used last.",
+    "On an iOS Simulator, `click`, `drag`, `swipe` and `long-press` are real input in Device Hub's window. On "
+    "Android every line goes through adb.",
     "On Linux, clicks and keys go through the desktop's remote desktop interface, so they move your pointer, and "
     "there are no background clicks; the [Linux guide](../linux.md) says what else differs there.",
 )
@@ -319,7 +225,8 @@ TIER_CLASSES = (
     "    classDef takes fill:#ffe2a8,stroke:#bf8700,color:#4d2d00,stroke-width:2px",
     "    classDef housekeeping fill:none,stroke:#8c959f,stroke-dasharray: 4 3",
 )
-Row = collections.namedtuple("Row", "group tool action tier note cli")
+Row = collections.namedtuple("Row", "group name tier note cli")
+Line = collections.namedtuple("Line", "name forms detail examples")
 
 
 def run(cli, args, stdin=None):
@@ -372,16 +279,40 @@ def anchor(path):
     return re.sub(r"[^a-z0-9 -]", "", " ".join((COMMAND, *path)).lower()).replace(" ", "-")
 
 
-def mcp_session(cli, *options):
+def mcp_replies(cli, *calls):
+    """What `otto mcp` answers each JSON-RPC call, a method and its params, after saying hello."""
+    hello = ("initialize", {
+        "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "gen_reference", "version": "1"},
+    })
     requests = [
-        {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
-            "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "gen_reference", "version": "1"},
-        }},
-        {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+        {"jsonrpc": "2.0", "id": index, "method": method, "params": params}
+        for index, (method, params) in enumerate((hello, *calls))
     ]
-    output = run(cli, ["mcp", *options], stdin="".join(json.dumps(request) + "\n" for request in requests))
+    output = run(cli, ["mcp"], stdin="".join(json.dumps(request) + "\n" for request in requests))
     replies = {reply["id"]: reply["result"] for reply in map(json.loads, output.splitlines()) if "result" in reply}
-    return replies[1], replies[2]["tools"]
+    return [replies[index] for index in range(len(requests))]
+
+
+def helped(cli, *words):
+    """What the line `help` answers for each word, or for none, each reply without its mark."""
+    lines = "\n".join(f"help {word}".strip() for word in words)
+    reply = mcp_replies(cli, ("tools/call", {"name": "do", "arguments": {"lines": lines}}))[1]
+    answers = reply["content"][0]["text"].split("\n")
+    if reply["isError"] or len(answers) != len(words) or not all(answer.startswith("= ") for answer in answers):
+        sys.exit(f"`{COMMAND} mcp` doesn't answer the line `help` as {SCRIPT} reads it: {answers}")
+    return [answer[2:].split(" | ") for answer in answers]
+
+
+def lines_of(cli):
+    """Every line of `do` as a Line, in the order `help` lists them: its forms with what each does,
+    what `help` says beyond them, and its examples."""
+    names = list(dict.fromkeys(re.split(r"[ :]", form)[0] for form in helped(cli, "")[0]))
+    found = []
+    for name, (*forms, detail, examples) in zip(names, helped(cli, *names)):
+        if not forms or not examples.startswith("example: "):
+            sys.exit(f"`help {name}` isn't its forms, what to know and examples, as {SCRIPT} reads it")
+        found.append(Line(name, [form.split(": ", 1) for form in forms], detail, examples[len("example: "):].split(", or ")))
+    return found
 
 
 def kind(schema):
@@ -405,72 +336,54 @@ def cell(text):
     return prose(text).replace("|", "\\|").replace("\n", " ")
 
 
-def mcp_reference(initialized, tools):
+def line_anchor(name):
+    """The anchor of a line's heading in mcp.md, where a tool of the same name has the plain one."""
+    return f"{name}-1" if name in TOOLS else name
+
+
+def mcp_reference(initialized, tools, lines):
     parts = [
-        HEADER.format(source=f"`{COMMAND} mcp` (initialize and tools/list)"),
+        HEADER.format(source=f"`{COMMAND} mcp` (initialize, tools/list and the line `help`)"),
         "# MCP reference\n\n",
-        f"The tools `{COMMAND} mcp` serves, with each parameter. Errors end with `(error N)`; the "
-        "codes are in the [interface contract](../../knowledge/design/interface-contract.md). Every tool and "
-        "action, sorted by what it is for and what it touches, is in the [API at a glance](api.md).\n\n",
+        f"`{COMMAND} mcp` serves {len(tools)} tools, and `do` takes the lines below. What each line touches on your "
+        "Mac is in the [API at a glance](api.md); how to connect a model is in the "
+        "[guide for any model](../any-model.md).\n\n",
         "".join(f"- [`{tool['name']}`](#{tool['name']}): {tool.get('title', '')}\n" for tool in tools),
+        "- [The lines](#the-lines)\n",
         "\n## Instructions\n\nWhat the server tells an agent when it connects:\n\n",
         "> " + prose(initialized.get("instructions", "").strip()).replace("\n", "\n> ") + "\n",
     ]
     for tool in tools:
-        hints = tool.get("annotations", {})
-        reads = " Read only." if hints.get("readOnlyHint") else ""
-        parts.append(f"\n## {tool['name']}\n\n**{tool.get('title', '')}.**{reads} {prose(tool['description'])}\n")
+        reads = " Read only." if marked_read_only(tool) else ""
+        about = tool["description"]
+        body = f" The description a model reads:\n\n```text\n{about}\n```\n" if "\n" in about else f" {prose(about)}\n"
+        parts.append(f"\n## {tool['name']}\n\n**{tool.get('title', '')}.**{reads}{body}")
         schema = tool.get("inputSchema", {})
         properties = schema.get("properties", {})
         required = set(schema.get("required", []))
-        if not properties:
-            parts.append("\nNo parameters.\n")
-            continue
         parts.append("\n| Parameter | Type | Description |\n| --- | --- | --- |\n")
         for name in sorted(properties, key=lambda key: (key not in required, key)):
             prop = properties[name]
-            label = f"`{name}`" + (" (required)" if name in required else "")
-            parts.append(f"| {label} | {cell(kind(prop))} | {cell(prop.get('description', ''))} |\n")
+            shown = f"`{name}`" + (" (required)" if name in required else "")
+            parts.append(f"| {shown} | {cell(kind(prop))} | {cell(prop.get('description', ''))} |\n")
+    parts.append(
+        "\n## The lines\n\nWhat `do` takes, one a line, with what the line `help <command>` says of each. `<el>` is an "
+        "element: a ref, a label in double quotes, a role and a label, or an identifier, as a listing prints it.\n\n"
+        + ", ".join(f"[`{line.name}`](#{line_anchor(line.name)})" for line in lines) + "\n"
+    )
+    for line in lines:
+        parts.append(f"\n### {line.name}\n\n")
+        parts += [f"- `{form}`: {prose(meaning)}\n" for form, meaning in line.forms]
+        parts.append(f"\n{prose(line.detail)}\n\n```text\n" + "\n".join(line.examples) + "\n```\n")
     return "".join(parts)
 
 
-TOOL_WANTS = "its group, what it touches (reads, acts, takes or housekeeping) and a one-line note"
-ACTION_WANTS = "what it touches (reads, acts, takes or housekeeping) and a one-line note"
-LINE_WANTS = "the MCP tool and action it runs as"
-
-
-def live_lines(cli):
-    """The commands of `otto live`, in the order its prompt lists them."""
-    described = run(cli, ["live", "--describe", "--pictures"]).splitlines()
-    found = (re.match(r"([a-z][a-z-]*)(?: |$)", line) for line in described)
-    lines = list(dict.fromkeys(match.group(1) for match in found if match))
-    if not lines:
-        sys.exit(
-            f"`{COMMAND} live --describe` lists no commands that {SCRIPT} can read: bring live_lines up to date with it"
-        )
-    return lines
-
-
-def actions_of(tool):
-    return tool.get("inputSchema", {}).get("properties", {}).get("action", {}).get("enum")
+LINE_WANTS = "its group, what it touches (reads, acts, takes or housekeeping) and a one-line note"
+TOOL_WANTS = "what it touches (reads, acts, takes or housekeeping) and a one-line note"
 
 
 def marked_read_only(tool):
     return bool(tool.get("annotations", {}).get("readOnlyHint"))
-
-
-def tier_of(verb):
-    """What API says an MCP tool, or one action of it, touches, or for EVERY action the furthest any of
-    them reaches; None when it doesn't classify it. No tool at all reads."""
-    tool, action = verb
-    if tool is None:
-        return "reads"
-    detail = API.get(tool, (None, None))[1]
-    if isinstance(detail, dict) and action == EVERY:
-        return max((tier for tier, _ in detail.values()), key=("housekeeping", "reads", "acts", "takes").index)
-    if isinstance(detail, dict):
-        return detail.get(action, (None,))[0]
-    return detail if action is None else None
 
 
 def differences(what, found, classified, table, wanted, shown=str):
@@ -485,94 +398,52 @@ def differences(what, found, classified, table, wanted, shown=str):
     ]
 
 
-def read_only_problems(name, tier, tool, table):
-    """Where a table and the server's read-only mark for a tool disagree."""
-    if marked_read_only(tool) and tier != "reads":
-        return [
-            f"the server marks the tool `{name}` read only, but {table} in {SCRIPT} marks it `{tier}`: one of "
-            "them is wrong"
-        ]
-    if tier == "reads" and not marked_read_only(tool) and name not in UNMARKED_READS:
-        return [
-            f"{table} in {SCRIPT} says the tool `{name}` only reads, but the server doesn't mark it read only: "
-            "mark it `acts` or `takes`, or name it in UNMARKED_READS"
-        ]
-    return []
-
-
-def cli_only(entries, reported):
-    """The CLI's commands, and subcommands, that no MCP tool or action covers, written like `flow run`."""
+def cli_only(entries, lines):
+    """The CLI's commands, and subcommands, that no line covers, written like `flow run`: a command is
+    covered by the line of its name, or the one CLI_LINES gives it; a subcommand of a line of the same
+    name by a form of that line."""
     top = [path[0] for path, _ in entries if len(path) == 1]
     below = {name: [path[1] for path, _ in entries if len(path) == 2 and path[0] == name] for name in top}
-    covered = {}
-    for name, tool in reported.items():
-        covered.setdefault(CLI_NAMES.get(name, name.replace("_", "-")), set()).update(actions_of(tool) or ())
-    spread = {action for name in SPREAD for action in actions_of(reported.get(name, {})) or ()}
+    written = {line.name: [form for form, _ in line.forms] for line in lines}
     only = []
     for name in top:
-        if name in covered:
-            only += [f"{name} {sub}" for sub in below[name] if sub not in covered[name]]
-        elif name not in spread:
+        if name in CLI_LINES:
+            continue
+        if name in written:
+            only += [f"{name} {sub}" for sub in below[name] if not any(form.startswith(f"{name} {sub}") for form in written[name])]
+        else:
             only += [f"{name} {sub}" for sub in below[name]] or [name]
     return only
 
 
-def classify(tools, entries, lines, slim):
-    """Every MCP tool and action and every CLI-only command as a Row, in the order of GROUPS.
-    Stops with what to add or remove when the tables above and the code disagree."""
-    rows = []
-    reported = {tool["name"]: tool for tool in tools}
-    problems = differences("the MCP tool", reported, API, "API", TOOL_WANTS)
-    for name, (group, *detail) in API.items():
-        if name not in reported:
-            continue
-        actions = actions_of(reported[name])
-        table = detail[0] if isinstance(detail[0], dict) else None
-        if table is None and actions is None:
-            tier, note = detail
-            rows.append(Row(group, name, None, tier, note, False))
-            problems += read_only_problems(name, tier, reported[name], "API")
-        elif table is None:
-            problems.append(
-                f"the MCP tool `{name}` takes an action now ({', '.join(actions)}): classify each one under "
-                f'"{name}" in API in {SCRIPT}'
-            )
-        elif actions is None:
-            problems.append(
-                f"the MCP tool `{name}` takes no action now: give it one entry in API in {SCRIPT} in place of "
-                "its actions"
-            )
-        else:
-            problems += differences(f"the `{name}` action", actions, table, f'"{name}" in API', ACTION_WANTS)
-            rows += [Row(group, name, action, *table[action], False) for action in table if action in actions]
+def classify(tools, entries, lines):
+    """Every line and every CLI-only command as a Row, in the order of GROUPS. Stops with what to add
+    or remove when the tables above and the code disagree."""
+    offered = {tool["name"]: tool for tool in tools}
+    names = [line.name for line in lines]
+    commands_there = [path[0] for path, _ in entries if len(path) == 1]
+    problems = differences("the MCP tool", offered, TOOLS, "TOOLS", TOOL_WANTS)
     problems += [
-        f"UNMARKED_READS in {SCRIPT} names `{name}`, which the server marks read only now or no longer has: remove it"
-        for name in UNMARKED_READS if name not in reported or marked_read_only(reported[name])
+        f"the server and TOOLS in {SCRIPT} disagree on whether the tool `{name}` only reads: one of them is wrong"
+        for name, (tier, _) in TOOLS.items() if name in offered and (tier == "reads") != marked_read_only(offered[name])
     ]
-    only = cli_only(entries, reported)
-    problems += differences("the CLI command", only, CLI_ONLY, "CLI_ONLY", TOOL_WANTS, lambda name: f"{COMMAND} {name}")
-    rows += [Row(group, name, None, tier, note, True) for name, (group, tier, note) in CLI_ONLY.items() if name in only]
-    problems += differences("the live line", lines, LIVE_LINES, "LIVE_LINES", LINE_WANTS)
-    problems += [f"LINE_NOTES in {SCRIPT} has `{name}`, which is no live line: remove it" for name in LINE_NOTES if name not in lines]
+    problems += differences("the line", names, LINES, "LINES", LINE_WANTS)
     problems += [
-        f"LIVE_LINES in {SCRIPT} says the live line `{name}` runs as `{' '.join(filter(None, verb))}`, which API "
-        "doesn't classify: name a tool, and an action when it takes one, that API has"
-        for name, verb in LIVE_LINES.items() if tier_of(verb) is None
+        f"CLI_LINES in {SCRIPT} says the command `{name}` is the line `{line}`, and there is no such "
+        + ("line" if line not in names else "command") + ": change it or remove it"
+        for name, line in CLI_LINES.items() if name not in commands_there or line not in names
     ]
-    offered = {tool["name"]: tool for tool in slim}
-    problems += differences("the slim MCP tool", offered, SLIM_TOOLS, "SLIM_TOOLS", ACTION_WANTS)
-    for name, (tier, _) in SLIM_TOOLS.items():
-        if name in offered:
-            problems += read_only_problems(name, tier, offered[name], "SLIM_TOOLS")
+    only = cli_only(entries, lines)
+    problems += differences("the CLI command", only, CLI_ONLY, "CLI_ONLY", LINE_WANTS, lambda name: f"{COMMAND} {name}")
+    rows = [Row(LINES[name][0], name, *LINES[name][1:], False) for name in names if name in LINES]
+    rows += [Row(group, name, tier, note, True) for name, (group, tier, note) in CLI_ONLY.items() if name in only]
     problems += [
-        f'`{row.tool}` is in the group "{row.group}", which GROUPS in {SCRIPT} doesn\'t list'
+        f'`{row.name}` is in the group "{row.group}", which GROUPS in {SCRIPT} doesn\'t list'
         for row in rows if row.group not in GROUPS
     ]
-    marked = [(row.action or row.tool, row.tier) for row in rows]
-    marked += [(name, tier) for name, (tier, _) in SLIM_TOOLS.items()]
+    marked = [(row.name, row.tier) for row in rows] + [(name, tier) for name, (tier, _) in TOOLS.items()]
     problems += [
-        f"`{name}` is marked `{tier}`, which TIERS in {SCRIPT} doesn't list"
-        for name, tier in marked if tier not in TIERS
+        f"`{name}` is marked `{tier}`, which TIERS in {SCRIPT} doesn't list" for name, tier in marked if tier not in TIERS
     ]
     if problems:
         listed = "\n".join(f"- {problem}" for problem in dict.fromkeys(problems))
@@ -588,15 +459,13 @@ def fenced(lines):
     return "```mermaid\n" + "\n".join([*DIAGRAM_CONFIG, *lines]) + "\n```\n"
 
 
-def ways_in_diagram(entries, tools, lines, slim):
+def ways_in_diagram(entries, tools, lines):
     """The ways into Otto, the helper they all reach, and what the helper drives."""
     count = sum(1 for path, _ in entries if len(path) == 1)
-    names = [tool["name"] for tool in slim]
+    names = [tool["name"] for tool in tools]
     ways = (
+        ("mcp", f"MCP server<br/>{len(tools)} tools: {', '.join(names)}<br/>do takes {len(lines)} commands,<br/>one per line"),
         ("cli", f"CLI<br/>{count} commands"),
-        ("mcp", f"MCP server<br/>{len(tools)} tools"),
-        ("slim", f"Slim MCP profile<br/>{len(slim)} tools: {', '.join(names)}<br/>(experimental)"),
-        ("live", f"otto live<br/>{len(lines)} commands, one per line<br/>(experimental)"),
         ("flows", "Flows<br/>YAML files of steps"),
     )
     targets = (
@@ -627,42 +496,26 @@ def packed(items, width):
 
 
 def box(rows, tier):
-    """What a group's box for one tier lists, in the order of the tables: plain tools together,
-    each tool that takes actions with the ones of that tier, then the CLI-only commands."""
+    """What a group's box for one tier lists, in the order of the tables: the lines, then the
+    commands only the CLI has."""
     mine = [row for row in rows if row.tier == tier]
-    lines = []
-    served = [row for row in mine if not row.cli]
-    for tool, verbs in itertools.groupby(served, key=lambda row: row.tool if row.action else None):
-        names = [row.action or row.tool for row in verbs]
-        if tool:
-            names = [f"{len(names)} actions"] if len(names) > 8 else names
-            names[0] = f"{tool}: {names[0]}"
-        lines.append(packed(names, LABEL_WIDTH))
-    only = [row.tool for row in mine if row.cli]
+    lines = [row.name for row in mine if not row.cli]
+    only = [row.name for row in mine if row.cli]
+    boxes = [packed(lines, LABEL_WIDTH)] if lines else []
     if only:
-        lines.append(packed([f"CLI only: {only[0]}", *only[1:]], LABEL_WIDTH))
-    return "<br/>".join(lines)
+        boxes.append(packed([f"CLI only: {only[0]}", *only[1:]], LABEL_WIDTH))
+    return "<br/>".join(boxes)
 
 
-def verbs_diagram(rows, lines, slim):
-    """Every verb in the card of its group, coloured by what it touches: the key on top, the
-    groups in two columns under it, the experimental ways in at the bottom."""
+def verbs_diagram(rows):
+    """Every verb in the card of its group, coloured by what it touches: the key on top, the groups
+    in two columns under it."""
     cards = [("tiers", "Key", [(tier, label(legend, LABEL_WIDTH)) for tier, (_, legend, _) in TIERS.items()])]
     for index, group in enumerate(GROUPS):
         mine = [row for row in rows if row.group == group]
         cards.append((f"g{index}", group, [(tier, box(mine, tier)) for tier in TIERS]))
-    experimental = []
-    for tier in TIERS:
-        listed = (
-            ("otto live", [name for name in lines if tier_of(LIVE_LINES[name]) == tier]),
-            ("slim MCP", [tool["name"] for tool in slim if SLIM_TOOLS[tool["name"]][0] == tier]),
-        )
-        text = "<br/>".join(packed([f"{way}: {names[0]}", *names[1:]], LABEL_WIDTH) for way, names in listed if names)
-        experimental.append((tier, text))
-    cards.append(("experimental", "Experimental: otto live and the slim MCP profile", experimental))
     cards = [(name, title, [(tier, text) for tier, text in boxes if text]) for name, title, boxes in cards]
     key, *groups = [name for name, _, boxes in cards if boxes]
-    last = [groups.pop()] if groups and groups[-1] == "experimental" else []
     drawn = ["flowchart TB"]
     count = 0
     for name, title, boxes in cards:
@@ -672,82 +525,56 @@ def verbs_diagram(rows, lines, slim):
                 drawn.append(f'        n{count}["{text}"]:::{tier}')
                 count += 1
             drawn.append("    end")
-    drawn += ["    " + " ~~~ ".join([key, *column, *last]) for column in (groups[0::2], groups[1::2]) if column]
+    drawn += ["    " + " ~~~ ".join([key, *column]) for column in (groups[0::2], groups[1::2]) if column]
     return fenced([*drawn, *TIER_CLASSES])
 
 
 def touch_table(rows):
-    """The table of MCP tools: a row for each tool, or for each set of a tool's actions that touch
-    the same thing."""
-    merged = {}
-    for row in rows:
-        merged.setdefault((row.group, row.tool, row.tier, row.note), []).append(row.action)
-    lines = ["| Group | Tool | Action | Touches | Note |\n| --- | --- | --- | --- | --- |\n"]
+    """The table of lines."""
+    parts = ["| Group | Line | Touches | Note |\n| --- | --- | --- | --- |\n"]
     shown = None
-    for (group, tool, tier, note), actions in merged.items():
-        first = "" if group == shown else f"**{group}**"
-        shown = group
-        listed = ", ".join(f"`{action}`" for action in actions if action)
-        lines.append(f"| {first} | [`{tool}`](mcp.md#{tool}) | {listed} | {TIERS[tier][0]} | {cell(note)} |\n")
-    return "".join(lines)
+    for row in rows:
+        first = "" if row.group == shown else f"**{row.group}**"
+        shown = row.group
+        parts.append(f"| {first} | [`{row.name}`](mcp.md#{line_anchor(row.name)}) | {TIERS[row.tier][0]} | {cell(row.note)} |\n")
+    return "".join(parts)
 
 
-def api_reference(cli, entries, tools):
-    lines = live_lines(cli)
-    slim = mcp_session(cli, "--slim")[1]
-    rows = classify(tools, entries, lines, slim)
+def api_reference(entries, tools, lines):
+    rows = classify(tools, entries, lines)
     parts = [
-        HEADER.format(
-            source=f"`{COMMAND} --help`, `{COMMAND} mcp`, `{COMMAND} mcp --slim`, `{COMMAND} live --describe` and the "
-            "tables in the script"
-        ),
+        HEADER.format(source=f"`{COMMAND} --help`, `{COMMAND} mcp` and the tables in the script"),
         "# Otto's API at a glance\n\n",
         "Everything an agent or a script can ask Otto to do, on one page: the ways in, and every verb by "
         "what it is for and what it touches on your Mac. The options of each are in the "
-        "[CLI reference](cli.md) and the [MCP reference](mcp.md); what stays stable across versions is in "
+        "[MCP reference](mcp.md) and the [CLI reference](cli.md); what stays stable across versions is in "
         "the [interface contract](../../knowledge/design/interface-contract.md).\n\n",
-        f"This page is drawn from the code. A new or changed tool, action or command has to be given its "
+        f"This page is drawn from the code. A new or changed tool, line or command has to be given its "
         f"place in the tables at the top of `{SCRIPT}`, or the reference check in CI fails, so the page "
         "can't fall behind the API.\n\n",
         "## The ways in\n\n",
-        ways_in_diagram(entries, tools, lines, slim),
+        ways_in_diagram(entries, tools, lines),
         "\nEvery way in reaches the same helper, so pairing, the policy file, window claims, Stop and the "
         "journal apply whichever one a caller uses. On a Mac the helper is Otto.app; on Linux it is a "
-        f"headless helper, which drives Linux apps and Android. `{COMMAND} live` and the slim MCP profile "
-        "are experimental and hidden from `--help`; the [Otto live guide](../live.md) describes them.\n\n",
-        "## Every verb, by what it touches\n\n",
+        "headless helper, which drives Linux apps and Android.\n\n",
+        "| MCP tool | Touches | Note |\n| --- | --- | --- |\n",
+        "".join(f"| [`{name}`](mcp.md#{name}) | {TIERS[tier][0]} | {cell(note)} |\n" for name, (tier, note) in TOOLS.items()),
+        "\n## Every verb, by what it touches\n\n",
         "".join(f"- **{name}**: {meaning}\n" for name, _, meaning in TIERS.values()),
         "\n",
-        verbs_diagram(rows, lines, slim),
-        "\nThe names are the MCP server's tools and their actions. The CLI has the same verbs as commands of "
-        f"their own (`{COMMAND} press`, `{COMMAND} click`, `{COMMAND} sim boot`).\n\n",
-        "## Every MCP tool and action\n\n",
+        verbs_diagram(rows),
+        "\nThe names are the lines the MCP tool `do` takes. The CLI has a command for most of them, by the same name "
+        "but for these: " + ", ".join(f"`{COMMAND} {name}` is `{line}`" for name, line in CLI_LINES.items()) + ".\n\n",
+        "## Every line\n\n",
         touch_table([row for row in rows if not row.cli]),
-        "\nWhere a verb reaches further than its row says:\n\n",
+        "\nWhere a line reaches further than its row says:\n\n",
         "".join(f"- {prose(exception)}\n" for exception in EXCEPTIONS),
         "\n## Only in the CLI\n\n| Command | Group | Touches | Note |\n| --- | --- | --- | --- |\n",
     ]
     for row in rows:
         if row.cli:
-            link = f"[`{COMMAND} {row.tool}`](cli.md#{anchor(tuple(row.tool.split()))})"
+            link = f"[`{COMMAND} {row.name}`](cli.md#{anchor(tuple(row.name.split()))})"
             parts.append(f"| {link} | {row.group} | {TIERS[row.tier][0]} | {cell(row.note)} |\n")
-    parts.append(
-        "\n## Experimental: Otto live and the slim MCP profile\n\n"
-        "Both are hidden from `--help`; the [Otto live guide](../live.md) describes them. A line of "
-        f"`{COMMAND} live` runs as one of the verbs above and touches what that verb touches; one that covers "
-        "every action of a tool is marked with the furthest any of them reaches.\n\n"
-        f"| `{COMMAND} live` line | Runs as | Touches |\n| --- | --- | --- |\n"
-    )
-    for name in lines:
-        tool, action = LIVE_LINES[name]
-        verb = f"[`{tool}`](mcp.md#{tool})" if tool else ""
-        verb += f", {EVERY}" if action == EVERY else f" `{action}`" if action else ""
-        verb = "; ".join(filter(None, [verb, LINE_NOTES.get(name)]))
-        parts.append(f"| `{name}` | {verb} | {TIERS[tier_of((tool, action))][0]} |\n")
-    parts.append(f"\n| `{COMMAND} mcp --slim` tool | Touches | Note |\n| --- | --- | --- |\n")
-    for tool in slim:
-        tier, note = SLIM_TOOLS[tool["name"]]
-        parts.append(f"| `{tool['name']}` | {TIERS[tier][0]} | {cell(note)} |\n")
     return "".join(parts)
 
 
@@ -760,11 +587,12 @@ def main():
         ["swift", "build", "--show-bin-path"], cwd=ROOT, text=True
     ).strip()) / COMMAND)
     entries = list(commands(cli))
-    initialized, tools = mcp_session(cli)
+    initialized, listed = mcp_replies(cli, ("tools/list", {}))
+    tools, lines = listed["tools"], lines_of(cli)
     files = {
         OUT / "cli.md": cli_reference(entries),
-        OUT / "mcp.md": mcp_reference(initialized, tools),
-        OUT / "api.md": api_reference(cli, entries, tools),
+        OUT / "mcp.md": mcp_reference(initialized, tools, lines),
+        OUT / "api.md": api_reference(entries, tools, lines),
     }
     stale = [path for path, text in files.items() if not path.exists() or path.read_text() != text]
     if options.check:

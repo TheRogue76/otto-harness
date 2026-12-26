@@ -1,10 +1,10 @@
 import Foundation
 import HarnessProtocol
 
-/// What the command line does with its arguments before parsing them: runs `act` the way the MCP
-/// tool of that name is used, and explains commands it doesn't have instead of a parser error.
+/// What the command line does with its arguments before parsing them: runs `act` with
+/// an action as that action's command, and explains commands it doesn't have instead of a parser error.
 public enum CommandAliases {
-    /// The actions the MCP `act` tool takes, each a command of its own on the command line.
+    /// The actions `act` takes, each a command of its own.
     public static let actActions = ["press", "set-value", "focus", "select", "scroll-to", "increment", "decrement", "type", "key"]
 
     /// What to do with the arguments.

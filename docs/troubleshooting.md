@@ -2,7 +2,7 @@
 
 Start with `otto doctor`: it shows the versions, the helper's permissions, the
 policy, the menu bar panel's settings, and whether the caller is paired or stopped. Errors
-carry a code; `--json` prints it, and MCP tool errors end with `(error N)`.
+carry a code, which `--json` prints; over MCP they come as the message alone.
 
 ## Setup
 
@@ -90,13 +90,14 @@ the window is covered or on another Space. Agents work the same either way.
 
 **A click reports `backgroundUnconfirmed`.** It went to the window in the background and
 nothing visible changed. It may have worked out of sight (an effect scrolled away), so it
-wasn't repeated. If it didn't take, repeat it with `--real` (MCP `real=true`).
+wasn't repeated. If it didn't take, repeat it with `--real` (over MCP, the line
+`click real`).
 
 **Chrome shows "Aw, Snap!" (error code 5) after a click.** Versions 0.9.0 to 1.0.0-rc.1
 sent background clicks with an event field that crashes Chrome's page renderer, mostly on
 clicks that rebuild the page. Update; on those versions, turn off **Clicks and scrolls in
-the background** in the menu bar panel's settings, or click with `--real` (MCP
-`real=true`).
+the background** in the menu bar panel's settings, or click with `--real` (over
+MCP, `click real`).
 
 **An app's menu bar extra isn't listed.** When the menu bar is full, macOS 27 hides the newest
 extras behind its « button. `menu` and `menu-select` show them, reach the one you asked for, and
@@ -104,8 +105,8 @@ hide them again (a `hiddenExtras` notice says so); on earlier macOS versions, qu
 extra you don't need to make room.
 
 **A menu bar extra "showed no menu or window".** Some extras open only on a real click and
-ignore an accessibility press, such as SwiftUI's window-style ones. Repeat with `--real`
-(`real=true` over MCP): `menu-select --extras --real -a App Extra` clicks it with your mouse,
+ignore an accessibility press, such as SwiftUI's window-style ones. Repeat with `--real`:
+`menu-select --extras --real -a App Extra` (over MCP, `menu real extras > Extra`) clicks it with your mouse,
 leaves its panel open as a window to snapshot, screenshot and press, and `key escape` closes
 it.
 

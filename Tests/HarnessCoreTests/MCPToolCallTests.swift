@@ -216,6 +216,14 @@ private func count(_ requests: Requests, _ method: String) -> Int {
         #expect(count(requests, ClipboardMethod.name) == 1 && count(requests, ActMethod.name) == 0)
     }
 
+    @Test func helpNeedsNoHelper() throws {
+        let server = MCPServer(open: { throw HarnessClientError.helperNotFound }, note: { _ in })
+        let reply = try HarnessJSON.decoder.decode(JSONValue.self, from: server.handle(call("do", ["lines": "help\nhelp press"]).line) ?? Data())
+        let answer = try #require(reply["result"])
+        #expect(failed(answer) == false)
+        #expect(text(answer).split(separator: "\n").count == 2 && text(answer).contains("\n= press <el>: press a button"))
+    }
+
     @Test func whatIsntReadySaysWhatTheUserMustDo() async throws {
         let run = try await serve(["Unpermitted", "Unshared", "Stopped"].map { call("look", ["app": $0]) })
         #expect(run.answers.map(failed) == [true, true, true])
