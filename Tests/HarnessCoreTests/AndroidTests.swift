@@ -92,10 +92,10 @@ private func all(_ node: RawNode) -> [RawNode] {
     @Test func picksBySerialNameOrTheOnlyRunningOne() throws {
         var devices = AndroidCatalog.parseDevices(listing)
         devices[0].name = "macos_harness_tests"
-        devices.append(AndroidDeviceInfo(serial: "", name: "Pixel_9_Pro_XL", kind: "emulator", state: "stopped"))
+        devices.append(AndroidDeviceInfo(serial: "", name: "Medium_Phone", kind: "emulator", state: "stopped"))
         #expect(try AndroidCatalog.pick("r5ct1234abc", from: devices).kind == "phone")
         #expect(try AndroidCatalog.pick("macos harness tests", from: devices).serial == "emulator-5554")
-        #expect(try AndroidCatalog.pick("Pixel_9_Pro_XL", from: devices).state == "stopped")
+        #expect(try AndroidCatalog.pick("Medium_Phone", from: devices).state == "stopped")
         #expect(throws: RPCError.self) { try AndroidCatalog.pick("booted", from: devices) }
         let one = devices.filter { $0.serial == "emulator-5554" }
         #expect(try AndroidCatalog.pick("booted", from: one).serial == "emulator-5554")

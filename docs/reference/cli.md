@@ -1368,7 +1368,7 @@ USAGE: otto sim location <device> <location> [--json]
 
 ARGUMENTS:
   <device>                The simulator: a UDID, a name, or `booted`.
-  <location>              latitude,longitude (e.g. 59.33,18.07), or clear.
+  <location>              latitude,longitude (e.g. 37.33,-122.03), or clear.
 
 OPTIONS:
   --json                  Print JSON instead of text.
@@ -1663,7 +1663,7 @@ USAGE: otto android location <device> <location> [--json]
 ARGUMENTS:
   <device>                The device: an adb serial, an emulator's name, a phone's model, or
                           `booted`.
-  <location>              latitude,longitude, e.g. 59.33,18.07.
+  <location>              latitude,longitude, e.g. 37.33,-122.03.
 
 OPTIONS:
   --json                  Print JSON instead of text.

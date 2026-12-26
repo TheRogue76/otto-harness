@@ -205,7 +205,7 @@ struct SimPush: ParsableCommand {
 struct SimLocation: ParsableCommand {
     static let configuration = CommandConfiguration(commandName: "location", abstract: "Set or clear a simulator's location.")
     @OptionGroup var device: SimDevice
-    @Argument(help: "latitude,longitude (e.g. 59.33,18.07), or clear.")
+    @Argument(help: "latitude,longitude (e.g. 37.33,-122.03), or clear.")
     var location: String
     @OptionGroup var output: OutputOptions
 
@@ -215,7 +215,7 @@ struct SimLocation: ParsableCommand {
         }
         let parts = location.split(separator: ",").map { Double($0.trimmingCharacters(in: .whitespaces)) }
         guard parts.count == 2, let latitude = parts[0], let longitude = parts[1] else {
-            throw ValidationError("Give the location as latitude,longitude, e.g. 59.33,18.07, or clear.")
+            throw ValidationError("Give the location as latitude,longitude, e.g. 37.33,-122.03, or clear.")
         }
         try SimRunner.run(.init(action: .location, device: device.device, operation: "set", latitude: latitude, longitude: longitude), output: output)
     }

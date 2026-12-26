@@ -12,8 +12,8 @@ import Testing
     }
 
     @Test func aTitleNamesTheOneWindowWithIt() throws {
-        let windows = [window(10, "Inbox (3) - Gmail - Google Chrome"), window(20, "App Store Connect - Google Chrome")]
-        #expect(try WindowTitles.id(of: "app store connect", in: windows, app: "Chrome") == 20)
+        let windows = [window(10, "Inbox (3) - Web Mail - Google Chrome"), window(20, "Account Settings - Google Chrome")]
+        #expect(try WindowTitles.id(of: "account settings", in: windows, app: "Chrome") == 20)
         #expect(try WindowTitles.id(of: "Inbox", in: windows, app: "Chrome") == 10)
     }
 

@@ -64,7 +64,7 @@ public struct WindowInfo: Codable, Sendable, Equatable {
     /// screen's pixels.
     public var android: AndroidDeviceInfo?
     /// Another agent session working in this window right now, which keeps others from acting
-    /// in it, e.g. "Claude Code · scrubs".
+    /// in it, e.g. "Claude Code · my-app".
     public var claimedBy: String?
     /// On a Space (desktop) that isn't showing. Accessibility can't reach such windows, so only
     /// `windows` lists them and nothing can act on them until that Space shows.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # M2 acceptance: the four roadmap tasks, done without real input. Files go to
-# ~/macos-harness-sandbox only.
+# ~/macos-harness-sandbox only. Weather needs London among its cities.
 set -uo pipefail
 H="${OTTO:-${MACOS_HARNESS:-otto-dev}}"
 SANDBOX="$HOME/macos-harness-sandbox"
@@ -55,8 +55,8 @@ check "Preview moved past page 1" bash -c "$H windows -a Preview | grep -q 'spik
 
 echo "== Weather: switch cities"
 $H launch Weather >/dev/null
-$H press --text Stockholm --role button -a Weather --no-diff >/dev/null
-check "Weather shows Stockholm" bash -c "$H windows -a Weather | grep -q '\"Stockholm\"'"
+$H press --text London --role button -a Weather --no-diff >/dev/null
+check "Weather shows London" bash -c "$H windows -a Weather | grep -q '\"London\"'"
 $H press --text "My Location" --role button -a Weather --no-diff >/dev/null
 
 echo

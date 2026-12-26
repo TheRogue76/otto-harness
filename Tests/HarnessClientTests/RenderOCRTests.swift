@@ -4,7 +4,7 @@ import Testing
 
 @Suite struct RenderOCRTests {
     @Test func ocrLinesAreShownWhole() {
-        let long = String(repeating: "Configured in the App Store Connect sales report ", count: 4)
+        let long = String(repeating: "Configured in the monthly sales report settings ", count: 4)
         let ocr = UINode(ref: "o1", role: "AXStaticText", subrole: "AXOCRText", label: long, hit: Point(x: 10, y: 20))
         #expect(Render.node(ocr).contains(long.replacingOccurrences(of: "\n", with: " ")))
         let element = UINode(ref: "k1", role: "AXStaticText", label: long)
@@ -14,7 +14,7 @@ import Testing
 
 @Suite struct RenderTableTests {
     private let window = WindowInfo(
-        id: 7, app: AppRef(name: "Astro", bundleIdentifier: "com.example.astro", pid: 5), title: "Keywords",
+        id: 7, app: AppRef(name: "MyApp", bundleIdentifier: "com.example.myapp", pid: 5), title: "Keywords",
         frame: Rect(x: 0, y: 0, width: 800, height: 600), onScreen: true, minimized: false, focused: true, main: true, subrole: nil, hasSheet: false
     )
 

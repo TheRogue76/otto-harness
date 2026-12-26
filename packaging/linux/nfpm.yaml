@@ -4,7 +4,7 @@ platform: linux
 version: @VERSION@
 section: devel
 priority: optional
-maintainer: Parsa Nasirimehr <p.nasirimehr@gmail.com>
+maintainer: TheRogue76 <TheRogue76@users.noreply.github.com>
 description: |
   Lets coding agents see and operate Linux desktop apps, Android emulators and phones:
   the element tree, screenshots, clicks, typing, menus and windows, behind guard rails.

@@ -25,7 +25,7 @@ private final class TestClock: @unchecked Sendable {
 
     private func refusal(_ claims: WindowClaims, owner: String) async -> RPCError? {
         do {
-            try await claims.claim(WindowClaims.key(window: 455), place: place, owner: owner, ownerName: "Claude Code · scrubs")
+            try await claims.claim(WindowClaims.key(window: 455), place: place, owner: owner, ownerName: "Claude Code · my-app")
             return nil
         } catch let error as RPCError {
             return error
@@ -96,7 +96,7 @@ private final class TestClock: @unchecked Sendable {
             clock.end(first)
         }
         let started = Date()
-        try await claims.claim(WindowClaims.key(window: 455), place: place, owner: second, ownerName: "Claude Code · scrubs")
+        try await claims.claim(WindowClaims.key(window: 455), place: place, owner: second, ownerName: "Claude Code · my-app")
         #expect(Date().timeIntervalSince(started) < 2)
         #expect(await claims.holder(of: WindowClaims.key(window: 455), besides: first)?.owner == second)
     }

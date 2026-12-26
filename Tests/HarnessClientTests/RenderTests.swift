@@ -28,10 +28,10 @@ struct RenderTests {
 
     @Test func rendersStateAndExtraActions() {
         let node = UINode(
-            ref: "e2", role: "AXButton", label: "Stockholm", value: "13°", enabled: false, selected: true,
+            ref: "e2", role: "AXButton", label: "London", value: "13°", enabled: false, selected: true,
             actions: ["AXPress", "Trash", "AXIncrement"], omitted: 3
         )
-        #expect(Render.node(node) == #"e2 button "Stockholm" = "13°" disabled selected actions: Trash, increment (+3 more)"#)
+        #expect(Render.node(node) == #"e2 button "London" = "13°" disabled selected actions: Trash, increment (+3 more)"#)
     }
 
     @Test func flattensMultilineText() {

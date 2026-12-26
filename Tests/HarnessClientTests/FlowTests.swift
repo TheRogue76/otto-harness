@@ -132,14 +132,14 @@ struct FlowParserTests {
           - menu: [File, Close]
           - menu: { app: Control Center, path: [Wi-Fi, Turn Wi-Fi Off], extras: true }
           - menu: { app: macOS Harness, extras: true }
-          - menu: { app: Distill, path: [Distill], extras: true, real: true }
+          - menu: { app: MenuApp, path: [MenuApp], extras: true, real: true }
         """)
         #expect(flow.steps.map(\.action) == [
             .menu(["File", "Close"], extras: false, real: false), .menu(["Wi-Fi", "Turn Wi-Fi Off"], extras: true, real: false),
-            .menu([], extras: true, real: false), .menu(["Distill"], extras: true, real: true),
+            .menu([], extras: true, real: false), .menu(["MenuApp"], extras: true, real: true),
         ])
         #expect(flow.steps.map(\.summary) == [
-            "menu File › Close", "menu bar extra › Wi-Fi › Turn Wi-Fi Off", "menu bar extra", "menu bar extra › Distill (real click)",
+            "menu File › Close", "menu bar extra › Wi-Fi › Turn Wi-Fi Off", "menu bar extra", "menu bar extra › MenuApp (real click)",
         ])
         #expect(flow.steps[1].app == "Control Center")
         #expect(throws: FlowError.self) { try FlowParser.parse("app: X\nsteps:\n  - menu: { path: [] }\n") }
