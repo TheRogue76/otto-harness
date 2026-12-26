@@ -140,7 +140,10 @@ struct LinuxListScrollerTests {
 struct LinuxPartialListTests {
     /// Whether the notice is given for `raw` when each pane named scrolls over the height given.
     private func isPartial(_ raw: RawNode, around: RawNode? = nil, page: CGRect? = nil, heights: [String: CGFloat] = [:]) -> Bool {
-        ListHint.notice(for: LinuxLists.measured(raw, page: page), around: around) { LinuxLists.known(of: $0, heights: heights) } != nil
+        let contentHeights = LinuxLists.contentHeights(in: raw, page: page)
+        return ListHint.notice(for: LinuxLists.rowsBesideHeaders(raw), around: around, scroller: { LinuxLists.known(of: $0, heights: heights) }) {
+            $0.key.flatMap { contentHeights[$0] }
+        } != nil
     }
 
     private func pane(_ list: RawNode) -> RawNode {
@@ -191,10 +194,11 @@ struct LinuxPartialListTests {
         let page = CGRect(x: 0, y: 0, width: 500, height: 600)
         let box = node("AXList", height: 200, [node("AXGroup", height: 1200, rows(13))])
         #expect(isPartial(box, page: page))
-        #expect(isPartial(node("AXList", -400, height: 1200, rows(13)), page: page))
+        #expect(isPartial(node("AXList", -400, height: 1200, path: "/list", rows(13)), page: page))
         #expect(!isPartial(node("AXList", height: 200, [node("AXGroup", height: 1200, rows(60))]), page: page))
-        #expect(!isPartial(node("AXList", -400, height: 1200, rows(60, from: -400)), page: page))
-        #expect(!isPartial(node("AXWebArea", height: 600, [node("AXList", height: 300, rows(3))])))
+        #expect(!isPartial(node("AXList", -400, height: 1200, path: "/list", rows(60, from: -400)), page: page))
+        #expect(!isPartial(node("AXWebArea", height: 600, [node("AXList", height: 300, path: "/list", rows(3))])))
+        #expect(isPartial(node("AXWebArea", height: 600, [node("AXList", height: 900, path: "/list", rows(3))])))
     }
 
     @Test func aRowOfHeadersBesideTheListOfRowsIsNoRow() {
