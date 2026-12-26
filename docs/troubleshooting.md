@@ -157,6 +157,9 @@ moment. If it lasts, ticking the boxes in chrome://accessibility helps until Chr
 both, and `open <url>` does it in a new tab. On Linux a key brings the browser forward;
 `open <url>`, and in Firefox `go <url>`, load the address in the background.
 
+**`go` says another tab shows than the one the agent left.** Someone switched tabs, so nothing
+was loaded over what shows now. `look` and write it again, or name the tab: `go <url> in "Orders"`.
+
 **`go` or `open` says the window shows no address bar.** Chrome hides it from accessibility
 while its find bar is open: close that. In a window of a web app there is none.
 

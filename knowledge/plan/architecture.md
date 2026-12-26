@@ -116,6 +116,10 @@ Every action climbs this ladder until one rung works:
 3. **Real input**: activate the app, check it's frontmost, move the cursor,
    post the events, and put the cursor and the front back afterwards.
 
+A browser is sent to an address by the same means, `go` and `open` setting its
+address bar and confirming it in the background
+([going to an address](/design/browser-addresses.md)).
+
 An action answers as soon as its own outcome is known, and says which of three
 it was: seen, sent, or nothing changed. Whatever reads the window next waits for
 it to settle ([actions](/design/actions.md)).

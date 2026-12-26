@@ -39,6 +39,13 @@ agents, settings and the journal carry over.
   `choose-file` answers an open file dialog in the background. `read` gets a long list or table
   to its end from its top. `close-tab` closes a tab. `expect` checks, `exactly "Delete"` can't
   mean "Delete All", and a call can end in a picture.
+- **Going to an address.** `go example.com` loads a page in the tab that shows, `go example.com in
+  "Orders"` in another, and `open example.com` in a new one, on the Mac in Safari and in Chrome
+  and the browsers made from its source. It happens in the background, without a permission of its
+  own and without taking the front, and the reply says which page loaded, where a redirect led, or
+  that it didn't load. When another tab shows than the one the agent left, `go` loads nothing and
+  names both. A page's dialog is told with its text and left open for you. Addresses with a
+  password and `javascript:` ones are refused.
 - **Browsers.** `tabs` names the window's profile. Otto says when another tab shows than the one
   an agent left, when other windows cover the page so that it may be stale, and when an address
   stands in the address bar without having been loaded. A `set` that would flatten formatted
@@ -74,8 +81,11 @@ what to write instead of each, what has no replacement, and what to do once afte
   makes its items anew as it scrolls gives none twice.
 - `--json` no longer fails when an app gives a frame that isn't finite, and a number far too large
   in a request or an app no longer ends the helper.
+- On an iOS simulator, setting a slider moves it in the app. Only the number that accessibility
+  gives had changed.
 - Passwords stay out of every reply, and the journal keeps no error message that could quote a
-  text an agent gave.
+  text an agent gave. It and `flow export` keep web addresses without what follows `?` or `#`,
+  which can hold tokens.
 
 On Linux:
 

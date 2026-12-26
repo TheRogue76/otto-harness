@@ -40,6 +40,7 @@ use where they speak of what the helper does:
 | `click`, `hover`, `long-press`, `scroll`, `swipe`, `drag` | `pointer` | The mouse, on an element's visible center or a point: clicks and scrolls try the background first, the rest use the real mouse |
 | `menu`, `menus` | `menu-select`, `menu` | The menu bar, or with `extras` the app's menu bar extras |
 | `window <what>` | `window` | Window management |
+| `go`, `open` | `navigate` | [Sends a browser to an address](/design/browser-addresses.md) through its address bar |
 | `launch` | `launch` | Starts an app (background by default) and waits for its first window; the presets (`appearance`, `language`, `locale`) apply to that app only, as launch arguments, so an app that's already running gets a `launchArgumentsIgnored` notice ([#22](https://github.com/TheRogue76/macos-harness/issues/22)). It opens files and web addresses, which a running browser shows in a new tab, so a page is one line ([#112](https://github.com/TheRogue76/macos-harness/issues/112)) |
 | `quit` | `quit` | Asks it to quit; says when it's stuck on "save changes?" |
 | `wait` | `wait` | Looks until an element appears or disappears, or, naming none, until the window holds still |
@@ -352,7 +353,7 @@ Each request does one of four things about windows still settling
 
 | Requests | What they do |
 | --- | --- |
-| `act`, `pointer`, `menu-select` | End the wait of the same agent's action before them, on the same connection or in the same app and window on any other |
+| `act`, `pointer`, `menu-select`, `navigate` | End the wait of the same agent's action before them, on the same connection or in the same app and window on any other |
 | `snapshot`, `find`, `read`, `collect`, `menu`, `tabs`, `windows`, `clipboard`, `wait`, and `window`, `launch`, `quit` | Wait until what they name has settled, whoever acted there |
 | `screenshot`, `record stop`, `wait` with nothing named | The same, and for the pixels too |
 | The rest | Nothing |

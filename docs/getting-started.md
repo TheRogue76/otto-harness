@@ -141,6 +141,7 @@ The code is 0 when every line ran, 1 when one failed and 64 when one couldn't be
 | Use the pointer | `click` (`twice`, `right`, `real`), `hover`, `drag <el> to <el>`, `scroll`, `swipe`, `long-press` |
 | Wait and check | `wait <text>`, `wait gone <text>`, `wait` alone until the window is still, `expect <el> <state or "text">` |
 | Manage windows and tabs | `window activate`, `move`, `resize`, `minimize`, `close` and more; `tab`, `close-tab`, `reload` |
+| Go to a web address | `go <url>` in the tab that shows, `go <url> in <tab>`, `open <url>` in a new tab ([on the Mac](limitations.md#mac-apps), in Safari, Chrome and their like) |
 | Start and end an app | `launch [<file or address>]`, `quit` |
 | Build, film, use devices | `build`, `record`, `device` ([simulators](ios-simulators.md), [Android](android.md)) |
 

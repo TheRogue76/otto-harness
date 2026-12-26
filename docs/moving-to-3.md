@@ -49,7 +49,8 @@ argument for each line: `otto do -a Notes 'press "New Note"' 'type Shopping' loo
 | `read`, `collect` | `read <el>`, which scrolls a list to its end; `read <el> until <text>`, `read <el> max <n>`, `read every <el>`; `read page` |
 | `screenshot` | `see`, `see <el>` |
 | `press`, `focus`, `scroll-to`, `key`, `paste`, `tabs`, `windows`, `clipboard` | the lines of the same names |
-| `set-value`, `increment`, `decrement` | `set <el> <value>`, for any control |
+| `set-value` | `set <el> <value>`, for any control |
+| `increment`, `decrement` | `set <el> <value>` with the value to reach, as the listing shows it (below) |
 | `type --into k12` | `focus k12`, then `type <text>` |
 | `select` | `select <el>`; `select <el> <option>` chooses in a pop-up |
 | `menu`, `menu-select` | `menus`, `menu File > Save`; `menu extras > <name>` for a menu bar extra |
@@ -58,6 +59,7 @@ argument for each line: `otto do -a Notes 'press "New Note"' 'type Shopping' loo
 | `type --real`, `key --real` | `type real "text"`, `key real <keys>` |
 | `window activate`, `window move --x 100 --y 80` | `window activate`, `window move 100,80` |
 | `launch Notes --open a.txt --arg --flag --new-instance` | `launch a.txt new arg=--flag` in the app Notes |
+| `launch "Google Chrome" --open https://example.com` | `open https://example.com` for a new tab of a running Chrome or Safari, `go https://example.com` for the tab showing; `launch https://example.com` still opens an address with any app |
 | `quit Notes --force` | `quit force` in the app Notes |
 | `wait --text Done --timeout 60`, `--gone` | `wait "Done" within 60`, `wait gone "Done"` |
 | `steps` | `do` with several lines |
@@ -70,6 +72,11 @@ argument for each line: `otto do -a Notes 'press "New Note"' 'type Shopping' loo
 
 `otto do 'help'` lists every line and `otto do 'help launch'` explains one; so does the
 [reference](reference/lines.md).
+
+**Sliders and steppers** take the number itself and not a count of steps, on the scale `look`
+shows. On an iOS simulator that is 0 to 1 whatever range the app gives its slider, so 70 of 100 is
+`set #volume-slider 0.7`. It moves the slider in the app now; in 2.x `set-value` changed only what
+accessibility said there.
 
 ## Naming an element
 
@@ -94,6 +101,7 @@ say goes beside it under `do:` ([Flows](flows.md)):
 | `- press: { id: save }` | `- press #save` |
 | `- press: { role: button, text: Save, exact: true }` | `- press button exactly "Save"` |
 | `- set-value: { id: name, value: Ada }` | `- set #name Ada` |
+| `- increment: { id: volume-slider, count: 2 }` | `- set #volume-slider 0.7`, the value to reach |
 | `- launch: { app: Notes, activate: true }` | `- launch activate`, with `app: Notes` for the flow |
 | `- expect: { id: total, value: "42" }` | `- expect #total "42"` |
 | `- expect: { id: wifi, checked: true }`, `enabled: false` | `- expect #wifi on`, `- expect #wifi disabled` |

@@ -18,7 +18,7 @@ flowchart LR
     mcp["MCP server<br/>3 tools:<br/>look, do, see"]:::way
     cli["Command line<br/>11 commands: look, do, see<br/>and 8 beside them"]:::way
     flows["Flows<br/>YAML files whose<br/>steps are lines"]:::way
-    lines["One line language<br/>36 words, such as<br/>press #quot;Save#quot;"]:::core
+    lines["One line language<br/>38 words, such as<br/>press #quot;Save#quot;"]:::core
     helper["Otto helper<br/>pairing, policy,<br/>window claims,<br/>Stop, journal"]:::core
     mac["Mac apps"]:::target
     web["Chromium and<br/>Electron apps"]:::target

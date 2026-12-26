@@ -56,7 +56,7 @@ options as the [reference](../../docs/reference/lines.md) gives them:
 | Waiting and checking | `wait`, `expect` |
 | Acting on an element | `press`, `select`, `set`, `focus`, `type`, `key`, `paste`, `choose-file`, `scroll-to` |
 | The pointer | `click`, `hover`, `long-press`, `scroll`, `swipe`, `drag` |
-| Menus, windows and tabs | `menu`, `window`, `tab`, `close-tab`, `reload` |
+| Menus, windows and tabs | `menu`, `window`, `tab`, `close-tab`, `reload`, `go`, `open` |
 | Apps | `launch`, `quit` |
 | Devices, builds and films | `device`, `build`, `record` |
 | Help | `help` |
@@ -68,6 +68,8 @@ options as the [reference](../../docs/reference/lines.md) gives them:
 - **A text runs to the end of its line** as it is written. When the whole of
   it is in double quotes they are taken off, and `\n`, `\t`, `\"` and `\\`
   are read. A quote left open is refused.
+- **A slider or stepper** takes the number to reach, on the scale the listing
+  shows, which is 0 to 1 on an iOS simulator.
 - **Options** are words, or `name=value` with a value in double quotes when
   it holds spaces: `launch new arg="--name=My app"`. One the line doesn't
   have is refused.
@@ -101,8 +103,27 @@ top-left corner.
 
 ## An address
 
+`go` and `open` take `http`, `https` and `file` addresses and `about:blank`. A
+name without a scheme gets `https://` (`example.com`), and this computer's own
+(`localhost`, `127.0.0.1`, `[::1]`) `http://`. An address ends at the first
+space, or goes in double quotes. Refused, before anything is sent (exit code
+64):
+
+- every other scheme, `javascript:` and `data:` among them;
+- a name and password in the address;
+- what a browser would search the web for: a site that doesn't parse or can't
+  exist, and a port that isn't a number from 1 to 65535.
+
+`go` without `in <tab>` loads nothing when another tab shows than the one the
+caller left; the error names both. `go … in <tab>` insists, and after a `look`
+or `tabs` the tab showing is the one the caller knows
+([going to an address](/design/browser-addresses.md)).
+
 `launch` takes web addresses with their scheme (`https://example.com`) and
 paths; a path that isn't whole starts from the caller's folder, or the flow's.
+
+The journal and `flow export` keep an address without its query and fragment,
+and without a name and password.
 
 # Replies
 
@@ -169,7 +190,7 @@ is `~/.config/otto/policy.yaml`, with `blocked`, `read_only` and
 | `line` | The line; absent when the call was refused whole |
 | `status` | `ran`, `failed` or `notRun` |
 | `reply` | What the line answered, without its mark |
-| `result` | The helper's result: for an action `app`, `window`, `element`, `performed`, `via`, `changes`, `moreChanges`, `notices`, `effect`, `suggestion`, `following`, `focus`; for a line that reads, what it read |
+| `result` | The helper's result: for an action `app`, `window`, `element`, `performed`, `via`, `changes`, `moreChanges`, `notices`, `effect`, `suggestion`, `following`, `focus`, and for `go` and `open` `page` (`state` as `loaded`, `loading`, `stayed` or `closed`, `asked`, `url`, `title`); for a line that reads, what it read |
 | `path` | The file a picture was saved in |
 | `error` | `code` and `message` |
 | `later` | The changes that landed after the reply |
@@ -267,6 +288,7 @@ Of an action:
 | `editing` | A text field holds the value `set` gave it and nothing outside it changed, so the app may take it only when editing ends |
 | `valueReverted` | The element took the value, then went back to what it held or was emptied |
 | `addressNotLoaded` | The text stands in a browser's address bar, but no page was loaded |
+| `pageLoaded` | After `go` or `open` had answered that the page was still loading: it has loaded, or the tab kept what it had |
 | `fieldHoldsText` | Nothing else changed after `type` or `paste`, but the field holds the text |
 | `fieldUnreadable` | Nothing visible changed and the field's value can't be read |
 | `typedTextMissing` | The field lacks some of the characters typed or pasted |
