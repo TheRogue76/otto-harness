@@ -52,11 +52,12 @@ package enum FormattedText {
         return found
     }
 
-    /// The error for a set that would flatten the editor called `name`, which holds `what`.
-    package static func refusal(name: String, holding what: String) -> RPCError {
+    /// The error for a set that would flatten the editor called `name`, which holds `what`;
+    /// `selectAll` is the key that selects all of it, and `typing` the line that types over that.
+    package static func refusal(name: String, holding what: String, selectAll: String = "cmd+a", typing: String = "type") -> RPCError {
         RPCError(
             code: RPCErrorCode.failed,
-            message: "\(name) holds formatted text (\(what)), which a set would turn into plain text, so nothing was changed. Select what is to be replaced, with key cmd+a for all of it, and type or paste over it."
+            message: "\(name) holds formatted text (\(what)), which a set would turn into plain text, so nothing was changed. Select what is to be replaced, with key \(selectAll) for all of it, and \(typing) or paste over it."
         )
     }
 }

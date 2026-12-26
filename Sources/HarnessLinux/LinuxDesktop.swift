@@ -251,8 +251,10 @@ public enum LinuxDesktop {
             : "\(ref) was from \(name) (pid \(owner)), which has quit; look again."
     }
 
-    /// The app and window a target names, with the app's tree.
-    static func place(_ target: Target) async throws -> Place {
+    /// The app and window a target names, with the app's tree and the notices the session being
+    /// answered is due there; without `isTelling`, for whoever can't pass them on, it has none and
+    /// they stay due.
+    static func place(_ target: Target, isTelling: Bool = true) async throws -> Place {
         let connection = try await ATSPIBus.shared.connection()
         let app = try pick(target.app, from: try await ATSPI.apps(on: connection))
         let items = try await ATSPI.items(of: app.bus, on: connection)
@@ -274,7 +276,7 @@ public enum LinuxDesktop {
                 return kept.sorted { $0.0 < $1.0 }.compactMap(\.1)
             }
             guard let chosen = showing.first(where: { $0.states.contains(.active) }) ?? showing.first(where: { $0.states.contains(.modal) })
-                ?? showing.first ?? windows.first(where: { $0.states.contains(.active) }) ?? windows.first else {
+                ?? showing.first(where: { !$0.name.isEmpty }) ?? showing.first ?? windows.first(where: { $0.states.contains(.active) }) ?? windows.first else {
                 throw RPCError(code: RPCErrorCode.notFound, message: "\(ref.name) has no windows open.")
             }
             window = chosen
@@ -283,12 +285,31 @@ public enum LinuxDesktop {
         let box = await box(of: window.path, bus: app.bus, on: connection)
         let info = info(window, app: app, box: box, placed: placed)
         if let placed { WindowMarks.remember(info.id, as: placed) }
-        let (grown, notice) = await HiddenTrees.prepare(app, window: window, items: items, on: connection)
+        let (grown, finding) = await HiddenTrees.prepare(app, window: window, items: items, on: connection)
+        let notice = await due(in: window, id: info.id, of: app, items: grown ?? items, finding: finding, isTelling: isTelling)
         let places = await places(in: window, box: box, placed: placed, items: grown ?? items, bus: app.bus, on: connection)
         return Place(
             app: app, ref: ref, window: window, info: info, items: grown ?? items, connection: connection,
             notices: notice.map { [$0] } ?? [], placed: placed, places: places
         )
+    }
+
+    /// The notice the session being answered is due for `window`, looked at as `finding` says, before
+    /// it is read or acted in; nil without `isTelling`, when it stays due.
+    private static func due(
+        in window: ATSPIItem, id: UInt32, of app: ATSPIApp, items: [ATSPIItem], finding: HiddenTrees.Finding, isTelling: Bool
+    ) async -> Notice? {
+        guard isTelling else {
+            if case .switchedOn(let notice) = finding { await BrowserWatch.shared.keep(notice, in: id) }
+            return nil
+        }
+        return await BrowserWatch.shared.due(in: id, finding: finding, tab: showingTab(in: window.path, of: app, items: items))
+    }
+
+    /// The tab a browser shows in the window at `window`; nil for an app that is no browser.
+    static func showingTab(in window: String, of app: ATSPIApp, items: [ATSPIItem]) -> BrowserWatch.Tab? {
+        guard let pid = app.pid, HiddenTrees.isBrowser(pid: pid) else { return nil }
+        return BrowserWatch.showingTab(in: window, of: items)
     }
 
     /// Whether a window has a size; a GTK window that was hidden can linger in the tree at 0×0.

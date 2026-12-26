@@ -654,7 +654,7 @@ extension LinuxDesktop {
 
     /// The file dialogs portals show now for the app `target` names, as text.
     static func portalDialogs(for target: Target) async -> [String] {
-        guard let place = try? await place(target), let apps = try? await ATSPI.apps(on: place.connection) else { return [] }
+        guard let place = try? await place(target, isTelling: false), let apps = try? await ATSPI.apps(on: place.connection) else { return [] }
         let backends = Set(await PortalRequests.requesters().filter { $0.value.contains(place.ref.pid) }.keys)
         var found: [String] = []
         for backend in apps where backend.pid.map(backends.contains) == true {

@@ -938,9 +938,9 @@ extension Lines {
     static let nothingYet = "sent; nothing has shown yet"
 
     /// Whether an action whose window is still settling has shown nothing of its effect, and doesn't
-    /// say what an element holds instead.
+    /// say what an element holds instead, or that an address wasn't loaded.
     private static func isUnseen(_ result: ActionResult) -> Bool {
-        guard result.following == true, result.effect != "confirmed" else { return false }
+        guard result.following == true, result.effect != "confirmed", !result.notices.contains(where: { $0.kind == "addressNotLoaded" }) else { return false }
         return HeldValue.stated(in: result.performed) == nil
     }
 

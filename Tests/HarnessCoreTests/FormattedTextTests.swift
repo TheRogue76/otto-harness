@@ -25,6 +25,8 @@ struct FormattedTextTests {
 
     @Test func theRefusalSaysWhatToDoInstead() {
         let error = FormattedText.refusal(name: "textarea “Body”", holding: "a list")
-        #expect(error.message.contains("(a list)") && error.message.contains("nothing was changed") && error.message.contains("type or paste over it"))
+        #expect(error.message.contains("(a list)") && error.message.contains("nothing was changed") && error.message.contains("key cmd+a for all of it, and type or paste over it"))
+        let other = FormattedText.refusal(name: "textarea “Body”", holding: "a list", selectAll: "ctrl+a", typing: "type real")
+        #expect(other.message.contains("key ctrl+a for all of it, and type real or paste over it"))
     }
 }

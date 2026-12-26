@@ -251,6 +251,9 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
         early.changes = [changed("e7", from: "0", to: "1")]
         early.effect = "confirmed"
         #expect(!Lines.reply(early).contains("nothing has shown yet"))
+        early.effect = "unverifiable"
+        early.notices = [Notice(kind: "addressNotLoaded", message: "It only stands there.")]
+        #expect(Lines.reply(early).hasSuffix("It only stands there."))
         early.changes = []
         early.notices = []
         early.effect = "confirmed"

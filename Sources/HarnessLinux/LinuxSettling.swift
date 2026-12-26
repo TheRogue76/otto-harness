@@ -201,6 +201,7 @@ extension LinuxDesktop {
         }
         await portal.end()
         wait?.markSettled()
+        if let latest { await BrowserWatch.shared.acted(in: place.info.id, showing: showingTab(in: place.window.path, of: place.app, items: latest.items)) }
         guard let latest else { return nil }
         result.settledMilliseconds = milliseconds(since: started)
         await baseline.report(latest, in: &result)
@@ -303,7 +304,7 @@ extension LinuxDesktop {
     /// can't be read.
     private static func reading(of target: Target) async -> [String]? {
         do {
-            let place = try await place(target)
+            let place = try await place(target, isTelling: false)
             let windows = AppWindows.shown(place.items, bus: place.app.bus).sorted().map { "window \($0)" }
             return places(of: try await tree(of: place, limit: 8000)) + windows
         } catch let error as RPCError where error.code == RPCErrorCode.notFound {
@@ -330,7 +331,7 @@ extension LinuxDesktop {
     /// the compositor can't give them, or could only after asking the user.
     static func untilPixelsHoldStill(_ target: Target, limit: Duration) async {
         guard let compositor = await Compositors.current(), await LinuxPermissions.canCaptureUnasked(compositor),
-              let placed = try? await place(target).placed else { return }
+              let placed = try? await place(target, isTelling: false).placed else { return }
         _ = await Stillness.reached(every: .milliseconds(150), limit: limit) { try? await compositor.capture(placed).png }
     }
 
@@ -341,10 +342,10 @@ extension LinuxDesktop {
             throw RPCError(code: RPCErrorCode.invalidParams, message: "Say what is to go: a ref, a label in double quotes or an identifier.")
         }
         let started = ContinuousClock.now
-        let window = try await place(params.target).info
+        let window = try await place(params.target, isTelling: false).info
         let isStill = await untilStill(params.target, limit: .seconds(params.timeout))
         if isStill { await untilPixelsHoldStill(params.target, limit: .seconds(1)) }
-        let now = try? await place(params.target).info
+        let now = try? await place(params.target, isTelling: false).info
         return WaitMethod.Result(satisfied: isStill, node: nil, window: now ?? window, milliseconds: milliseconds(since: started))
     }
 }
