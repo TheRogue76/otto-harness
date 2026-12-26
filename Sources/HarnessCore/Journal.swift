@@ -15,14 +15,36 @@ public actor Journal {
     /// Records one handled request taken at `time`; bookkeeping calls (hello, doctor, spikes, the
     /// Control Tower panel's reads) are skipped.
     public func record(
-        _ request: RPCRequest, response: RPCResponse, caller: CallerIdentity, milliseconds: Int, at time: Date = Date()
+        _ request: RPCRequest, response: RPCResponse, caller: CallerIdentity, milliseconds: Int, waited: Int = 0, at time: Date = Date()
     ) {
         guard !Self.skipped.contains(request.method) else { return }
         let session = sessionID(for: caller, at: time)
-        let entry = Self.entry(
+        var entry = Self.entry(
             for: request, response: response, caller: caller, session: session, milliseconds: milliseconds, at: time
         )
+        if waited > 0 { entry.waited = waited }
         append(entry)
+    }
+
+    /// Records what an action came to after its response, when that is more than the response said
+    /// or not what it was for.
+    public func record(_ line: LaterChanges, of request: RPCRequest, caller: CallerIdentity, at time: Date = Date()) {
+        guard let entry = Self.entry(for: line, of: request, caller: caller, session: sessionID(for: caller, at: time), at: time) else { return }
+        append(entry)
+    }
+
+    /// The entry for an action's last line; nil when it adds nothing.
+    package static func entry(for line: LaterChanges, of request: RPCRequest, caller: CallerIdentity, session: String, at time: Date) -> JournalEntry? {
+        let hasFailed = line.notices.contains { $0.kind == "failed" }
+        guard line.done, !line.notices.isEmpty || line.effect == "noChange" else { return nil }
+        var entry = JournalEntry(
+            time: time, session: session, agent: caller.displayName, agentKey: caller.key, method: request.method,
+            app: PolicyEnforcer.targetApp(of: request), milliseconds: line.milliseconds
+        )
+        entry.action = request.params?["action"]?.stringValue
+        entry.notices = line.notices.isEmpty ? nil : line.notices.map(\.kind)
+        entry.afterwards = hasFailed ? "failed" : line.effect ?? "unverifiable"
+        return entry
     }
 
     /// Deletes session files last written more than `days` days ago.

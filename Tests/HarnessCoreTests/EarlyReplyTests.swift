@@ -5,19 +5,15 @@ import HarnessProtocol
 import Synchronization
 import Testing
 
-/// The lines a connection sent, decoded.
+/// The lines a connection sent.
 private final class Wire: Sendable {
-    private let lines = Mutex<[Data]>([])
+    private let lines = Mutex<[LaterChanges]>([])
 
-    func append(_ line: Data) { lines.withLock { $0.append(line) } }
+    func append(_ line: LaterChanges) { lines.withLock { $0.append(line) } }
 
-    var later: [LaterChanges] {
-        lines.withLock { $0 }.compactMap { line in
-            try? HarnessJSON.decoder.decode(RPCNotification.self, from: line).params?.decode(as: LaterChanges.self)
-        }
-    }
+    var later: [LaterChanges] { lines.withLock { $0 } }
 
-    var count: Int { lines.withLock { $0.count } }
+    var count: Int { later.count }
 
     /// Waits up to `seconds` for a `done` line.
     func waitForDone(seconds: Double = 20) async -> Bool {
@@ -317,14 +313,14 @@ private let late = Notice(kind: "typedText", message: "Some text is missing.")
         let wire = Wire()
         let state = connection(wire)
         state.holdNotifications()
-        state.notify(Data("one".utf8))
+        state.notify(LaterChanges(request: 1, milliseconds: 1))
         #expect(wire.count == 0)
         state.releaseNotifications()
         #expect(wire.count == 1)
-        state.notify(Data("two".utf8))
+        state.notify(LaterChanges(request: 1, milliseconds: 2))
         #expect(wire.count == 2)
         state.close()
-        state.notify(Data("three".utf8))
+        state.notify(LaterChanges(request: 1, milliseconds: 3))
         #expect(wire.count == 2)
     }
 }
@@ -336,7 +332,8 @@ private enum EarlyTestMethod: RPCMethod {
         /// `early` replies early, sends a change at once and another after 50 ms; `wait` replies
         /// early and waits 20 s unless cut; `settle` replies early, reads after 1 s unless cut, then
         /// watches for 20 s unless cut or hurried; `watch` replies early, reads after 300 ms unless
-        /// cut, then watches for 1 s unless cut or hurried.
+        /// cut, then watches for 1 s unless cut or hurried; `flood` replies early and sends more
+        /// than a socket holds.
         var mode: String
     }
     typealias Result = ActionResult
@@ -413,6 +410,9 @@ private func startEarlyServer(recording cuts: CutRecorder? = nil) throws -> Sock
                 reply?.send([change("read")])
                 await reply?.wait.sleep(for: params.mode == "watch" ? .seconds(1) : .seconds(20), wakingWhenHurried: true)
                 reply?.send([change(reply?.wait.isHurried == true ? "hurried" : "watched")])
+            case "flood":
+                reply?.wait.begin(in: AppRef(name: "Fixture", bundleIdentifier: nil, pid: 1), window: 7)
+                for number in 0..<40 { reply?.send((0..<40).map { change("\(number).\($0) " + String(repeating: "x", count: 200)) }) }
             default:
                 reply?.send([change("1")])
                 try await Task.sleep(for: .milliseconds(50))
@@ -495,6 +495,25 @@ private func settleThenSend(_ method: String, mode: String = "settle") async thr
         #expect(order == ["response 1", "changes 1", "changes 1", "done 1"])
     }
 
+    @Test func aClientThatDoesNotReadHoldsNobodyElseUp() async throws {
+        let server = try startEarlyServer()
+        defer { server.stop() }
+        let path = server.path
+        let seconds = try await offPool { () -> Double in
+            let idle = try LineSocket.connect(path: path)
+            let flood = RPCRequest(id: 1, method: EarlyTestMethod.name, params: try JSONValue(encoding: EarlyTestMethod.Params(mode: "flood")))
+            try idle.writeLine(try HarnessJSON.encoder.encode(flood))
+            Thread.sleep(forTimeInterval: 0.3)
+            let other = try HarnessConnection.connect(socketPath: path)
+            let started = Date()
+            _ = try other.call(PeekMethod.self, EmptyParams(), timeout: 20)
+            let waited = Date().timeIntervalSince(started)
+            withExtendedLifetime(idle) {}
+            return waited
+        }
+        #expect(seconds < 3)
+    }
+
     @Test func theNextRequestEndsTheWaitBeforeItsResponse() async throws {
         let server = try startEarlyServer()
         defer { server.stop() }
@@ -573,9 +592,8 @@ private func settleThenSend(_ method: String, mode: String = "settle") async thr
         #expect(seconds < 10)
     }
 
-    /// Starts a `mode` action, sends `next` as soon as its response is in (or closes the
-    /// connection when nil), and gives whether the action found its wait cut for real input.
-    private func cutForRealInput(mode: String = "wait", then next: RPCRequest?) async throws -> Bool? {
+    /// Starts a `mode` action, sends `next` as soon as its response is in and gives whether the action found its wait cut for real input.
+    private func cutForRealInput(mode: String = "wait", then next: RPCRequest) async throws -> Bool? {
         let cuts = CutRecorder()
         let server = try startEarlyServer(recording: cuts)
         defer { server.stop() }
@@ -586,7 +604,6 @@ private func settleThenSend(_ method: String, mode: String = "settle") async thr
             let first = RPCRequest(id: 1, method: EarlyTestMethod.name, params: try JSONValue(encoding: EarlyTestMethod.Params(mode: mode)))
             try socket.writeLine(try HarnessJSON.encoder.encode(first))
             _ = try socket.readLine()
-            guard let next else { return }
             try socket.writeLine(try HarnessJSON.encoder.encode(next))
             while let line = try socket.readLine() {
                 if describe(line) == "response 2" { break }
@@ -600,13 +617,12 @@ private func settleThenSend(_ method: String, mode: String = "settle") async thr
         #expect(try await cutForRealInput(then: next) == true)
     }
 
-    @Test func otherRequestsAndClosingDontCutForRealInput() async throws {
+    @Test func otherRequestsDontCutForRealInput() async throws {
         let plain = RPCRequest(id: 2, method: PingMethod.name, params: try JSONValue(encoding: RealParams(real: false)))
         #expect(try await cutForRealInput(then: plain) == false)
         #expect(try await cutForRealInput(then: RPCRequest(id: 2, method: PingMethod.name, params: nil)) == false)
         let read = RPCRequest(id: 2, method: PeekMethod.name, params: try JSONValue(encoding: RealParams(real: true)))
         #expect(try await cutForRealInput(mode: "settle", then: read) == false)
-        #expect(try await cutForRealInput(mode: "early", then: nil) == false)
     }
 
     @Test func aCutForRealInputIsACut() {

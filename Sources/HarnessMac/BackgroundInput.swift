@@ -171,7 +171,7 @@ enum BackgroundInput {
             }
             return .noMenu
         }
-        let settled = await drawn(since: picture, window: window, app: app)
+        let settled = await drawn(since: picture, window: window, app: app, for: early == nil ? Settle.pixelWatch : 0, wait: early?.wait)
         guard differs(picture, settled), !turnedActive(picture, settled, closeButton: closeButton(of: window, in: picture)) else {
             result.notices.append(unconfirmedNotice(gesture))
             return .noEffect
@@ -242,26 +242,19 @@ enum BackgroundInput {
         try? await ScreenshotService.image(of: window, app: app, maxSize: 480, reuse: true)
     }
 
-    /// How long a pixel watch that has looked for `watched` seconds waits before its next look:
-    /// 150 ms, or until `Settle.pixelWatch` when that comes sooner and the pixels haven't changed,
-    /// so a watch that sees no change starts no look after `Settle.pixelWatch`, however long a look
-    /// takes.
-    static func delayBeforeLook(watched: TimeInterval, changed: Bool) -> TimeInterval {
-        guard !changed else { return 0.15 }
-        return min(0.15, max(0, Settle.pixelWatch - watched))
-    }
-
-    /// The window's picture after a gesture: watched for up to `Settle.pixelWatch` for a change
-    /// from `before`, since apps draw a click's result after the tree has settled, then once that
-    /// change holds still.
-    static func drawn(since before: CGImage?, window: WindowService.Window, app: AppRef) async -> CGImage? {
+    /// The window's picture after a gesture: watched for up to `seconds` for a change from
+    /// `before`, since apps draw a click's result after the tree has settled, then once that change
+    /// holds still. Whoever ends or hurries `wait` gets the picture as it is.
+    static func drawn(
+        since before: CGImage?, window: WindowService.Window, app: AppRef, for seconds: TimeInterval, wait: SettlingWait?
+    ) async -> CGImage? {
         var latest = await look(window, app: app)
         let started = Date()
-        while !differs(before, latest), Date().timeIntervalSince(started) < Settle.pixelWatch {
+        while !differs(before, latest), Date().timeIntervalSince(started) < seconds, wait?.isWanted != true {
             try? await Task.sleep(for: .milliseconds(150))
             latest = await look(window, app: app)
         }
-        guard differs(before, latest) else { return latest }
+        guard differs(before, latest), wait?.isWanted != true else { return latest }
         return await steady(latest, window: window, app: app)
     }
 

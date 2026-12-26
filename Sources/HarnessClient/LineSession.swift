@@ -28,6 +28,8 @@ final class LineSession {
     private(set) var running: Int?
     /// Whether a change or a notice has been written for the running action.
     private var reported = false
+    /// Whether the running action's effect hadn't been seen when it was last written of.
+    private var unconfirmed = false
     /// Whether the line being handled has failed.
     private var lineFailed = false
     /// Why the connection was lost, once it has been.
@@ -324,6 +326,7 @@ final class LineSession {
         let result = send(method, params)
         running = result?.following == true ? connection.lastRequestID : nil
         reported = result.map(Lines.reports) ?? false
+        unconfirmed = result?.following == true && result?.effect == "unverifiable"
         remember(result?.changes.first?.node.ref ?? result?.focus?.element.ref)
         if let result { succeed(worded(result)) }
     }
@@ -420,8 +423,8 @@ final class LineSession {
     private func take(_ notification: RPCNotification) {
         guard notification.method == LaterChanges.method, let running,
               let later = try? notification.params?.decode(as: LaterChanges.self), later.request == running else { return }
-        if let text = Lines.later(later, reported: reported) { write(Lines.line(.later, text)) }
-        if Lines.reports(later) { reported = true }
+        if let text = Lines.later(later, reported: reported, unconfirmed: unconfirmed) { write(Lines.line(.later, text)) }
+        if Lines.reports(later) { (reported, unconfirmed) = (true, false) }
         if later.done { self.running = nil }
     }
 

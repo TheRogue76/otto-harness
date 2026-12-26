@@ -115,7 +115,7 @@ private func settling(
         let others = settling("b", fixture, window: 7, in: windows, milliseconds: 5_000)
         let unsettled = await router(windows).makeWay(for: try press("Fixture"), context: context("a"))
         #expect(own.isCut && own.isFinished && !own.isCutForRealInput)
-        #expect(unsettled != nil)
+        #expect(unsettled?.hasShown == false)
         #expect(!elsewhere.isCut && !others.isCut)
         elsewhere.cut()
         others.cut()
@@ -136,6 +136,7 @@ private func settling(
         let windows = SettlingWindows()
         let wait = SettlingWait(owner: key("a"), in: windows)
         wait.begin(in: fixture, window: 7)
+        wait.markShown()
         wait.markSettled()
         Task {
             await wait.sleep(for: .seconds(5))
@@ -143,6 +144,53 @@ private func settling(
         }
         let unsettled = await router(windows).makeWay(for: try press("Fixture"), context: context("a"))
         #expect(wait.isCut && unsettled == nil)
+    }
+
+    @Test func whatEndedWithNothingToSeeMayStillShow() async throws {
+        let windows = SettlingWindows()
+        for hasShown in [false, true] {
+            let wait = SettlingWait(owner: key("a"), in: windows)
+            wait.begin(in: hasShown ? notes : fixture, window: 7)
+            if hasShown { wait.markShown() }
+            wait.markSettled()
+            wait.finish()
+        }
+        let router = router(windows)
+        #expect(await router.makeWay(for: try press("Fixture"), context: context("a"))?.hasShown == false)
+        #expect(await router.makeWay(for: try press("Notes"), context: context("a")) == nil)
+        #expect(await router.makeWay(for: try press("Fixture"), context: context("b")) == nil)
+        #expect(await router.makeWay(for: try look("Fixture"), context: context("a")) == nil)
+    }
+
+    @Test func readsGoOnceTheResultIsKnownAndRealInputOnceEverythingIsGivenBack() async throws {
+        let windows = SettlingWindows()
+        let wait = SettlingWait(owner: key("a"), in: windows)
+        wait.begin(in: fixture, window: 7, usingRealInput: true)
+        Task {
+            try? await Task.sleep(for: .milliseconds(100))
+            wait.conclude()
+            try? await Task.sleep(for: .seconds(1))
+            wait.finish()
+        }
+        let router = router(windows)
+        _ = await router.makeWay(for: try look("Fixture"), context: context("b"))
+        #expect(wait.isConcluded && !wait.isFinished)
+        _ = await router.makeWay(for: try press("Fixture"), context: context("a"))
+        #expect(!wait.isFinished)
+        let typing = try request(ActMethod.self, .init(target: Target(app: "Fixture"), element: nil, action: .type, value: "x", real: true))
+        _ = await router.makeWay(for: typing, context: context("a"))
+        #expect(wait.isFinished)
+    }
+
+    @Test func endingEveryWaitGivesUpAfterItsPatience() async {
+        let windows = SettlingWindows()
+        let quick = settling("a", fixture, window: 7, in: windows, milliseconds: 20_000)
+        let stuck = SettlingWait(owner: key("a"), in: windows)
+        stuck.begin(in: notes, window: 9)
+        let started = ContinuousClock.now
+        await windows.endAll(within: .milliseconds(300))
+        #expect(quick.isFinished && stuck.isCut && !stuck.isFinished)
+        #expect(ContinuousClock.now - started < .seconds(5))
     }
 
     @Test func theConnectionsOwnWaitCountsBeforeItSaysWhereItIs() async throws {
@@ -212,6 +260,115 @@ private func settling(
     }
 }
 
+@Suite struct LookingAgainForWhatIsLateTests {
+    /// Looks for something that is there `after` this many milliseconds, as after an action that
+    /// `hasShown` an effect or not `began` milliseconds ago, in a window that changes when it comes;
+    /// gives whether it was found, and in how many milliseconds.
+    private func look(after: Int, hasShown: Bool = false, began: Int = 0) async -> (found: Bool, milliseconds: Int) {
+        let started = ContinuousClock.now
+        @Sendable func isThere() -> Bool { ContinuousClock.now - started >= .milliseconds(after) }
+        let unsettled = Unsettled(since: started - .milliseconds(began), hasShown: hasShown)
+        let found: Bool? = try? await Stillness.lookingAgain(
+            after: unsettled, every: .milliseconds(20), canStillCome: { $0 is RPCError }, read: { isThere() },
+            find: { () throws -> Bool in
+                guard isThere() else { throw RPCError(code: RPCErrorCode.notFound, message: "Not there.") }
+                return true
+            }
+        )
+        return (found == true, Int((ContinuousClock.now - started) / .milliseconds(1)))
+    }
+
+    @Test func whatComesLateAfterAnActionThatShowedNothingIsFound() async {
+        let late = await look(after: 600)
+        #expect(late.found && late.milliseconds < 1_900)
+    }
+
+    @Test func itIsGivenUpTwoSecondsAfterTheAction() async {
+        let never = await look(after: 60_000)
+        #expect(!never.found && never.milliseconds >= 1_900)
+        let old = await look(after: 60_000, began: 1_500)
+        #expect(!old.found && old.milliseconds < 1_900)
+    }
+
+    @Test func afterAnEffectOneMoreLookAtTheStillWindowIsEnough() async {
+        let shown = await look(after: 60_000, hasShown: true)
+        #expect(!shown.found && shown.milliseconds < 1_500)
+    }
+}
+
+@Suite struct OutboxTests {
+    /// Takes lines, blocking while it is shut.
+    private final class Gate: @unchecked Sendable {
+        private let condition = NSCondition()
+        private var isShut = true
+        private var taken: [Data] = []
+
+        func take(_ line: Data) -> Bool {
+            condition.withLock {
+                while isShut { condition.wait() }
+                taken.append(line)
+                condition.broadcast()
+                return true
+            }
+        }
+
+        func open() {
+            condition.withLock {
+                isShut = false
+                condition.broadcast()
+            }
+        }
+
+        /// The lines taken, once there are `count` or 5 s have passed.
+        func lines(_ count: Int) -> [LaterChanges] {
+            let deadline = Date().addingTimeInterval(5)
+            let data = condition.withLock {
+                while taken.count < count, condition.wait(until: deadline) {}
+                return taken
+            }
+            return data.compactMap { line in
+                let notification = try? HarnessJSON.decoder.decode(RPCNotification.self, from: line)
+                return try? notification?.params?.decode(as: LaterChanges.self)
+            }
+        }
+    }
+
+    private func change(_ label: String) -> UIChange {
+        UIChange(kind: "changed", node: UINode(ref: "k1", role: "AXStaticText", label: label))
+    }
+
+    @Test func aClientThatDoesNotReadHoldsNothingUpAndTheNextLineCountsWhatWasLeftOut() {
+        let gate = Gate()
+        let outbox = Outbox { gate.take($0) }
+        let started = Date()
+        for number in 1...100 {
+            outbox.send(LaterChanges(request: 3, changes: [change(String(number))], milliseconds: number))
+        }
+        let late = Notice(kind: "valueReverted", message: "It was put back.")
+        outbox.send(LaterChanges(request: 3, notices: [late], milliseconds: 101, done: true, effect: "noChange"))
+        #expect(Date().timeIntervalSince(started) < 2)
+        #expect(outbox.count <= Outbox.limit)
+        gate.open()
+        let kept = outbox.count
+        let lines = gate.lines(kept)
+        #expect(lines.last?.done == true && lines.last?.notices == [late])
+        let told = lines.reduce(0) { $0 + $1.changes.count + $1.moreChanges }
+        #expect(told == 100)
+        #expect(lines.map(\.milliseconds) == lines.map(\.milliseconds).sorted())
+    }
+
+    @Test func aResponseWaitsForTheLinesBeforeItAndIsNeverLeftOut() {
+        let gate = Gate()
+        let outbox = Outbox { gate.take($0) }
+        for number in 1...50 { outbox.send(LaterChanges(request: number, milliseconds: number, done: true)) }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) { gate.open() }
+        #expect(outbox.respond(Data(#"{"jsonrpc":"2.0","id":51}"#.utf8)))
+        #expect(gate.lines(33).count >= 32)
+        outbox.close()
+        #expect(!outbox.respond(Data("{}".utf8)))
+    }
+}
+
 @Suite struct EarlyEffectTests {
     private func early(_ change: (inout ActionResult) -> Void) -> ActionResult {
         var result = ActionResult(app: fixture, window: nil, element: nil, performed: "pressed", via: "AX")
@@ -233,6 +390,22 @@ private func settling(
         #expect(early { $0.focus = FocusMove(element: node) }.effect == "confirmed")
         #expect(early { $0.notices = [Notice(kind: "windowOpened", message: "Opened window 3.")] }.effect == "confirmed")
         #expect(early { $0.notices = [Notice(kind: "appQuit", message: "Fixture quit.")] }.suggestion == nil)
+    }
+
+    @Test func textSentIsNotConfirmedByTheFocusAlone() {
+        let field = UINode(ref: "k2", role: "AXTextField", label: "Name")
+        var focused = field
+        focused.focused = true
+        var result = ActionResult(app: fixture, window: nil, element: nil, performed: "pasted", via: "background keys")
+        result.changes = [UIChange(kind: "changed", node: focused, before: field)]
+        #expect(!ActionEffect.changed(result, focusConfirms: false) && ActionEffect.changed(result, focusConfirms: true))
+        var pasted = result
+        ActionEffect.judgeEarly(&pasted, focusConfirms: false)
+        #expect(pasted.effect == "unverifiable")
+        ActionEffect.judge(&result, step: .element(.paste), checked: true)
+        #expect(result.effect == "noChange")
+        ActionEffect.judge(&result, step: .element(.key), checked: true)
+        #expect(result.effect == "confirmed")
     }
 
     @Test func theActionsOwnResultStands() {

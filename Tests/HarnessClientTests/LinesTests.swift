@@ -249,6 +249,7 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
         early.notices = [Notice(kind: "focusUnknown", message: "Unknown.")]
         #expect(Lines.reply(early).hasSuffix("; sent; nothing has shown yet"))
         early.changes = [changed("e7", from: "0", to: "1")]
+        early.effect = "confirmed"
         #expect(!Lines.reply(early).contains("nothing has shown yet"))
         early.changes = []
         early.notices = []
@@ -298,6 +299,9 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
         #expect(Lines.later(LaterChanges(request: 1, milliseconds: 900, done: true), reported: false) == "no change seen in the window")
         #expect(Lines.later(LaterChanges(request: 1, milliseconds: 900, done: true, suggestion: "Look."), reported: false) == "no change seen in the window")
         #expect(Lines.later(LaterChanges(request: 1, milliseconds: 900, done: true, effect: "confirmed"), reported: false) == nil)
+        let done = LaterChanges(request: 1, milliseconds: 900, done: true, effect: "confirmed")
+        #expect(Lines.later(done, reported: true, unconfirmed: true) == "it took effect")
+        #expect(Lines.later(done, reported: true, unconfirmed: false) == nil)
         let failed = LaterChanges(request: 1, notices: [Notice(kind: "failed", message: "Gone.")], milliseconds: 900, done: true, effect: "noChange")
         #expect(Lines.later(failed, reported: false) == "Gone.")
     }

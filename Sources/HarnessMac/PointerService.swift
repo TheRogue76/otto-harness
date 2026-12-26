@@ -117,9 +117,11 @@ extension PointerService {
         if params.action == .hover {
             result.notices.append(Notice(kind: "cursor", message: "The cursor stays over the target so tooltips and hover states remain visible."))
         }
+        let isOnText = target.node.map { BackgroundInput.textInputRoles.contains($0.role) } ?? false
         let acted = early == nil ? nil : target.element.flatMap { element in target.node.map { Settle.Acted(element: element, before: $0) } }
         await Settle.finish(
-            &result, before: before, window: window, app: app, changes: changes, early: early, focusBefore: focusBefore, acted: acted
+            &result, before: before, window: window, app: app, changes: changes, early: early, focusBefore: focusBefore, acted: acted,
+            focus: isOnText ? .effect : .mention
         )
         if let drop, let dropBefore {
             await settleDrop(&result, drop: drop, before: dropBefore)
@@ -128,13 +130,14 @@ extension PointerService {
             let seen = Set(result.changes.map(\.node.ref))
             result.changes += contextMenuItems(app: app, window: window).filter { !seen.contains($0.node.ref) }
         }
+        ActionEffect.judge(&result, step: .pointer(params.action), checked: true)
+        early?.conclude(result)
         if let notice = await session.finish(
             keepFront: params.action == .hover || params.action == .rightClick, holdOpenMenu: params.action == .rightClick,
             handingOn: early?.wait.isCutForRealInput == true
         ) {
             result.notices.append(notice)
         }
-        ActionEffect.judge(&result, step: .pointer(params.action), checked: true)
         return result
     }
 

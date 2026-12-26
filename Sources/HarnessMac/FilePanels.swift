@@ -487,6 +487,7 @@ extension ActionService {
         if let before, let shown {
             await Settle.finish(&result, before: before, window: shown, app: app, early: context.early)
         }
+        context.early?.conclude(result)
         if let notice = await choice.session?.finish(handingOn: context.early?.wait.isCutForRealInput == true) { result.notices.append(notice) }
         return result
     }

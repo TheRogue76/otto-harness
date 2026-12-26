@@ -10,7 +10,7 @@ package enum ActionEffect {
     }
 
     /// Sets the result's effect and suggestion from what it saw; `checked` is false when the
-    /// result wasn't diffed. A keyboard focus that moved counts as a change. `outcome`, the
+    /// result wasn't diffed. A keyboard focus that moved counts as a change, but for text sent to a field. `outcome`, the
     /// action's own result read back, decides by itself when it was read: the value a set left,
     /// or `took` for a focus, a selection or a scroll that is as asked, whether or not it was
     /// before. A notice that the element went back
@@ -38,8 +38,9 @@ package enum ActionEffect {
         case .refused?, .unread?, nil:
             break
         }
-        let changed = !result.changes.isEmpty || result.moreChanges > 0 || !(result.destination?.changes.isEmpty ?? true)
-            || result.focus != nil
+        let isText = [.element(.type), .element(.paste)].contains(step)
+        let hasChangedThere = !(result.destination?.changes.isEmpty ?? true)
+        let changed = hasChangedThere || changed(result, focusConfirms: !isText)
         let assessed = assess(step: step, via: result.via, changed: changed, notices: result.notices.map(\.kind), checked: checked)
         result.effect = assessed.effect
         result.suggestion = assessed.suggestion
@@ -50,13 +51,22 @@ package enum ActionEffect {
 
     /// Sets an early reply's effect from what has shown by then, unless the action's own result
     /// already did: `confirmed` when something changed, and otherwise `unverifiable`, never
-    /// `noChange`, since the effect may still be on its way.
-    package static func judgeEarly(_ early: inout ActionResult) {
+    /// `noChange`, since the effect may still be on its way. Without `focusConfirms`, for text sent
+    /// to a field, a keyboard focus that moved isn't one.
+    package static func judgeEarly(_ early: inout ActionResult, focusConfirms: Bool = true) {
         guard early.effect == nil else { return }
         let hasNotice = early.notices.contains { showing.contains($0.kind) }
-        let hasShown = !early.changes.isEmpty || early.moreChanges > 0 || early.focus != nil || hasNotice
+        let hasShown = hasNotice || changed(early, focusConfirms: focusConfirms)
         early.effect = hasShown ? "confirmed" : "unverifiable"
         early.suggestion = hasShown ? nil : sentAdvice
+    }
+
+    /// Whether a result lists a change; without `focusConfirms`, one that is more than the keyboard
+    /// focus moving.
+    package static func changed(_ result: ActionResult, focusConfirms: Bool) -> Bool {
+        if result.moreChanges > 0 { return true }
+        if focusConfirms { return !result.changes.isEmpty || result.focus != nil }
+        return result.changes.contains { !isOnlyFocus($0) }
     }
 
     /// The kinds of notice that say an action did something the changes don't list.

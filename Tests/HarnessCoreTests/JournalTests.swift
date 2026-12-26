@@ -123,6 +123,20 @@ struct JournalTests {
         #expect(entry.notices == ["editing"])
     }
 
+    @Test func whatAnActionCameToAfterItsAnswerIsRecorded() {
+        let request = act("set-value", value: "secret")
+        func entry(_ line: LaterChanges) -> JournalEntry? {
+            Journal.entry(for: line, of: request, caller: caller, session: "s", at: Date())
+        }
+        #expect(entry(LaterChanges(request: 1, milliseconds: 400, done: true, effect: "confirmed")) == nil)
+        let back = Notice(kind: "valueReverted", message: "It holds “old” again.")
+        let reverted = entry(LaterChanges(request: 1, notices: [back], milliseconds: 400, done: true, effect: "noChange"))
+        #expect(reverted?.afterwards == "noChange" && reverted?.notices == ["valueReverted"] && reverted?.action == "set-value")
+        #expect(reverted?.value == nil && reverted?.params == nil)
+        let failed = entry(LaterChanges(request: 1, notices: [Notice(kind: "failed", message: "Gone.")], milliseconds: 400, done: true))
+        #expect(failed?.afterwards == "failed")
+    }
+
     @Test func failuresKeepTheError() {
         let refused = RPCResponse(id: 1, error: RPCError(code: RPCErrorCode.blockedByPolicy, message: "read-only"))
         let entry = Journal.entry(for: act("press", value: nil, app: "Mail"), response: refused, caller: caller, session: "s", milliseconds: 1, at: Date())

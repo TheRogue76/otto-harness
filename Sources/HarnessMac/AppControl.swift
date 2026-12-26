@@ -202,7 +202,7 @@ public enum AppControl {
             result = outcome()
         }
         guard let early = context.early else { return result }
-        early.reply(result)
+        early.reply(Settle.unlessConfirmed(result))
         let target = Target(app: String(app.pid), window: params.action == .close ? nil : window.info.id)
         _ = await Settle.untilStill(target, limit: .seconds(2), wait: early.wait)
         early.wait.markSettled()

@@ -11,9 +11,9 @@ public struct ActionContext: Sendable {
     public var backgroundOnly: Bool
     /// Where an action sends its early reply and what it sees after; nil when nobody waits for it.
     public var early: EarlyReply?
-    /// When the action before this one began to settle the window this one acts in, if this one
-    /// ended that wait before the window had settled (see `RequestContext.unsettledSince`).
-    public var unsettledSince: ContinuousClock.Instant?
+    /// The action before this one, when the window may still be changing because of it (see
+    /// `RequestContext.unsettled`).
+    public var unsettled: Unsettled?
 
     public init(
         owner: String, ownerName: String, backgroundOnly: Bool = false, shouldAbort: @escaping @Sendable () async -> Bool

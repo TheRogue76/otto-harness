@@ -30,7 +30,7 @@ enum LinuxHandlers {
             let name = caller.folder.map { "\(caller.displayName) · \($0)" } ?? caller.displayName
             let backgroundOnly = PolicyEnforcer.isBackgroundOnly(store: policy, restrictions: request.connection.restrictions)
             var acting = ActionContext(owner: caller.instanceKey, ownerName: name, backgroundOnly: backgroundOnly) { await activity.isStopped(caller) }
-            acting.unsettledSince = request.unsettledSince
+            acting.unsettled = request.unsettled
             return acting
         }
 

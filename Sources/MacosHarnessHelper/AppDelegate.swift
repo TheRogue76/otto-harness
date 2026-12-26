@@ -116,6 +116,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Has the actions still settling a window give back the clipboard and the front first, for 3 s
+    /// at most.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard SettlingWindows.shared.isBusy else { return .terminateNow }
+        Task {
+            await SettlingWindows.shared.endAll(within: .seconds(3))
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         server?.stop()
     }

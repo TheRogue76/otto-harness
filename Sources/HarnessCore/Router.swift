@@ -7,10 +7,15 @@ public struct RequestContext: Sendable {
     public let connection: ConnectionState
     /// The id of the request being handled; set by `Router.handle`.
     public var request: Int?
-    /// When the action before this one began to settle the window this request acts in, if this
-    /// request ended that wait before the window had settled: what it looks for may still be on
-    /// its way.
-    public var unsettledSince: ContinuousClock.Instant?
+    /// The action before this one in the window this request acts in, when that window may still
+    /// be changing because of it: what the request looks for may still be on its way.
+    public var unsettled: Unsettled?
+    /// When the helper took the request, and how long it then waited for a window to settle
+    /// before handling it.
+    public var taken: Date?
+    public var waited: Duration = .zero
+    /// Called with what an action's last line said, or would have, once it has answered early.
+    var concluded: (@Sendable (LaterChanges) -> Void)?
 
     public init(caller: CallerIdentity, connection: ConnectionState = ConnectionState(), request: Int? = nil) {
         self.caller = caller
@@ -24,24 +29,25 @@ public final class ConnectionState: @unchecked Sendable {
     private let lock = NSLock()
     private var current = PolicyRestrictions()
     private let lines = NSLock()
-    private var sink: (@Sendable (Data) -> Void)?
+    private var sink: (@Sendable (LaterChanges) -> Void)?
     private var holding = false
-    private var held: [Data] = []
+    private var held: [LaterChanges] = []
     private var running: SettlingWait?
 
     public init() {}
 
-    /// Where notification lines for the connection go; the socket server installs it.
-    public func installNotificationSink(_ sink: @escaping @Sendable (Data) -> Void) {
+    /// Where `changes` lines for the connection go; the socket server installs it. It must not
+    /// wait for the client.
+    public func installNotificationSink(_ sink: @escaping @Sendable (LaterChanges) -> Void) {
         lines.withLock { self.sink = sink }
     }
 
     /// Whether notifications can reach the other end of the connection.
     public var takesNotifications: Bool { lines.withLock { sink != nil } }
 
-    /// Sends a notification line, or keeps it until `releaseNotifications` while a request is
+    /// Sends a `changes` line, or keeps it until `releaseNotifications` while a request is
     /// being handled, so it never reaches the wire before that request's response.
-    public func notify(_ line: Data) {
+    public func notify(_ line: LaterChanges) {
         lines.withLock {
             guard let sink else { return }
             if holding { held.append(line) } else { sink(line) }
@@ -117,6 +123,12 @@ public protocol RequestObserver: Sendable {
     func refusal(for request: RPCRequest, context: RequestContext) async -> RPCError?
     /// Called once the response is ready; `started` is when the helper took the request.
     func didHandle(_ request: RPCRequest, context: RequestContext, response: RPCResponse, started: Date, milliseconds: Int) async
+    /// Called with the last line of an action that answered before its window had settled.
+    func didConclude(_ request: RPCRequest, context: RequestContext, line: LaterChanges) async
+}
+
+extension RequestObserver {
+    public func didConclude(_ request: RPCRequest, context: RequestContext, line: LaterChanges) async {}
 }
 
 /// Maps method names to handlers. Register everything before the server starts.
@@ -185,11 +197,13 @@ public final class Router: @unchecked Sendable {
     /// ends the wait of the action before it on its connection, those of the same agent's in what
     /// it acts on, and with real input those that used it. One that reads waits until what it
     /// reads has settled, whoever acted there, or, when it names no app, until the agent's own
-    /// have. Returns when the wait began that it ended before its window had settled.
-    func makeWay(for request: RPCRequest, context: RequestContext) async -> ContinuousClock.Instant? {
+    /// have; only real input waits for the front and the like to be given back too. Returns the
+    /// action whose effect may still be on its way where the request acts.
+    func makeWay(for request: RPCRequest, context: RequestContext) async -> Unsettled? {
         let timing = timing(of: request)
         let (own, all) = (context.connection.settling, settling.waits)
-        guard timing != .apart, own != nil || !all.isEmpty else { return nil }
+        let silent = timing == .acts ? settling.ended : []
+        guard timing != .apart, own != nil || !all.isEmpty || !silent.isEmpty else { return nil }
         let asked = await asked(by: request)
         let owner = context.caller.instanceKey
         func isAsked(_ wait: SettlingWait) -> Bool {
@@ -203,21 +217,28 @@ public final class Router: @unchecked Sendable {
                 if isAsked(wait) || (forRealInput && wait.usesRealInput) { ending.append(wait) }
             }
             ending.forEach { $0.cut(forRealInput: forRealInput) }
-            for wait in ending { await wait.ended() }
-            let there = ending.filter { isAsked($0) || !$0.hasPlace }
-            return there.compactMap(\.unsettledSince).min()
+            for wait in ending {
+                if forRealInput { await wait.ended() } else { await wait.readable() }
+            }
+            let there = ending.filter { isAsked($0) || !$0.hasPlace } + silent.filter { $0.owner == owner && isAsked($0) }
+            return there.compactMap(\.unsettled).max { $0.since < $1.since }
         }
         var waits = all.filter(isAsked)
         if let own, !own.hasPlace, !waits.contains(where: { $0 === own }) { waits.append(own) }
         if timing == .waits { waits.forEach { $0.hurry() } }
-        for wait in waits { await wait.ended() }
+        for wait in waits { await wait.readable() }
         return nil
     }
 
     public func handle(_ request: RPCRequest, context: RequestContext) async -> RPCResponse {
-        let started = Date()
+        let started = context.taken ?? Date()
         var context = context
         context.request = request.id
+        let handled = context
+        context.concluded = { [observer] line in
+            guard let observer else { return }
+            Task { await observer.didConclude(request, context: handled, line: line) }
+        }
         let response = await respond(to: request, context: context)
         let milliseconds = Int(Date().timeIntervalSince(started) * 1000)
         await observer?.didHandle(request, context: context, response: response, started: started, milliseconds: milliseconds)

@@ -223,7 +223,10 @@ extension ActionService {
         var (before, target, node) = (located.before, located.target, located.node)
         let name = describe(node)
         let isSecure = target.raw.subrole == "AXSecureTextField"
-        let textBefore = [.type, .paste].contains(params.action) ? AX.value(target.element) : nil
+        let isPaste = params.action == .paste
+        let sendsText = (isPaste || params.action == .type) && !window.isSimulator && !isSecure
+        let sentText: String? = sendsText ? params.value : nil
+        let textBefore = sendsText ? AX.value(target.element) : nil
 
         var via = "AX"
         var notices: [Notice] = [treeNotice, namedFocus].compactMap { $0 }
@@ -574,16 +577,20 @@ extension ActionService {
             result.screenPoint = Point(x: global.x, y: global.y)
         }
         if settle {
-            if [.type, .paste].contains(params.action), via != "AX", !window.isSimulator, !isSecure, let text = params.value,
-               await arrives(text, in: target.element, before: textBefore) {
+            if let sentText, via != "AX", await arrives(sentText, in: target.element, before: textBefore) {
                 setOutcome = .took
                 ActionEffect.judge(&result, step: .element(params.action), checked: false, outcome: setOutcome)
             }
             let outcome = setOutcome
+            let element = target.element
             await Settle.finish(
                 &result, before: before, window: window, app: app, changes: changes, early: context.early, focusBefore: focusBefore,
-                acted: window.isSimulator ? nil : Settle.Acted(element: target.element, before: node),
-                noting: edits ? { ActionEffect.noteEditing(&$0, outcome: outcome, text: AX.value(target.element)) } : nil
+                acted: window.isSimulator ? nil : Settle.Acted(element: element, before: node), focus: Settle.FocusMeaning(params.action),
+                noting: { early in
+                    if edits { ActionEffect.noteEditing(&early, outcome: outcome, text: AX.value(element)) }
+                    guard let sentText, let value = AX.value(element), value != textBefore else { return }
+                    if let notice = TypedText.notice(typed: sentText, pasted: isPaste, field: name, value: value) { early.notices.append(notice) }
+                }
             )
             if let asked, let first = setOutcome, first != .unread, let now = AX.value(target.element) {
                 let last = SetValue.outcome(asked: asked, before: heldBefore, now: now)
@@ -594,15 +601,16 @@ extension ActionService {
                 setOutcome = last
             }
             if edits { ActionEffect.noteEditing(&result, outcome: setOutcome, text: AX.value(target.element)) }
-            if [.type, .paste].contains(params.action), !window.isSimulator, !isSecure, context.early?.wait.isCut != true,
-               let text = params.value, let value = AX.value(target.element),
-               let notice = TypedText.notice(typed: text, pasted: params.action == .paste, field: name, value: value) {
-                result.notices.append(notice)
+            if let sentText {
+                if context.early?.wait.isCut == true, setOutcome != .took { _ = await arrives(sentText, in: element, before: textBefore) }
+                let notice = AX.value(element).flatMap { TypedText.notice(typed: sentText, pasted: isPaste, field: name, value: $0) }
+                if let notice { result.notices.append(notice) }
             }
         }
         if let borrowed = borrowedClipboard {
             let sincePaste = Date().timeIntervalSince(borrowed.at)
-            if setOutcome != .took, result.changes.isEmpty, sincePaste < 0.5 { try? await Task.sleep(for: .seconds(0.5 - sincePaste)) }
+            let hasTaken = setOutcome == .took || ActionEffect.changed(result, focusConfirms: false)
+            if !hasTaken, sincePaste < 0.5 { try? await Task.sleep(for: .seconds(0.5 - sincePaste)) }
             if await !MainActor.run(body: { Clipboard.restore(borrowed.snapshot, ifStill: borrowed.changeCount) }) {
                 result.notices.append(Notice(
                     kind: "clipboardChanged", message: "The clipboard changed while pasting, so it was left as it is now instead of being put back."
@@ -615,19 +623,21 @@ extension ActionService {
             result.settledMilliseconds = settledInBackground.settledMilliseconds
             result.notices += settledInBackground.notices
         }
-        if [.type, .paste].contains(params.action), !window.isSimulator, !isSecure, let text = params.value {
-            result.notices += fieldNotices(typed: text, target: target, window: window, changed: !result.changes.isEmpty || result.moreChanges > 0)
+        if let sentText {
+            let hasChanged = ActionEffect.changed(result, focusConfirms: false)
+            result.notices += fieldNotices(typed: sentText, target: target, window: window, changed: hasChanged)
         }
         if !settle, settledInBackground == nil {
             result.effect = "confirmed"
         } else {
             ActionEffect.judge(&result, step: .element(params.action), checked: true, outcome: setOutcome)
         }
-        if let notice = await foreground?.finish(handingOn: context.early?.wait.isCutForRealInput == true) {
-            result.notices.append(notice)
-        }
         if let menuTurn {
             await context.endTurn(menuTurn, holdingMenuOf: app.pid)
+        }
+        context.early?.conclude(result)
+        if let notice = await foreground?.finish(handingOn: context.early?.wait.isCutForRealInput == true) {
+            result.notices.append(notice)
         }
         return result
     }
@@ -1307,7 +1317,7 @@ extension Settle {
     static func finish(
         _ result: inout ActionResult, before: Capture, window: WindowService.Window, app: AppRef, subject: String = "The window",
         watchPixels: Bool = true, changes: ChangeWatch? = nil, early: EarlyReply? = nil, focusBefore: FocusBefore? = nil,
-        acted: Acted? = nil, noting: ((inout ActionResult) -> Void)? = nil
+        acted: Acted? = nil, focus: FocusMeaning = .mention, noting: ((inout ActionResult) -> Void)? = nil
     ) async {
         let early = window.isSimulator ? nil : early
         early?.wait.begin(in: app, window: window.info.id, usingRealInput: result.via == "real input")
@@ -1321,11 +1331,12 @@ extension Settle {
         var closed = false
         var settled = false
         var sent: Capture?
-        var cutShort = false
         let limit: TimeInterval = window.isSimulator ? 5 : 2
         let waitForChange: TimeInterval = window.isSimulator ? 2 : 0
         let interval = Duration.milliseconds(window.isSimulator ? 250 : 120)
         var pauseFromStart = false
+        let isKnown = result.effect == "confirmed"
+        var pixels = PixelWatch()
         if let early {
             let look: Look
             let began: Date
@@ -1360,7 +1371,9 @@ extension Settle {
                 actedSent = change.node
             }
             noting?(&reply)
-            ActionEffect.judgeEarly(&reply)
+            ActionEffect.judgeEarly(&reply, focusConfirms: focus != .nothing)
+            let isFocusMoved = focus == .effect && ActionEffect.changed(reply, focusConfirms: true)
+            if closed || isKnown || isFocusMoved || hasEffect(before: before, after: after) { early.wait.markShown() }
             early.wait.spread(to: after.windowIDs.keys.filter { before.windowIDs[$0] == nil })
             early.reply(reply)
             sent = after
@@ -1392,19 +1405,29 @@ extension Settle {
                 early.wait.spread(to: current.windowIDs.keys.filter { before.windowIDs[$0] == nil })
                 early.send(lines, focus: focus)
             }
-            if early?.wait.isCut == true {
-                cutShort = true
-                break
-            }
+            if early?.wait.isCut == true { break }
             let elapsed = Date().timeIntervalSince(started)
             let empty = window.isSimulator && current.nodes.count <= 1
-            if signature == previous, elapsed > 0.25, !empty, signature != original || elapsed > waitForChange { break }
+            let isStill = signature == previous && elapsed > 0.25 && !empty
             previous = signature
+            guard isStill else { continue }
+            if window.isSimulator {
+                if signature != original || elapsed > waitForChange { break }
+                continue
+            }
+            let hasShown = hasEffect(before: before, after: current) || (focus == .effect && signature != original)
+            if hasShown || isKnown { early?.wait.markShown() }
+            if hasShown { break }
+            let watching = watchPixels && signature == original && early?.wait.isHurried != true
+            if watching { await pixels.look(at: window, app: app) }
+            let mayEnd = isKnown || early == nil || elapsed >= lateLimit
+            if mayEnd, !watching || pixels.isDone { break }
         }
         early?.wait.markSettled()
         if closed, after.windowIDs.isEmpty, let quit = await quitNotice(app, wait: early?.wait) { result.notices.append(quit) }
-        if watchPixels, !closed, !cutShort, early?.wait.isHurried != true, !window.isSimulator, after.signature == original {
-            await settlePixels(&result, window: window, app: app, started: started, limit: limit, wait: early?.wait)
+        if pixels.hasChanged, after.signature == original {
+            early?.wait.markShown()
+            result.notices.append(Notice(kind: "pixelsOnly", message: "Only the window's pixels changed; its accessibility tree shows no change."))
         }
         result.settledMilliseconds = Int(Date().timeIntervalSince(started) * 1000)
         reportChanges(&result, before: before, after: after, window: window)
@@ -1412,6 +1435,17 @@ extension Settle {
             prepend(change, to: &result)
         }
         if let focusFrom { result.focus = movedFocus(from: focusFrom, shown: after, window: window, app: app) }
+    }
+
+    /// A result as it is given before the window has settled: what isn't confirmed was sent, and may
+    /// still show.
+    static func unlessConfirmed(_ result: ActionResult) -> ActionResult {
+        guard result.effect != "confirmed" else { return result }
+        var early = result
+        early.effect = nil
+        early.suggestion = nil
+        ActionEffect.judgeEarly(&early)
+        return early
     }
 
     /// The notice that the app quit, for one whose last window has closed, which it may do up to
@@ -1425,26 +1459,21 @@ extension Settle {
         return Notice(kind: "appQuit", message: "\(app.name) quit.")
     }
 
-    /// What `find` finds in what `target` names. When it fails for something that isn't there or
-    /// not ready, while the window is still changing because of the action before this one, whose
-    /// wait this one ended, it waits for the window to hold still and looks once more.
+    /// What `find` finds in what `target` names, looked for again while the window may still be
+    /// changing because of the action before this one (see `Stillness.lookingAgain`).
     static func lookingAgain<Found>(
         in target: Target, context: ActionContext, _ find: () async throws -> Found
     ) async throws -> Found {
-        do {
-            return try await find()
-        } catch let error as RPCError where canStillCome(error) {
-            guard let since = context.unsettledSince else { throw error }
-            let left = Duration.seconds(2) - (ContinuousClock.now - since)
-            _ = await untilStill(target, least: .zero, limit: max(left, .milliseconds(300)))
-            return try await find()
-        }
+        try await Stillness.lookingAgain(
+            after: context.unsettled, canStillCome: canStillCome, read: { await reading(of: target) }, find: find
+        )
     }
 
     /// Whether what an error says is missing, out of reach or disabled may be there once the
     /// window has settled.
-    static func canStillCome(_ error: RPCError) -> Bool {
-        [RPCErrorCode.notFound, RPCErrorCode.ambiguous, RPCErrorCode.disabled, RPCErrorCode.failed].contains(error.code)
+    static func canStillCome(_ error: any Error) -> Bool {
+        guard let error = error as? RPCError else { return false }
+        return [RPCErrorCode.notFound, RPCErrorCode.ambiguous, RPCErrorCode.disabled, RPCErrorCode.failed].contains(error.code)
     }
 
     /// Reads the window `target` names, or the app's focused one, until two reads in a row show the
@@ -1456,19 +1485,26 @@ extension Settle {
             guard let wait else { return (try? await Task.sleep(for: duration)) != nil }
             await wait.sleep(for: duration)
             return !wait.isCut
-        } read: { () -> [String]? in
-            guard let (app, window) = try? await TargetResolver.resolve(target) else { return target.simulatorDevice == nil ? [] : nil }
-            let capture = Capture.take(window: window, app: app)
-            if window.isSimulator, capture.nodes.count <= 1 { return nil }
-            var reading: [String] = capture.signature
-            reading += capture.contents ?? []
-            reading.append(place(of: window.info.frame))
-            for (_, node) in capture.nodes { reading.append(place(of: node.frame)) }
-            return reading
+        } read: {
+            await reading(of: target)
         }
     }
 
-    /// A frame as text, for `untilStill` to compare; empty without one.
+    /// What the window `target` names, or the app's focused one, shows now and where, to compare
+    /// with another reading; empty when there is no window, and nil for a simulator's screen that
+    /// is still loading.
+    private static func reading(of target: Target) async -> [String]? {
+        guard let (app, window) = try? await TargetResolver.resolve(target) else { return target.simulatorDevice == nil ? [] : nil }
+        let capture = Capture.take(window: window, app: app)
+        if window.isSimulator, capture.nodes.count <= 1 { return nil }
+        var reading: [String] = capture.signature
+        reading += capture.contents ?? []
+        reading.append(place(of: window.info.frame))
+        for (_, node) in capture.nodes { reading.append(place(of: node.frame)) }
+        return reading
+    }
+
+    /// A frame as text, for `reading` to compare; empty without one.
     private static func place(of frame: Rect?) -> String {
         guard let frame else { return "" }
         return "\(frame.x),\(frame.y),\(frame.width),\(frame.height)"
@@ -1512,32 +1548,75 @@ extension Settle {
         }
     }
 
+    /// How long after an action whose tree shows no effect the tree is still read for one, when the
+    /// action has answered already: what 2.4.0 took to settle such a window, pixels included.
+    static let lateLimit: TimeInterval = 0.9
+
+    /// What a keyboard focus that moved says of an action.
+    enum FocusMeaning {
+        /// It is what the action was for.
+        case effect
+        /// It is worth telling, but what the action was for may still come.
+        case mention
+        /// It says nothing: the text sent is what counts.
+        case nothing
+
+        init(_ action: ElementAction) {
+            switch action {
+            case .key, .focus: self = .effect
+            case .type, .paste: self = .nothing
+            default: self = .mention
+            }
+        }
+    }
+
+    /// Whether `after` shows more than the focus moving: a change in the window, or a window of the
+    /// app, other than a tooltip, that opened or closed.
+    static func hasEffect(before: Capture, after: Capture) -> Bool {
+        let old = Set(before.windowIDs.keys).subtracting(before.minorWindowIDs)
+        let new = Set(after.windowIDs.keys).subtracting(after.minorWindowIDs)
+        return old != new || showsEffect(before: before.nodes, after: after.nodes)
+    }
+
     /// How long the window's pixels are watched for a change when its tree showed none.
     static let pixelWatch: TimeInterval = 0.5
 
-    /// Waits for the window's pixels to stop changing: for `pixelWatch` seconds, or until they
-    /// changed and then held still, within `limit` of `started`, or until `wait` is cut or
-    /// hurried; a `pixelsOnly` notice says when they ended up different.
-    static func settlePixels(
-        _ result: inout ActionResult, window: WindowService.Window, app: AppRef, started: Date, limit: TimeInterval, wait: SettlingWait? = nil
-    ) async {
-        guard let first = await BackgroundInput.look(window, app: app) else { return }
-        let watching = Date()
-        var previous = first
-        var changed = false
-        while Date().timeIntervalSince(started) < limit {
-            let delay = BackgroundInput.delayBeforeLook(watched: Date().timeIntervalSince(watching), changed: changed)
-            if let wait { await wait.sleep(for: .seconds(delay), wakingWhenHurried: true) } else { try? await Task.sleep(for: .seconds(delay)) }
-            if let wait, wait.isCut || wait.isHurried { break }
-            guard let next = await BackgroundInput.look(window, app: app) else { break }
-            let moving = BackgroundInput.differs(previous, next)
-            changed = changed || moving
-            previous = next
-            if !moving, changed || Date().timeIntervalSince(watching) >= pixelWatch { break }
+    /// The window's pixels, looked at while its tree shows no change: for `pixelWatch` seconds, or
+    /// until they changed and then held still.
+    struct PixelWatch {
+        private var first: CGImage?
+        private var last: CGImage?
+        private var began = Date()
+        private var hasMoved = false
+        private var isMoving = false
+        /// Whether the window couldn't be pictured, so that there is nothing to wait for.
+        private var isBlind = false
+
+        /// Looks once more.
+        mutating func look(at window: WindowService.Window, app: AppRef) async {
+            guard !isBlind else { return }
+            guard let now = await BackgroundInput.look(window, app: app) else {
+                isBlind = true
+                return
+            }
+            guard first != nil else {
+                (first, last, began) = (now, now, Date())
+                return
+            }
+            isMoving = BackgroundInput.differs(last, now)
+            hasMoved = hasMoved || isMoving
+            last = now
         }
-        if BackgroundInput.differs(first, previous) {
-            result.notices.append(Notice(kind: "pixelsOnly", message: "Only the window's pixels changed; its accessibility tree shows no change."))
+
+        /// Whether the pixels have held still for as long as they are watched.
+        var isDone: Bool {
+            if isBlind { return true }
+            guard first != nil, !isMoving else { return false }
+            return hasMoved || Date().timeIntervalSince(began) >= Settle.pixelWatch
         }
+
+        /// Whether the window looks different from when the watch began.
+        var hasChanged: Bool { BackgroundInput.differs(first, last) }
     }
 
     /// Waits up to 1.5 s for the menu holding `item` to close.

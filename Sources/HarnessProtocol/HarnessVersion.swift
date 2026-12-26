@@ -2,5 +2,5 @@
 public enum HarnessVersion {
     public static let string = "2.4.0"
     /// Bumped whenever a request or response shape changes incompatibly.
-    public static let protocolVersion = 1
+    public static let protocolVersion = 2
 }

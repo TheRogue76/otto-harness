@@ -197,31 +197,4 @@ struct BackgroundOutcomeTests {
         #expect(notice.kind == "backgroundNoEffect")
         #expect(notice.message.contains("opened no menu"))
     }
-
-    @Test func aPixelWatchWaitsAtMostUntilItsDeadline() {
-        #expect(BackgroundInput.delayBeforeLook(watched: 0, changed: false) == 0.15)
-        #expect(BackgroundInput.delayBeforeLook(watched: 0.3, changed: false) == 0.15)
-        #expect(abs(BackgroundInput.delayBeforeLook(watched: 0.45, changed: false) - 0.05) < 1e-9)
-        #expect(BackgroundInput.delayBeforeLook(watched: 0.6, changed: false) == 0)
-        #expect(BackgroundInput.delayBeforeLook(watched: 0.45, changed: true) == 0.15)
-    }
-
-    @Test func aWatchThatSeesNoChangeStartsNoLookPastItsDeadline() {
-        func starts(_ look: Double) -> [Double] {
-            var watched = 0.0
-            var starts: [Double] = []
-            repeat {
-                watched += BackgroundInput.delayBeforeLook(watched: watched, changed: false)
-                starts.append(watched)
-                watched += look
-            } while watched < Settle.pixelWatch
-            return starts
-        }
-        for look in [0.002, 0.016, 0.033, 0.1, 0.17, 0.6] {
-            #expect(starts(look).last! <= Settle.pixelWatch + 1e-9, "a look of \(look) s")
-        }
-        let fast = starts(0.016)
-        #expect(fast.count == 4)
-        #expect(zip(fast, [0.15, 0.316, 0.482, 0.5]).allSatisfy { abs($0 - $1) < 1e-9 })
-    }
 }

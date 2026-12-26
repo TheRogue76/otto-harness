@@ -12,7 +12,7 @@ public enum FlowExporter {
 
     /// The YAML for a flow that repeats the session's successful actions.
     public static func yaml(name: String, entries: [JournalEntry]) -> String {
-        let actions = entries.filter { $0.error == nil && !reads.contains($0.method) }
+        let actions = entries.filter { $0.error == nil && $0.afterwards == nil && !reads.contains($0.method) }
         let apps = actions.compactMap(\.app)
         let mainApp = Dictionary(grouping: apps, by: { $0 }).max { $0.value.count < $1.value.count }?.key
         var variables: [(name: String, length: Int)] = []

@@ -120,17 +120,25 @@ public final class SocketServer: Sendable {
     private func serve(_ connection: LineSocket) {
         let context = RequestContext(caller: identify(connection.fd))
         let state = context.connection
-        state.installNotificationSink { line in try? connection.writeLine(line) }
-        defer { state.close() }
+        let outbox = Outbox { line in (try? connection.writeLine(line)) != nil }
+        state.installNotificationSink { outbox.send($0) }
+        defer {
+            state.close()
+            outbox.close()
+        }
         log.info("connection from \(context.caller.displayName)")
         while let line = try? connection.readLine() {
+            let taken = Date()
             let decoded = Result { try HarnessJSON.decoder.decode(RPCRequest.self, from: line) }
             let response: RPCResponse
             switch decoded {
             case .success(let request):
                 response = waitFor {
                     var context = context
-                    context.unsettledSince = await self.router.makeWay(for: request, context: context)
+                    let arrived = ContinuousClock.now
+                    context.taken = taken
+                    context.unsettled = await self.router.makeWay(for: request, context: context)
+                    context.waited = ContinuousClock.now - arrived
                     state.holdNotifications()
                     return await self.router.handle(request, context: context)
                 }
@@ -139,8 +147,7 @@ public final class SocketServer: Sendable {
                     code: RPCErrorCode.parseError, message: "could not parse request: \(error)"
                 ))
             }
-            guard let data = Self.encoded(response),
-                  (try? connection.writeLine(data)) != nil else { return }
+            guard let data = Self.encoded(response), outbox.respond(data) else { return }
             state.releaseNotifications()
         }
     }

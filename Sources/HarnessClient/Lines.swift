@@ -865,17 +865,30 @@ extension Lines {
     /// still settling; with neither, the verdict on its effect, or `ok`.
     public static func reply(_ result: ActionResult) -> String {
         var parts: [String] = items(result)
-        let isStillSettling = result.following == true && result.effect != "confirmed"
-        let hasShown = !result.changes.isEmpty || result.focus != nil || HeldValue.stated(in: result.performed) != nil
-        if isStillSettling, !hasShown { parts.append("sent; nothing has shown yet") }
+        if isUnseen(result) { parts.append(nothingYet) }
         if !parts.isEmpty { return parts.joined(separator: "; ") }
         return verdict(result.effect) ?? "ok"
     }
 
     /// The reply to a window action: its `items`, and the verdict when its effect wasn't seen.
     static func windowReply(_ result: ActionResult) -> String {
-        let parts = items(result) + [verdict(result.effect)].compactMap { $0 }
+        var parts: [String] = items(result)
+        if isUnseen(result) {
+            parts.append(nothingYet)
+        } else if let verdict = verdict(result.effect) {
+            parts.append(verdict)
+        }
         return parts.isEmpty ? "ok" : parts.joined(separator: "; ")
+    }
+
+    /// What a reply says of an action that has shown nothing yet.
+    static let nothingYet = "sent; nothing has shown yet"
+
+    /// Whether an action whose window is still settling has shown nothing of its effect, and doesn't
+    /// say what an element holds instead.
+    private static func isUnseen(_ result: ActionResult) -> Bool {
+        guard result.following == true, result.effect != "confirmed" else { return false }
+        return HeldValue.stated(in: result.performed) == nil
     }
 
     /// Whether a reply shows a change, a focus that moved or a notice.
@@ -890,10 +903,12 @@ extension Lines {
 
     /// A line that followed an action's reply: its changes, where the focus went and its new
     /// notices; on the last line of a wait that wasn't cut, when nothing has been `reported` for
-    /// the action, the verdict instead. Nil when there is nothing to say.
-    public static func later(_ later: LaterChanges, reported: Bool) -> String? {
+    /// the action, the verdict instead, and that it took effect when its last word was that this
+    /// was `unconfirmed`. Nil when there is nothing to say.
+    public static func later(_ later: LaterChanges, reported: Bool, unconfirmed: Bool = false) -> String? {
         let parts = items(changes: later.changes, more: later.moreChanges, focus: later.focus, notices: later.notices)
         if !parts.isEmpty { return parts.joined(separator: "; ") }
+        if later.done, unconfirmed, later.effect == "confirmed" { return "it took effect" }
         guard later.done, later.cut != true, !reported, later.effect != "confirmed" else { return nil }
         return verdict(later.effect) ?? "no change seen in the window"
     }

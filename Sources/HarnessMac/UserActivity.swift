@@ -5,9 +5,11 @@ import HarnessProtocol
 
 /// The user's own keyboard and mouse use.
 public enum UserActivity {
-    /// Seconds since a physical key press (synthetic events don't count).
+    /// Seconds since the user's last key press; infinite when the latest was one Otto posted, which
+    /// it does only while the user isn't typing.
     public static func secondsSinceTyping() -> Double {
-        CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: .keyDown)
+        let seconds = CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: .keyDown)
+        return RealInput.isOwnKey(at: Date().addingTimeInterval(-seconds)) ? .infinity : seconds
     }
 
     /// Waits until the user has paused typing for `quiet` seconds. Returns false if they

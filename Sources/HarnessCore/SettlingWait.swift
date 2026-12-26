@@ -19,7 +19,9 @@ public final class SettlingWait: Sendable {
         var cut = false
         var cutForRealInput = false
         var hurried = false
+        var hasShown = false
         var settled = false
+        var concluded = false
         var finished = false
     }
 
@@ -69,9 +71,20 @@ public final class SettlingWait: Sendable {
         }
     }
 
+    /// Says that the action has shown an effect.
+    public func markShown() {
+        state.withLock { $0.hasShown = true }
+    }
+
     /// Says that the window has been read as settled, though the wait may go on for its pixels.
     public func markSettled() {
         state.withLock { if !$0.cut { $0.settled = true } }
+    }
+
+    /// Says that what the action did is known and the window is as it leaves it, so that whoever
+    /// reads it may, though the action still has the front or the like to give back.
+    public func conclude() {
+        state.withLock { $0.concluded = true }
     }
 
     /// Whether another action ended the wait.
@@ -89,8 +102,21 @@ public final class SettlingWait: Sendable {
     var usesRealInput: Bool { state.withLock { $0.usesRealInput } }
     var hasPlace: Bool { state.withLock { $0.place != nil } }
 
-    /// When the wait began, if it was cut before the window had settled; nil otherwise.
-    var unsettledSince: ContinuousClock.Instant? { state.withLock { $0.cut && !$0.settled ? $0.began : nil } }
+    /// Whether another request ended the wait or waits for the window.
+    public var isWanted: Bool { state.withLock { $0.cut || $0.hurried } }
+
+    var isConcluded: Bool { state.withLock { $0.concluded || $0.finished } }
+
+    /// The action, when its window may still be changing because of it: the wait was cut before the
+    /// window had settled, or it ended with nothing to see and began less than `Unsettled.limit` ago.
+    var unsettled: Unsettled? {
+        state.withLock { state in
+            guard let began = state.began else { return nil }
+            let mayStillShow = !state.hasShown && ContinuousClock.now - began < Unsettled.limit
+            guard mayStillShow || (state.cut && !state.settled) else { return nil }
+            return Unsettled(since: began, hasShown: state.hasShown)
+        }
+    }
 
     /// Whether what `asked` names may still be changing.
     func isIn(_ asked: SettlingWindows.Asked) -> Bool {
@@ -125,9 +151,14 @@ public final class SettlingWait: Sendable {
         await poll(for: duration) { self.isCut || (wakingWhenHurried && self.isHurried) }
     }
 
-    /// Returns once the wait has finished, or after `patience`.
+    /// Returns once the action has finished with everything it gives back, or after `patience`.
     func ended(within patience: Duration = SettlingWait.patience) async {
         await poll(for: patience) { self.isFinished }
+    }
+
+    /// Returns once the window may be read, or after `patience`.
+    func readable(within patience: Duration = SettlingWait.patience) async {
+        await poll(for: patience) { self.isConcluded }
     }
 
     private func poll(for duration: Duration, until isDone: () -> Bool) async {
@@ -138,6 +169,20 @@ public final class SettlingWait: Sendable {
             try? await Task.sleep(for: min(left, .milliseconds(2)))
         }
     }
+}
+
+/// An action whose window may still be changing because of it.
+public struct Unsettled: Sendable {
+    /// How long after an action something it does may still be on its way.
+    public static let limit = Duration.seconds(2)
+
+    /// When the wait for its window began.
+    public var since: ContinuousClock.Instant
+    /// Whether it had shown an effect.
+    public var hasShown: Bool
+
+    /// How much of `limit` is left.
+    public var left: Duration { max(.zero, Self.limit - (ContinuousClock.now - since)) }
 }
 
 /// The windows still settling after an action, whoever acted and on whichever connection.
@@ -161,10 +206,15 @@ public final class SettlingWindows: Sendable {
     }
 
     private let state = Mutex<[SettlingWait]>([])
+    /// The waits that ended with nothing to see, for as long as something may still show.
+    private let silent = Mutex<[SettlingWait]>([])
 
     init() {}
 
     var waits: [SettlingWait] { state.withLock { $0 } }
+
+    /// Whether an action is still settling its window or giving something back.
+    public var isBusy: Bool { !waits.isEmpty }
 
     func add(_ wait: SettlingWait) {
         state.withLock { waits in
@@ -174,5 +224,21 @@ public final class SettlingWindows: Sendable {
 
     func remove(_ wait: SettlingWait) {
         state.withLock { $0.removeAll { $0 === wait } }
+        silent.withLock { waits in
+            waits.removeAll { $0.unsettled == nil }
+            if wait.unsettled != nil { waits.append(wait) }
+        }
+    }
+
+    /// The waits that have ended and whose action may still show an effect.
+    var ended: [SettlingWait] { silent.withLock { $0 }.filter { $0.unsettled != nil } }
+
+    /// Ends every wait and returns once the actions have given back what they hold, or after
+    /// `patience`; for a helper that quits.
+    public func endAll(within patience: Duration) async {
+        let running = waits
+        running.forEach { $0.cut() }
+        let deadline = ContinuousClock.now + patience
+        for wait in running { await wait.ended(within: max(.zero, deadline - .now)) }
     }
 }

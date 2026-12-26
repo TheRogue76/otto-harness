@@ -10,7 +10,7 @@ struct LookingAgainTests {
     /// How often `lookingAgain` looked, and what it found, when the first look fails with `error`.
     private func looks(failing error: RPCError, unsettled: Bool) async -> (count: Int, found: String?) {
         var context = ActionContext.unattended
-        if unsettled { context.unsettledSince = .now }
+        if unsettled { context.unsettled = Unsettled(since: .now, hasShown: true) }
         var count = 0
         let found = try? await Settle.lookingAgain(in: target, context: context) { () throws -> String in
             count += 1

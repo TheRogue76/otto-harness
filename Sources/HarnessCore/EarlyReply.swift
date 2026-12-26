@@ -10,6 +10,7 @@ public final class EarlyReply: Sendable {
         var answer: CheckedContinuation<ActionResult, any Error>?
         var early: ActionResult?
         var finished = false
+        var lastSent = false
         var focus: FocusMove?
     }
 
@@ -23,12 +24,18 @@ public final class EarlyReply: Sendable {
     private let started: ContinuousClock.Instant
     private let connection: ConnectionState
     private let state = Mutex(State())
+    /// Given the last line, also when the connection has closed.
+    private let concluded: (@Sendable (LaterChanges) -> Void)?
 
-    init(request: Int, connection: ConnectionState, wait: SettlingWait, started: ContinuousClock.Instant = .now) {
+    init(
+        request: Int, connection: ConnectionState, wait: SettlingWait, started: ContinuousClock.Instant = .now,
+        concluded: (@Sendable (LaterChanges) -> Void)? = nil
+    ) {
         self.request = request
         self.connection = connection
         self.wait = wait
         self.started = started
+        self.concluded = concluded
     }
 
     /// Runs `action`, giving it an `EarlyReply`, and returns whichever comes first: the early
@@ -40,7 +47,8 @@ public final class EarlyReply: Sendable {
         context: RequestContext, in windows: SettlingWindows = .shared, _ action: @escaping @Sendable (EarlyReply?) async throws -> ActionResult
     ) async throws -> ActionResult {
         guard let request = context.request, context.connection.takesNotifications else { return try await action(nil) }
-        let reply = EarlyReply(request: request, connection: context.connection, wait: SettlingWait(owner: context.caller.instanceKey, in: windows))
+        let wait = SettlingWait(owner: context.caller.instanceKey, in: windows)
+        let reply = EarlyReply(request: request, connection: context.connection, wait: wait, concluded: context.concluded)
         context.connection.adopt(reply.wait)
         return try await withCheckedThrowingContinuation { continuation in
             reply.expect(continuation)
@@ -94,9 +102,7 @@ public final class EarlyReply: Sendable {
     private var elapsed: Int { Int((ContinuousClock.now - started) / .milliseconds(1)) }
 
     private func notify(_ line: LaterChanges) {
-        guard let params = try? JSONValue(encoding: line),
-              let data = try? HarnessJSON.encoder.encode(RPCNotification(method: LaterChanges.method, params: params)) else { return }
-        connection.notify(data)
+        connection.notify(line)
     }
 
     /// Where the request's answer goes.
@@ -104,17 +110,36 @@ public final class EarlyReply: Sendable {
         state.withLock { $0.answer = answer }
     }
 
-    /// Takes the action's outcome: the answer when it never replied early, else the last line.
+    /// Sends the last line, for an action that has replied early and knows its result, before it
+    /// gives back what it holds: from then on the window may be read. Nothing for one that hasn't.
+    public func conclude(_ result: ActionResult) {
+        guard hasReplied else { return }
+        sendLast(.success(result))
+        wait.conclude()
+    }
+
+    private func sendLast(_ outcome: Result<ActionResult, any Error>) {
+        let (early, focus) = state.withLock { state -> (ActionResult?, FocusMove?) in
+            guard !state.lastSent else { return (nil, nil) }
+            state.lastSent = state.early != nil
+            return (state.early, state.focus)
+        }
+        guard let early else { return }
+        let line = Self.lastLine(request: request, early: early, outcome: outcome, cut: wait.isCut, milliseconds: elapsed, focusSent: focus)
+        notify(line)
+        concluded?(line)
+    }
+
+    /// Takes the action's outcome: the answer when it never replied early, else the last line,
+    /// unless `conclude` has sent it.
     func finish(_ outcome: Result<ActionResult, any Error>) {
-        let (answer, early, focus) = state.withLock { state in
+        sendLast(outcome)
+        let answer = state.withLock { state in
             defer {
                 state.answer = nil
                 state.finished = true
             }
-            return (state.answer, state.early, state.focus)
-        }
-        if let early {
-            notify(Self.lastLine(request: request, early: early, outcome: outcome, cut: wait.isCut, milliseconds: elapsed, focusSent: focus))
+            return state.answer
         }
         wait.finish()
         connection.clear(wait)

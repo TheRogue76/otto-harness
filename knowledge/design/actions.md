@@ -286,7 +286,10 @@ it. How it came about, with the measurements that chose the times, is in
 - `effect` is what is known then: `confirmed` by the action's own result or
   by a change, and otherwise `unverifiable`, with words that say it was sent
   and nothing has shown yet. Never `noChange`, which only the settled window
-  can tell.
+  can tell. For typed and pasted text a focus that moved isn't a change: the
+  field takes the focus before it takes the text.
+- `typedTextMissing` is in the reply when the field has taken something by
+  then and it isn't all of the text, and is checked again at the end.
 - `following` says that the window was still settling, and
   `settledMilliseconds` when it was read; the command line prints `seen
   after 131 ms`, where an action that waited says `settled in`.
@@ -300,16 +303,40 @@ it. How it came about, with the measurements that chose the times, is in
 
 The action carries on settling its window in the helper, also when the
 command that sent it has ended and its connection is closed: reads of the
-tree until two in a row are the same and 250 ms have passed, for up to 2 s,
-then the window's pixels where the tree showed no change. Then come the last
-checks: whether the value was put back (`valueReverted`), whether a window
-opened or closed or the app quit (`appQuit`), the clipboard given back after
-a paste, and the front given back after real input.
+tree until two in a row are the same and 250 ms have passed, for up to 2 s.
+**While the action has shown no effect** (the tree is the same but for the
+focus, no window opened or closed, and its own result wasn't confirmed) the
+reads go on until 0.9 s after it, with the window's pixels watched beside
+them where the tree is unchanged. That is as long as 2.4.0 took for such a
+window, and it catches a sheet that an app opens only after looking
+something up. For `key` and a click into a text field the focus is the
+effect. Then come, in this order:
+
+1. the last checks: whether the value was put back (`valueReverted`),
+   whether a window opened or closed or the app quit (`appQuit`);
+2. the clipboard, given back after a paste: at once when the field holds the
+   text or something other than the focus changed, and otherwise not before
+   0.5 s after the keys, since the app may not have read it yet;
+3. the last line, with the effect in the end. From here on the window may be
+   read;
+4. the front, given back after real input, which can wait for the user to
+   stop typing.
 
 What that adds goes to a caller that keeps its connection as `changes`
 notifications, which MCP gives with its next answer as `~` lines. A command
 on the command line has ended by then, and flows and `steps` don't take
-them, so there they are dropped.
+them, so there they are dropped. A last line that confirms what the reply
+couldn't gives `~ it took effect`. The journal has an entry of its own for a
+last line that says more than the reply did, or that nothing changed (see
+[the journal](/design/journal-and-policy.md)).
+
+**A client that doesn't read holds nothing up.** An MCP server reads its
+connection only while a call runs, and a socket's buffer on the Mac is 8 KB,
+less than one line of 40 changes. So each connection's lines are written by a
+thread of its own (`Outbox`) and the helper never waits for it. At most 32
+later lines wait; beyond that the oldest are left out, never an action's last
+if another can go, and the next line for the same action counts the changes
+they held in `moreChanges` and keeps their notices.
 
 ## Who waits
 
@@ -336,7 +363,10 @@ Each request does one of four things about windows still settling
 - A `window` action and a `launch` that started the app or opened something
   leave their window settling too: a read after them waits until it holds
   still.
-- No wait is longer than the settling itself, and none longer than 10 s.
+- Reads go on once the action's last line is out. Only a request for real
+  input also waits until the front has been given back.
+- No wait is longer than the settling itself, and none longer than 10 s. The
+  journal's duration includes it, and `waited` says how much it was.
 
 **`wait` with nothing named** looks for itself, whatever came before it: it
 reads the window, or the device's screen, until two reads in a row are the
@@ -347,19 +377,43 @@ the window is still changing at its timeout.
 
 An action ends the wait before it, so it may look for its element, its file
 dialog or its menu item in a window that is still changing. When that fails,
-because it isn't there, there are two of it, or it is disabled, and the wait
-it ended hadn't seen the window settle, the action waits for the window to
-hold still, for up to 2 s from the action before, and looks once more. In a
-window that had settled it fails at once. Nothing has been done to the app
-when it looks again: finding is a step of its own (`locate`).
+because it isn't there, there are two of it, or it is disabled:
+
+- if the action before it had **shown an effect** but the window hadn't
+  settled, it waits for the window to hold still and looks once more;
+- if the action before it has **shown nothing**, it looks again after every
+  change of the window, until 2 s after that action, also when that action's
+  own wait has ended;
+- otherwise it fails at once.
+
+Nothing has been done to the app when it looks again: finding is a step of
+its own (`locate`).
 
 ## The front, with real input
 
 A step with the real mouse or keyboard gives the front back when its window
-has settled, after its reply. When the same agent's next real-input step
+has settled, after its reply, and once the user isn't typing; keys Otto posted
+itself don't count as theirs. When the same agent's next real-input step
 comes before that, on any connection, the target stays in front and the
 front is given back once, after the last one. A single command gives it back
 too, since the helper carries on after the command has ended.
+
+When the helper is quit from its menu it first ends every wait and lets the
+actions give back the clipboard and the front, for up to 3 s. A helper that is
+killed can't.
+
+## What holds where
+
+| | Mac | Linux | Simulators, Android |
+| --- | --- | --- | --- |
+| An action answers before its window has settled | yes | yes | no, it answers once |
+| Reads on the same connection wait | yes | yes | nothing to wait for |
+| Reads on other connections and from other commands wait | yes | not yet | nothing to wait for |
+| 0.9 s for an action that has shown nothing | yes | not yet: 0.31 s | |
+| A second look for what isn't there | yes | for up to 3 s whatever came before, but not for something disabled or a menu item | no |
+| `window` and `launch` leave their window settling | yes | not yet | |
+| `wait` with nothing named | yes | not yet: refused | yes |
+| `appQuit` | yes | not yet | |
 
 ## Measured
 

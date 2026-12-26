@@ -527,6 +527,10 @@ extension Render {
     public static func journalEntry(_ entry: JournalEntry) -> String {
         var what = entry.method
         if let action = entry.action { what += " \(action)" }
+        if let afterwards = entry.afterwards {
+            let came = [afterwards] + (entry.notices ?? [])
+            return "\(time(entry.time, seconds: true))    after it answered, \(what): \(came.joined(separator: ", "))"
+        }
         if let element = entry.element {
             what += " \(element.role.dropFirst(2).lowercased())\(element.label.map { " “\($0)”" } ?? "") (\(element.ref))"
         } else if let selector = entry.selector, let described = describe(selector) {
@@ -538,7 +542,7 @@ extension Render {
         var details: [String] = []
         if let via = entry.via { details.append(via) }
         if let changes = entry.changes { details.append("\(changes) change\(changes == 1 ? "" : "s")") }
-        details.append("\(entry.milliseconds) ms")
+        details.append("\(entry.milliseconds) ms" + (entry.waited.map { ", \($0) of them waiting for the window" } ?? ""))
         let line = "\(time(entry.time, seconds: true))  \(what) · \(details.joined(separator: " · "))"
         return entry.error.map { "\(line)\n          ✗ \($0.message)" } ?? line
     }

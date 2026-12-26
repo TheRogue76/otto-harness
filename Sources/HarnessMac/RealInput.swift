@@ -83,6 +83,17 @@ public enum RealInput {
         }
     }
 
+    /// Whether a key press at `keyDown` was one the harness posted.
+    static func isOwnKey(at keyDown: Date) -> Bool {
+        isOwnKey(at: keyDown, lastPosted: clock.withLock { lastSyntheticKey })
+    }
+
+    /// Whether a key press at `keyDown` was the harness's, whose last key was posted at
+    /// `lastPosted`.
+    static func isOwnKey(at keyDown: Date, lastPosted: Date) -> Bool {
+        abs(keyDown.timeIntervalSince(lastPosted)) <= keySettle
+    }
+
     /// Whether the user pressed a key after `start`; keys the harness posted don't count.
     static func userTyped(after start: Date) -> Bool {
         let keyDown = Date().addingTimeInterval(-UserActivity.secondsSinceTyping())
@@ -177,8 +188,8 @@ public enum RealInput {
     }
 }
 
-/// The front a live run of real-input steps hands from one step to the next: when a step's wait
-/// is cut by the same agent's next real-input request, the step leaves its app in front and holds
+/// The front a run of real-input steps hands from one step to the next: when a step's wait is
+/// cut by the same agent's next real-input request, the step leaves its app in front and holds
 /// here the app that had the front before it, for the next step to give back when the run ends.
 /// What isn't taken within `patience` is given back once the mouse and keyboard are free (see
 /// `RealInputSession.giveBackFront(to:from:named:keepFront:)`), or dropped if they aren't free
