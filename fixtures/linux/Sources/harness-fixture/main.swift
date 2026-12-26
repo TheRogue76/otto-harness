@@ -278,7 +278,13 @@ g_set_prgname("harness-fixture")
 g_set_application_name("Harness Fixture")
 let application = gtk_application_new("io.github.therogue76.HarnessFixture", GApplicationFlags(rawValue: 1 << 5))!
 var fixture: Fixture?
+var controls: Controls?
 on(UnsafeMutableRawPointer(application), "activate") {
+    if Controls.isAsked {
+        controls = Controls()
+        controls?.show(in: OpaquePointer(application))
+        return
+    }
     let made = Fixture()
     fixture = made
     made.show(in: OpaquePointer(application))

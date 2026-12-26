@@ -15,9 +15,7 @@ extension LinuxDesktop {
                 message: "Text found by OCR isn't an accessibility element, so it can't be pressed or edited; click it with the pointer instead."
             )
         }
-        if params.option != nil {
-            throw RPCError(code: RPCErrorCode.invalidParams, message: "select doesn't take an option on Linux yet; press the control and then the option.")
-        }
+        if params.action == .chooseFile { return try await chooseFile(params, context: context) }
         if params.action == .key || params.action == .paste || (params.action == .type && params.real) {
             return try await realKeys(params, context: context)
         }
@@ -37,55 +35,59 @@ extension LinuxDesktop {
         let changes = await watch(place, quick: params.quick, live: context.live != nil)
         let isSecure = isSecure(item.path, in: place.items)
         let performed: String
-        var valueCheck: ValueCheck?
+        var readBack: ReadBack?
         var setOutcome: SetValue.Outcome?
         switch params.action {
         case .press:
             try await press(element, node: target, in: place)
             performed = "pressed \(name)"
+        case .focus where await element.isFocused():
+            setOutcome = .took
+            performed = "focused \(name), which had the focus already"
         case .focus:
             let asked = (try? await element.focus()) != nil
-            if await element.isFocused() {
+            if await element.isFocused(within: asked ? .milliseconds(300) : .zero) {
+                setOutcome = .took
                 performed = "focused \(name)"
             } else if !context.backgroundOnly, await Compositors.current() != nil, place.placed != nil, let frame = target.frame {
                 try await clickToFocus(at: CGPoint(x: frame.midX, y: frame.midY), in: place, context: context)
+                if await element.isFocused(within: .milliseconds(300)) { setOutcome = .took }
                 performed = "focused \(name) by clicking it"
             } else if asked {
                 performed = "asked \(name) to take focus"
             } else {
                 throw RPCError(code: RPCErrorCode.failed, message: "\(name)'s app doesn't let it take focus on request.")
             }
-        case .select:
-            if let found = selectionTarget(for: item, in: place.items) {
-                let selected = found.item.path == item.path ? name : describe(found.item, in: before, place: place, shaper: shaper)
-                let done = try await element.connection.call(
-                    element.bus, found.container.path, Element.selection, "SelectChild", [.int32(Int32(clamping: found.index))], timeout: ATSPI.timeout
-                ).first?.bool
-                guard done == true else { throw RPCError(code: RPCErrorCode.failed, message: "\(selected) couldn't be selected.") }
-                performed = "selected \(selected)"
-            } else {
-                try await element.doAction("AXPress")
-                performed = "selected \(name)"
+        case .select where params.option != nil:
+            guard opens(target, item: item, in: place.items) else {
+                throw RPCError(code: RPCErrorCode.failed, message: "\(name) isn't a pop-up button, menu button or combo box, so it has no option to choose; select the row or item itself.")
             }
+            let done = try await choose(params.option ?? "", in: element, node: target, place: place, context: context)
+            if case .refused(let held)? = done.outcome { throw SetValue.failure(name: name, role: target.role, held: held) }
+            (readBack, setOutcome) = (done.readBack, done.outcome)
+            performed = "chose “\(done.option ?? "")” in \(name)" + (done.wasSo ? ", as it was already" : "")
+        case .select:
+            let done = try await select(element, node: target, in: place) { item in
+                item.path == element.item.path ? name : describe(item, in: before, place: place, shaper: shaper)
+            }
+            performed = done.performed
+            if done.isSelected { setOutcome = .took }
         case .setValue:
             let value = try ActionService.required(params.value, "set-value needs a value")
-            let before = isSecure ? nil : await element.heldValue()
-            let sent = try await element.setValue(value, before: before ?? target.value)
-            if !isSecure {
-                let check = ValueCheck(asked: sent.asked, sent: sent.sent, before: before)
-                setOutcome = await check.watch { await element.heldValue() }
-                if case .refused(let held)? = setOutcome { throw SetValue.failure(name: name, role: target.role, held: held) }
-                valueCheck = check
-            }
-            performed = SetValue.performed(name: name, value: value, isSecure: isSecure, outcome: setOutcome)
+            let done = try await set(value, on: element, node: target, isSecure: isSecure, in: place, context: context)
+            if case .refused(let held)? = done.outcome { throw SetValue.failure(name: name, role: target.role, held: held) }
+            (readBack, setOutcome) = (done.readBack, done.outcome)
+            performed = SetValue.performed(name: name, value: value, isSecure: isSecure, outcome: setOutcome) + (done.wasSo ? ", as it was already" : "")
         case .increment, .decrement:
             let steps = max(params.count, 1) * (params.action == .increment ? 1 : -1)
             performed = try await element.step(by: steps)
         case .scrollTo:
-            if let frame = target.frame, place.frame.contains(frame) {
+            if isInView(item.path, in: before, of: place) {
+                setOutcome = .took
                 performed = "\(name) was already in view"
             } else {
                 try await element.scrollIntoView()
+                if await comesIntoView(element, in: place) { setOutcome = .took }
                 performed = "scrolled \(name) into view"
             }
         case .type:
@@ -95,7 +97,7 @@ extension LinuxDesktop {
         case .key, .paste:
             return try await realKeys(params, context: context)
         case .chooseFile:
-            throw RPCError(code: RPCErrorCode.invalidParams, message: "choose-file isn't available on Linux yet.")
+            return try await chooseFile(params, context: context)
         }
         var notices = place.notices
         if params.action == .setValue || params.action == .type, isSecure {
@@ -113,10 +115,12 @@ extension LinuxDesktop {
                 &result, before: before, place: place, changes: changes, live: context.live, patient: params.action == .press
             )
             isCompared = after != nil
-            if let valueCheck, let first = setOutcome, first != .unread, let value = params.value, let now = await element.heldValue() {
-                let last = valueCheck.outcome(held: now)
+            if let readBack, let first = setOutcome, first != .unread, let now = await readBack.value() {
+                let last = readBack.check.outcome(held: now)
                 if case .refused(let held) = last { result.notices.append(SetValue.reverted(to: held, role: target.role)) }
-                result.performed = SetValue.performed(name: name, value: value, isSecure: isSecure, outcome: last)
+                if last != first, let value = params.option ?? params.value {
+                    result.performed = SetValue.performed(name: name, value: value, isSecure: isSecure, outcome: last)
+                }
                 setOutcome = last
             }
             if let notice = typedTextNotice(typed, pasted: false, into: target, name: name, after: after) { result.notices.append(notice) }
@@ -145,12 +149,16 @@ extension LinuxDesktop {
         return false
     }
 
-    /// Presses an element, or when it has no actions of its own, the one pressable element inside
-    /// it: GTK 4's menu buttons and drop-downs are pressed through the toggle they hold.
+    /// Presses an element, or the one pressable element inside it when it has no actions of its own.
     static func press(_ element: Element, node: RawNode, in place: Place) async throws {
-        if element.item.interfaces.contains(Element.action), node.actions.contains("AXPress") {
-            return try await pacedPress(element)
-        }
+        try await pacedPress(pressed(element, node: node, in: place))
+    }
+
+    /// What a press of an element goes to: itself, or when it has no actions of its own, the one
+    /// pressable element inside it: GTK 4's menu buttons and drop-downs are pressed through the
+    /// toggle they hold.
+    static func pressed(_ element: Element, node: RawNode, in place: Place) -> Element {
+        if element.item.interfaces.contains(Element.action), node.actions.contains("AXPress") { return element }
         var pressable: [RawNode] = []
         func visit(_ child: RawNode, depth: Int) {
             guard depth < 3 else { return }
@@ -158,10 +166,8 @@ extension LinuxDesktop {
         }
         node.children.forEach { visit($0, depth: 0) }
         guard pressable.count == 1, let key = pressable[0].key?.base as? ATSPIKey,
-              let item = place.items.first(where: { $0.path == key.path }) else {
-            return try await pacedPress(element)
-        }
-        try await pacedPress(Element(bus: element.bus, item: item, connection: element.connection, name: element.name))
+              let item = place.items.first(where: { $0.path == key.path }) else { return element }
+        return Element(bus: element.bus, item: item, connection: element.connection, name: element.name)
     }
 
     /// Where `select` selects `item`: the item itself when its parent has the `Selection`
@@ -179,6 +185,74 @@ extension LinuxDesktop {
             current = parent
         }
         return nil
+    }
+
+    /// Selects an element, or the one around it that its list can select, unless it is selected
+    /// already; without such a list, and for a tab whose list doesn't select it, it is pressed. Says
+    /// whether it was seen to be selected.
+    static func select(
+        _ element: Element, node: RawNode, in place: Place, naming: (ATSPIItem) -> String
+    ) async throws -> (performed: String, isSelected: Bool) {
+        let found = selectionTarget(for: element.item, in: place.items)
+        let selected = Element(bus: element.bus, item: found?.item ?? element.item, connection: element.connection, name: element.name)
+        let name = found.map { naming($0.item) } ?? element.name
+        if await selected.isSelected() { return ("selected \(name), as it was already", true) }
+        if let found {
+            let done = try await select(found.item.path, at: found.index, in: found.container.path, of: element)
+            if done != .selected, ["AXRadioButton", "AXCheckBox"].contains(node.role), node.actions.contains("AXPress") {
+                try await element.doAction("AXPress")
+            } else if done == .refused {
+                throw RPCError(code: RPCErrorCode.failed, message: "\(name) couldn't be selected.")
+            }
+        } else {
+            try await element.doAction("AXPress")
+        }
+        for _ in 0..<15 {
+            if await selected.isSelected() { return ("selected \(name)", true) }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        return ("selected \(name)", false)
+    }
+
+    /// What became of asking a list to select an item.
+    enum Selecting {
+        case selected
+        /// The list said it did, and the item doesn't say so.
+        case unseen
+        case refused
+    }
+
+    /// Selects the item at `path`, whose place among the children of the list at `list` is `index`.
+    /// GTK 4 takes an item's position in the whole list in most of them and that place in others,
+    /// so one is tried after the other until the item says it is selected.
+    static func select(_ path: String, at index: Int, in list: String, of element: Element) async throws -> Selecting {
+        let position = await listPositions(of: [path], bus: element.bus, on: element.connection)[path]?.position
+        var result = Selecting.refused
+        for place in Set([position ?? index, index]).sorted(by: >) where result != .selected {
+            do {
+                let done = try await element.connection.call(
+                    element.bus, list, Element.selection, "SelectChild", [.int32(Int32(clamping: place))], timeout: ATSPI.timeout
+                ).first?.bool
+                guard done == true else { continue }
+            } catch DBusError.failed {
+                continue
+            }
+            result = .unseen
+            for _ in 0..<10 where result != .selected {
+                if await isSelected(path, in: list, of: element) { result = .selected } else { try? await Task.sleep(for: .milliseconds(20)) }
+            }
+        }
+        return result
+    }
+
+    /// Whether the item at `path` says it is selected, or its list does: GTK 4's rows don't all say
+    /// so once the list was scrolled.
+    private static func isSelected(_ path: String, in list: String, of element: Element) async -> Bool {
+        let call: (String, String, String, [DBusValue]) async -> DBusValue? = { path, interface, member, arguments in
+            try? await element.connection.call(element.bus, path, interface, member, arguments, timeout: ATSPI.timeout).first
+        }
+        if let words = await call(path, ATSPI.accessible, "GetState", [])?.elements, ATSPIStates(words: words.compactMap(\.int)).contains(.selected) { return true }
+        return await call(list, Element.selection, "GetSelectedChild", [.int32(0)])?.fields?.last?.string == path
     }
 
     /// How an action names `item`, from its node in `tree` when it's there.
@@ -440,11 +514,9 @@ extension LinuxDesktop {
             guard item.interfaces.contains(Self.action) else {
                 throw RPCError(code: RPCErrorCode.failed, message: "\(name) has no actions to perform; it may not be pressable.")
             }
-            let names = (try await call(Self.action, "GetActions").first?.elements ?? []).map { $0.fields?.first?.string ?? "" }
-            let index = names.firstIndex { !$0.contains(".") && ATSPIRoles.action($0) == wanted }
-                ?? (wanted == "AXPress" ? names.firstIndex { !$0.isEmpty && !$0.contains(".") } : nil)
-            guard let index else {
-                if names.allSatisfy({ $0.isEmpty || $0.contains(".") }) {
+            let names = await ATSPITree.actionNames(of: item.path, bus: bus, on: connection)
+            guard let index = ATSPIRoles.actionIndex(wanted, in: names) else {
+                if names.allSatisfy({ !ATSPIRoles.isNamed($0) || $0.contains(".") }) {
                     throw RPCError(
                         code: RPCErrorCode.failed,
                         message: "\(name) offers no accessibility actions, as GTK 4 check buttons don't; `click` it instead."
@@ -456,12 +528,31 @@ extension LinuxDesktop {
             guard done != false else { throw RPCError(code: RPCErrorCode.failed, message: "\(name) refused the action.") }
         }
 
+        /// The element's states now; nil when they can't be read.
+        func states() async -> ATSPIStates? {
+            let words = try? await connection.call(bus, item.path, ATSPI.accessible, "GetState", timeout: ATSPI.timeout).first?.elements
+            return words.map { ATSPIStates(words: $0.compactMap(\.int)) }
+        }
+
         /// Whether the element has keyboard focus now.
         func isFocused() async -> Bool {
-            guard let words = try? await connection.call(bus, item.path, ATSPI.accessible, "GetState", timeout: ATSPI.timeout).first?.elements else {
-                return false
+            await states()?.contains(.focused) == true
+        }
+
+        /// Whether the element gets the keyboard focus within `limit`.
+        func isFocused(within limit: Duration) async -> Bool {
+            let started = ContinuousClock.now
+            while !(await isFocused()) {
+                guard ContinuousClock.now - started < limit else { return false }
+                try? await Task.sleep(for: .milliseconds(20))
             }
-            return ATSPIStates(words: words.compactMap(\.int)).contains(.focused)
+            return true
+        }
+
+        /// Whether the element says it is selected, or for a radio button, on.
+        func isSelected() async -> Bool {
+            guard let states = await states() else { return false }
+            return states.contains(.selected) || (item.role == 44 && states.contains(.checked))
         }
 
         /// Gives the element keyboard focus, or for text whose toolkit can't grab focus (GTK 4),
@@ -485,51 +576,38 @@ extension LinuxDesktop {
             }
         }
 
-        /// The value an element should hold after a set, and the value it was given when that
-        /// isn't the same.
-        struct SentValue {
-            var asked: String
-            var sent: String?
-        }
-
         /// What the element holds now, in the form its node's value has: `1` or `0` for one with a
-        /// checked state, the text of one whose text can be set, else its number. Nil when it
-        /// can't be read.
+        /// checked state, the number of a slider or stepper, the text of one whose text can be set,
+        /// else its number. Nil when it can't be read.
         func heldValue() async -> String? {
-            if ATSPIRoles.checkable.contains(item.role) {
-                let words = try? await call(ATSPI.accessible, "GetState").first?.elements
-                return words.map { ATSPITree.checkedValue(ATSPIStates(words: $0.compactMap(\.int))) }
+            if ATSPIRoles.checkable.contains(item.role) { return await states().map { ATSPITree.checkedValue($0, role: item.role) } }
+            if item.interfaces.contains(Self.value), ATSPIRoles.numeric.contains(item.role) || !item.interfaces.contains(Self.editableText) {
+                guard let number = try? await property(Self.value, "CurrentValue").double else { return nil }
+                let isTyped = item.role == ATSPIRoles.spinButton && item.interfaces.contains(Self.text)
+                return ATSPITree.shownNumber(number, text: isTyped ? try? await call(Self.text, "GetText", [.int32(0), .int32(-1)]).first?.string : nil)
             }
-            if item.interfaces.contains(Self.editableText) {
-                guard item.interfaces.contains(Self.text) else { return nil }
-                return try? await call(Self.text, "GetText", [.int32(0), .int32(-1)]).first?.string
-            }
-            guard item.interfaces.contains(Self.value) else { return nil }
-            return (try? await property(Self.value, "CurrentValue").double).map(ATSPITree.decimal)
+            guard item.interfaces.contains(Self.editableText), item.interfaces.contains(Self.text) else { return nil }
+            return try? await call(Self.text, "GetText", [.int32(0), .int32(-1)]).first?.string
         }
 
-        /// Sets the element's value; one with a checked state is pressed when `before`, what it
-        /// holds, isn't what was asked.
-        func setValue(_ value: String, before: String?) async throws -> SentValue {
-            if ATSPIRoles.checkable.contains(item.role) {
-                let on = ["1", "on", "true", "yes", "checked"].contains(value.lowercased())
-                if (before == "1") != on { try await doAction("AXPress") }
-                return SentValue(asked: on ? "1" : "0")
-            }
+        /// Puts `number`, kept within the element's limits unless `anyway`, in its value and returns
+        /// what it put.
+        func setNumber(_ number: Double, anyway: Bool = false) async throws -> Double {
+            let sent = anyway ? number : try await clamped(number)
+            try await setProperty(Self.value, "CurrentValue", .double(sent))
+            return sent
+        }
+
+        /// Replaces the element's text, or the number of one that has only that.
+        func setText(_ value: String) async throws {
             if item.interfaces.contains(Self.editableText) {
                 let done = try await call(Self.editableText, "SetTextContents", [.string(value)]).first?.bool
                 guard done != false else { throw RPCError(code: RPCErrorCode.failed, message: "\(name) refused the text.") }
-                return SentValue(asked: value)
+            } else if item.interfaces.contains(Self.value) {
+                _ = try await setNumber(try ControlValue.number(value, for: name))
+            } else {
+                throw RPCError(code: RPCErrorCode.failed, message: "\(name)'s value can't be set; press it or type into it instead.")
             }
-            if item.interfaces.contains(Self.value) {
-                guard let number = Self.number(value) else {
-                    throw RPCError(code: RPCErrorCode.invalidParams, message: "\(name) takes a number.")
-                }
-                let sent = try await clamped(number)
-                try await setProperty(Self.value, "CurrentValue", .double(sent))
-                return SentValue(asked: value, sent: sent == number ? nil : ATSPITree.decimal(sent))
-            }
-            throw RPCError(code: RPCErrorCode.failed, message: "\(name)'s value can't be set; press it or type into it instead.")
         }
 
         func step(by steps: Int) async throws -> String {
@@ -547,19 +625,16 @@ extension LinuxDesktop {
             return "\(steps > 0 ? "incremented" : "decremented") \(name) to \(shown)"
         }
 
-        /// The number `text` writes; nil for anything else, an infinite one or NaN.
-        static func number(_ text: String) -> Double? {
-            Double(text).flatMap { $0.isFinite ? $0 : nil }
-        }
-
         func clamped(_ number: Double) async throws -> Double {
             let low = try? await property(Self.value, "MinimumValue").double
             let high = try? await property(Self.value, "MaximumValue").double
             return Self.kept(number, from: low, to: high)
         }
 
-        /// `number` within the limits an element gives, leaving out a limit that is missing or NaN.
+        /// `number` within the limits an element gives, leaving out a limit that is missing or NaN,
+        /// and both when they are the same.
         static func kept(_ number: Double, from low: Double?, to high: Double?) -> Double {
+            if let low, low == high { return number }
             let raised = low.map { $0.isNaN ? number : max(number, $0) } ?? number
             return high.map { $0.isNaN ? raised : min(raised, $0) } ?? raised
         }

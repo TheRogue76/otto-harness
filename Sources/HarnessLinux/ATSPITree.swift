@@ -74,6 +74,13 @@ enum ATSPIRoles {
 
     /// The role of a password field.
     static let password: UInt32 = 40
+    /// The role of a tab.
+    static let tab: UInt32 = 37
+    /// The roles of a slider and a spin button.
+    static let numeric: Set<UInt32> = [51, spinButton]
+    static let spinButton: UInt32 = 52
+    /// The role of a pop-up button or combo box.
+    static let comboBox: UInt32 = 11
     /// Roles whose checked state is their value.
     static let checkable: Set<UInt32> = [7, 8, 44, 45, 62, 130, 37]
     /// Roles whose text is their value rather than their name.
@@ -82,19 +89,40 @@ enum ATSPIRoles {
     static let editable: Set<UInt32> = [61, 79, 40, 60, 76]
 
     /// An element's AT-SPI action names in the AX vocabulary, once each. GTK's action-group names,
-    /// like `win.close`, belong to the window or app rather than the element, so they're left out.
+    /// like `win.close`, belong to the window or app rather than the element, so they're left out,
+    /// and so are the ones browsers give elements that do nothing of their own.
     static func actions(_ names: [String]) -> [String] {
         var seen: Set<String> = []
-        return names.filter { !$0.isEmpty && !$0.contains(".") }.map(action).filter { seen.insert($0).inserted }
+        return names.filter { isNamed($0) && !$0.contains(".") && !idle.contains($0.lowercased()) }.map(action)
+            .filter { seen.insert($0).inserted }
+    }
+
+    /// Actions that only pass a click on or take the focus: Chrome's and Firefox's names for a click
+    /// on something that isn't a control, and Qt's for focusing.
+    static let idle: Set<String> = ["dodefault", "clickancestor", "click ancestor", "setfocus"]
+
+    /// Whether an action name in a `GetActions` reply says anything: Chrome leaves them all empty,
+    /// and Firefox gives the key bindings, `;;`, in their place.
+    static func isNamed(_ name: String) -> Bool {
+        name.contains { !$0.isWhitespace && $0 != ";" }
+    }
+
+    /// The position of the action that does `wanted`. For a press it is one that means a press, or
+    /// else the first that isn't known to do something else, as a click passed on to an ancestor is.
+    static func actionIndex(_ wanted: String, in names: [String]) -> Int? {
+        let own = names.indices.filter { isNamed(names[$0]) && !names[$0].contains(".") }
+        if let index = own.first(where: { action(names[$0]) == wanted }) { return index }
+        guard wanted == "AXPress" else { return nil }
+        return own.first { names[$0].lowercased() != "setfocus" && !["AXShowMenu", "AXIncrement", "AXDecrement"].contains(action(names[$0])) }
     }
 
     /// An AT-SPI action name in the AX vocabulary.
     static func action(_ name: String) -> String {
         switch name.lowercased() {
-        case "click", "press", "activate", "toggle", "jump", "switch", "open", "select": "AXPress"
-        case "showmenu", "show menu", "menu", "show context menu", "context menu": "AXShowMenu"
-        case "increment": "AXIncrement"
-        case "decrement": "AXDecrement"
+        case "click", "press", "activate", "toggle", "jump", "switch", "open", "close", "select", "check", "uncheck", "cycle": "AXPress"
+        case "showmenu", "show menu", "menu", "showcontextmenu", "show context menu", "context menu": "AXShowMenu"
+        case "increment", "increase": "AXIncrement"
+        case "decrement", "decrease": "AXDecrement"
         case "expand or contract", "expand", "collapse": "AXPress"
         default: name
         }
@@ -160,6 +188,9 @@ enum ATSPITree {
             if node.title == nil, labeledByText.contains(node.role) {
                 node.title = extras[item.path]?.label ?? text(below: node)
             }
+            if node.role == "AXPopUpButton", let chosen = chosenOption(below: item.path, byPath: byPath, children: children), chosen != node.title {
+                node.value = chosen
+            }
             return node
         }
         return byPath[start].flatMap(build)
@@ -181,6 +212,25 @@ enum ATSPITree {
     /// items do.
     static let labeledByText: Set<String> = ["AXMenuItem", "AXButton", "AXCheckBox", "AXRadioButton", "AXMenuButton", "AXRow"]
 
+    /// The name of the one item that is selected in the menu or list inside a pop-up button, as
+    /// browsers have a `<select>`'s while it is closed; nil when several say they are, as in Chrome
+    /// after a choice in another group of the options.
+    static func chosenOption(below path: String, byPath: [String: ATSPIItem], children: [String: [String]]) -> String? {
+        var selected: [String] = []
+        var queue = (children[path] ?? [])[...]
+        var looked = 0
+        while let path = queue.popFirst(), looked < 1000 {
+            looked += 1
+            guard let item = byPath[path] else { continue }
+            if OptionLists.optionRoles.contains(item.role) {
+                if item.states.contains(.selected) { selected.append(item.name) }
+            } else {
+                queue += children[path] ?? []
+            }
+        }
+        return selected.count == 1 && !selected[0].isEmpty ? selected[0] : nil
+    }
+
     /// The text of the static texts inside a node, in order, or nil when there's none.
     static func text(below node: RawNode) -> String? {
         var parts: [String] = []
@@ -198,15 +248,35 @@ enum ATSPITree {
         return paths.filter { byPath[$0].map { !$0.states.contains(.showing) } ?? false }.count
     }
 
-    /// The value of an element with a checked state: `1` when it's on, else `0`.
-    static func checkedValue(_ states: ATSPIStates) -> String {
-        states.contains(.checked) || states.contains(.pressed) ? "1" : "0"
+    /// The value of an element with a checked state: `1` when it's on, for a tab when it's the
+    /// selected one, `2` in the third state some have, else `0`.
+    static func checkedValue(_ states: ATSPIStates, role: UInt32 = 7) -> String {
+        if states.contains(.indeterminate) { return "2" }
+        if role == ATSPIRoles.tab, states.contains(.selected) { return "1" }
+        return states.contains(.checked) || states.contains(.pressed) ? "1" : "0"
+    }
+
+    /// The text of an element without the marks that stand for the elements inside it; nil when
+    /// nothing else is in it.
+    static func ownText(_ text: String) -> String? {
+        let own = text.replacingOccurrences(of: "\u{fffc}", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return own.isEmpty ? nil : own
+    }
+
+    /// The number an element holds, as its text writes it when that is a number: a web number field
+    /// may show `0.80`.
+    static func shownNumber(_ number: Double, text: String?) -> String {
+        guard let text = text?.trimmingCharacters(in: .whitespaces), ControlValue.shownNumber(text) != nil, !text.hasSuffix("%") else { return decimal(number) }
+        return text
     }
 
     /// A number as elements' values show it: a whole one that fits in 64 bits without a fraction,
-    /// any other, also an infinite one or NaN, as Swift writes it.
+    /// any other, also an infinite one or NaN, as Swift writes it, with no more digits than one of
+    /// single precision has: Chrome gives 0.8 as 0.800000011920929.
     static func decimal(_ number: Double) -> String {
-        Int64(exactly: number).map { String($0) } ?? String(number)
+        if let whole = Int64(exactly: number) { return String(whole) }
+        let single = Float(number)
+        return Double(single) == number ? String(single) : String(number)
     }
 
     /// The raw node for one element.
@@ -217,14 +287,16 @@ enum ATSPITree {
         let value: String?
         var title = name
         if ATSPIRoles.checkable.contains(item.role) {
-            value = checkedValue(item.states)
+            value = checkedValue(item.states, role: item.role)
         } else if ATSPIRoles.editable.contains(item.role), role != "AXStaticText" {
             value = subrole == "AXSecureTextField" ? nil : text
         } else if ATSPIRoles.textual.contains(item.role) {
             value = text ?? name
             title = nil
+        } else if item.role == ATSPIRoles.comboBox {
+            value = text.flatMap(ownText)
         } else if let number = extras.value {
-            value = decimal(number)
+            value = shownNumber(number, text: text)
         } else {
             value = nil
         }
@@ -250,17 +322,38 @@ enum ATSPITree {
         }
     }
 
+    /// An element's action names, asked for one at a time when the app lists them without names.
+    static func actionNames(of path: String, bus: String, on connection: DBusConnection) async -> [String] {
+        let listed = (try? await connection.call(bus, path, "org.a11y.atspi.Action", "GetActions", timeout: ATSPI.timeout))?.first?.elements ?? []
+        let names = listed.map { $0.fields?.first?.string ?? "" }
+        guard !names.isEmpty, !names.contains(where: ATSPIRoles.isNamed) else { return names }
+        return await withTaskGroup(of: (Int, String).self) { group in
+            for index in names.indices.prefix(20) {
+                group.addTask {
+                    let reply = try? await connection.call(
+                        bus, path, "org.a11y.atspi.Action", "GetName", [.int32(Int32(index))], timeout: ATSPI.timeout
+                    )
+                    return (index, reply?.first?.string ?? "")
+                }
+            }
+            var named = names
+            for await (index, name) in group { named[index] = name }
+            return named
+        }
+    }
+
     private static func extras(for item: ATSPIItem, bus: String, on connection: DBusConnection) async -> Extras {
         let path = item.path
         let timeout = ATSPI.timeout
         async let extents = item.interfaces.contains("org.a11y.atspi.Component")
             ? try? connection.call(bus, path, "org.a11y.atspi.Component", "GetExtents", [.uint32(1)], timeout: timeout) : nil
         async let actions = item.interfaces.contains("org.a11y.atspi.Action") && !ATSPIRoles.containers.contains(item.role)
-            ? try? connection.call(bus, path, "org.a11y.atspi.Action", "GetActions", timeout: timeout) : nil
+            ? await actionNames(of: path, bus: bus, on: connection) : nil
         async let value = item.interfaces.contains("org.a11y.atspi.Value")
             ? try? connection.property(bus, path, "org.a11y.atspi.Value", "CurrentValue", timeout: timeout) : nil
         async let text = item.interfaces.contains("org.a11y.atspi.Text")
-            && (ATSPIRoles.editable.contains(item.role) || (ATSPIRoles.textual.contains(item.role) && item.name.isEmpty))
+            && (ATSPIRoles.editable.contains(item.role) || [ATSPIRoles.comboBox, ATSPIRoles.spinButton].contains(item.role)
+                || (ATSPIRoles.textual.contains(item.role) && item.name.isEmpty))
             ? try? connection.call(bus, path, "org.a11y.atspi.Text", "GetText", [.int32(0), .int32(-1)], timeout: timeout) : nil
         async let identifier = try? connection.property(bus, path, ATSPI.accessible, "AccessibleId", timeout: timeout)
         async let relations = item.name.isEmpty && unnamedRoles.contains(item.role)
@@ -269,7 +362,7 @@ enum ATSPITree {
         if let box = await extents?.first?.fields?.compactMap(\.int), box.count == 4 {
             extras.frame = CGRect(x: box[0], y: box[1], width: box[2], height: box[3])
         }
-        extras.actions = ATSPIRoles.actions((await actions?.first?.elements ?? []).compactMap { $0.fields?.first?.string })
+        extras.actions = ATSPIRoles.actions(await actions ?? [])
         extras.value = await value?.double
         extras.text = await text?.first?.string
         extras.identifier = await identifier?.string

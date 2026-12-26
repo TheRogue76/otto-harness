@@ -54,8 +54,25 @@ public struct LinuxProcesses: ProcessIntrospection {
     }
 
     func arguments(of pid: pid_t) -> [String] {
-        guard let data = FileManager.default.contents(atPath: "\(procRoot)/\(pid)/cmdline") else { return [] }
-        return Self.arguments(fromCommandLine: data)
+        Self.arguments(fromCommandLine: Self.contents(of: "\(procRoot)/\(pid)/cmdline"))
+    }
+
+    /// The variables a process was started with.
+    func environment(of pid: pid_t) -> [String: String] {
+        let pairs = Self.arguments(fromCommandLine: Self.contents(of: "\(procRoot)/\(pid)/environ")).compactMap { entry -> (String, String)? in
+            entry.firstIndex(of: "=").map { (String(entry[..<$0]), String(entry[entry.index(after: $0)...])) }
+        }
+        return Dictionary(pairs, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// What a file in `/proc`, whose size says 0, holds, read a piece at a time; empty when it can't
+    /// be read.
+    static func contents(of path: String) -> Data {
+        guard let handle = FileHandle(forReadingAtPath: path) else { return Data() }
+        defer { try? handle.close() }
+        var bytes: [UInt8] = []
+        while bytes.count < 4 << 20, let piece = try? handle.read(upToCount: 4096), !piece.isEmpty { bytes += piece }
+        return Data(bytes)
     }
 
     /// The parent pid in a `/proc/<pid>/stat` line, whose second field (the command name, in
