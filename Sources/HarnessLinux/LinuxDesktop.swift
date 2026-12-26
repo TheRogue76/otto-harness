@@ -132,7 +132,7 @@ public enum LinuxDesktop {
             }
             start = if let ref = selector.ref { try path(for: ref, in: place) } else { try await found(selector, in: place) }
         } else if params.page == true {
-            guard let page = ATSPITree.select(place.items, from: start, limit: 8000).first(where: { ATSPIRoles.ax($0.role, states: $0.states)?.role == "AXWebArea" }) else {
+            guard let page = await page(from: start, in: place) else {
                 throw RPCError(code: RPCErrorCode.notFound, message: "\(place.ref.name)'s window \(place.info.id) “\(place.info.title)” has no web page to read; read the window instead.")
             }
             start = page.path
@@ -149,6 +149,16 @@ public enum LinuxDesktop {
             raw, node: shaper.makeNode(raw, visible: raw.frame), app: place.ref, window: place.info, ref: shaper.ref,
             notices: place.notices + place.positionNotices + lists.compactMap(\.self)
         )
+    }
+
+    /// The web page below the element at `start`, not one the browser draws itself, such as the address
+    /// bar's suggestions.
+    private static func page(from start: String, in place: Place) async -> ATSPIItem? {
+        for item in ATSPITree.select(place.items, from: start, limit: 8000) where ATSPIRoles.ax(item.role, states: item.states)?.role == "AXWebArea" {
+            let address = await address(ofPageAt: item.path, bus: place.app.bus, on: place.connection)
+            if !ElementSearch.isBrowsersOwn(address: address) { return item }
+        }
+        return nil
     }
 
     /// The path of the one element in view that `selector`, which isn't a ref, names for reading.
