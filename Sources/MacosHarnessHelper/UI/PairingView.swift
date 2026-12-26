@@ -3,8 +3,7 @@ import HarnessHelperCore
 import HarnessMac
 import SwiftUI
 
-/// "New agent wants access": who it is, who signed it, what it can do, where it came from. For a
-/// paired agent asking for live mode: who it is, what live mode changes and what it doesn't.
+/// "New agent wants access": who it is, who signed it, what it can do, where it came from.
 struct PairingView: View {
     var request: PairingCoordinator.Request
     var othersWaiting: Int
@@ -12,14 +11,7 @@ struct PairingView: View {
 
     private var caller: CallerIdentity { request.caller }
 
-    @ViewBuilder var body: some View {
-        switch request.kind {
-        case .pairing: pairingCard
-        case .live: liveCard
-        }
-    }
-
-    private var pairingCard: some View {
+    var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             heading("NEW AGENT WANTS ACCESS")
 
@@ -49,42 +41,6 @@ struct PairingView: View {
             buttons
 
             footer("Revoke any time from the gear menu. Pairing is a consent step; macOS permissions are the real lock.")
-        }
-    }
-
-    private var liveCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            heading("AGENT WANTS LIVE MODE")
-
-            HStack(spacing: 12) {
-                Monogram(name: caller.displayName)
-                nameLine
-            }
-
-            VStack(alignment: .leading, spacing: 8) {
-                Text("In live mode it").font(.system(size: 12)).foregroundStyle(Theme.textMuted)
-                liveChange("paperplane", "Sends one short command at a time")
-                liveChange("clock", "Gets each answer before the app has finished changing")
-                liveChange("bolt", "Acts sooner and more often than through the usual tools")
-            }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.card))
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Nothing extra is refused in live mode: it can still send any key and choose any menu item a paired agent may, including ones that delete.")
-                    .font(.system(size: 13))
-                    .foregroundStyle(Theme.textPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text("Pairing, your policy file, Stop and the journal apply as before.")
-                    .font(.system(size: 11))
-                    .foregroundStyle(Theme.textMuted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            buttons
-
-            footer("Allow asks once for this agent; revoking its pairing takes it back.")
         }
     }
 
@@ -153,15 +109,6 @@ struct PairingView: View {
         HStack(spacing: 10) {
             Image(systemName: symbol).frame(width: 18).foregroundStyle(Theme.textSecondary)
             Text(text).foregroundStyle(Theme.textPrimary)
-        }
-        .font(.system(size: 13))
-    }
-
-    /// A row like a capability's, whose text wraps onto more lines with the symbol by its first.
-    private func liveChange(_ symbol: String, _ text: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Image(systemName: symbol).frame(width: 18).foregroundStyle(Theme.textSecondary)
-            Text(text).foregroundStyle(Theme.textPrimary).fixedSize(horizontal: false, vertical: true)
         }
         .font(.system(size: 13))
     }

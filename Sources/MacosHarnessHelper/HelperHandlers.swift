@@ -33,8 +33,7 @@ enum HelperHandlers {
             let paired = await pairing.isApproved(context.caller)
             let stopped = await activity.isStopped(context.caller)
             let instance = await activity.instanceName(for: context.caller)
-            let liveAllowed = await pairing.isLiveAllowed(context.caller)
-            return CallerInfo(context.caller, paired: paired, stopped: stopped, instance: instance, liveAllowed: paired && liveAllowed)
+            return CallerInfo(context.caller, paired: paired, stopped: stopped, instance: instance)
         }
 
         router.register(HelloMethod.self) { _, context in
@@ -45,8 +44,6 @@ enum HelperHandlers {
                 caller: await callerInfo(context)
             )
         }
-
-        router.register(LiveStartMethod.self) { _, context in LiveStartMethod.Result(asked: context.askedForLive) }
 
         router.register(DoctorMethod.self) { _, context in
             var report = DoctorMethod.Result(
@@ -203,15 +200,10 @@ enum HelperHandlers {
             case "turn-demo":
                 return SpikeMethod.Result(report: await RealInput.turnDemo())
             case "session-demo":
-                return SpikeMethod.Result(
-                    report: await sessionDemo(for: context.caller, live: params.arguments.first == "live", activity: activity)
-                )
+                return SpikeMethod.Result(report: await sessionDemo(for: context.caller, activity: activity))
             case "pairing-demo":
                 await pairingDemo(pairing: pairing)
                 return SpikeMethod.Result(report: "showing a pairing request from a made-up agent; nothing you choose is kept")
-            case "live-demo":
-                await liveDemo(pairing: pairing)
-                return SpikeMethod.Result(report: "showing a live mode request from a made-up agent; nothing you choose is kept")
             case "press-stop-hotkey":
                 RealInput.postCombo(keyCode: 47, flags: [.maskControl, .maskAlternate, .maskCommand], source: CGEventSource(stateID: .hidSystemState))
                 return SpikeMethod.Result(report: "posted ⌃⌥⌘.")
@@ -266,10 +258,9 @@ enum HelperHandlers {
     }
 
     /// Adds a made-up second session of the caller's agent to the panel, working in another
-    /// folder, so sessions told apart can be reviewed; it goes away when it goes quiet. With
-    /// `live`, the session is in live mode for two minutes, so its chip can be reviewed.
+    /// folder, so sessions told apart can be reviewed; it goes away when it goes quiet.
     @MainActor
-    private static func sessionDemo(for caller: CallerIdentity, live: Bool, activity: ActivityCenter) -> String {
+    private static func sessionDemo(for caller: CallerIdentity, activity: ActivityCenter) -> String {
         let demo = CallerIdentity(
             displayName: caller.displayName, key: caller.key, chain: [], agentPID: 1, workingDirectory: "/tmp/demo-project"
         )
@@ -280,16 +271,7 @@ enum HelperHandlers {
                 summary: summary, kind: "AX", app: "TextEdit", instance: instance
             ))
         }
-        if live {
-            let key = demo.instanceKey
-            activity.liveSessionStarted(key)
-            Task { @MainActor in
-                try? await Task.sleep(for: .seconds(120))
-                activity.liveSessionEnded(key)
-            }
-        }
-        let mode = live ? " in live mode" : ""
-        return "added a made-up \(caller.displayName) session\(mode) in “\(instance)” to the panel; it goes away after two quiet minutes"
+        return "added a made-up \(caller.displayName) session in “\(instance)” to the panel; it goes away after two quiet minutes"
     }
 
     /// Queues a pairing request from a fictional agent so the card can be reviewed.
@@ -312,26 +294,6 @@ enum HelperHandlers {
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(15))
             if let request = pairing.pending.first(where: { $0.caller.instanceKey == caller.instanceKey }) {
-                pairing.resolve(request.id, .deny)
-            }
-        }
-    }
-
-    /// Queues a live mode request from a fictional agent so the card can be reviewed.
-    /// Whatever the user picks is forgotten right away.
-    @MainActor
-    private static func liveDemo(pairing: PairingCoordinator) {
-        let chain = [
-            ProcessSnapshot(pid: 1, parentPID: 3, path: "/usr/local/bin/\(HarnessProduct.commandName)", arguments: [HarnessProduct.commandName, "live"]),
-            ProcessSnapshot(pid: 3, parentPID: 4, path: "/opt/demo/bin/demo-agent", arguments: ["demo-agent"],
-                            signingIdentifier: "com.example.demo-agent", teamIdentifier: "DEMO123456", signer: "Example Agents Inc."),
-        ]
-        Task { @MainActor in
-            await pairing.showDemoLiveRequest(chain: chain, agentPID: 3)
-        }
-        Task { @MainActor in
-            try? await Task.sleep(for: .seconds(15))
-            if let request = pairing.pending.first(where: { $0.caller.key == PairingCoordinator.demoLiveKey && $0.kind == .live }) {
                 pairing.resolve(request.id, .deny)
             }
         }

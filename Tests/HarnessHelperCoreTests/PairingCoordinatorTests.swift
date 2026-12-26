@@ -65,112 +65,16 @@ struct PairingCoordinatorTests {
         #expect(pairing.isApproved(agent) == false)
     }
 
-    @Test func liveModeAsksOnceAndRemembers() async {
-        let pairing = PairingCoordinator(store: PairingStore(defaults: defaults()))
-        var asked: [PairingCoordinator.Kind] = []
-        pairing.onNewRequest = { request in
-            asked.append(request.kind)
-            pairing.resolve(request.id, .allow)
-        }
-        let agent = caller("agent")
-        #expect(await pairing.requestApproval(for: agent))
-        #expect(await pairing.isLiveApproved(agent) == false)
-        #expect(await pairing.requestLiveApproval(for: agent))
-        #expect(await pairing.isLiveApproved(agent))
-        #expect(await pairing.requestLiveApproval(for: agent))
-        #expect(asked == [.pairing, .live])
-        #expect(pairing.paired.first?.liveApprovedAt != nil)
-    }
-
-    @Test func deniedLiveModeStaysUnapproved() async {
-        let pairing = PairingCoordinator(store: PairingStore(defaults: defaults()))
-        pairing.onNewRequest = { pairing.resolve($0.id, $0.kind == .pairing ? .allow : .deny) }
-        let agent = caller("agent")
-        #expect(await pairing.requestApproval(for: agent))
-        #expect(await pairing.requestLiveApproval(for: agent) == false)
-        #expect(pairing.isLiveAllowed(agent) == false)
-        #expect(pairing.isApproved(agent))
-        #expect(pairing.pending.isEmpty)
-        #expect(pairing.paired.first?.liveApprovedAt == nil)
-    }
-
-    @Test func aLiveSessionApprovalLastsWhileItsProcessRuns() async {
-        let pairing = PairingCoordinator(store: PairingStore(defaults: defaults()))
-        pairing.onNewRequest = { pairing.resolve($0.id, $0.kind == .pairing ? .allow : .session) }
-        let agent = caller("agent")
-        _ = await pairing.requestApproval(for: agent)
-        #expect(await pairing.requestLiveApproval(for: agent))
-        #expect(pairing.isLiveAllowed(agent))
-        #expect(pairing.paired.first?.liveApprovedAt == nil)
-        let gone = caller("agent", pid: 999_999)
-        #expect(pairing.isLiveAllowed(gone) == false)
-    }
-
-    @Test func unattendedHelpersAllowLiveModeWithoutAsking() async {
-        let pairing = PairingCoordinator(store: PairingStore(defaults: defaults()), approvesEveryone: true)
-        pairing.onNewRequest = { _ in Issue.record("nobody should be asked") }
-        #expect(await pairing.isLiveApproved(caller("anyone")))
-        #expect(await pairing.requestLiveApproval(for: caller("anyone")))
-    }
-
-    @Test func revokingForgetsLiveMode() async {
-        let pairing = PairingCoordinator(store: PairingStore(defaults: defaults()))
-        pairing.onNewRequest = { pairing.resolve($0.id, .allow) }
-        let agent = caller("agent")
-        _ = await pairing.requestApproval(for: agent)
-        _ = await pairing.requestLiveApproval(for: agent)
-        pairing.revoke(key: agent.key)
-        #expect(pairing.isLiveAllowed(agent) == false)
-        pairing.onNewRequest = { pairing.resolve($0.id, $0.kind == .pairing ? .allow : .deny) }
-        _ = await pairing.requestApproval(for: agent)
-        #expect(pairing.isLiveAllowed(agent) == false)
-    }
-
-    @Test func revokingForgetsALiveSessionApproval() async {
-        let pairing = PairingCoordinator(store: PairingStore(defaults: defaults()))
-        pairing.onNewRequest = { pairing.resolve($0.id, .session) }
-        let agent = caller("agent")
-        _ = await pairing.requestApproval(for: agent)
-        _ = await pairing.requestLiveApproval(for: agent)
-        #expect(pairing.isLiveAllowed(agent))
-        pairing.revoke(key: agent.key)
-        #expect(pairing.isLiveAllowed(agent) == false)
-    }
-
-    @Test func aStoredPairingWithoutLiveModeStillLoads() throws {
+    @Test func aStoredPairingWithALiveApprovalStillLoads() async throws {
         let defaults = defaults()
-        let stored = #"[{"key":"agent|TEAM|id","displayName":"agent","approvedAt":700000000}]"#
+        let stored = #"[{"key":"agent|TEAM|id","displayName":"agent","approvedAt":700000000,"liveApprovedAt":700000100},{"key":"other|TEAM|id","displayName":"other","approvedAt":700000200}]"#
         defaults.set(Data(stored.utf8), forKey: "pairedAgents")
-        let store = PairingStore(defaults: defaults)
-        #expect(store.isPaired("agent|TEAM|id"))
-        #expect(store.isLiveApproved("agent|TEAM|id") == false)
-        #expect(store.all.first?.liveApprovedAt == nil)
-        #expect(store.approveLive(key: "agent|TEAM|id"))
-        #expect(store.isLiveApproved("agent|TEAM|id"))
-    }
-
-    @Test func theDemoLiveRequestKeepsNoAnswer() async {
-        let pairing = PairingCoordinator(store: PairingStore(defaults: defaults()))
-        var shown: [CallerIdentity] = []
-        pairing.onNewRequest = { request in
-            #expect(request.kind == .live)
-            shown.append(request.caller)
-            pairing.resolve(request.id, .allow)
-        }
-        let pid = getpid()
-        await pairing.showDemoLiveRequest(chain: caller("demo-agent", pid: pid).chain, agentPID: pid)
-        #expect(shown.map(\.displayName) == ["Demo Agent"])
-        #expect(shown.first?.folder == "demo-project")
-        #expect(shown.allSatisfy { pairing.isLiveAllowed($0) == false })
-        #expect(pairing.paired.isEmpty)
-        #expect(pairing.pending.isEmpty)
-    }
-
-    @Test func liveModeIsOnlyApprovedForAPairedKey() {
-        let store = PairingStore(defaults: defaults())
-        #expect(store.approveLive(key: "stranger|TEAM|id") == false)
-        #expect(store.isLiveApproved("stranger|TEAM|id") == false)
-        #expect(store.all.isEmpty)
+        let pairing = PairingCoordinator(store: PairingStore(defaults: defaults))
+        pairing.onNewRequest = { pairing.resolve($0.id, .allow) }
+        #expect(pairing.paired.map(\.displayName) == ["agent", "other"])
+        #expect(pairing.isApproved(caller("agent")))
+        _ = await pairing.requestApproval(for: caller("third"))
+        #expect(PairingStore(defaults: defaults).all.map(\.displayName) == ["agent", "other", "third"])
     }
 }
 
@@ -187,30 +91,5 @@ struct ActivityCenterTests {
         #expect(ActivityCenter(defaults: defaults).allStopped)
         restarted.resumeAll()
         #expect(ActivityCenter(defaults: defaults).isStopped("agent|TEAM|id") == false)
-    }
-
-    @Test func countsLiveSessionsForEachProcess() {
-        let activity = ActivityCenter(defaults: UserDefaults(suiteName: "activity-test-\(UUID())")!)
-        let key = "agent|TEAM|id#\(getpid())"
-        #expect(activity.isLive(key) == false)
-        activity.liveSessionStarted(key)
-        activity.liveSessionStarted(key)
-        activity.liveSessionEnded(key)
-        #expect(activity.isLive(key))
-        activity.liveSessionEnded(key)
-        #expect(activity.isLive(key) == false)
-        activity.liveSessionEnded(key)
-        #expect(activity.liveSessions.isEmpty)
-    }
-
-    @Test func forgetsTheLiveSessionsOfAProcessThatIsGone() {
-        let activity = ActivityCenter(defaults: UserDefaults(suiteName: "activity-test-\(UUID())")!)
-        let running = "agent|TEAM|id#\(getpid())"
-        let gone = "agent|TEAM|id#999999"
-        activity.liveSessionStarted(running)
-        activity.liveSessionStarted(gone)
-        activity.refresh()
-        #expect(activity.isLive(running))
-        #expect(activity.isLive(gone) == false)
     }
 }

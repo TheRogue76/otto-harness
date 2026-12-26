@@ -610,7 +610,7 @@ extension Render {
             lines.append("✗ Pairing can't ask: no notification server, so unpaired agents are refused")
         }
         if report.caller.paired {
-            lines.append("✓ Caller: \(report.caller.label) (\(report.caller.liveAllowed == true ? "paired, live mode allowed" : "paired"))")
+            lines.append("✓ Caller: \(report.caller.label) (paired)")
         } else {
             lines.append("- Caller: \(report.caller.label) (not paired yet; you'll be asked on first use)")
         }
@@ -679,7 +679,7 @@ extension Render {
             lines.append("✓ Secure Input off")
         }
         if report.caller.paired {
-            lines.append("✓ Caller: \(report.caller.label) (\(report.caller.liveAllowed == true ? "paired, live mode allowed" : "paired"))")
+            lines.append("✓ Caller: \(report.caller.label) (paired)")
         } else {
             lines.append("- Caller: \(report.caller.label) (not paired yet; you'll be asked on first use)")
         }

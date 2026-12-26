@@ -55,19 +55,9 @@ struct LinuxDoctorRenderTests {
         #expect(Render.isHealthy(report(prompt: "desktop notifications")))
     }
 
-    @Test func saysWhetherTheCallerMayUseLiveMode() {
-        var report = report(prompt: "desktop notifications")
-        #expect(Render.doctor(report, socketPath: "/tmp/x.sock").contains("✓ Caller: Claude Code (paired)\n"))
-        report.caller.liveAllowed = false
-        #expect(Render.doctor(report, socketPath: "/tmp/x.sock").contains("✓ Caller: Claude Code (paired)\n"))
-        report.caller.liveAllowed = true
-        #expect(Render.doctor(report, socketPath: "/tmp/x.sock").contains("✓ Caller: Claude Code (paired, live mode allowed)\n"))
-    }
-
-    @Test func aCallerFromAnOlderHelperDecodesWithoutLiveMode() throws {
-        let json = #"{"displayName":"Claude Code","identityKey":"k","paired":true,"chain":[]}"#
-        let caller = try JSONDecoder().decode(CallerInfo.self, from: Data(json.utf8))
-        #expect(caller.liveAllowed == nil)
+    @Test func aCallerFromAHelperWithLiveModeStillDecodes() throws {
+        let json = #"{"displayName":"Claude Code","identityKey":"k","paired":true,"chain":[],"liveAllowed":true}"#
+        #expect(try JSONDecoder().decode(CallerInfo.self, from: Data(json.utf8)).paired)
     }
 
     @Test func listsPermissionsAndIsUnhealthyOnlyWhenOneIsMissing() {

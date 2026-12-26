@@ -135,7 +135,6 @@ extension Lines {
         (" with `pointer`", ""),
         (#"(`[^`]*` on Linux desktop apps isn't supported yet);[^.]*\."#, "$1."),
         ("run `windows [^`]*` to list them", "windows lists them"),
-        ("Starting a live session again asks again", "Calling again asks again"),
 
         ("`screenshot`", "see"),
         ("`snapshot`", "look"),
@@ -171,7 +170,7 @@ extension Lines {
     /// command line it was written for. What it quotes, such as a window's title, stays as it is.
     static func worded(_ message: String) -> String {
         guard message.contains(where: { $0 == "`" || $0 == "-" || $0 == "=" })
-            || ["snapshot", "creenshot", "collect", "live session", "(act)", "real mouse"].contains(where: message.contains) else { return message }
+            || ["snapshot", "creenshot", "collect", "(act)", "real mouse"].contains(where: message.contains) else { return message }
         var (text, quotes) = lifted(message)
         for (pattern, words) in (offersPictures ? [] : wordingWithoutPictures) + wording { text = text.replacingOccurrences(of: pattern, with: words, options: .regularExpression) }
         for (index, quote) in quotes.enumerated() { text = text.replacingOccurrences(of: mark(index), with: quote) }

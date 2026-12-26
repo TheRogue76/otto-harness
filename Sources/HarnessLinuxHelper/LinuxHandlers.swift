@@ -22,8 +22,7 @@ enum LinuxHandlers {
             let paired = await pairing.isApproved(context.caller)
             let stopped = await activity.isStopped(context.caller)
             let instance = await activity.instanceName(for: context.caller)
-            let liveAllowed = await pairing.isLiveAllowed(context.caller)
-            return CallerInfo(context.caller, paired: paired, stopped: stopped, instance: instance, liveAllowed: paired && liveAllowed)
+            return CallerInfo(context.caller, paired: paired, stopped: stopped, instance: instance)
         }
 
         @Sendable func actionContext(_ request: RequestContext) -> ActionContext {
@@ -39,8 +38,6 @@ enum LinuxHandlers {
                 bundleIdentifier: bundleIdentifier, caller: await callerInfo(context)
             )
         }
-
-        router.register(LiveStartMethod.self) { _, context in LiveStartMethod.Result(asked: context.askedForLive) }
 
         router.register(DoctorMethod.self) { _, context in
             var report = DoctorMethod.Result(

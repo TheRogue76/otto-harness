@@ -38,12 +38,7 @@ final class LinuxHelper {
         pairing = PairingCoordinator(store: PairingStore(defaults: defaults), approvesEveryone: unattended)
         journal = Journal(directory: HarnessPaths.journalDirectory(for: variant))
         prompt = NotificationPrompt(appName: variant.appName)
-        let prompt = prompt
-        let command = variant.commandName
-        let observer = HelperObserver(activity: activity, policy: policy, journal: journal, whereStopped: "") { caller in
-            let notice = prompt.liveStarted(by: caller, command: command)
-            await prompt.tell(notice.title, notice.body)
-        }
+        let observer = HelperObserver(activity: activity, policy: policy, journal: journal, whereStopped: "")
         let router = Router(gate: pairing, observer: observer)
         let processes = LinuxProcesses()
         server = SocketServer(path: HarnessPaths.socketPath(for: variant), router: router) { processes.identifyPeer($0) }
@@ -51,7 +46,7 @@ final class LinuxHelper {
         let pairing = pairing
         pairing.onNewRequest = { [prompt] request in
             Task { @MainActor in
-                let decision = await prompt.ask(request.caller, kind: request.kind, timeout: PairingCoordinator.approvalTimeout)
+                let decision = await prompt.ask(request.caller, timeout: PairingCoordinator.approvalTimeout)
                 pairing.resolve(request.id, decision)
             }
         }

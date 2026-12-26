@@ -153,12 +153,9 @@ public struct TowerState: Codable, Sendable, Equatable {
         /// Seconds since it started.
         public var runningFor: Double
         public var stopped: Bool
-        /// Whether it has a live session open.
-        public var live: Bool?
 
         public init(
-            key: String, name: String, app: String?, steps: Int, lastStep: String, quietFor: Double, runningFor: Double, stopped: Bool,
-            live: Bool? = nil
+            key: String, name: String, app: String?, steps: Int, lastStep: String, quietFor: Double, runningFor: Double, stopped: Bool
         ) {
             self.key = key
             self.name = name
@@ -168,7 +165,6 @@ public struct TowerState: Codable, Sendable, Equatable {
             self.quietFor = quietFor
             self.runningFor = runningFor
             self.stopped = stopped
-            self.live = live
         }
     }
 
@@ -203,16 +199,13 @@ public struct TowerState: Codable, Sendable, Equatable {
         /// The processes it was started from, the agent's own first.
         public var chain: [String]
         public var command: String
-        /// What it asks to allow: "pairing", or "live" for live mode; nil from a helper that doesn't say.
-        public var kind: String?
 
-        public init(id: String, name: String, folder: String?, chain: [String], command: String, kind: String? = nil) {
+        public init(id: String, name: String, folder: String?, chain: [String], command: String) {
             self.id = id
             self.name = name
             self.folder = folder
             self.chain = chain
             self.command = command
-            self.kind = kind
         }
     }
 
@@ -220,14 +213,11 @@ public struct TowerState: Codable, Sendable, Equatable {
         public var key: String
         public var name: String
         public var allowedAt: Date
-        /// Whether the user has allowed it live mode.
-        public var live: Bool?
 
-        public init(key: String, name: String, allowedAt: Date, live: Bool? = nil) {
+        public init(key: String, name: String, allowedAt: Date) {
             self.key = key
             self.name = name
             self.allowedAt = allowedAt
-            self.live = live
         }
     }
 
@@ -270,10 +260,4 @@ public struct TowerState: Codable, Sendable, Equatable {
         self.permissions = permissions
         self.showSetup = showSetup
     }
-}
-
-/// What the user is told about live mode when asked to allow it.
-public enum LiveModeNotice {
-    /// The prompt's explanation of what live mode changes and what it doesn't.
-    public static let explanation = "It sends one short command at a time and gets each answer before the app has finished changing, so it acts sooner and more often. Nothing extra is refused in live mode: it can still send any key and choose any menu item a paired agent may, including ones that delete. Pairing, your policy and Stop apply as before."
 }

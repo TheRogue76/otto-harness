@@ -117,13 +117,8 @@ final class Panel {
     func pairingCard(_ request: TowerState.Request) -> Widget {
         let card = Gtk.box(vertical: true, spacing: 6, classes: ["card", "tower-card", "tower-pairing"])
         let place = request.folder.map { " · \($0)" } ?? ""
-        if request.kind == "live" {
-            Gtk.append(card, Gtk.label("Let \(request.name)\(place) use live mode?", classes: ["tower-title"], wrap: true))
-            Gtk.append(card, Gtk.label(LiveModeNotice.explanation, classes: ["tower-dim"], wrap: true))
-        } else {
-            Gtk.append(card, Gtk.label("Allow \(request.name)\(place)?", classes: ["tower-title"], wrap: true))
-            Gtk.append(card, Gtk.label("It wants to see and operate your apps and devices.", classes: ["tower-dim"], wrap: true))
-        }
+        Gtk.append(card, Gtk.label("Allow \(request.name)\(place)?", classes: ["tower-title"], wrap: true))
+        Gtk.append(card, Gtk.label("It wants to see and operate your apps and devices.", classes: ["tower-dim"], wrap: true))
         Gtk.append(card, Gtk.label("Started from \(request.chain.joined(separator: " ← "))", classes: ["tower-dim", "tower-mono"], wrap: true))
         let buttons = Gtk.box(vertical: false, spacing: 6)
         Gtk.append(buttons,
@@ -141,7 +136,6 @@ final class Panel {
         let top = Gtk.box(vertical: false, spacing: 8)
         let place = session.app.map { " in \($0)" } ?? ""
         Gtk.append(top, Gtk.label("\(session.name)\(place)", classes: ["tower-title"], ellipsize: true))
-        if session.live == true { Gtk.append(top, Gtk.label("live mode", classes: ["tower-badge"])) }
         Gtk.append(top, Gtk.spacer())
         Gtk.append(top, session.stopped
             ? Gtk.button("Resume", classes: ["tower-small"]) { [weak self] in self?.act(.resume, key: session.key) }
@@ -205,7 +199,7 @@ final class Panel {
             let formatter = DateFormatter()
             formatter.dateFormat = Calendar.current.isDate(agent.allowedAt, equalTo: Date(), toGranularity: .year) ? "d MMM" : "d MMM yyyy"
             let text = Gtk.box(vertical: true, spacing: 0)
-            Gtk.append(text, Gtk.label(agent.live == true ? "\(agent.name) · live mode" : agent.name, ellipsize: true), Gtk.label("Allowed \(formatter.string(from: agent.allowedAt))", classes: ["tower-dim"]))
+            Gtk.append(text, Gtk.label(agent.name, ellipsize: true), Gtk.label("Allowed \(formatter.string(from: agent.allowedAt))", classes: ["tower-dim"]))
             Gtk.append(row, text, Gtk.spacer(), Gtk.button("Revoke", classes: ["tower-small"]) { [weak self] in self?.act(.revoke, key: agent.key) })
             Gtk.append(paired, row)
         }
@@ -240,7 +234,6 @@ final class Panel {
         .tower-card.acting { box-shadow: inset 0 0 0 2px #FF450F; }
         .tower-row { padding: 8px 12px; border-radius: 12px; }
         .tower-dim { opacity: 0.65; font-size: 0.9em; }
-        .tower-badge { border-radius: 999px; padding: 0 8px; font-size: 0.8em; font-weight: 600; background: alpha(#FF450F, 0.18); color: #D93100; }
         .tower-mono { font-family: monospace; font-size: 0.8em; }
         .tower-warning { color: #D93100; font-weight: 600; }
         .tower-section { font-size: 0.8em; font-weight: 700; opacity: 0.55; margin-top: 4px; }

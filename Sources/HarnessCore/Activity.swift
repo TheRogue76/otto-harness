@@ -176,9 +176,6 @@ public enum ActivityDescriber {
             summary = result?["performed"]?.stringValue ?? "android \(action)"
             kind = "android"
             isAction = action != AndroidAction.list.rawValue
-        case LiveStartMethod.name:
-            summary = "started a live session"
-            kind = "live"
         case SpikeMethod.name:
             summary = "ran spike \(params?["name"]?.stringValue ?? "?")"
             kind = "spike"

@@ -4,8 +4,8 @@ import HarnessHelperCore
 import HarnessLinux
 import HarnessProtocol
 
-/// Asks the user to pair an agent, or allow it live mode, through a desktop notification with
-/// Allow, This session and Deny buttons.
+/// Asks the user to pair an agent through a desktop notification with Allow, This session and
+/// Deny buttons.
 struct NotificationPrompt: Sendable {
     let appName: String
 
@@ -17,8 +17,8 @@ struct NotificationPrompt: Sendable {
     }
 
     /// The user's answer, or deny when the notification is dismissed or times out.
-    func ask(_ caller: CallerIdentity, kind: PairingCoordinator.Kind = .pairing, timeout: Double) async -> PairingCoordinator.Decision {
-        let content = kind == .live ? live(for: caller) : pairing(for: caller)
+    func ask(_ caller: CallerIdentity, timeout: Double) async -> PairingCoordinator.Decision {
+        let content = pairing(for: caller)
         let choice = await DesktopNotifications.ask(
             appName: appName, title: content.title, body: content.body, actions: content.actions, critical: true, timeout: .seconds(timeout)
         )
@@ -35,22 +35,8 @@ struct NotificationPrompt: Sendable {
         )
     }
 
-    /// The prompt asking to allow live mode for an agent already paired.
-    func live(for caller: CallerIdentity) -> Content {
-        Content(title: "Let \(caller.displayName) use live mode?", body: LiveModeNotice.explanation, actions: Self.answers)
-    }
-
-    /// What a pairing or live mode prompt offers.
+    /// What a pairing prompt offers.
     static let answers: [DesktopNotifications.Action] = [.init("allow", "Allow"), .init("session", "This session"), .init("deny", "Deny")]
-
-    /// The notice that an agent already allowed live mode started a live session; `command` is the CLI's name.
-    func liveStarted(by caller: CallerIdentity, command: String) -> Content {
-        Content(
-            title: "\(caller.displayName) started a live session",
-            body: "It works in short commands, one at a time. Stop it from the \(appName) icon, or with `\(command) stop`.",
-            actions: []
-        )
-    }
 
     /// Offers to set up a permission an agent needed; true when the user chose Set up.
     func offerSetup(_ item: PermissionsMethod.Item) async -> Bool {
