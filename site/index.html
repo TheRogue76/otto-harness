@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Otto: eyes and hands for your coding agent</title>
+  <meta name="description" content="Otto lets Claude Code, Codex and others see and use your apps, on Mac, Linux and phones. Free and open source.">
+  <meta name="theme-color" content="#ff450f">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Otto: eyes and hands for your coding agent">
+  <meta property="og:description" content="Let coding agents see and use your apps, on Mac, Linux and phones. Free and open source.">
+  <meta property="og:url" content="https://therogue76.github.io/otto-harness/">
+  <meta property="og:image" content="https://therogue76.github.io/otto-harness/media/share.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://therogue76.github.io/otto-harness/">
+  <link rel="icon" type="image/svg+xml" href="media/icon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&amp;family=Outfit:wght@400;500;600;700&amp;display=swap">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="wrap bar">
+  <a class="name" href="./"><img src="media/icon.svg" alt="" width="44" height="44">Otto</a>
+  <nav aria-label="Main">
+    <a href="#what">What it does</a>
+    <a href="#control">Control</a>
+    <a href="#install">Install</a>
+    <a href="https://github.com/TheRogue76/otto-harness">GitHub</a>
+  </nav>
+</div></header>
+
+<main>
+<section class="top">
+  <div class="wrap promise">
+    <h1>Eyes and hands for your coding agent</h1>
+    <div>
+      <p>Otto lets Claude Code, Codex and others see and use your apps, on Mac, Linux and phones.</p>
+      <p class="act"><a class="button" href="#install">Install Otto</a> <span>Free and open source</span></p>
+    </div>
+  </div>
+  <div class="stage-clip"><div class="stage">
+    <video id="mac" class="mac" src="media/mac.mp4" poster="media/mac-first.webp" width="1200" height="896" muted loop playsinline preload="auto" aria-label="Otto opens a trail and starts a hike in a Mac app"></video>
+    <img class="linux" src="media/linux.webp" width="1200" height="853" alt="The same trail app in a Linux window">
+    <video id="phone" class="iphone" src="media/ios.mp4" poster="media/ios-first.webp" width="420" height="874" muted loop playsinline preload="auto" aria-label="Otto does the same in an iPhone app"></video>
+    <img class="android" src="media/android.webp" width="596" height="1280" alt="The trail app on an Android phone">
+    <svg viewBox="0 0 1280 610" role="img" aria-label="Otto, a robot with a terminal for a face, holding all four in its arms">
+      <path class="arm" d="M462 104 C400 214 330 66 262 92 C222 110 238 158 238 196"/><path class="joints" d="M462 104 C400 214 330 66 262 92 C222 110 238 158 238 196"/>
+      <path class="arm" d="M818 104 C880 214 950 66 1018 92 C1058 110 1042 158 1042 196"/><path class="joints" d="M818 104 C880 214 950 66 1018 92 C1058 110 1042 158 1042 196"/>
+      <path class="arm" d="M584 118 C586 164 556 172 555 222"/><path class="joints" d="M584 118 C586 164 556 172 555 222"/>
+      <path class="arm" d="M696 118 C694 164 722 172 723 222"/><path class="joints" d="M696 118 C694 164 722 172 723 222"/>
+      <g transform="translate(238 206)"><path class="claw" d="M-10 4 Q-38 14 -24 46"/><path class="claw" d="M10 4 Q38 14 24 46"/><circle r="18"/><circle class="eye" r="7"/></g>
+      <g transform="translate(1042 206)"><path class="claw" d="M-10 4 Q-38 14 -24 46"/><path class="claw" d="M10 4 Q38 14 24 46"/><circle r="18"/><circle class="eye" r="7"/></g>
+      <g transform="translate(555 232)"><path class="claw" d="M-10 4 Q-38 14 -24 46"/><path class="claw" d="M10 4 Q38 14 24 46"/><circle r="18"/><circle class="eye" r="7"/></g>
+      <g transform="translate(723 232)"><path class="claw" d="M-10 4 Q-38 14 -24 46"/><path class="claw" d="M10 4 Q38 14 24 46"/><circle r="18"/><circle class="eye" r="7"/></g>
+      <rect x="410" y="12" width="460" height="116" rx="42"/><path class="prompt" d="M450 48 L472 70 L450 92"/>
+      <text x="496" y="79"><tspan id="line">press "Start hike"</tspan><tspan class="cursor">_</tspan></text>
+    </svg>
+  </div></div>
+</section>
+
+<section id="what" class="wrap room">
+  <h2>Three verbs. That’s the whole tool.</h2>
+  <div class="verbs">
+    <article class="look">
+      <div><h3>look</h3><p>Reads what’s in the window.</p>
+<pre>text "Lantern Ridge"
+text "12.4 km, Distance"
+button "Start hike"</pre></div>
+      <figure><img src="media/mac.webp" width="1200" height="896" loading="lazy" alt="A trail app on the Mac"></figure>
+    </article>
+    <article class="do">
+      <div><h3>do</h3><p>Presses, types and clicks.</p>
+<pre>press "Heron Pass"
+press "Start hike"
+wait "On the trail"</pre></div>
+      <figure><img src="media/driving.webp" width="1500" height="931" loading="lazy" alt="Otto at work in a trail app on Linux: an orange outline marks the window, and a small panel says who is driving"></figure>
+    </article>
+    <article class="see">
+      <div><h3>see</h3><p>Takes a picture of it.</p>
+<pre>see
+see button "Start hike"</pre></div>
+      <figure><img src="media/ios.webp" width="420" height="874" loading="lazy" alt="A trail at night on an iPhone"></figure>
+    </article>
+  </div>
+</section>
+
+<section id="control" class="dark">
+  <div class="wrap room pair">
+    <div>
+      <h2>Always in sight. One shortcut stops it.</h2>
+      <div class="keys" role="img" aria-label="Control, Option, Command and period">
+        <span><b>⌃</b>control</span><span><b>⌥</b>option</span><span><b>⌘</b>command</span><span><b>.</b>period</span>
+      </div>
+      <ul>
+        <li>Every agent asks you first.</li>
+        <li>Your cursor stays yours.</li>
+        <li>Otto itself never goes online.</li>
+      </ul>
+    </div>
+    <img src="media/panel.webp" width="800" height="740" loading="lazy" alt="Otto’s menu bar panel: Claude Code is working in a trail app, with its last five presses and a button that stops all agents">
+  </div>
+</section>
+
+<section class="wrap room works">
+  <h2>Works with</h2>
+  <p class="agents">Claude Code, Codex, Cursor, Gemini CLI, opencode and pi.</p>
+  <p>On macOS 15 or later, and on Linux with GNOME, KDE Plasma or Sway. Plus iOS Simulators on a Mac, and Android on both.</p>
+</section>
+
+<section id="install" class="top">
+  <div class="wrap room">
+    <h2>Install Otto</h2>
+    <div class="ways">
+      <article><h3>Mac</h3>
+<pre tabindex="0">brew trust therogue76/tap
+brew install --cask therogue76/tap/otto-harness
+otto setup claude</pre></article>
+      <article><h3>Linux</h3>
+<pre tabindex="0">brew trust therogue76/tap
+brew install therogue76/tap/otto-harness
+otto permissions grant
+otto setup claude</pre></article>
+    </div>
+    <p class="links"><a href="https://github.com/TheRogue76/otto-harness/blob/main/docs/getting-started.md">Getting started</a> <a href="https://github.com/TheRogue76/otto-harness/releases/latest">Packages for Ubuntu, Debian and Fedora</a></p>
+  </div>
+</section>
+</main>
+
+<footer class="top">
+  <div class="wrap"><div class="foot">
+    <span>Otto 3.0, MIT license</span>
+    <nav aria-label="More">
+      <a href="https://github.com/TheRogue76/otto-harness">GitHub</a>
+      <a href="https://github.com/TheRogue76/otto-harness/blob/main/docs/moving-to-3.md">Moving from 2.x</a>
+      <a href="https://github.com/TheRogue76/otto-harness/blob/main/docs/reference/api.md">Reference</a>
+      <a href="https://github.com/TheRogue76/otto-harness/blob/main/docs/security-model.md">Security</a>
+    </nav>
+  </div></div>
+</footer>
+<script src="clip.js"></script>
+</body>
+</html>

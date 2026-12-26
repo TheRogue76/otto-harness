@@ -1,0 +1,94 @@
+/** The look of Otto's home page. */
+:root { --ink: #1a1a1a; --orange: #ff450f; --paper: #f4f4f4; --mono: "JetBrains Mono", ui-monospace, Menlo, monospace; color-scheme: light; }
+* { box-sizing: border-box; min-width: 0; }
+html { scroll-behavior: smooth; background: var(--orange); }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 18px/1.5 Outfit, system-ui, sans-serif; overflow-x: clip; }
+img, video { display: block; height: auto; }
+h1, h2, h3, p, ul, pre, figure { margin: 0; }
+a { color: inherit; font-weight: 600; text-underline-offset: 4px; }
+a:hover { text-decoration-thickness: 3px; }
+:focus-visible { outline: 3px solid currentColor; outline-offset: 4px; border-radius: 4px; }
+pre { font: 400 15px/1.75 var(--mono); overflow-x: auto; }
+h2 { font-size: clamp(34px, 4.2vw, 52px); line-height: 1.06; letter-spacing: -0.02em; font-weight: 700; text-wrap: balance; }
+.wrap { max-width: 1200px; margin-inline: auto; padding-inline: clamp(20px, 4vw, 40px); }
+.room { padding-block: clamp(64px, 8vw, 112px); }
+.top { background: var(--orange); }
+.dark { background: var(--ink); color: var(--paper); }
+
+.bar { min-height: 84px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 24px; }
+.name { display: flex; align-items: center; gap: 12px; font-size: 26px; font-weight: 700; letter-spacing: -0.02em; text-decoration: none; }
+nav { display: flex; flex-wrap: wrap; gap: 0 28px; font-size: 17px; }
+nav a, .links a { display: inline-flex; align-items: center; min-height: 44px; }
+
+.promise { padding-block: clamp(28px, 3.5vw, 48px) clamp(28px, 3vw, 40px); display: flex; flex-wrap: wrap; align-items: flex-end; gap: 28px 64px; }
+h1 { flex: 1 1 min(680px, 100%); font-size: clamp(44px, 6vw, 76px); line-height: 0.98; letter-spacing: -0.035em; font-weight: 700; text-wrap: balance; }
+.promise > div { flex: 1 1 340px; font-size: 21px; line-height: 1.45; font-weight: 500; }
+.act { margin-top: 22px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; font-size: 17px; }
+.button { background: var(--ink); color: var(--paper); text-decoration: none; font-size: 18px; padding: 13px 28px; border-radius: 999px; }
+.button:hover { background: #000; }
+
+.stage-clip { overflow: hidden; }
+.stage { position: relative; width: max(100%, 900px); max-width: 1500px; aspect-ratio: 1280 / 610; left: 50%; transform: translateX(-50%); }
+.stage > * { position: absolute; }
+.stage .mac { left: 1.88%; top: 38.03%; width: 34.06%; border-radius: 2% / 2.7%; }
+.stage .linux { left: 64.06%; top: 38.03%; width: 34.06%; }
+.stage .iphone { left: 37.5%; top: 41.97%; width: 11.72%; border-radius: 17% / 8.2%; }
+.stage .android { left: 50.78%; top: 41.97%; width: 11.41%; }
+.stage svg { inset: 0; width: 100%; height: 100%; fill: var(--ink); }
+.stage path { fill: none; stroke: var(--ink); stroke-linecap: round; stroke-linejoin: round; }
+.stage .arm { stroke-width: 28; }
+.stage .joints { stroke: var(--orange); stroke-width: 30; stroke-dasharray: 3 21; stroke-dashoffset: -14; stroke-linecap: butt; }
+.stage .claw { stroke-width: 13; }
+.stage .eye { fill: var(--orange); }
+.stage .prompt { stroke: var(--orange); stroke-width: 13; }
+.stage text { font: 500 25px var(--mono); fill: var(--paper); white-space: pre; }
+.stage .cursor { fill: var(--orange); }
+
+.verbs { margin-top: 32px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+.verbs article { border-radius: 28px; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; background: #fff; }
+.verbs article > div { padding: 30px 30px 24px; }
+.verbs h3 { font-size: 64px; line-height: 1; letter-spacing: -0.03em; font-weight: 700; }
+.verbs p { margin-block: 10px; font-size: 20px; line-height: 1.4; font-weight: 500; }
+.verbs figure { height: 320px; overflow: hidden; display: flex; flex-direction: column; }
+.verbs .do { background: var(--orange); }
+.verbs .see { background: var(--ink); color: var(--paper); }
+.look pre { color: #4a4a4a; }
+.see pre { color: #d0d0d0; }
+.look img { width: 560px; max-width: none; margin-left: 30px; border-radius: 12px; box-shadow: 0 10px 40px rgb(26 26 26 / 0.18); }
+.do figure { justify-content: flex-end; }
+.do img { width: 100%; }
+.see img { width: min(270px, 78%); margin-inline: auto; }
+
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 72px; align-items: center; }
+.pair img { width: 100%; max-width: 600px; justify-self: center; }
+.keys { display: flex; gap: clamp(8px, 1.2vw, 14px); margin-block: 40px 48px; }
+.keys span { flex: 0 1 132px; aspect-ratio: 1; padding: 14px; border-radius: 24px; background: var(--paper); color: var(--ink); box-shadow: 0 8px 0 #8c8c8c; display: flex; flex-direction: column; justify-content: space-between; font-size: 14px; line-height: 1; font-weight: 500; }
+.keys b { font-size: clamp(26px, 4vw, 46px); font-weight: 500; }
+ul { padding: 0; list-style: none; display: grid; gap: 10px; font-size: 21px; line-height: 1.4; font-weight: 500; }
+
+.works h2 { font-size: 22px; font-weight: 500; letter-spacing: 0; color: #4a4a4a; }
+.works .agents { margin-block: 28px; font-size: clamp(30px, 4.4vw, 56px); line-height: 1.16; letter-spacing: -0.025em; font-weight: 700; color: var(--ink); text-wrap: pretty; }
+.works p { font-size: 21px; font-weight: 500; color: #4a4a4a; text-wrap: pretty; }
+
+.ways { margin-top: 32px; display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.ways article { background: var(--ink); color: var(--paper); border-radius: 28px; padding: 30px; }
+.ways h3 { font-size: 30px; line-height: 1.2; font-weight: 600; margin-bottom: 14px; }
+.ways pre { line-height: 1.9; }
+.links { margin-top: 24px; display: flex; flex-wrap: wrap; gap: 0 32px; }
+.foot { border-top: 3px solid var(--ink); padding-block: 20px 40px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 32px; font-size: 17px; font-weight: 500; }
+
+@media (max-width: 1000px) {
+  .verbs, .ways, .pair { grid-template-columns: 1fr; }
+  .pair { gap: 56px; }
+}
+@media (min-width: 640px) and (max-width: 1000px) {
+  .verbs article { flex-direction: row; align-items: stretch; }
+  .verbs article > * { flex: 1 1 50%; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+@media (max-width: 600px) {
+  .bar { min-height: 76px; flex-wrap: nowrap; }
+  .bar nav { flex-wrap: nowrap; gap: 0 20px; }
+  .bar nav a:nth-child(-n + 2) { display: none; }
+  h1 { font-size: clamp(34px, 10.6vw, 44px); }
+}
