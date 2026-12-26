@@ -140,11 +140,15 @@ One line for each input line, in order:
 - `~ …` at the top of a reply, a change that landed after the last
   reply on this connection.
 
-The three outcomes are the answer to the feedback's untrue replies: a
-`set` is read back before it says done, a press on an element that has
-left its window fails, `window activate` says done only when the
-window came forward. Flows and the command line show the same three
-marks where they showed a tick.
+The three outcomes are the `effect` every action result has carried
+since 1.0 (`confirmed`, `noChange`, `unverifiable`) under plainer
+words. 2.x works them out from whether anything in the window changed.
+What 3.0 adds is a check of the action's own result first, which is
+the answer to the feedback's untrue replies: a `set` is read back
+before it says done and fails when the value didn't take, a press on
+an element that has left its window fails, `window activate` says done
+only when the window came forward. Flows and the command line show the
+same three marks where they showed a tick.
 
 A listing is one element a line as `ref role "label" = value state`,
 indented by depth: 770 characters for the test app's window, where
@@ -248,10 +252,12 @@ fixture, app, Mac and Catalyst flows, `flows/ios` on a test simulator,
 next begins. Where a step changes the helper, the Linux session writes
 the Linux helper's half on the same pull request and checks it there.
 
-1. **Truthful outcomes.** Every action result carries done, no effect
-   or sent, from a check of the action's own effect: a read-back after
-   a set, a ref's element still in its window, a window that came
-   forward. `steps` and flows show the three marks.
+1. **Truthful outcomes.** An action's own result is checked before its
+   `effect` is judged: a read-back after a set, a ref's element still
+   in its window, a window that came forward, an option that is now
+   the pop-up's value. A check that fails is an error, not a quiet
+   `noChange`. `steps` and flows show the three marks, not a tick for
+   every delivered step.
 2. **The lines cover everything.** The line parser and runner that
    `otto live` and the slim profile share learn the rest: the element
    forms, `set` on any control, `select` with an option, `read` to the
