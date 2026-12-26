@@ -70,9 +70,7 @@ actor BrowserWatch {
         let place = Place(owner: owner, window: window.id)
         if let last = tabs[place], let now = Self.showingTab(in: handle.element) {
             tabs[place] = now
-            if Self.isAnother(now, than: last) {
-                return Notice(kind: "tabChanged", message: "The tab showing is “\(now.title)”, not “\(last.title)” as after your last action in this window.")
-            }
+            if Self.isAnother(now, than: last) { return Notice(kind: "tabChanged", message: Self.change(from: last, to: now)) }
         }
         guard Self.isCovered(window, pid: app.pid) else {
             told.remove(place)
@@ -84,6 +82,18 @@ actor BrowserWatch {
             kind: "coveredPage",
             message: "Other windows cover this one, so its page may have stopped drawing until it shows again." + (canKeepDrawing ? " In a browser that Otto started it wouldn't." : "")
         )
+    }
+
+    /// That `window` shows another tab than after the last action of the session being answered, when
+    /// it hasn't been told yet; it still hasn't after this.
+    func change(in window: WindowInfo, _ handle: ElementKey) -> String? {
+        guard let owner = RequestCaller.owner, let last = tabs[Place(owner: owner, window: window.id)],
+              let now = Self.showingTab(in: handle.element), Self.isAnother(now, than: last) else { return nil }
+        return Self.change(from: last, to: now)
+    }
+
+    private static func change(from last: Tab, to now: Tab) -> String {
+        "The tab showing is “\(now.title)”, not “\(last.title)” as after your last action in this window."
     }
 
     /// Remembers which tab `window` shows after an action of the session being answered.
@@ -121,13 +131,31 @@ actor BrowserWatch {
     }
 }
 
+/// Whether an action has itself said which tab it left showing, as one does that goes on after its
+/// reply, when the user may switch to another.
+final class TabNote: @unchecked Sendable {
+    @TaskLocal static var current: TabNote?
+    private let lock = NSLock()
+    private var made = false
+
+    var isMade: Bool { lock.withLock { made } }
+
+    /// Remembers the tab `window` shows now as the one the action left.
+    static func make(in window: WindowInfo?) async {
+        guard let note = current, !note.isMade else { return }
+        note.lock.withLock { note.made = true }
+        await BrowserWatch.shared.acted(in: window)
+    }
+}
+
 /// What an action leaves to be done when it has ended.
 public enum Aftermath {
     /// Runs `action`, gives back the keys it took from a window the user works in, and remembers
-    /// the tab it left showing.
+    /// the tab it left showing, unless the action has.
     public static func of(_ action: () async throws -> ActionResult) async throws -> ActionResult {
-        let result = try await KeyLoan.during(action)
-        await BrowserWatch.shared.acted(in: result.window)
+        let note = TabNote()
+        let result = try await KeyLoan.during { try await TabNote.$current.withValue(note) { try await action() } }
+        if !note.isMade { await BrowserWatch.shared.acted(in: result.window) }
         return result
     }
 }

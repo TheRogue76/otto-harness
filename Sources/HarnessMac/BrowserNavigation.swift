@@ -11,6 +11,8 @@ public enum BrowserNavigation {
     static let loadPatience: Duration = .seconds(10)
     /// How long the browser's own page about an address that didn't load is searched for its error.
     static let errorPatience: Duration = .milliseconds(600)
+    /// How long a page is given to load before a dialog in its way is looked for.
+    static let dialogPatience: Duration = .milliseconds(250)
     /// How long an address that was sent is given to be taken before it may be sent again.
     static let takenPatience: Duration = .milliseconds(800)
     /// How long a browser that doesn't answer is asked whether it took one.
@@ -37,10 +39,8 @@ public enum BrowserNavigation {
         try check(window, app: app)
         try await context.claim(window, app: app)
         var notices: [Notice] = []
-        if let notice = try await Snapshotter.prepare(window, app: app) {
-            if notice.kind == "tabChanged", isUnnamed(params) { throw insist(notice.message) }
-            notices.append(notice)
-        }
+        if isUnnamed(params), let changed = await BrowserWatch.shared.change(in: window.info, ElementKey(window.element)) { throw insist(changed) }
+        if let notice = try await Snapshotter.prepare(window, app: app), notice.kind != "tabChanged" { notices.append(notice) }
 
         let turn = try await context.takeTurn()
         if let notice = turn.notice { notices.append(notice) }
@@ -53,6 +53,7 @@ public enum BrowserNavigation {
                 address: address, isNewTab: params.newTab == true, tab: params.tab, kind: kind, app: app, window: window, context: context,
                 had: WindowService.focusedWindowID(of: app), dialogs: BrowserDialogs(over: window, of: app)
             )
+            let front = await FrontKeeper()
             do {
                 try await line.send()
             } catch {
@@ -61,6 +62,8 @@ public enum BrowserNavigation {
             }
             notices += line.returnKeys()
             await context.endTurn(turn.token)
+            let watching = front.watch(app.pid)
+            defer { watching.cancel() }
             return try await line.outcome(notices)
         } catch {
             await context.endTurn(turn.token)
@@ -77,7 +80,7 @@ public enum BrowserNavigation {
     static func insist(_ why: String) -> RPCError {
         RPCError(
             code: RPCErrorCode.failed,
-            message: "\(why) Nothing was loaded, so that it isn't replaced unasked. To load the address there all the same, name the tab: go <url> in \"<its title>\"."
+            message: "\(why) Nothing was loaded, so that it isn't replaced unasked. To load the address there all the same, name the tab, go <url> in \"<its title>\", or look first."
         )
     }
 
@@ -351,6 +354,11 @@ extension BrowserNavigation {
             }
         }
 
+        /// The notice for a dialog that a page shows once it has loaded.
+        private func shown(_ dialog: BrowserDialogs.Dialog) -> Notice {
+            Notice(kind: "dialogInFront", message: "The page shows a dialog: \(dialog.words).")
+        }
+
         /// Whether the browser has taken the address sent as `text`. A browser that is busy answers
         /// late or not at all, so the last look is made after it has answered in good time.
         private func taken(_ text: String, _ controls: BrowserControls) async -> AddressTaken {
@@ -370,7 +378,8 @@ extension BrowserNavigation {
 
         /// What came of the address: replies once the page has loaded, or is loading and
         /// `titlePatience` is over, and then goes on until it has loaded and the window is still, which
-        /// requests that read the window wait for.
+        /// requests that read the window wait for. What it ends with has nothing to add about the
+        /// effect, which the reply gave.
         func outcome(_ notices: [Notice]) async throws -> ActionResult {
             guard let controls else { throw noKeys }
             let started = ContinuousClock.now
@@ -381,13 +390,15 @@ extension BrowserNavigation {
                 let state = state(controls)
                 let elapsed = ContinuousClock.now - started
                 let verdict = PageVerdict.of(state, before: before, asked: address, isNewTab: isNewTab && kind == .chromium, idle: idle, elapsed: elapsed)
-                let dialog = dialogs.first(onlyNew: true)
+                let dialog = verdict != nil || elapsed >= dialogPatience ? dialogs.first(onlyNew: true) : nil
                 if let dialog {
                     _ = returnKeys()
                     guard verdict == .loaded else {
+                        let isHolding = had != window.info.id && WindowService.focusedWindowID(of: app) == WindowService.windowID(of: dialog.element.element)
+                        let hold = isHolding ? "holds all of \(app.name)'s windows until it is answered" : "is left open"
                         throw RPCError(
                             code: RPCErrorCode.failed,
-                            message: "\(app.name) shows a dialog before \(WebAddress.recorded(address.text)) has loaded: \(dialog.words). It is left open; press one of its buttons, then look."
+                            message: "\(app.name) shows a dialog before \(WebAddress.recorded(address.text)) has loaded: \(dialog.words). It \(hold); press one of its buttons, then look."
                         )
                     }
                 }
@@ -398,14 +409,21 @@ extension BrowserNavigation {
                         title: verdict == .loaded && !state.title.isEmpty ? state.title : nil, isNewTab: isNewTab && (kind == .safari || isThere)
                     )
                     if page.state == .loaded, let failure = await failure(on: state, asked: address, window: window, app: app) { throw failure }
-                    let said = [isLoading ? later(page) : nil, dialog.map { Notice(kind: "dialogInFront", message: "The page shows a dialog: \($0.words).") }]
+                    let said = [isLoading ? later(page) : nil, dialog.map(shown)]
                     let result = result(page, tab: named, window: window, app: app, notices: notices + said.compactMap(\.self))
+                    await TabNote.make(in: result.window)
                     context.early?.reply(result)
                     guard page.state == .loading, !isLoading, let wait, !wait.isCut else {
                         _ = await Settle.untilStill(Target(app: String(app.pid), window: window.info.id), limit: .seconds(2), wait: wait)
                         if page.state == .loaded, kind == .chromium { IdleReload.shared.learn(self.state(controls), of: app.pid) }
                         wait?.markSettled()
-                        return result
+                        var settled = result
+                        if context.early != nil { settled.effect = "confirmed" }
+                        if dialog == nil, let dialog = dialogs.first(onlyNew: true) {
+                            _ = returnKeys()
+                            settled.notices.append(shown(dialog))
+                        }
+                        return settled
                     }
                     isLoading = true
                 }

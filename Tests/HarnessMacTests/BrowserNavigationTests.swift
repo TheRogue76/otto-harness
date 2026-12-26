@@ -86,6 +86,10 @@ struct PageVerdictTests {
         var unsaid = safari
         unsaid.isLoading = nil
         #expect(try verdict(unsaid, from: unsaid, after: .seconds(3)) == nil)
+        var blank = PageState(page: nil, url: "", isLoading: nil)
+        #expect(try verdict(blank, from: blank, after: late) == nil)
+        blank.isBlank = true
+        #expect(try verdict(blank, from: blank, after: late) == .stayed)
     }
 
     @Test func aTabOpenedForADownloadClosesAgain() throws {
@@ -169,6 +173,11 @@ struct BarRestoringTests {
 }
 
 struct BrowserDialogTests {
+    @Test func aPagesMessageIsADialogAndAListOfSuggestionsIsNot() {
+        #expect(BrowserDialogs.isDialog(subrole: "AXDialog", isFocused: false) && BrowserDialogs.isDialog(subrole: "AXUnknown", isFocused: true))
+        #expect(!BrowserDialogs.isDialog(subrole: "AXUnknown", isFocused: false) && !BrowserDialogs.isDialog(subrole: "AXStandardWindow", isFocused: true))
+    }
+
     @Test func aDialogBelongsToTheWindowItsMiddleLiesIn() {
         let window = Rect(x: 0, y: 0, width: 800, height: 600)
         #expect(BrowserDialogs.isOver(Rect(x: 300, y: 80, width: 260, height: 200), window))

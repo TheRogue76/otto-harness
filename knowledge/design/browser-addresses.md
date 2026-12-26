@@ -34,10 +34,10 @@ Both were built. Each loaded every page asked for; the rest decided it.
 | | Address bar[^measured] | Apple Events[^parked] |
 |---|---|---|
 | Permission | none beyond Accessibility | an entitlement, and a question from macOS for each browser |
-| Chrome comes to the front | never, in 80 loads | every time, for 9 ms in the middle and 17 to 29 ms at worst |
+| Chrome comes to the front | never, in 160 loads | every time, for 9 ms in the middle and 17 to 29 ms at worst |
 | Keys the user types meanwhile | none lost | one lost in 2 of 40 loads at a key every 80 ms |
-| `go` in Chrome, median | 118 ms | 284 ms |
-| `open` in Chrome, median | 171 ms | 372 ms |
+| `go` in Chrome, median | 132 ms | 284 ms |
+| `open` in Chrome, median | 202 ms | 372 ms |
 | Safari | works, tested | its first event needs the user's answer |
 | A window on another desktop | works there | would switch the user to it |
 | A minimized window | loads nothing | is put back on the screen |
@@ -75,7 +75,9 @@ repeats the address.
   (`tabChanged`, see [what a session is told](/design/chromium-and-canvas.md))
   isn't replaced either.
 - Both refusals name the two tabs, and `go <url> in <tab>` is the way to
-  insist.
+  insist, or `look` or `tabs`, after which the session knows what shows. The
+  tab a line leaves showing is remembered with its reply, so that a switch
+  right after it isn't taken for its own.
 
 The window is looked at again after every wait, for being minimized or having
 a dialog over it.
@@ -162,9 +164,14 @@ address asked for until the page is there (`PageVerdict`).
   reads as loaded without a title.
 - **A dialog in the way**, such as "Leave site?", fails the line with the
   dialog's text and buttons, and is left as it is; so does one that was open
-  before. One that a page shows once it has loaded is added to the reply. A
-  dialog counts for the window its middle lies in. It takes the app's keys
-  when it opens, so they are given back to the window that had them.
+  before. One that a page shows once it has loaded is added to the reply, or
+  comes as `~` after it. A dialog counts for the window its middle lies in:
+  one that says it is a dialog, or as Chrome draws a page's message, a window
+  of no kind that has the keys. Safari shows such a message in place of the
+  page. The keys go back to the window that had them, except from Chrome's
+  "Leave site?", which holds all of Chrome's windows until it is answered; the
+  line says so. A page's message brings Chrome to the front, and the front is
+  given back.
 
 # What it doesn't do
 
@@ -182,17 +189,19 @@ address asked for until the page is there (`PageVerdict`).
 
 | | Loaded | Front lost | Keys lost | Median | Worst |
 |---|---|---|---|---|---|
-| Chrome, `go` | 20 | 0 | 0 | 118 ms | 134 ms |
-| Chrome, `open` | 20 | 0 | 0 | 171 ms | 207 ms |
-| Chrome, `go` in a second window | 20 | 0 | 0 | 174 ms | 191 ms |
-| Chrome, `open` in a second window | 20 | 0 | 0 | 182 ms | 225 ms |
-| Safari, `go` | 20 | 0 | 0 | 234 ms | 281 ms |
-| Safari, `open` | 20 | 0 | 0 | 451 ms | 533 ms |
-| Safari, `go` in a second window | 20 | 0 | 0 | 218 ms | 284 ms |
-| Safari, `open` in a second window | 20 | 0 | 0 | 515 ms | 575 ms |
+| Chrome, `go` | 20 | 0 | 0 | 132 ms | 223 ms |
+| Chrome, `open` | 20 | 0 | 0 | 202 ms | 244 ms |
+| Chrome, `go` in a second window | 20 | 0 | 0 | 231 ms | 249 ms |
+| Chrome, `open` in a second window | 20 | 0 | 0 | 254 ms | 395 ms |
+| Safari, `go` | 20 | 0 | 0 | 233 ms | 311 ms |
+| Safari, `open` | 20 | 0 | 0 | 513 ms | 597 ms |
+| Safari, `go` in a second window | 20 | 0 | 0 | 329 ms | 653 ms |
+| Safari, `open` in a second window | 20 | 0 | 0 | 606 ms | 684 ms |
 
 In a second window the browser's focused window and the order of its windows
-were the same after every load.
+were the same after every load. Chrome stopped for 2.2 s in the middle of an
+`open`, at 14 moments from 30 to 355 ms after the line was sent, opened one
+tab each time.
 
 Also tried: a redirect, a slow page, an answer without a page, a missing
 file and site, `about:blank`, text left in the bar, a page that asks before

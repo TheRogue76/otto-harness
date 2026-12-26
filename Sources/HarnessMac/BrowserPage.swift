@@ -20,6 +20,9 @@ struct PageState {
     var reload: Data?
     /// How many tabs the window has; nil when they aren't given.
     var tabs: Int?
+    /// Whether there is neither a page nor an address in the bar, as in a new tab of Safari's that
+    /// nothing is on its way to.
+    var isBlank = false
 
     init(
         page: ElementKey?, url: String, title: String = "", isLoading: Bool? = false, bar: String? = nil, reload: Data? = nil, tabs: Int? = nil
@@ -34,6 +37,7 @@ struct PageState {
         reload = Self.saying(controls.reload)
         tabs = Self.tabs(beside: parts.showing)
         let view = kind == .safari ? Self.view(in: window) : nil
+        isBlank = parts.page == nil && AX.value(controls.bar) == ""
         guard let page = parts.page else {
             (self.page, title, isLoading) = (nil, "", view)
             url = AX.string(window, "AXDocument") ?? ""
@@ -116,7 +120,7 @@ enum PageVerdict {
     /// Whether nothing loads, as far as the browser tells: Safari by the page's view, a Chromium
     /// browser by a bar that shows where the tab is and a reload button that is at rest.
     private static func isIdle(_ state: PageState, before: PageState, idle: Data?, elapsed: Duration) -> Bool {
-        guard let bar = state.bar else { return state.isLoading == false }
+        guard let bar = state.bar else { return state.isLoading == false || state.isBlank }
         guard state.url.isEmpty || WebAddress.isShown(bar, for: state.url) else { return false }
         if let idle { return state.reload == idle }
         return elapsed >= unsurePatience && state.reload == before.reload

@@ -388,7 +388,7 @@ public enum Notices {
             let role = AX.role(element)
             if role == "AXStaticText", let value = AX.value(element), !value.isEmpty { texts.append(value) }
             if role == "AXButton", let label = AX.label(element) { buttons.append("[\(label)]") }
-            guard depth < 6 else { return }
+            guard depth < 12 else { return }
             AX.children(element).forEach { walk($0, depth + 1) }
         }
         walk(dialog, 0)
