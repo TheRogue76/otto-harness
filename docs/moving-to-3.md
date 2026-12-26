@@ -31,9 +31,9 @@ gone, with no aliases. Permissions, pairings, settings and the journal carry ove
    included.
 5. **For pi**, run `otto setup pi` for the new skill, and delete `~/.pi/agent/skills/macos-harness`
    if it is there.
-6. **On Linux**, from the tarball: delete the old link `bin/macos-harness` where you installed, such
-   as `~/.local/bin/macos-harness`. On GNOME, the Otto extension has a new version:
-   a package brings it, and a copy from extensions.gnome.org is updated there once the version has
+6. **On Linux**, the old `macos-harness` link goes with the update. Only the tarball of 3.0.0 leaves
+   it: delete `bin/macos-harness` where you installed, such as `~/.local/bin/macos-harness`; from
+   3.0.1 on, `install.sh` does it. On GNOME, the Otto extension has a new version: a package brings it, and a copy from extensions.gnome.org is updated there once the version has
    been through its review. Log out and back in after it.
 7. **Rename `MACOS_HARNESS_…` variables** to `OTTO_…`; the old ones are no longer read.
 

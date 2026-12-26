@@ -205,13 +205,12 @@ the browsers take](/research/browser-addresses-on-linux.md).
   was handed an address, where Sway and GNOME leave it. `FrontWindow` notes the
   window that had it, waits up to 0.6 s for KWin's switch and brings that window
   forward again before the reply, for `launch <url>` and `go` in Firefox as
-  well. Later would take
-  the front from the agent's next line. Otto's own marker, which KWin gives the
+  well. Later would take the front from the agent's next line. Otto's own marker, which KWin gives the
   focus for an instant when it comes up, doesn't count as that window. 37 of 40
   lines ended with the user's window in front; the browser shows in between.
-  Otto's driving panel sometimes keeps KWin's focus for seconds, though (seen in
-  3 of 32 actions, cause unknown); the window before it isn't known then, and the
-  browser stays in front, which is probably what the other three were.
+  Otto's driving panel sometimes [keeps KWin's focus](/research/implementation-notes.md)
+  for seconds, though; the window before it isn't known then, and the browser stays
+  in front, which is probably what the other three were.
 - **`go` in Firefox** sets the bar and presses the row below it that return
   would take, in the background. The row must load just the address asked for:
   its address is compared, and one without an address counts only with a

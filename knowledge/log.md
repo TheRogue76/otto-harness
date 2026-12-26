@@ -2,6 +2,8 @@
 
 ## 2026-12-26
 
+* **Update**: [Platform quirks](/research/implementation-notes.md): Otto's driving panel sometimes keeps the keyboard focus in KDE: how often, what was tried and what wasn't; [Going to an address](/design/browser-addresses.md) points there.
+* **Update**: [Linux](/plan/linux.md): the tarball's `install.sh` removes 2.x's `macos-harness` link, from 3.0.1 on.
 * **Update**: [Roadmap](/plan/roadmap.md): 3.0 is done and released as 3.0.0.
 * **Update**: [Chromium apps](/design/chromium-and-canvas.md): why `set` and `focus` in a page brought Safari to the front, in 2.4.0 too, how the focus is given without that, and what is left; [Actions](/design/actions.md): a pop-up is opened only once the user has paused typing.
 * **Update**: [Interface contract](/design/interface-contract.md): a text in quotes counts an element's identifier only when it has no label; it used to pick a button called something else whose hidden identifier was the text.
