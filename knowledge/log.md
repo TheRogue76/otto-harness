@@ -2,6 +2,7 @@
 
 ## 2026-12-26
 
+* **Update**: [Chromium apps](/design/chromium-and-canvas.md): why `set` and `focus` in a page brought Safari to the front, in 2.4.0 too, how the focus is given without that, and what is left; [Actions](/design/actions.md): a pop-up is opened only once the user has paused typing.
 * **Update**: [Interface contract](/design/interface-contract.md): a text in quotes counts an element's identifier only when it has neither label nor value; it used to pick a button called something else whose hidden identifier was the text.
 * **New**: [How old an app's menus are to accessibility](/research/menu-validation.md): why the same menu command twice in a row did nothing the second time and why an item was disabled just after its app came forward, both from AppKit's once-a-second look, and what Otto waits for.
 * **Update**: after a first try of 3.0 by an agent that knew only its help: [Chromium apps](/design/chromium-and-canvas.md) (closing a tab in Safari, a page that asks first, a window with one tab), [the lines](/design/lines.md) (a window's only tab isn't closed), [Actions](/design/actions.md) (menu items looked for again, an app without a window), [Second displays and Spaces](/research/displays-and-spaces.md) (what a closed sheet leaves behind isn't on another Space) and [Interface contract](/design/interface-contract.md) (`disabledBehind`).

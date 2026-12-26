@@ -53,6 +53,7 @@ enum ElementResolver {
         }
         let appElement = AX.application(app.pid)
         guard let focused = AX.element(appElement, "AXFocusedUIElement") else {
+            if let holder = await BackgroundFocus.holder(in: window, of: app, isNeeded: !orWindow) { return single(holder, clip: clip) }
             if orWindow { return single(window.element, clip: clip) }
             throw RPCError(code: RPCErrorCode.failed, message: "\(app.name) has no focused element; focus <el> puts the focus in one.")
         }
@@ -343,7 +344,7 @@ extension ActionService {
             if !window.isSimulator, !value.isEmpty { try FormattedEditor.check(target, name: name) }
             var wasChosen = false
             if isText, target.raw.focused != true, isSettable(target.element, "AXFocused") {
-                _ = AX.set(target.element, "AXFocused", kCFBooleanTrue)
+                try await BackgroundFocus.give(to: target.element, role: target.raw.role, app: app)
             }
             if window.isSimulator {
                 try await setValueOnSimulator(value, on: target, name: name, window: window)
@@ -375,7 +376,8 @@ extension ActionService {
             setOutcome = .took
             performed = "focused \(name), which had the focus already"
         case .focus:
-            try check(AX.set(target.element, "AXFocused", kCFBooleanTrue), doing: "focus \(name)", notices: &notices)
+            let error = try await BackgroundFocus.give(to: target.element, role: target.raw.role, app: app)
+            try check(error, doing: "focus \(name)", notices: &notices)
             for _ in 0..<15 {
                 if hasKeyboardFocus(target.element, app: app) {
                     setOutcome = .took
@@ -489,6 +491,7 @@ extension ActionService {
                 try await checkKeyWindow(of: app, context: context, sending: "Typing without a field")
             }
             let isTyped = isAddressBar ? await AddressBar.type(text, into: target.element) : false
+            if !isTyped, isSettable(target.element, "AXFocused") { try await BackgroundFocus.give(to: target.element, role: target.raw.role, app: app) }
             if isTyped || typeThroughAX(text, into: target) {
                 via = "AX"
             } else {
@@ -1095,13 +1098,9 @@ extension ActionService {
         }
     }
 
-    /// Types `text` into the element and returns how it was sent: `AX` or `background keys`.
-    /// Inserts text at the element's insertion point through accessibility; false when the app
-    /// doesn't take it that way.
+    /// Inserts text at the insertion point of the element, which has the focus, through accessibility;
+    /// false when the app doesn't take it that way.
     static func typeThroughAX(_ text: String, into target: ResolvedElement) -> Bool {
-        if isSettable(target.element, "AXFocused") {
-            _ = AX.set(target.element, "AXFocused", kCFBooleanTrue)
-        }
         guard isSettable(target.element, "AXSelectedText") else { return false }
         let before = AX.value(target.element)
         guard AX.set(target.element, "AXSelectedText", text as CFString) == .success else { return false }

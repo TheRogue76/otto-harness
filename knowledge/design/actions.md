@@ -92,7 +92,9 @@ keep the focused window.
    [#30](https://github.com/TheRogue76/macos-harness/issues/30)), set `AXValue`,
    `AXFocused`, `AXSelected`, Increment/Decrement, `AXScrollToVisible`. `type`
    inserts through `AXSelectedText` when the element allows it, which works
-   in TextEdit. Nothing is sent as keystrokes.
+   in TextEdit. Nothing is sent as keystrokes. In a page of Safari's `AXFocused`
+   would bring it to the front, so the focus is given
+   [another way](/design/chromium-and-canvas.md).
 2. **Background keys:** `type` falls back to Unicode key events posted to the
    app's process; `key` always uses them. Key combinations follow the
    current keyboard layout (see Key combinations below); the cursor doesn't
@@ -689,6 +691,8 @@ press the item and read the control's value back, all in the background:
   inside the pop-up button and as the native menu beside the page. Pressing
   an item of the first changes the value and leaves the native menu open, so
   the one outside the control comes first.
+- **The user's typing.** An open menu takes the keys from every app, so a pop-up
+  or menu button is opened only once the user has paused.
 - **Which list.** An `NSComboBox` opens with its button, has the list inside
   it, and its items have no actions: the item is made the list's
   `AXSelectedChildren`, then the box is confirmed. A page's own combo box
