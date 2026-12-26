@@ -150,6 +150,7 @@ no `effect`.
 | `unconfirmed` | action | The app didn't confirm the action |
 | `pixelsOnly` | action | Only the pixels changed |
 | `typedTextMissing` | action | The field read back after `type` or `paste` lacks some of the characters (1.2) |
+| `dialogInFront` | action | `window activate` brought the window forward, and a sheet or dialog of the same app has the focus in front of it (3.0) |
 | `valueReverted` | action | The element took the value `set-value` gave it, then went back to what it held or was emptied (3.0) |
 | `focusUnknown` | action | Accessibility didn't know the focus, so keys went to the window wherever the caret is (1.2) |
 | `changedOutOfView` | action | Elements scrolled out of view changed, and nothing in view did |

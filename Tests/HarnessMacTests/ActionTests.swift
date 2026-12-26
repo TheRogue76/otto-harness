@@ -302,6 +302,19 @@ struct UneditableFieldTests {
     }
 }
 
+struct DialogInFrontTests {
+    private func message(_ role: String, _ subrole: String?, _ title: String?) -> String? {
+        AppControl.dialogNotice(role: role, subrole: subrole, title: title, appName: "Fixture")?.message
+    }
+
+    @Test func aFocusedSheetOrDialogIsNamed() {
+        #expect(message("AXSheet", nil, nil) == "Fixture's sheet has the focus in front of it.")
+        #expect(message("AXWindow", "AXDialog", "Save") == "Fixture's “Save” has the focus in front of it.")
+        #expect(message("AXWindow", "AXStandardWindow", "Notes") == nil)
+        #expect(message("AXWindow", "AXFloatingWindow", "Colors") == nil)
+    }
+}
+
 struct AttachmentTests {
     /// Whether the last of `roles`, listed from the top down, leads up to a window; `cut` is the
     /// index whose parent the app doesn't say.

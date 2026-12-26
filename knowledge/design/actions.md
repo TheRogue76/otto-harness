@@ -350,7 +350,8 @@ Android and Linux are as before.
   50 ms for 0.5 s; if it isn't, the app is activated through
   `NSRunningApplication`, the window raised and focused again and looked at
   for 1.5 s more, and then the call fails saying what is in front. Main
-  counts as well as focused because a sheet or panel can hold the focus. A
+  counts as well as focused because a sheet or panel can hold the focus; a
+  `dialogInFront` notice then names the sheet or dialog that has it. A
   window that comes forward passes the first look, so it costs nothing.
 
 The other `window` actions carry an effect too, read from the window 300 ms

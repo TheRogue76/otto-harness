@@ -133,6 +133,7 @@ public enum AppControl {
                     message: "\(app.name) \(name) didn't come to the front; \(await whatIsInFront(insteadOf: app)). A dialog may be holding it back, or the app may not let it come forward."
                 )
             }
+            if let dialog = dialogInFront(of: window, app: app) { notices.append(dialog) }
             if !canRaise {
                 notices.append(Notice(
                     kind: "raisedByFocus",
@@ -582,6 +583,22 @@ public enum AppControl {
             try? await Task.sleep(for: .milliseconds(50))
         } while Date() < deadline
         return false
+    }
+
+    /// The notice for a sheet or dialog of the app that has the focus instead of `window`; nil when
+    /// the window has it, or another kind of window does.
+    static func dialogInFront(of window: WindowService.Window, app: AppRef) -> Notice? {
+        guard let focused = AX.element(AX.application(app.pid), "AXFocusedWindow"), !CFEqual(focused, window.element) else { return nil }
+        return dialogNotice(role: AX.role(focused), subrole: AX.string(focused, "AXSubrole"), title: AX.string(focused, "AXTitle"), appName: app.name)
+    }
+
+    /// The `dialogInFront` notice for a focused window with this role and subrole, when it is a
+    /// sheet or dialog.
+    static func dialogNotice(role: String, subrole: String?, title: String?, appName: String) -> Notice? {
+        let isSheet = role == "AXSheet"
+        guard isSheet || ["AXDialog", "AXSystemDialog"].contains(subrole ?? "") else { return nil }
+        let named = title.map { "“\($0)”" } ?? (isSheet ? "sheet" : "dialog")
+        return Notice(kind: "dialogInFront", message: "\(appName)'s \(named) has the focus in front of it.")
     }
 
     /// What is in front now, for a window of `app` that isn't: `its window 12 “Notes” is in front`,
