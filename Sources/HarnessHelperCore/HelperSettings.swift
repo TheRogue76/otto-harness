@@ -38,6 +38,16 @@ package final class HelperSettings {
         didSet { store.talkVoice = talkVoice }
     }
 
+    /// What works out the requests Otto doesn't know.
+    package var talkThinker: TalkThinkerKind {
+        didSet { store.talkThinker = talkThinker }
+    }
+
+    /// The address of the model that works them out, and its name there.
+    package var talkModel: (address: String, name: String) {
+        didSet { store.talkModel = talkModel }
+    }
+
     package init(store: SettingsStore = .shared) {
         self.store = store
         backgroundRoute = store.backgroundRoute
@@ -46,5 +56,7 @@ package final class HelperSettings {
         drivingPanel = store.drivingPanel
         talkBar = store.talkBar
         talkVoice = store.talkVoice
+        talkThinker = store.talkThinker
+        talkModel = store.talkModel
     }
 }

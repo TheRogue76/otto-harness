@@ -40,7 +40,17 @@ once. Then hold ⌃Space, say the request and let go; a short press still opens 
 What you say becomes text on your Mac, with the system's own speech recognition, and is never sent
 anywhere. The microphone is on only while you hold the shortcut.
 
-- It's off until you turn it on, and nothing you type in it leaves your Mac.
+- It's off until you turn it on. Requests it knows never leave your Mac.
+- **For other requests**, pick what works them out, in the settings. It starts as nothing.
+  - **Claude Code**: your own, installed and signed in as you have it. Otto starts it and keeps it
+    running, with none of its tools, settings or servers.
+  - **A model**: an address, a model's name and your key, which stays in your keychain. Anthropic's
+    address works, and any that speaks OpenAI's form, such as a server on your own Mac. An address
+    outside your network has to be https.
+
+  Either gets your request and the text of the window in front, and writes lines that Otto runs as
+  they come. The bar turns orange and shows them, with a stop button. It asks nothing before it acts,
+  so mind what you ask in apps where a step can't be undone.
 - `again` repeats the last request, and `a little more` scrolls on.
 - What you ask is your own doing: it needs no pairing, stopping the agents doesn't stop it, and it
   doesn't wait for an agent that is working in the same window. The policy file applies to it, and

@@ -23,6 +23,10 @@ sources:
     resource: "`SpeechTranscriber` (en-US, volatile and fast results) given twelve phrases of the `say` voice in pieces of 100 ms, on the development Mac (M3 Pro), macOS 27.2, 26 December 2026"
     title: Speech to text on the Mac, timed
     author: claude-code/claude-opus-5-6
+  - id: live
+    resource: "Five requests (press three times, set two controls, open and close a sheet, set a slider to about a third, a question) twice through the bar, each checked in the fixture, on the development Mac (M3 Pro), macOS 27.2, Claude Code 2.1.354, 27 December 2026"
+    title: The bar with Claude Code, timed
+    author: claude-code/claude-opus-5-6
 ---
 
 The decisions behind this are in [Otto for people](/plan/otto-for-people.md).
@@ -149,6 +153,39 @@ to the top took 9 s, since it was sent as 500 wheel events, one a screen frame;
 
 # What does the thinking
 
+`ThinkingLoop` in `HarnessClient` does the work with any `Thinker`, of which
+there are two: `CodingAgentThinker`, the user's own Claude Code kept running,
+and `ModelThinker`, a model at an address, in Anthropic's form for
+Anthropic and OpenAI's for any other. The user picks one in the settings;
+the start is nothing.
+
+- **The answer is lines and nothing else.** A stray sentence among them is
+  skipped, which small models write now and then. Beside the lines of `do`
+  there are four for the thinker alone: `app <name>` for lines in another
+  app, `look` to be shown the window, `say` for what the user is told, `done`.
+- **After a line that fails, the rest of the answer is dropped** and the
+  window is shown again with why. After `done` with a sheet, dialog, menu or
+  window newly open it is shown once more. Eight answers at most.
+- **`#17` is read as `w17`** when the listing has no identifier 17: Claude
+  and a local model made the same slip, and each cost a turn. The example in
+  the instructions shows a ref for the same reason.
+- **Claude Code is the user's own**: found where it installs itself, started
+  unmodified, signed in as they are; Otto never reads its credentials. It
+  gets no tools, no settings, no servers and an empty folder. After twenty
+  requests a new process takes over, since each stays in its conversation.
+- **A key goes only where it was meant for**: kept in the login keychain by
+  address, sent by https unless the server is on this computer or network,
+  and no redirect is followed.
+- **The window's text is told apart from the request** in the instructions,
+  as nothing the thinker should obey. That is a request to a model and no
+  guarantee; asking before some kinds of action is the option to come.
+- The bar's border and dot are orange while it works, since that is an agent.
+  The journal has its lines under the person, who asked.
+
+Ten plain requests in the fixture through Claude Code (Haiku) were all done,
+in 1.4 to 4.2 s with the check's own time, 0.2 s of it each.[^live] The local model
+did four of four in a made-up window in 1.1 to 3.7 s, a misheard one among them.
+
 One shape for all of them: the request and a listing go in, lines come
 out as a stream.
 
@@ -208,9 +245,11 @@ Drawn on the design canvas and accepted as the direction.[^canvas]
 
 - The names of the lines for a dry run and for pointing.
 - Speech to text on Linux, where the system has none.
-- Whether the loop with a model lives in the helper app or beside it.
+- Codex as a coding agent, which wasn't at hand to try.
+- Which of Claude's models to use, a choice the settings don't offer yet.
 
 [^canvas]: The design canvas
 [^speech]: The Speech framework's Swift interface
 [^cli]: Claude Code's command line options
 [^heard]: Speech to text on the Mac, timed
+[^live]: The bar with Claude Code, timed
