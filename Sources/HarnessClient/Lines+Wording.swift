@@ -31,6 +31,9 @@ extension Lines {
     /// click that skipped the background (by why), and otherwise the helper's message as `worded`
     /// gives it.
     static func message(_ notice: Notice) -> String {
+        if notice.kind == "partialList", notice.message.contains("may have more") {
+            return "it holds a list that may have more items; read the list itself to read it to its end"
+        }
         if let wording = noticeWording[notice.kind] { return wording }
         switch notice.kind {
         case "backgroundUnconfirmed":

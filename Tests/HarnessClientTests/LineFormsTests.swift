@@ -543,6 +543,8 @@ private let window = WindowInfo(
         #expect(Lines.showsPartOfList(result("AXTable", table: .init(columns: [], rows: [["a"]], first: 0, total: 2))))
         #expect(!Lines.showsPartOfList(result("AXTable", table: .init(columns: [], rows: [["a"]], first: 0, total: 1))))
         #expect(Lines.read(result("AXWindow", notices: [partial])) == "x (note: it holds a list, and only part of its items; read the list itself to read it to its end)")
+        let unsure = Notice(kind: "partialList", message: "This reads a scrolling list that may have more items.")
+        #expect(Lines.message(unsure) == "it holds a list that may have more items; read the list itself to read it to its end")
     }
 
     @Test func aWindowActionWithNoEffectSaysSo() {
