@@ -60,7 +60,7 @@ package final class PairingCoordinator: PairingGate {
     }
 
     package func isApproved(_ caller: CallerIdentity) -> Bool {
-        if approvesEveryone || store.isPaired(caller.key) { return true }
+        if approvesEveryone || caller.isPerson || store.isPaired(caller.key) { return true }
         guard sessionApprovals.contains(caller.instanceKey) else { return false }
         if InstanceNames.pid(of: caller.instanceKey) != nil, ActivityCenter.isRunning(caller.instanceKey) { return true }
         sessionApprovals.remove(caller.instanceKey)

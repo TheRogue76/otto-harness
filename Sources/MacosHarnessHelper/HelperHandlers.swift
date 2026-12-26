@@ -10,11 +10,13 @@ import HarnessProtocol
 final class UIHooks {
     var showPanel: () -> Void = {}
     var showSettings: () -> Void = {}
+    var talk: (String) -> String = { _ in "" }
     var showSetup: () -> Void = {}
     var previewMissing: (Bool) -> Void = { _ in }
 
     func openPanel() { showPanel() }
     func openSettings() { showSettings() }
+    func demonstrateTalk(_ request: String) -> String { talk(request) }
     func openSetup(previewMissing missing: Bool = false) {
         previewMissing(missing)
         showSetup()
@@ -248,6 +250,8 @@ enum HelperHandlers {
             case "settings":
                 await ui.openSettings()
                 return SpikeMethod.Result(report: "opened the menu bar panel's settings")
+            case "talk-demo":
+                return SpikeMethod.Result(report: await ui.demonstrateTalk(params.arguments.joined(separator: " ")))
             case "paired-demo":
                 await pairing.addDemoPairing()
                 return SpikeMethod.Result(report: "paired a made-up Demo Agent; revoke it from the panel's settings")

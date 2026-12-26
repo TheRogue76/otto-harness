@@ -77,9 +77,9 @@ package final class ActivityCenter {
     }
 
     /// Whether a caller is stopped: everyone is, its session is, or it descends from a stopped
-    /// session's process.
+    /// session's process. The person at the computer never is.
     package func isStopped(_ caller: CallerIdentity) -> Bool {
-        allStopped || StopRules.covers(caller, stopped: stoppedAgents.keys)
+        !caller.isPerson && (allStopped || StopRules.covers(caller, stopped: stoppedAgents.keys))
     }
 
     package func stop(key: String, name: String) {

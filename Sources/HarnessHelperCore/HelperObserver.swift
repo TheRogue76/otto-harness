@@ -42,6 +42,7 @@ package struct HelperObserver: RequestObserver {
             await WindowClaims.shared.renew(WindowClaims.key(for: window), owner: context.caller.instanceKey)
         }
         let caller = context.caller
+        guard !caller.isPerson else { return }
         Task { @MainActor [activity] in
             let instance = activity.instanceName(for: caller)
             guard let entry = ActivityDescriber.entry(

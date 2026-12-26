@@ -265,10 +265,13 @@ enum BackgroundClick {
 }
 
 extension BackgroundClick {
+    /// The most wheel events a scroll takes, which is under a second of them.
+    static let most = 40
+
     /// The wheel events of a scroll by `dx`, `dy` pixels: about 40 pixels each, like the real
-    /// wheel, or more when that would take over 500 of them; with `count`, that many.
+    /// wheel, or more when that would take over `most` of them; with `count`, that many.
     static func wheelSteps(dx: Double, dy: Double, count: Int? = nil) -> [(dx: Int32, dy: Int32)] {
-        let count = count ?? min(max(1, Int(bounded: max(abs(dx), abs(dy)) / 40)), 500)
+        let count = count ?? min(max(1, Int(bounded: max(abs(dx), abs(dy)) / 40)), most)
         return Array(repeating: (Int32(bounded: dx / Double(count)), Int32(bounded: dy / Double(count))), count: count)
     }
 

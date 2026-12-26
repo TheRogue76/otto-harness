@@ -25,11 +25,26 @@ public struct CallerIdentity: Sendable, Equatable {
         folder = AgentClassifier.folderName(of: workingDirectory)
     }
 
+    /// The key of the person at the computer, whose requests come from the helper itself.
+    public static let personKey = "person"
+
+    /// The person at the computer: what they ask of the helper's own talk bar.
+    public static let person = CallerIdentity(displayName: "You", key: personKey, chain: [])
+
+    /// Whether the caller is the person at the computer and no agent.
+    public var isPerson: Bool { key == Self.personKey }
+
+    /// The caller `peer` is, or the person when it is this very process, which only the talk bar's
+    /// connection comes from.
+    public static func orPerson(_ peer: CallerIdentity) -> CallerIdentity {
+        peer.chain.first?.pid == getpid() ? person : peer
+    }
+
     /// Identifies this one running agent, such as one of several Claude Code sessions: the
     /// agent's key and its process. An unrecognized caller (a script, CI) has just its key, since
     /// the process found for it can be a new subshell on every call.
     public var instanceKey: String {
-        AgentClassifier.recognized(self) ? "\(key)#\(agentPID ?? 0)" : key
+        !isPerson && AgentClassifier.recognized(self) ? "\(key)#\(agentPID ?? 0)" : key
     }
 
 

@@ -28,3 +28,17 @@ points at something (“click that”), does nothing and exits with 64. When not
 the name you gave, the reply says so.
 
 It asks nothing before it acts, as `otto do` doesn't.
+
+## The bar, on the Mac
+
+Turn on **Ask with ⌃Space** in the menu bar panel's settings. Then ⌃Space opens a small bar at the
+top of the screen, in any app: type the request, press Return, and it's done in the app in front,
+which stays in front. The bar closes by itself; Esc closes it before, and ⌃⌥⌘. stops a request.
+
+- It's off until you turn it on, and nothing you type in it leaves your Mac.
+- `again` repeats the last request, and `a little more` scrolls on.
+- What you ask is your own doing: it needs no pairing, stopping the agents doesn't stop it, and it
+  doesn't wait for an agent that is working in the same window. The policy file applies to it, and
+  the journal lists it under “You”, without what you type into apps.
+- If you use several keyboard layouts, macOS may use ⌃Space to switch between them. Otto's
+  shortcut can't be changed yet.

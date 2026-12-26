@@ -1,0 +1,88 @@
+@testable import HarnessClient
+import Synchronization
+import Testing
+
+@MainActor
+@Suite struct TalkModelTests {
+    /// What the model asked to be run, as its lines and app.
+    private final class Runs: Sendable {
+        let made = Mutex<[String]>([])
+        func runner(_ outcome: TalkSession.Outcome) -> TalkModel.Runner {
+            { request, app, _ in
+                self.made.withLock { $0.append("\(app): " + request.lines.joined(separator: ", ")) }
+                return outcome
+            }
+        }
+    }
+
+    private let worked = TalkSession.Outcome(succeeded: true, reply: "sent")
+
+    private func ask(_ text: String, _ model: TalkModel) async {
+        model.text = text
+        model.submit()
+        await model.finish()
+    }
+
+    @Test func aKnownRequestRunsInTheAppInFront() async {
+        let runs = Runs()
+        let model = TalkModel(run: runs.runner(worked))
+        model.open(app: "42", named: "Notes")
+        await ask("scroll down", model)
+        #expect(runs.made.withLock { $0 } == ["42: scroll down"])
+        guard case .done(["scroll down"], _) = model.phase else { Issue.record("\(model.phase)"); return }
+        #expect(model.text.isEmpty)
+    }
+
+    @Test func aRequestThatNamesItsAppGoesThere() async {
+        let runs = Runs()
+        let model = TalkModel(run: runs.runner(worked))
+        model.open(app: nil, named: nil)
+        await ask("open Safari", model)
+        #expect(runs.made.withLock { $0 } == ["Safari: launch"])
+        await ask("scroll down", model)
+        #expect(model.phase == .failed("No app is in front to do it in."))
+    }
+
+    @Test func anUnknownRequestRunsNothingAndStaysToBePutRight() async {
+        let runs = Runs()
+        let model = TalkModel(run: runs.runner(worked))
+        model.open(app: "42", named: "Notes")
+        await ask("find me a flight", model)
+        #expect(model.phase == .unknown("find me a flight"))
+        #expect(model.text == "find me a flight")
+        #expect(runs.made.withLock { $0 }.isEmpty)
+    }
+
+    @Test func againRepeatsWhatWorked() async {
+        let runs = Runs()
+        let model = TalkModel(run: runs.runner(worked))
+        model.open(app: "42", named: "Notes")
+        await ask("scroll up two pages", model)
+        await ask("a little more", model)
+        await ask("again", model)
+        #expect(runs.made.withLock { $0 } == ["42: scroll up 1200", "42: scroll up 120", "42: scroll up 120"])
+    }
+
+    @Test func aFailureSaysWhyAndIsNotRepeated() async {
+        let model = TalkModel(run: Runs().runner(.init(succeeded: false, reply: "Nothing matches “Save”.")))
+        model.open(app: "42", named: "Notes")
+        await ask("press Save", model)
+        #expect(model.phase == .failed("Nothing matches “Save”."))
+        await ask("again", model)
+        #expect(model.phase == .unknown("again"))
+    }
+
+    @Test func stoppingEndsTheRequest() async {
+        let model = TalkModel { _, _, isCancelled in
+            while !isCancelled() { await Task.yield() }
+            return .init(succeeded: true, reply: "")
+        }
+        model.open(app: "42", named: "Notes")
+        model.text = "scroll down"
+        model.submit()
+        #expect(model.isWorking)
+        model.stop()
+        await model.finish()
+        #expect(model.phase == .failed("Stopped."))
+    }
+}

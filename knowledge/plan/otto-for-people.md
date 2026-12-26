@@ -89,7 +89,7 @@ The comparison is in [voice agents compared](/research/voice-agents-compared.md)
 2. The part with no model: the talk key, speech to text on the Mac, the
    matcher from spoken phrases to lines, and the bar. In three pieces: the
    matcher as a command, `otto ask`, which needs no microphone (done); the
-   bar and the talk key; the speech.
+   bar and its shortcut, for typing (done); the speech.
 3. The model loop and its kinds of thinking.
 4. The app window and the setup.
 5. The options: hidden passwords in pictures, dry run, the pointing

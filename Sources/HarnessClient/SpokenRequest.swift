@@ -31,6 +31,20 @@ public struct SpokenRequest: Equatable, Sendable {
         return nil
     }
 
+    /// The lines for `text` when it asks for more of `last`, the request before it: “again” is the
+    /// same once more, and “a little more” a short way on after a scroll; otherwise what
+    /// `understood` gives.
+    public static func understood(_ text: String, after last: SpokenRequest?) -> SpokenRequest? {
+        let said = withoutEnd(plain(text)).lowercased()
+        if let last, ["again", "once more", "do it again", "do that again", "one more time"].contains(said) { return last }
+        let words = last?.lines.count == 1 ? last?.lines[0].split(separator: " ") ?? [] : []
+        if words.count >= 2, words[0] == "scroll" {
+            if ["more", "keep going", "keep scrolling"].contains(said) { return SpokenRequest("scroll \(words[1])") }
+            if ["a little more", "a bit more", "a little bit more"].contains(said) { return SpokenRequest("scroll \(words[1]) \(Distance.little)") }
+        }
+        return understood(text)
+    }
+
     /// How far each way of saying it scrolls, in points.
     enum Distance {
         static let little = 120

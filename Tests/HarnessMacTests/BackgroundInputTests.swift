@@ -57,7 +57,7 @@ struct BackgroundInputTests {
         #expect(BackgroundClick.wheelSteps(dx: 0, dy: -200).count == 5)
         #expect(BackgroundClick.wheelSteps(dx: 0, dy: -200).allSatisfy { $0.dy == -40 && $0.dx == 0 })
         #expect(BackgroundClick.wheelSteps(dx: 10, dy: 0).count == 1)
-        #expect(BackgroundClick.wheelSteps(dx: 1e300, dy: -1e300).count == 500)
+        #expect(BackgroundClick.wheelSteps(dx: 1e300, dy: -1e300).count == BackgroundClick.most)
         #expect(BackgroundClick.wheelSteps(dx: 0, dy: 1200, count: 3).map(\.dy) == [400, 400, 400])
     }
 

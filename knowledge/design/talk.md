@@ -1,7 +1,7 @@
 ---
 type: Design
 title: "Talking to Otto"
-description: "The design of the parts that serve a person directly, of which the requests Otto knows are built, as `otto ask`: such a request runs as lines with no model, anything else goes to a model loop that reads the window as text and writes lines that run as they arrive, powered by a coding agent, an API key or a local model; the app window, the setup and the bar; and what the Mac's speech framework and a coding agent's command line offer for it."
+description: "The design of the parts that serve a person directly, of which the requests Otto knows, as `otto ask`, and a bar to type them in are built: such a request runs as lines with no model, anything else goes to a model loop that reads the window as text and writes lines that run as they arrive, powered by a coding agent, an API key or a local model; the app window, the setup and the bar; and what the Mac's speech framework and a coding agent's command line offer for it."
 tags: [design, voice, talk, model-loop, app, speech, draft]
 status: draft
 generated: { by: claude-code/claude-fable-5-2, at: 2026-12-26T21:30:00Z }
@@ -23,7 +23,7 @@ sources:
 
 The decisions behind this are in [Otto for people](/plan/otto-for-people.md).
 Built so far: [the requests Otto knows](#the-requests-otto-knows), as
-`otto ask`. What is marked as to be measured may change the rest.
+`otto ask`, and [the bar](#the-bar) for typing, off by default. What is marked as to be measured may change the rest.
 
 # The loop
 
@@ -82,6 +82,36 @@ nothing; `otto ask` runs them as `do` would. The bar will use the same.
 - **`scroll down` with no element** was made for this too: the pointer over
   the middle of the window, which the session finds by reading its root.
 - **English only so far.**
+
+# The bar
+
+`TalkModel` and `TalkSession` in `HarnessClient` hold what the bar does,
+without a view, so a Linux bar can use them; `TalkBarController` in the
+helper app holds the shortcut and the panel.
+
+- **The helper calls itself over its own socket.** So a request goes
+  through the parser, the policy and the journal like any other.
+- **The caller is the person.** The kernel says which process a connection
+  comes from, and one from the helper itself is `CallerIdentity.person`: no
+  pairing, never stopped with the agents, no claim held or waited for, and
+  nothing in the panel's activity, since orange means an agent.
+- **No agent can ask as the person.** Otto already refuses to act in its own
+  windows. Real keys were a way round it, ⌃Space and then the request: they
+  are refused while a window of Otto's has the keyboard, and the bar drops
+  key events that this process sent.
+- **The panel takes the keyboard without activating Otto**, so the app in
+  front stays there and is the one the request is for. While the request runs
+  the panel gives the keyboard back.
+- **A request that fails or isn't known stays in the bar** to be put right;
+  one that worked closes it after 1.6 s.
+- `otto spike talk-demo <request>` tries the bar in the test app, and in no
+  other.
+- Not yet: choosing the shortcut. ⌃Space is also the system's for the next
+  input source, for people with several.
+
+Measured on the fixture, a request took 0.14 to 0.31 s in the helper. A scroll
+to the top took 9 s, since it was sent as 500 wheel events, one a screen frame;
+40 are enough however far it goes.
 
 # What does the thinking
 
@@ -144,7 +174,7 @@ Drawn on the design canvas and accepted as the direction.[^canvas]
 
 - The names of the lines for a dry run and for pointing.
 - Speech to text on Linux, where the system has none.
-- Whether the bar and the loop live in the helper app or beside it.
+- Whether the loop with a model lives in the helper app or beside it.
 
 [^canvas]: The design canvas
 [^speech]: The Speech framework's Swift interface
