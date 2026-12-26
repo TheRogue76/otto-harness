@@ -56,6 +56,9 @@ Each of these is the owner's.[^owner]
   the background”; then it stays behind where it can, and comes forward for
   what has no other way, since finishing the request matters more.
 
+- **An app is found by its closest match, and when several match the bar asks
+  which one**, itself and not through the model.
+
 ## The app
 
 - **Otto gets a real app window**, beyond the menu bar item, with the

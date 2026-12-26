@@ -114,6 +114,48 @@ import Testing
         #expect(runs.made.withLock { $0 } == ["42: scroll down"])
     }
 
+    private func choosing(_ runs: Runs) -> TalkModel {
+        let model = TalkModel(run: runs.runner(worked))
+        model.apps = { [KnownApp(name: "Trails", id: "a.trails"), KnownApp(name: "Trails Dev", id: "a.dev", isRunning: true), KnownApp(name: "Google Chrome", id: "a.chrome")] }
+        model.open(app: "42", named: "Notes")
+        return model
+    }
+
+    @Test func oneMatchOpensAndSeveralAreAskedAbout() async {
+        let runs = Runs()
+        let model = choosing(runs)
+        await ask("open Chrome", model)
+        #expect(runs.made.withLock { $0 } == ["a.chrome: launch"])
+        guard case .done(["open Google Chrome"], _) = model.phase else { Issue.record("\(model.phase)"); return }
+        await ask("open Trails", model)
+        guard case .choosing(let apps) = model.phase else { Issue.record("\(model.phase)"); return }
+        #expect(apps.map(\.name) == ["Trails", "Trails Dev"])
+        model.listen()
+        model.stopListening()
+        #expect(model.phase == .choosing(apps))
+        model.listen(heard: "The dev")
+        model.submit(heard: "The dev one.")
+        await model.finish()
+        #expect(runs.made.withLock { $0.last } == "a.dev: launch")
+    }
+
+    @Test func aQuestionCanBeAnsweredOtherwise() async {
+        let runs = Runs()
+        let model = choosing(runs)
+        await ask("open Trails", model)
+        await ask("the purple one", model)
+        guard case .choosing = model.phase else { Issue.record("\(model.phase)"); return }
+        await ask("never mind", model)
+        #expect(model.phase == .waiting)
+        await ask("open Trails", model)
+        await ask("scroll down", model)
+        #expect(runs.made.withLock { $0 } == ["42: scroll down"])
+        await ask("quit Trails", model)
+        #expect(runs.made.withLock { $0.last } == "a.dev: quit")
+        await ask("open Photoshop", model)
+        #expect(model.phase == .failed("There is no app called Photoshop on this computer."))
+    }
+
     @Test func whatFindsNothingIsWorkedOut() async {
         let runs = Runs()
         let model = TalkModel(run: runs.runner(.init(succeeded: false, reply: "Nothing matches that.", foundNothing: true)))

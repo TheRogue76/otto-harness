@@ -52,6 +52,9 @@ anywhere. The microphone is on only while you hold the shortcut.
   Either gets your request and the text of the window in front, and writes lines that Otto runs as
   they come. The bar turns orange and shows them, with a stop button. It asks nothing before it acts,
   so mind what you ask in apps where a step can't be undone.
+- **Apps go by what you call them**: “open Chrome” is Google Chrome, “VS Code” is Visual Studio
+  Code. When several match, the bar asks which one, and you say it, type it or click it: “the second
+  one”, “the beta one”, or its name. “Never mind” drops it.
 - **Say “in the background”** before or after a request and it's done behind the app you're in. A
   step that only works in front, such as a menu command, comes forward for a moment and your app is
   put back.

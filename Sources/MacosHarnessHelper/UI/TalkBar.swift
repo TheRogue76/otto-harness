@@ -44,7 +44,7 @@ final class TalkBarController {
 
     init(settings: HelperSettings, socketPath: String, variant: HarnessVariant) {
         self.settings = settings
-        let session = TalkSession(socketPath: socketPath, variant: variant)
+        let session = TalkSession(socketPath: socketPath, variant: variant, apps: { InstalledApps.shared.all })
         self.session = session
         let queue = queue
         model = TalkModel { request, app, isCancelled in
@@ -52,6 +52,8 @@ final class TalkBarController {
                 queue.async { continuation.resume(returning: session.run(request, app: app, isCancelled: isCancelled)) }
             }
         }
+        model.apps = { await InstalledApps.shared.known() }
+        InstalledApps.shared.refresh()
         hosting = NSHostingView(rootView: TalkBarView(model: model))
         panel = TalkPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isOpaque = false
@@ -114,7 +116,9 @@ final class TalkBarController {
     func demonstrate(_ request: String) -> String {
         let front = NSWorkspace.shared.frontmostApplication
         guard front?.localizedName == "Harness Fixture" else { return "the bar is only tried in Harness Fixture, which isn't in front" }
-        guard [nil, "Safari"].contains(SpokenRequest.understood(request)?.app) else { return "the bar is only tried in Harness Fixture and Safari; that request names another app" }
+        let named = SpokenRequest.understood(request)?.app
+        let asksWhich = named.map { KnownApp.matching($0, in: InstalledApps.shared.all).count > 1 } ?? false
+        guard named == nil || named == "Safari" || asksWhich else { return "the bar is only tried in Harness Fixture and Safari; that request names another app" }
         if !panel.isVisible { toggle() }
         model.text = request
         model.submit()
@@ -207,6 +211,7 @@ final class TalkBarController {
         model.open(app: isOwn ? nil : front.map { String($0.processIdentifier) }, named: isOwn ? nil : front?.localizedName)
         layout()
         panel.makeKeyAndOrderFront(nil)
+        InstalledApps.shared.refresh()
         let session = session
         DispatchQueue.global(qos: .userInitiated).async { session.prepare() }
     }
@@ -243,7 +248,7 @@ final class TalkBarController {
             guard panel.isKeyWindow else { return }
             panel.orderOut(nil)
             panel.orderFrontRegardless()
-        case .failed, .unknown: panel.makeKeyAndOrderFront(nil)
+        case .failed, .unknown, .choosing: panel.makeKeyAndOrderFront(nil)
         case .done, .answered:
             var lingers = Self.lingers
             if case .answered(let said) = model.phase { lingers += .milliseconds(60 * said.count) }
@@ -286,6 +291,22 @@ struct TalkBarView: View {
                     Spacer(minLength: 8)
                 }
                 .frame(height: 26)
+            case .choosing(let apps):
+                Text("Which one?").fontWeight(.semibold).padding(.top, 4)
+                ForEach(Array(apps.enumerated()), id: \.element) { index, app in
+                    Button { model.choose(app) } label: {
+                        HStack(spacing: 10) {
+                            Text("\(index + 1)").foregroundStyle(Self.quiet).monospacedDigit()
+                            Text(app.name).lineLimit(1)
+                            Spacer(minLength: 8)
+                        }
+                        .padding(.horizontal, 10).frame(height: 28)
+                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.1)))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                field
             case .working(let lines):
                 HStack(spacing: 10) {
                     ProgressView().controlSize(.small).tint(Self.text).environment(\.colorScheme, .dark)
@@ -365,7 +386,8 @@ struct TalkBarView: View {
     }
 
     private var prompt: String {
-        model.appName.map { "Ask \(HarnessProduct.displayName), in \($0)" } ?? "Ask \(HarnessProduct.displayName)"
+        if case .choosing = model.phase { return "Say or type which one" }
+        return model.appName.map { "Ask \(HarnessProduct.displayName), in \($0)" } ?? "Ask \(HarnessProduct.displayName)"
     }
 
     private func note(_ text: String) -> some View {

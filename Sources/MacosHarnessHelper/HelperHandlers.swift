@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import HarnessClient
 import HarnessCore
 import HarnessHelperCore
 import HarnessMac
@@ -254,6 +255,9 @@ enum HelperHandlers {
                 return SpikeMethod.Result(report: "opened the menu bar panel's settings")
             case "talk-demo":
                 return SpikeMethod.Result(report: await ui.demonstrateTalk(params.arguments.joined(separator: " ")))
+            case "talk-apps":
+                let said = params.arguments.joined(separator: " ")
+                return SpikeMethod.Result(report: KnownApp.matching(said, in: await InstalledApps.shared.known()).map { "\($0.name) (\($0.id))" }.joined(separator: "\n"))
             case "talk-recording":
                 return SpikeMethod.Result(report: await ui.playToTalk(params.arguments.first ?? ""))
             case "paired-demo":
