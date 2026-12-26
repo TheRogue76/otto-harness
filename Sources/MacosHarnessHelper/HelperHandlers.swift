@@ -151,7 +151,8 @@ enum HelperHandlers {
             try await EarlyReply.run(context: context) { early in
                 var acting = actionContext(context)
                 acting.early = early
-                return try await ActionService.act(params, context: acting)
+                let done = acting
+                return try await Aftermath.of { try await ActionService.act(params, context: done) }
             }
         }
         router.register(CollectMethod.self) { params, context in try await CollectService.collect(params, context: actionContext(context)) }
@@ -160,7 +161,8 @@ enum HelperHandlers {
             try await EarlyReply.run(context: context) { early in
                 var acting = actionContext(context)
                 acting.early = early
-                return try await PointerService.pointer(params, context: acting)
+                let done = acting
+                return try await Aftermath.of { try await PointerService.pointer(params, context: done) }
             }
         }
         router.register(MenuMethod.self) { params, context in try await MenuService.menu(params, context: actionContext(context)) }
@@ -168,7 +170,8 @@ enum HelperHandlers {
             try await EarlyReply.run(context: context) { early in
                 var acting = actionContext(context)
                 acting.early = early
-                return try await AppControl.menuSelect(params, context: acting)
+                let done = acting
+                return try await Aftermath.of { try await AppControl.menuSelect(params, context: done) }
             }
         }
         router.register(RecordStartMethod.self) { params, context in

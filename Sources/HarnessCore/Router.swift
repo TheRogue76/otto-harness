@@ -166,7 +166,8 @@ public final class Router: @unchecked Sendable {
             } catch {
                 throw RPCError(code: RPCErrorCode.invalidParams, message: "invalid params for \(M.name): \(error)")
             }
-            return try JSONValue(encoding: try await body(params, context))
+            let result = try await RequestCaller.$owner.withValue(context.caller.instanceKey) { try await body(params, context) }
+            return try JSONValue(encoding: result)
         })
     }
 

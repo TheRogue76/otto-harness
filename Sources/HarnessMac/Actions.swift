@@ -1107,11 +1107,12 @@ extension ActionService {
     /// Finder's rename editor is open, which taking the focus would close.
     static func focusNamedWindow(_ window: WindowService.Window, of app: AppRef, named: Bool) async throws -> Notice? {
         guard named, !window.info.hasSheet, WindowService.focusedWindowID(of: app) != window.info.id, !holdsTheKeys(window, of: app) else { return nil }
+        let inUse = try await KeyLoan.take(for: window, of: app)
         _ = AX.set(window.element, "AXMain", kCFBooleanTrue)
         _ = AX.set(window.element, "AXFocused", kCFBooleanTrue)
         for _ in 0..<10 {
             if WindowService.focusedWindowID(of: app) == window.info.id {
-                return Notice(kind: "keyWindow", message: "Made window \(window.info.id) “\(window.info.title)” \(app.name)'s focused window first, since keys go to its focused window.")
+                return inUse ?? Notice(kind: "keyWindow", message: "Made window \(window.info.id) “\(window.info.title)” \(app.name)'s focused window first, since keys go to its focused window.")
             }
             try? await Task.sleep(for: .milliseconds(50))
         }

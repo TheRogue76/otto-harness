@@ -78,6 +78,7 @@ package enum ActionEffect {
     private static let showing: Set<String> = [
         "windowOpened", "windowClosed", "appQuit", "pixelsOnly", "changedOutOfView", "fieldHoldsText",
     ]
+
     /// The kind of the notice that a text stands in a browser's address bar without being loaded,
     /// which leaves the action unverifiable whatever the bar shows.
     package static let addressKind = "addressNotLoaded"

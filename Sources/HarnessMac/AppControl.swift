@@ -403,6 +403,7 @@ public enum AppControl {
         if running != nil, isBrowser || files.contains(where: { !$0.isFileURL }), let opened = await TabsService.opened(by: app, in: place?.window.info.id) {
             notices.append(opened)
         }
+        await BrowserWatch.shared.acted(in: place?.window.info)
         if let before = place?.before { LaunchWindow.giveBack(before, of: app) }
         return LaunchMethod.Result(
             app: app, windows: windows, alreadyRunning: running != nil,

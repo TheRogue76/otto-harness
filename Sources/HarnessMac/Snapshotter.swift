@@ -81,7 +81,8 @@ public enum Snapshotter {
     /// simulator's screen to list its elements. Returns a notice when the agent should know.
     static func prepare(_ window: WindowService.Window, app: AppRef) async throws -> Notice? {
         guard window.isSimulator else {
-            return await HiddenTrees.shared.prepare(app, window: window.info, ElementKey(window.element))
+            if let notice = await HiddenTrees.shared.prepare(app, window: window.info, ElementKey(window.element)) { return notice }
+            return await BrowserWatch.shared.notice(for: window.info, ElementKey(window.element), of: app)
         }
         if await SimulatorScreens.waitForContent(window, timeout: 5) { return nil }
         return Notice(
