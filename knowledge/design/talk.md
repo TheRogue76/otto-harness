@@ -99,8 +99,10 @@ Drawn on the design canvas and accepted as the direction.[^canvas]
   `--tools ""` for none of its own tools, `--strict-mcp-config` and
   `--mcp-config` for which servers it sees, `--system-prompt`,
   `--model` and `--no-session-persistence`.[^cli] So one process can
-  stay up and take request after request. To be measured: how soon its
-  first line comes, against an API.
+  stay up and take request after request. Measured: its first words
+  come about a second after the request and a simple request is done in
+  under 2 s ([the loop, timed](/research/talk-loop-timings.md)); an API
+  is still to be measured beside it.
 - **Where the lines are read.** The parser of lines is in
   `HarnessClient`, which the command line, the MCP server and the Linux
   Control Tower link and the Mac helper doesn't. A loop that runs as a
