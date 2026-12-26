@@ -471,8 +471,8 @@ enum FilePanels {
 extension ActionService {
     /// Chooses a file in the app's open file dialog and says what the window made of it.
     static func chooseFile(_ params: ActMethod.Params, context: ActionContext) async throws -> ActionResult {
-        let (app, window, panel) = try await Settle.lookingAgain(in: params.target, context: context) { try await openPanel(params.target) }
         let url = try FilePanels.file(at: try required(params.value, "choose-file needs the path of a file"))
+        let (app, window, panel) = try await Settle.lookingAgain(in: params.target, context: context) { try await openPanel(params.target) }
         try await context.claim(panel.window, app: app)
         let shown = panel.isSheet || panel.window.info.id != window.info.id ? window : ownerWindow(of: panel, app: app)
         let hidden = FilePanels.refs(in: panel, app: app)
