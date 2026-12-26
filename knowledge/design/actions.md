@@ -15,6 +15,10 @@ sources:
   - id: s4
     resource: /research/s4-background-input.md
     title: "S4: background input"
+  - id: one-timing
+    resource: "Step 4 of 3.0 on the development Mac (macOS 27.2), on mains, 26 December 2026: the dev helper built from 2707387 and then from the step's branch; each call 20 times, 1.2 s apart, on the test app and on a page in a throwaway Chrome, as commands and through one open `otto mcp`; `flows/fixture` three times each; real clicks as separate commands with the app in front read every 20 ms"
+    title: The one timing, before and after
+    author: claude-code/claude-opus-5-6
 ---
 
 # Commands
@@ -29,7 +33,7 @@ sources:
 | `window <activate\|move\|resize\|minimize\|restore\|fullscreen\|exit-fullscreen\|close>` | `window` | Window management |
 | `launch App [--open file-or-url] [--arg] [--env K=V] [--activate] [--appearance light\|dark] [--language fr] [--locale fr_FR]` | `launch` | Start an app (background by default) and wait for its first window; the presets apply to that app only, as launch arguments, so an app that's already running gets a `launchArgumentsIgnored` notice ([#22](https://github.com/TheRogue76/macos-harness/issues/22)); `--open` takes files and `scheme://` URLs, which a running browser opens in a new tab, so a page is one call ([#112](https://github.com/TheRogue76/macos-harness/issues/112)) |
 | `quit App [--force]` | `quit` | Ask it to quit; reports if it's stuck on "save changes?" |
-| `wait --text … [--gone]` | `wait` | Poll until an element appears or disappears |
+| `wait [--text …] [--gone]` | `wait` | Poll until an element appears or disappears, or, naming none, until the window holds still |
 | `click [--right] [--count 2]`, `hover [--dwell]`, `drag --to… [--to-app] [--to-window]`, `scroll --down/--up/--left/--right` | `pointer` (`action` = click, double-click, right-click, hover, drag, scroll; `to_app`, `to_window` for a drag into another window) | The mouse, on an element's visible center or a window-relative `--x --y`: clicks and scrolls try the background first, the rest use the real mouse |
 | `steps '[{press: {id: A}}, …]' -a App [--observe changes\|snapshot\|none]` | `steps` | Up to 64 steps in one call, written like a flow's steps, stopping at the first failure; reports each step and one observation |
 | `type --real`, `key --real` | `act` with `real: true` | Real keystrokes to the frontmost app |
@@ -273,7 +277,8 @@ it. How it came about, with the measurements that chose the times, is in
   `set-value` left, the option a pop-up shows, the focus, the selection, the
   window a `window` action was for. Text sent as keys or pasted is waited
   for in its field while the field goes on changing, for up to a second, so
-  a press right after a long `type` doesn't overtake it.
+  a press right after a long `type` doesn't overtake it. `choose-file` waits
+  until the dialog has closed.
 - Then the window is read once, 50 ms after the app's change notifications
   pause, or after 120 ms when it posts none. On Linux a press waits for the
   first change event as long as GTK takes to act on it, up to 300 ms, and
@@ -287,8 +292,7 @@ it. How it came about, with the measurements that chose the times, is in
   after 131 ms`, where an action that waited says `settled in`.
 - Some actions answer once, because what they are for shows later: a
   right-click with its menu's items, a hover, a long press, a swipe, a drag
-  into another window, a menu bar extra, `choose-file` once the dialog has
-  closed, and everything on a simulator or an Android device, whose screens
+  into another window, a menu bar extra, and everything on a simulator or an Android device, whose screens
   can't be watched for changes and whose taps take longer to show than the
   short wait.
 
@@ -356,6 +360,27 @@ has settled, after its reply. When the same agent's next real-input step
 comes before that, on any connection, the target stays in front and the
 front is given back once, after the last one. A single command gives it back
 too, since the helper carries on after the command has ended.
+
+## Measured
+
+Medians in milliseconds, worst in brackets, before (the 2.4.0 timing for
+commands, the early reply over MCP) and after:[^one-timing]
+
+| Call | Test app, before | after | Chrome, before | after |
+| --- | ---: | ---: | ---: | ---: |
+| `otto press` | 546 (573) | 276 (318) | 514 (575) | 326 (339) |
+| `otto set-value` | 558 (599) | 307 (321) | 549 (593) | 280 (347) |
+| `otto press`, then `otto snapshot` | 671 (690) | 570 (595) | 647 (678) | 549 (589) |
+| `press`, open MCP | 213 (227) | 212 (231) | 269 (288) | 270 (287) |
+| `set`, open MCP | 216 (229) | 219 (233) | 219 (248) | 222 (241) |
+| `press` and `look` in one `do` | 491 (512) | 509 (531) | 488 (677) | 492 (521) |
+
+A command takes about half the time, and MCP, which had the early reply
+already, is as it was. The fixture flows took 91 to 93 s where they took 98
+to 100: most of their time is reads, scrolling and real input. One real
+click as a command ended at 0.96 s and gave the front back at 1.22 s; four
+of them in a row brought the test app forward once and gave the front back
+once.
 
 # Checking the action's own result
 
@@ -1013,3 +1038,4 @@ way around Codex's socket block. Setup per host is in
 [^acceptance]: M2 acceptance run
 [^m3]: M3 acceptance run
 [^s4]: "S4: background input"
+[^one-timing]: The one timing, before and after

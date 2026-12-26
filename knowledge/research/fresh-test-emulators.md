@@ -1,7 +1,7 @@
 ---
 type: Platform Constraint
 title: What a fresh Play Store test emulator needs before flows/android passes
-description: A new emulator from the Play Store image can ask to allow USB debugging, which `-skip-adb-auth` avoids, and Gboard with stylus handwriting on can take every tap while the keyboard shows, which turning stylus handwriting off fixes.
+description: A new emulator from the Play Store image can ask to allow USB debugging, which `-skip-adb-auth` avoids, and Gboard with stylus handwriting on can take every tap while the keyboard shows, which turning stylus handwriting off fixes; and a fixture app signed in another checkout makes the install fail.
 tags: [android, emulator, adb, gboard, testing, validation]
 status: stable
 generated: { by: claude-code/claude-opus-5-5, at: 2026-10-25T14:10:00Z }
@@ -46,5 +46,16 @@ tutorial, and turning stylus handwriting on didn't widen the region, so
 the check is tested on recorded output, not live. `grep -m1` on `dumpsys`
 output there made `dumpsys` fail with a broken pipe, so the check reads the
 whole output.
+
+# A fixture app from another checkout
+
+`scripts/build-android-fixture.sh` makes a signing key in each checkout's
+`.build`, so on an emulator where another checkout, such as a worktree,
+installed the fixture before, `flows/android` stops at the install with
+`INSTALL_FAILED_UPDATE_INCOMPATIBLE`. Start the emulator with `-read-only`
+as well and uninstall `io.github.therogue76.harnessfixture` first: what
+changes then is gone when the emulator stops, and the other checkout finds
+the emulator as it left it. `flows/android` passed that way on 26 December
+2026.
 
 [^validation]: 1.0.0 local validation
