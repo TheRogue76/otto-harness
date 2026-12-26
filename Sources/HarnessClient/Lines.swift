@@ -62,16 +62,18 @@ public enum Lines {
         /// Takes a picture of the window, or only of one element.
         case see(Target?)
         /// Reads one element whole, a list or table to its end, or through the first item that
-        /// holds `until`, or `max` items.
-        case read(Target, until: String? = nil, max: Int? = nil)
-        /// Reads the web page, or a list in it as `read` does with `until` and `max`.
-        case readPage(until: String? = nil, max: Int? = nil)
+        /// holds `until`, or `max` items; `more` carries on from where the last read of it stopped.
+        case read(Target, until: String? = nil, max: Int? = nil, more: Bool = false)
+        /// Reads the web page, or a list in it as `read` does with `until`, `max` and `more`.
+        case readPage(until: String? = nil, max: Int? = nil, more: Bool = false)
         /// Waits for an element or a text to show in the window, or to go.
         case waitFor(Target, gone: Bool = false, timeout: Double = 10)
         /// Waits for a text to show in the window's pixels.
         case waitForDrawn(String, timeout: Double = 10)
-        /// Waits until the last action's wait has ended.
+        /// Waits until the window has stopped changing.
         case waitUntilSettled
+        /// Waits this many seconds.
+        case pause(Double)
         /// Fails unless the element is as expected within `timeout` seconds.
         case expect(Target, Expectation, timeout: Double = 5)
         /// Presses, selects, sets, focuses, scrolls to, types, pastes or sends a key: those that
@@ -97,9 +99,9 @@ public enum Lines {
         /// Swipes from a target, moving the finger by these amounts: positive `dx` right, positive
         /// `dy` down.
         case swipe(PointerTarget, dx: Double, dy: Double)
-        /// Drags from one target onto another, holding `modifiers`; `place` names the other window
-        /// or app the second is in.
-        case drag(PointerTarget, to: PointerTarget, modifiers: [String] = [], place: String? = nil)
+        /// Drags from one target onto another, holding `modifiers`, once the button has been down for
+        /// `hold` seconds; `place` names the other window or app the second is in.
+        case drag(PointerTarget, to: PointerTarget, modifiers: [String] = [], hold: Double? = nil, place: String? = nil)
         /// Chooses from the menu bar, or from the app's menu bar extras, down this path of titles; when
         /// `real`, the extra is clicked with the real mouse.
         case menu([String], extras: Bool = false, real: Bool = false)
@@ -141,7 +143,7 @@ public enum Lines {
         /// Whether the command only reads, so running it again changes nothing.
         public var onlyReads: Bool {
             switch self {
-            case .look, .find, .findDrawn, .see, .read, .readPage, .waitFor, .waitForDrawn, .waitUntilSettled, .expect, .menus, .windows, .tabs,
+            case .look, .find, .findDrawn, .see, .read, .readPage, .waitFor, .waitForDrawn, .waitUntilSettled, .pause, .expect, .menus, .windows, .tabs,
                  .clipboard, .buildStatus, .help: true
             case .device(let line): line.action == .list
             case .act, .choose, .chooseFile, .real, .pressKey, .click, .hold, .scroll, .swipe, .drag, .menu, .window, .tab, .closeTab, .reload, .launch, .quit,
@@ -152,7 +154,8 @@ public enum Lines {
         /// Whether the command works in an app, or on the device named as one.
         var needsApp: Bool {
             switch self {
-            case .clipboard, .build, .buildStatus, .recordStop, .help: false
+            case .clipboard, .build, .buildStatus, .recordStop, .help, .pause: false
+            case .device(let line): line.action != .list
             default: true
             }
         }
@@ -283,6 +286,7 @@ public enum Lines {
             return element(pressed, for: "press").map { .command(.act(.press, element: $0, text: nil)) }
         case "select": return select(argument ?? "")
         case "choose-file":
+            if let problem = unclosed(trimmed, for: "choose-file") { return .problem(problem) }
             let path = unquoted(trimmed)
             guard !path.isEmpty else { return .problem("choose-file needs the file's whole path, like choose-file ~/Pictures/photo.png") }
             return .command(.chooseFile(path))
@@ -293,10 +297,13 @@ public enum Lines {
             guard let argument, !argument.isEmpty else { return .problem("type needs the text to type, like type hello") }
             let start = argument.drop { $0.isWhitespace }
             let first = start.prefix { !$0.isWhitespace }
-            if first.lowercased() == "real", let text = wholeQuoted(String(start.dropFirst(first.count))) { return .command(.real(.type, text)) }
+            let text = first.lowercased() == "real" ? String(start.dropFirst(first.count)) : argument
+            if let problem = unclosed(text, for: "type") { return .problem(problem) }
+            if first.lowercased() == "real", let text = wholeQuoted(text) { return .command(.real(.type, text)) }
             return .command(.act(.type, element: nil, text: unquoted(argument)))
         case "paste":
             guard let argument, !argument.isEmpty else { return .problem("paste needs the text to paste, like paste hello") }
+            if let problem = unclosed(argument, for: "paste") { return .problem(problem) }
             return .command(.act(.paste, element: nil, text: unquoted(argument)))
         case "key":
             let first = trimmed.prefix { !$0.isWhitespace }
@@ -355,13 +362,22 @@ public enum Lines {
         "\(key) is a key: write key \(key), or press \"\(key)\" for an element with that label"
     }
 
-    /// Whether `text` is a length of time, a number with or without a unit: `1`, `1.5`, `2s`,
-    /// `500ms`; `wait` then lets the window settle.
-    static func isPause(_ text: String) -> Bool {
+    /// The seconds in `text` when it is a length of time, a number with or without a unit: `1`,
+    /// `1.5`, `2s`, `500ms`; nil for anything else.
+    static func duration(_ text: String) -> Double? {
         let number = text.prefix { $0.isASCII && ($0.isNumber || $0 == ".") }
-        guard !number.isEmpty, Double(number) != nil else { return false }
+        guard let amount = Double(number) else { return nil }
         let unit = text.dropFirst(number.count).trimmingCharacters(in: .whitespaces).lowercased()
-        return ["", "s", "ms", "sec", "secs", "second", "seconds"].contains(unit)
+        if unit == "ms" { return amount / 1000 }
+        return ["", "s", "sec", "secs", "second", "seconds"].contains(unit) ? amount : nil
+    }
+
+    /// The refusal of a text that starts with a double quote nothing closes, as when it was meant
+    /// to run over several lines; nil for any other.
+    static func unclosed<S: StringProtocol>(_ text: S, for command: String) -> String? {
+        let start = text.drop { $0.isWhitespace }
+        guard start.first == "\"", quotedLabel(start) == nil else { return nil }
+        return #"\#(command)'s text starts with a double quote and nothing on the line closes it: write a line break inside the quotes as \n, and a quote that belongs to the text as \""#
     }
 
     /// Whether `text` names a key rather than a label: tab, return, enter, escape or esc, or a
@@ -487,6 +503,7 @@ public enum Lines {
     private static func select(_ argument: String) -> Parsed {
         let start = argument.drop { $0.isWhitespace }
         if let (target, after) = elementPrefix(start), after.first?.isWhitespace == true, !after.allSatisfy(\.isWhitespace) {
+            if let problem = unclosed(after, for: "select") { return .problem(problem) }
             return .command(.choose(target, option: unquoted(after.trimmingCharacters(in: .whitespaces))))
         }
         return element(argument.trimmingCharacters(in: .whitespaces), for: "select").map { .command(.act(.select, element: $0, text: nil)) }
@@ -502,6 +519,7 @@ public enum Lines {
         guard let separator = after.first, separator.isWhitespace, after.count > 1 else {
             return .problem("set needs a value after the element, like set \"Name\" hello or set \"Wi-Fi\" on, or set \"Name\" \"\" to empty it")
         }
+        if let problem = unclosed(after, for: "set") { return .problem(problem) }
         return .command(.act(.setValue, element: target, text: unquoted(String(after.dropFirst()))))
     }
 
@@ -606,7 +624,7 @@ public enum Lines {
         }
     }
 
-    /// `drag [cmd|shift|opt|ctrl] <target> to <target> [in <window or app>]`, from what follows the command word.
+    /// `drag [cmd|shift|opt|ctrl] <target> to <target> [hold <seconds>] [in <window or app>]`, from what follows the command word.
     private static func drag(_ argument: String) -> Parsed {
         var start = Substring(argument).drop { $0.isWhitespace }
         var modifiers: [String] = []
@@ -628,13 +646,34 @@ public enum Lines {
         guard second.first?.isWhitespace == true, let (to, end) = pointerTarget(destination) else {
             return .problem("drag takes \(pointerTargets)")
         }
-        let rest = end.trimmingCharacters(in: .whitespaces)
-        guard !rest.isEmpty else { return .command(.drag(from, to: to, modifiers: modifiers)) }
-        let place = unquoted(rest.dropFirst(2).trimmingCharacters(in: .whitespaces))
-        guard end.first?.isWhitespace == true, rest.prefix(3).lowercased() == "in ", !place.isEmpty else {
-            return .problem("drag takes two targets; after the second goes only in and the window or app it is in")
+        guard let (hold, place) = dropOptions(end) else {
+            return .problem("drag takes two targets; after the second goes only hold and how many seconds to press before moving, up to 60, and in and the window or app the second is in")
         }
-        return .command(.drag(from, to: to, modifiers: modifiers, place: place))
+        return .command(.drag(from, to: to, modifiers: modifiers, hold: hold, place: place))
+    }
+
+    /// The `hold <seconds>` and `in <window or app>` that `text` is, in either order; nil when it
+    /// is anything else.
+    private static func dropOptions(_ text: Substring) -> (hold: Double?, place: String?)? {
+        guard text.first?.isWhitespace ?? true else { return nil }
+        var rest = text.trimmingCharacters(in: .whitespaces)
+        var hold: Double?
+        func held(_ words: [Substring]) -> Double? {
+            guard words.count == 2, words[0].lowercased() == "hold", let seconds = duration(String(words[1])), seconds > 0, seconds <= 60 else { return nil }
+            return seconds
+        }
+        let words = rest.split(whereSeparator: \.isWhitespace)
+        if let first = held(Array(words.prefix(2))) {
+            hold = first
+            rest = rest[words[1].endIndex...].trimmingCharacters(in: .whitespaces)
+        } else if let last = held(Array(words.suffix(2))) {
+            hold = last
+            rest = rest[..<words[words.count - 2].startIndex].trimmingCharacters(in: .whitespaces)
+        }
+        guard !rest.isEmpty else { return (hold, nil) }
+        let place = unquoted(rest.dropFirst(2).trimmingCharacters(in: .whitespaces))
+        guard rest.prefix(3).lowercased() == "in ", !place.isEmpty else { return nil }
+        return (hold, place)
     }
 
     /// The pointer target `text` starts with, and what follows it: a point `x,y`, or an element in

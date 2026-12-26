@@ -73,6 +73,7 @@ public struct DeviceLine: Equatable, Sendable {
                 guard text.allSatisfy(\.isWhitespace) else { throw wanted }
             case "set":
                 guard !text.isEmpty else { throw wanted }
+                if let problem = Lines.unclosed(text, for: "device pasteboard set") { throw LineProblem(problem) }
                 words = [Lines.unquoted(String(text))]
             default: throw wanted
             }

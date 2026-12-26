@@ -21,7 +21,6 @@ extension Lines {
         "changedOutOfView": "elements out of view changed",
         "pixelsOnly": "only the window's pixels changed",
         "focusUnknown": "it isn't known what has the focus, so the keys went to the window",
-        "backgroundUnconfirmed": "nothing visible changed after the background click; it may still have worked. If it didn't, click real uses the real mouse",
         "backgroundNoEffect": "the real mouse was used",
         "backgroundOff": "the real mouse was used: background clicks are turned off",
         "partialList": "it holds a list, and only part of its items; read the list itself to read it to its end",
@@ -34,6 +33,9 @@ extension Lines {
     static func message(_ notice: Notice) -> String {
         if let wording = noticeWording[notice.kind] { return wording }
         switch notice.kind {
+        case "backgroundUnconfirmed":
+            let gesture = notice.message.hasPrefix("The scroll") ? "scroll" : "click"
+            return "nothing visible changed after the background \(gesture); it may still have worked. If it didn't, \(gesture) real uses the real mouse"
         case "backgroundSkipped":
             guard notice.message.hasPrefix("Text fields") else { return "the real mouse was used, as sheets don't take background clicks" }
             return "the real mouse was used, as text fields don't take background clicks; set <el> <text> puts text in one without a click"
@@ -100,7 +102,7 @@ extension Lines {
         ("tap it with `click --ocr` instead", "click its point instead"),
         ("`--ocr`", "find ocr"),
         ("read it with a snapshot of that window", "look with that window named"),
-        ("need a longer hold \\(hold\\) or another spot", "need another spot"),
+        (#"need a longer hold \(hold\)"#, "need to be held longer first (drag <el> to <el> hold 1)"),
 
         (#"type into it with the real keyboard \(`type --real`, real=true\)"#, "focus it, then write \(realTyping)"),
         ("`type --real`", realTyping),
@@ -151,32 +153,88 @@ extension Lines {
         ("`((?:" + commandWords.joined(separator: "|") + ")(?: [^`]*)?)`", "$1"),
     ]
 
+    /// Whether the caller of the call being answered can be given pictures, so that a message may
+    /// tell them to look at one.
+    @TaskLocal static var offersPictures = true
+
+    /// What stands in place of the advice to look at a picture for a caller who can't be given one,
+    /// looked for before the patterns of `wording`.
+    private static let wordingWithoutPictures: [(pattern: String, words: String)] = [
+        ("work from screenshots(?: and `find --ocr`)?", "read what is drawn with find ocr <text>"),
+        ("Check the point with `screenshot --grid 100`, find the target", "Find the target"),
+        (" Check with `screenshot -a sim:…`\\.", ""),
+        (" or take a screenshot\\.", "."),
+        ("; take a screenshot [^.]*\\.", "."),
+    ]
+
     /// `message` in the lines' words: without the commands, options and tool parameters of the
     /// command line it was written for. What it quotes, such as a window's title, stays as it is.
     static func worded(_ message: String) -> String {
         guard message.contains(where: { $0 == "`" || $0 == "-" || $0 == "=" })
             || ["snapshot", "creenshot", "collect", "live session", "(act)", "real mouse"].contains(where: message.contains) else { return message }
         var (text, quotes) = lifted(message)
-        for (pattern, words) in wording { text = text.replacingOccurrences(of: pattern, with: words, options: .regularExpression) }
+        for (pattern, words) in (offersPictures ? [] : wordingWithoutPictures) + wording { text = text.replacingOccurrences(of: pattern, with: words, options: .regularExpression) }
         for (index, quote) in quotes.enumerated() { text = text.replacingOccurrences(of: mark(index), with: quote) }
         return text
     }
 
-    /// `message` with what stands in each pair of quotation marks replaced by a `mark`, and the
-    /// texts that stood there.
+    /// `message` with what stands in each pair of quotation marks, and each path, replaced by a
+    /// `mark`, and the texts that stood there.
     private static func lifted(_ message: String) -> (text: String, quotes: [String]) {
         var text = ""
         var quotes: [String] = []
-        var rest = Substring(message)
-        while let opening = rest.firstIndex(where: { $0 == "“" || $0 == "\"" }) {
-            let closing: Character = rest[opening] == "“" ? "”" : "\""
-            let inner = rest[rest.index(after: opening)...]
-            guard let end = inner.firstIndex(of: closing) else { break }
-            text += rest[...opening] + mark(quotes.count) + String(closing)
-            quotes.append(String(inner[..<end]))
-            rest = inner[inner.index(after: end)...]
+        func lift(_ part: Substring) {
+            text += mark(quotes.count)
+            quotes.append(String(part))
         }
-        return (text + rest, quotes)
+        var rest = Substring(message)
+        while let next = rest.first {
+            if next == "“" || next == "\"", let end = closingQuote(of: rest) {
+                text.append(next)
+                lift(rest[rest.index(after: rest.startIndex)..<end])
+                text.append(rest[end])
+                rest = rest[rest.index(after: end)...]
+            } else if next == "/" || next == "~", !(text.last.map { $0.isLetter || $0.isNumber || $0 == "<" || $0 == "-" } ?? false), let path = path(at: rest) {
+                lift(path)
+                rest = rest[path.endIndex...]
+            } else {
+                text.append(next)
+                rest = rest.dropFirst()
+            }
+        }
+        return (text, quotes)
+    }
+
+    /// Where the quotation mark closes that `text` starts with. Curly ones may hold others in pairs,
+    /// and a straight one after a backslash belongs to the text; where the pairs don't come out
+    /// even, the first closing mark ends it. Nil when nothing closes it.
+    private static func closingQuote(of text: Substring) -> Substring.Index? {
+        let isCurly = text.first == "“"
+        var depth = 0
+        var index = text.index(after: text.startIndex)
+        while index < text.endIndex {
+            switch text[index] {
+            case "\\" where !isCurly:
+                index = text.index(after: index)
+                if index == text.endIndex { return nil }
+            case "\"" where !isCurly: return index
+            case "“" where isCurly: depth += 1
+            case "”" where isCurly:
+                if depth == 0 { return index }
+                depth -= 1
+            default: break
+            }
+            index = text.index(after: index)
+        }
+        return isCurly ? text.firstIndex(of: "”") : nil
+    }
+
+    /// The path `text` starts with: to the end of a file name with an extension when one comes before
+    /// anything that ends a phrase, since a path may hold spaces, and else to the next space.
+    private static func path(at text: Substring) -> Substring? {
+        let whole = text.range(of: #"^~?/[^“”"`\n:;,]*?\.[A-Za-z0-9]{1,8}(?![A-Za-z0-9_./-])"#, options: .regularExpression)
+        let word = text.range(of: #"^~?/[^\s“”"`]+"#, options: .regularExpression)
+        return (whole ?? word).map { text[$0] }
     }
 
     /// What stands for the quoted text of this number while the words around it are changed.

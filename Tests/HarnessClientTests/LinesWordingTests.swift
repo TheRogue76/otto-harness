@@ -155,6 +155,8 @@ private func messages() throws -> [(file: String, text: String)] {
                 #"field “Name” (k3) doesn't take text through accessibility; focus it, then write type real "<text>"."#,
             "Keys would go to Notes's focused window, where Codex is working. Name the field to type into, bring your own window forward first (`window activate`), or use `press` or `menu-select`.":
                 "Keys would go to Notes's focused window, where Codex is working. Put the text in a field with set <el> <text>, bring your own window forward first (window activate), or use press or menu.",
+            "The drop may need a longer hold (hold) or another spot; take a snapshot of the destination.":
+                "The drop may need to be held longer first (drag <el> to <el> hold 1) or another spot; look at the destination.",
             "so this needs the front. Use accessibility actions (act) and clicks, scrolls and keys that go to the window in the background.":
                 "so this needs the front. Use press, set and the other lines that act on an element, and clicks, scrolls and keys that go to the window in the background.",
             "e4 is no longer on Pixel's screen; take a new snapshot.": "e4 is no longer on Pixel's screen; look again.",
@@ -167,5 +169,26 @@ private func messages() throws -> [(file: String, text: String)] {
         #expect(Lines.failure(message: titles) == titles)
         #expect(Lines.failure(message: #"Boot it with `otto sim boot "My set-value phone"`."#) == "Boot it with the line device boot on app sim:My set-value phone.")
         #expect(Lines.worded("Open “half a quote and take a screenshot") == "Open “half a quote and take a picture")
+        for own in [
+            #"Nothing matches "say \"take a screenshot\" and set-value"."#, "field “a “take a snapshot” set-value” (k3) is disabled.", "The file /tmp/set-value/--real.png is there.",
+            "Couldn't write /tmp/my set-value movie.mov: it is there.", "~/take a snapshot.txt isn't a movie.", "The cell holds “one” and “take a snapshot”.",
+        ] {
+            #expect(Lines.worded(own) == own)
+        }
+        #expect(Lines.worded("“a” isn't “b”; take a new snapshot.") == "“a” isn't “b”; look again.")
+        #expect(Lines.worded("/tmp/a.png is open; take a new snapshot.") == "/tmp/a.png is open; look again.")
+    }
+
+    @Test func aCallerWithNoPicturesIsntToldToLookAtOne() throws {
+        let drawing: Set<String> = [
+            "ScreenshotService.swift", "ScreenImaging.swift", "AndroidService.swift", "LinuxScreenshot.swift", "GnomeCompositor.swift", "KWinCompositor.swift", "ActionEffect.swift", "Policy.swift",
+        ]
+        Lines.$offersPictures.withValue(false) {
+            for (file, text) in (try? messages()) ?? [] where !drawing.contains(file) {
+                let said = Lines.failure(message: text)
+                #expect(said.range(of: #"pictures?\b|(with|use) see\b"#, options: .regularExpression) == nil, "\(file): “\(said)”")
+            }
+        }
+        #expect(Lines.worded("Check with `screenshot -a sim:…`.") == "Check with see.")
     }
 }

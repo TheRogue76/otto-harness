@@ -77,6 +77,7 @@ extension Lines {
         let trimmed = argument.trimmingCharacters(in: .whitespaces)
         let word = trimmed.prefix { !$0.isWhitespace }
         let drawn = trimmed.dropFirst(word.count).trimmingCharacters(in: .whitespaces)
+        if let problem = unclosed(word.lowercased() == "ocr" ? drawn : trimmed, for: "find") { return .problem(problem) }
         if word.lowercased() == "ocr", !drawn.isEmpty { return .command(.findDrawn(unquoted(drawn))) }
         if let target = unquotable(trimmed) { return .command(.find(target)) }
         let text = unquoted(trimmed)
@@ -94,17 +95,17 @@ extension Lines {
         }
     }
 
-    /// `read <el>` or `read page`, each with `until <text>` and `max <n>`, from what follows the
+    /// `read <el>` or `read page`, each with `more`, `until <text>` and `max <n>`, from what follows the
     /// command word.
     static func read(_ argument: String) -> Parsed {
         let start = Substring(argument)
         let word = start.prefix { !$0.isWhitespace }
         return parsed {
-            if word.lowercased() == "page", let (until, max) = try readOptions(start.dropFirst(word.count)) {
-                return .readPage(until: until, max: max)
+            if word.lowercased() == "page", let (until, max, more) = try readOptions(start.dropFirst(word.count)) {
+                return .readPage(until: until, max: max, more: more)
             }
-            if let (target, after) = elementPrefix(start), !after.allSatisfy(\.isWhitespace), let (until, max) = try readOptions(after) {
-                return .read(target, until: until, max: max)
+            if let (target, after) = elementPrefix(start), !after.allSatisfy(\.isWhitespace), let (until, max, more) = try readOptions(after) {
+                return .read(target, until: until, max: max, more: more)
             }
             switch element(argument, for: "read") {
             case .target(let target): return .read(target)
@@ -113,17 +114,21 @@ extension Lines {
         }
     }
 
-    /// The `until <text>` and `max <n>` in `text`, in either order; nil when it holds anything
+    /// The `more`, `until <text>` and `max <n>` in `text`, in any order; nil when it holds anything
     /// else first. The text runs to the end of the line, or to `max` and a number there, unless it
     /// is in double quotes.
-    private static func readOptions(_ text: Substring) throws -> (until: String?, max: Int?)? {
+    private static func readOptions(_ text: Substring) throws -> (until: String?, max: Int?, more: Bool)? {
         var rest = text.drop { $0.isWhitespace }
+        var more = false
         var until: String?
         var max: Int?
         while !rest.isEmpty {
             let word = rest.prefix { !$0.isWhitespace }
             let after = rest.dropFirst(word.count).drop { $0.isWhitespace }
             switch word.lowercased() {
+            case "more" where !more:
+                more = true
+                rest = after
             case "max":
                 let number = after.prefix { !$0.isWhitespace }
                 guard max == nil, let most = Int(number), most > 0 else { throw LineProblem("read's max takes a whole number, like read \"Orders\" max 50") }
@@ -149,16 +154,23 @@ extension Lines {
                 return nil
             }
         }
-        return (until, max)
+        return (until, max, more)
     }
 
-    /// `wait`, `wait <text>` or `wait gone <text>`, each with `within <seconds>` after it, from what
+    /// The longest `wait <seconds>` pauses.
+    static let longestPause = 30.0
+
+    /// `wait`, `wait <seconds>`, or `wait <text>` or `wait gone <text>`, each with `within <seconds>` after it, from what
     /// follows the command word. In place of the text it takes a ref, a role and a label, or an
     /// identifier. What could be meant as one of these and isn't is refused, since a text no one
     /// meant is gone at once.
     static func wait(_ argument: String) -> Parsed {
         let trimmed = argument.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty, !isPause(trimmed) else { return .command(.waitUntilSettled) }
+        guard !trimmed.isEmpty else { return .command(.waitUntilSettled) }
+        if let seconds = duration(trimmed) {
+            guard seconds <= longestPause else { return .problem("wait pauses for at most \(longestPause.short) seconds; for something that takes longer, write what to wait for, like wait \"Done\" within 120") }
+            return .command(.pause(seconds))
+        }
         var wanted = Substring(trimmed)
         let word = wanted.prefix { !$0.isWhitespace }
         let gone = word.lowercased() == "gone"

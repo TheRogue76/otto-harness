@@ -80,9 +80,21 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
         #expect(command(#"type "line\nnext\tcell""#) == .act(.type, element: nil, text: "line\nnext\tcell"))
         #expect(command(#"type "say \"hi\" \\ done""#) == .act(.type, element: nil, text: #"say "hi" \ done"#))
         #expect(command(#"type C:\path\x"#) == .act(.type, element: nil, text: #"C:\path\x"#))
-        #expect(command(#"type ""#) == .act(.type, element: nil, text: "\""))
+        #expect(command(#"type "\"""#) == .act(.type, element: nil, text: "\""))
         #expect(command(#"set e3 "a\nb""#) == .act(.setValue, element: .ref("e3"), text: "a\nb"))
         #expect(command(#"wait "Saved ""#) == .waitFor(.label("Saved ")))
+    }
+
+    @Test func aTextWhoseQuoteNothingClosesIsRefused() {
+        for line in [
+            #"type "Dear all,"#, #"paste "Dear all,"#, #"set "Name" "Ada"#, #"set e3 "Ada"#, #"select "Size" "La"#, #"choose-file "~/a.txt"#, #"find "To"#, #"find ocr "To"#,
+            #"type real "Dear"#, #"device pasteboard set "Dear"#, #"type ""#,
+        ] {
+            #expect(problem(line)?.contains(#"write a line break inside the quotes as \n, and a quote that belongs to the text as \""#) == true, "\(line)")
+        }
+        #expect(command("paste \"Dear all,\nquit\nthanks\"") == .act(.paste, element: nil, text: "Dear all,\nquit\nthanks"))
+        #expect(command(#"type 5" pipe"#) == .act(.type, element: nil, text: #"5" pipe"#))
+        #expect(command(#"type "a" and "b""#) == .act(.type, element: nil, text: #""a" and "b""#))
     }
 
     @Test func everyProblem() {
@@ -598,7 +610,8 @@ private let targetsTaken = Lines.pointerTargets
         #expect(problem("drag") == "drag needs two targets, like drag \"Report\" to \"Trash\"")
         #expect(problem("drag Icon to e2") == "drag takes \(targetsTaken)")
         #expect(problem("drag e1 to Trash") == "drag takes \(targetsTaken)")
-        #expect(problem("drag e1 to e2 now") == "drag takes two targets; after the second goes only in and the window or app it is in")
+        #expect(problem("drag e1 to e2 now")?.hasPrefix("drag takes two targets; after the second goes only hold and") == true)
+        #expect(problem("drag e1 to e2 hold")?.hasPrefix("drag takes two targets") == true && problem("drag e1 to e2 hold 61")?.hasPrefix("drag takes two targets") == true)
     }
 
     @Test func pointerTargetsBecomeSelectorsOrPoints() {
@@ -629,6 +642,8 @@ private let targetsTaken = Lines.pointerTargets
             let later = LaterChanges(request: 1, notices: [Notice(kind: kind, message: "Long.")], milliseconds: 300)
             #expect(Lines.later(later, reported: true) == words)
         }
+        let scroll = Notice(kind: "backgroundUnconfirmed", message: "The scroll went to the window in the background, but nothing visible changed.")
+        #expect(Lines.message(scroll) == "nothing visible changed after the background scroll; it may still have worked. If it didn't, scroll real uses the real mouse")
         let waited = Notice(kind: "waitedForInput", message: "Waited 2 s for you to stop typing.")
         #expect(Lines.reply(action(notices: [waited])) == "Waited 2 s for you to stop typing.")
         let modifiers = Notice(kind: "modifiers", message: "Released cmd first.")
@@ -802,9 +817,10 @@ private let targetsTaken = Lines.pointerTargets
     }
 
     @Test func aWaitForANumberIsAPause() {
-        for line in ["wait 1", "wait 2s", "wait 500ms", "wait 1.5", "wait 3 seconds", "wait  2 s"] {
-            #expect(command(line) == .waitUntilSettled, "\(line)")
+        for (line, seconds) in [("wait 1", 1), ("wait 2s", 2), ("wait 500ms", 0.5), ("wait 1.5", 1.5), ("wait 3 seconds", 3), ("wait  2 s", 2), ("wait 30", 30)] {
+            #expect(command(line) == .pause(seconds), "\(line)")
         }
+        #expect(problem("wait 31")?.hasPrefix("wait pauses for at most 30 seconds") == true)
         #expect(command(#"wait "1""#) == .waitFor(.label("1")))
         #expect(command("wait 1 item") == .waitFor(.label("1 item")))
         #expect(command("wait 2024 report") == .waitFor(.label("2024 report")))

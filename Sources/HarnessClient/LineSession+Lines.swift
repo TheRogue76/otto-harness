@@ -14,7 +14,7 @@ extension LineSession {
     func waitForDrawn(_ text: String, timeout: Double) {
         guard let result = send(WaitMethod.self, .init(
             target: target, element: ElementSelector(text: text, ocr: true), gone: false, timeout: timeout
-        )) else { return }
+        ), timeout: timeout + Self.margin) else { return }
         guard result.satisfied, let node = result.node else { return fail(Lines.failure(message: Lines.undrawn(text, result))) }
         guard let window = result.window, let place = Lines.drawn(node, text: text, measure: measure(of: window)) else { return succeed("found") }
         succeed(place)
@@ -58,8 +58,16 @@ extension LineSession {
         }
     }
 
-    /// Lists the elements `wanted` names.
+    /// Lists the elements `wanted` names. An identifier with no role is first looked for as text,
+    /// since a label such as a channel's name can start with a `#` too.
     func find(_ wanted: Lines.Target) {
+        if case .identifier(let identifier, nil) = wanted {
+            guard let labelled = send(FindMethod.self, .init(target: target, text: "#" + identifier, limit: Lines.findLimit)) else { return }
+            if !labelled.matches.isEmpty {
+                remember(labelled.matches.first?.node.ref)
+                return succeed(Lines.found(labelled, wanted))
+            }
+        }
         let selector = wanted.selector
         guard let result = send(FindMethod.self, .init(
             target: target, text: selector.text, role: selector.role, identifier: selector.identifier, limit: Lines.findLimit
@@ -78,23 +86,64 @@ extension LineSession {
         if limited { params.visible = true }
         guard let result = send(ReadMethod.self, params) else { return }
         remember(result.element.ref)
+        readSoFar[result.element.ref] = nil
         let plain = Lines.read(result)
         guard limited || Lines.showsPartOfList(result) else { return succeed(plain) }
         settleRunning()
         guard !lost, let found = attempt({ try items(of: result, isPage: params.page == true, until: until, max: max) }) else { return }
         switch found {
-        case .success(let read?):
-            succeed(Lines.items(
-                read.items, stopped: read.stopped, columns: read.columns, started: read.started, role: read.role, until: until,
-                interrupted: read.interrupted
-            ))
+        case .success(let read?): give(read, of: result.element.ref, until: until)
         case .success(nil) where limited:
-            fail("until and max go with a list or a table, and \(name) holds none; read it without them")
+            fail("until and max go with a list or a table, and \(name == "page" ? "the page" : name) holds none; read it without them")
         case .success(nil): succeed(plain)
         case .failure(let error) where limited: refuse(error)
         case .failure(let error):
             succeed(plain + " (note: this is only part of the list, which couldn't be scrolled: \(Lines.reason(error)))")
         }
+    }
+
+    /// Reads on in the list of what `params` name, `name` in a refusal, from where the last read of
+    /// it stopped: first the items that read had no room for, then the next ones by scrolling.
+    func readOn(_ params: ReadMethod.Params, until: String?, max: Int?, named name: String) {
+        settleRunning()
+        var visible = params
+        visible.visible = true
+        guard !lost, let element = params.element?.ref ?? send(ReadMethod.self, visible)?.element.ref else { return }
+        guard let last = readSoFar[element] else {
+            return fail("there is no read of \(name) to go on from: write read \(name) first, with until or max for a part of it")
+        }
+        var read = CollectedList(items: last.left, stopped: "end", columns: last.columns, role: last.role, within: last.within, started: "continued")
+        let end = until.flatMap { text in read.items.firstIndex { $0.text.localizedCaseInsensitiveContains(text) } }.map { $0 + 1 } ?? .max
+        let wanted = Swift.min(end, max ?? .max)
+        if read.items.count >= wanted {
+            readSoFar[element]?.left = Array(read.items.dropFirst(wanted))
+            read.items = Array(read.items.prefix(wanted))
+            read.stopped = wanted == end ? "until" : "max"
+            return give(read, of: element, until: until, keeping: readSoFar[element]?.left ?? [])
+        }
+        let list = Lines.ItemList(within: last.within, roles: [last.role])
+        guard let found = attempt({ try collect(list, until: until, max: max.map { $0 - read.items.count }, goingOn: true) }) else { return }
+        switch found {
+        case .success(let more):
+            read.items += more.items
+            (read.stopped, read.interrupted) = (more.stopped, more.interrupted)
+        case .failure(let error as RPCError) where error.code == RPCErrorCode.notFound: break
+        case .failure(let error): return refuse(error)
+        }
+        guard !read.items.isEmpty else { return succeed("nothing more: the list was read to its end") }
+        give(read, of: element, until: until)
+    }
+
+    /// Writes the reply for a list read by scrolling, and keeps where the read of the element `ref`
+    /// stopped, with the items the reply had no room for and those `left` that come after them.
+    private func give(_ read: CollectedList, of ref: String, until: String?, keeping left: [CollectMethod.Item] = []) {
+        let fits = Lines.fitting(read.items, fromEnd: read.stopped == "until")
+        let cut = read.stopped == "until" ? [] : Array(read.items.dropFirst(fits))
+        readSoFar[ref] = ReadSoFar(within: read.within, role: read.role, columns: read.columns, left: cut + left)
+        succeed(Lines.items(
+            read.items, stopped: read.stopped, columns: read.columns, started: read.started, role: read.role, until: until,
+            interrupted: read.interrupted
+        ))
     }
 
     /// The items of the list `result` is or holds, or of the longest on the page, scrolling it,
@@ -138,11 +187,12 @@ extension LineSession {
     /// The items of `list`, scrolling it: through the first that holds `until`, `max` at most, or
     /// all there are in `listPatience` seconds. The helper gives a limited number at a time, so
     /// it is asked again for the next ones; when it refuses those, the items so far are given with
-    /// why. The items are those of the first role of the list's that any element has.
-    private func collect(_ list: Lines.ItemList, until: String?, max: Int?) throws -> CollectedList {
+    /// why. The items are those of the first role of the list's that any element has. `goingOn`
+    /// leaves out the items it gave before.
+    private func collect(_ list: Lines.ItemList, until: String?, max: Int?, goingOn: Bool = false) throws -> CollectedList {
         let deadline = Date().addingTimeInterval(Self.listPatience)
         var roles = list.roles[...]
-        var read = CollectedList(items: [], stopped: "end", columns: nil, role: roles.first ?? "row")
+        var read = CollectedList(items: [], stopped: "end", columns: nil, role: roles.first ?? "row", within: list.within)
         while let role = roles.first {
             read.role = role
             let wanted = max.map { $0 - read.items.count } ?? Int(Int32.max)
@@ -150,7 +200,7 @@ extension LineSession {
             do {
                 result = try connection.call(CollectMethod.self, .init(
                     target: target, item: ElementSelector(role: role), within: list.within, max: wanted, until: until,
-                    maxSeconds: Swift.max(deadline.timeIntervalSinceNow, 1), continue: read.items.isEmpty ? nil : true
+                    maxSeconds: Swift.max(deadline.timeIntervalSinceNow, 1), continue: goingOn || !read.items.isEmpty ? true : nil
                 ))
             } catch let error as RPCError where read.items.isEmpty && error.code == RPCErrorCode.notFound && roles.count > 1 {
                 roles = roles.dropFirst()
@@ -179,6 +229,8 @@ extension LineSession {
         var stopped: String
         var columns: [String]?
         var role: String
+        /// The ref of what holds the items.
+        var within: String
         /// Where the helper says reading started, when it does.
         var started: String?
         /// Why the helper refused to read on, when it did.
@@ -301,15 +353,6 @@ extension LineSession {
         press(button.ref)
     }
 
-    /// Starts the app, or opens files and addresses with it.
-    func launch(_ line: LaunchLine) {
-        guard let result = attempt({ try line.run(app: target.app, window: target.window.map { String($0) }, on: connection) }) else { return }
-        switch result {
-        case .success(let reply): succeed(reply)
-        case .failure(let error): refuse(error)
-        }
-    }
-
     /// Quits the app, or kills it.
     func quit(force: Bool) {
         guard let result = send(QuitMethod.self, .init(app: target.app, force: force)) else { return }
@@ -329,20 +372,37 @@ extension LineSession {
 
     /// Does what `line` asks of the simulator or Android device the session is for.
     func device(_ line: DeviceLine) {
+        if line.action == .list, target.simulatorDevice == nil, target.androidDevice == nil { return listDevices() }
         do {
             switch try line.request(for: target) {
             case .simulator(let params):
-                guard var result = send(SimulatorMethod.self, params) else { return }
+                let limit: TimeInterval = params.action == .boot ? 900 : params.action == .install ? 360 : 180
+                guard var result = send(SimulatorMethod.self, params, timeout: limit) else { return }
                 result.notices = Lines.worded(result.notices)
                 succeed(Lines.joined(Render.simulator(result)))
             case .android(let params):
-                guard var result = send(AndroidMethod.self, params) else { return }
+                let limit: TimeInterval = [.boot, .install].contains(params.action) ? 360 : 180
+                guard var result = send(AndroidMethod.self, params, timeout: limit) else { return }
                 result.notices = Lines.worded(result.notices)
                 succeed(Lines.joined(Render.android(result)))
             }
         } catch {
             refuse(error)
         }
+    }
+
+    /// Lists the simulators and the Android devices there are, each kind with how a call names one.
+    private func listDevices() {
+        settleRunning()
+        guard !lost, let simulators = attempt({ Render.simulator(try connection.call(SimulatorMethod.self, .init(action: .list))) }),
+              let android = attempt({ Render.android(try connection.call(AndroidMethod.self, .init(action: .list))) }) else { return }
+        func said(_ kind: String, _ list: Result<String, any Error>) -> String {
+            switch list {
+            case .success(let list): "\(kind): \(Lines.joined(list))"
+            case .failure(let error): "\(kind): \(Lines.reason(error))"
+            }
+        }
+        succeed([said("simulators, as app sim:<name>", simulators), said("Android, as app android:<name>", android)].joined(separator: " | "))
     }
 
     /// Says how a build started by a line is doing.
@@ -373,6 +433,16 @@ extension LineSession {
         let stopped = result.recordings.map { "\($0.id): \($0.path) (\($0.seconds.short) s, \($0.bytes) bytes)" }
         succeed(stopped.isEmpty ? "no recordings were running" : stopped.joined(separator: "; "))
     }
+}
+
+/// Where a read of a list stopped, for one that goes on from there.
+struct ReadSoFar {
+    /// The ref of what holds the items, and the items' role.
+    var within: String
+    var role: String
+    var columns: [String]?
+    /// The items read and not given, which the next read starts with.
+    var left: [CollectMethod.Item]
 }
 
 extension BuildLine {

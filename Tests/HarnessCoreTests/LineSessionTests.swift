@@ -161,7 +161,7 @@ private func titled(_ id: UInt32, _ title: String) -> WindowInfo {
 /// Throws the Linux helper's error for an app that isn't running when `app` is `Broken`, or `Gone`
 /// before it was launched.
 private func notRunning(_ app: String?, _ requests: Requests) throws {
-    guard app == "Broken" || (app == "Gone" && !requests.methods.contains(LaunchMethod.name)) else { return }
+    guard app == "Broken" || app?.contains("/") == true || app == "Path" || (app == "Gone" && !requests.methods.contains(LaunchMethod.name)) else { return }
     throw RPCError(code: RPCErrorCode.notFound, message: "No app matching “\(app ?? "")” has an accessibility tree. Apps that do: Fixture.")
 }
 
@@ -199,6 +199,8 @@ private func longList(_ params: ReadMethod.Params) throws -> ReadMethod.Result? 
 /// sidebar and the 2 articles of the page in the app `Web`; the text area `e5`; and the text `Drawn` in the pixels. Nil
 /// for anything else.
 private func specialMatches(_ params: FindMethod.Params) -> [FindMethod.Match]? {
+    if params.text == "#general" { return [FindMethod.Match(node: UINode(ref: "c1", role: "AXLink", label: "#general"), path: [])] }
+    if params.identifier == "save" { return [FindMethod.Match(node: UINode(ref: "c2", role: "AXButton", label: "Save"), path: [])] }
     if params.ocr == true {
         guard params.text == "Drawn" else { return [] }
         return [FindMethod.Match(node: UINode(ref: "o1", role: "AXStaticText", label: "Drawn", value: "Drawn here", hit: Point(x: 211, y: 101)), path: [])]
@@ -289,6 +291,10 @@ private func registerMore(_ router: Router, _ requests: Requests) {
         requests.record(SimulatorMethod.name, params)
         return SimulatorMethod.Result(performed: "\(params.action.rawValue) done", text: "one\ntwo")
     }
+    router.register(AndroidMethod.self) { params, _ in
+        requests.record(AndroidMethod.name, params)
+        throw RPCError(code: RPCErrorCode.failed, message: "adb isn't installed.")
+    }
 }
 
 /// What the stand-in helper answers a listing of these apps with, as when it isn't ready to work.
@@ -323,6 +329,11 @@ private func startServer(
         switch params.app {
         case "Empty", "Closed", "Windowless":
             return WindowsMethod.Result(windows: [])
+        case "Moving":
+            let isFirst = requests.params(WindowsMethod.self).count { $0.app == "Moving" } == 1
+            return WindowsMethod.Result(windows: [titled(isFirst ? 11 : 12, "Report"), titled(isFirst ? 12 : 11, "Other")])
+        case "Huge":
+            return WindowsMethod.Result(windows: [titled(4_141_263_551, "Huge")])
         case nil, "Notes":
             return WindowsMethod.Result(windows: [window, titled(8, "Other")])
         case "Many":
@@ -455,7 +466,7 @@ private struct Run {
 
 /// Runs `calls`, each a list of lines given together, through one session on a stand-in helper,
 /// then waits for the last action's last line.
-private func session(calls: [[String]], _ requests: Requests = Requests()) async throws -> Run {
+private func session(calls: [[String]], _ requests: Requests = Requests(), patience: TimeInterval? = nil) async throws -> Run {
     let server = try startServer(requests)
     defer { server.stop() }
     let path = server.path
@@ -463,6 +474,7 @@ private func session(calls: [[String]], _ requests: Requests = Requests()) async
         Thread {
             continuation.resume(with: Result {
                 let connection = try HarnessConnection.connect(socketPath: path)
+                connection.patience = patience
                 var run = Run()
                 let started = Date()
                 let session = LineSession(connection: connection, target: Target(app: "Fixture")) { _, line in
@@ -479,8 +491,8 @@ private func session(calls: [[String]], _ requests: Requests = Requests()) async
 }
 
 /// Runs a session given `lines` together.
-private func session(_ lines: [String], _ requests: Requests = Requests()) async throws -> Run {
-    try await session(calls: [lines], requests)
+private func session(_ lines: [String], _ requests: Requests = Requests(), patience: TimeInterval? = nil) async throws -> Run {
+    try await session(calls: [lines], requests, patience: patience)
 }
 
 /// Runs a session given each of `lines` only once the line before it has had its reply.
@@ -614,8 +626,27 @@ private func failedTimes(_ count: Int) -> String {
         let requests = Requests()
         let run = try await session(["wait", "press e1", "wait", "look"], requests)
         #expect(run.lines == ["= settled", #"= k1 text "0" → "1""#, #"~ k1 text "0" → "2""#, "= settled", #"= e0 window "Fixture" | e3 button "Add""#])
-        #expect(requests.methods == [ActMethod.name, SnapshotMethod.name])
+        #expect(requests.methods == [SnapshotMethod.name, SnapshotMethod.name, ActMethod.name, SnapshotMethod.name])
         #expect(run.seconds < 10)
+    }
+
+    @Test func aBareWaitWatchesTheWindowUntilItIsStill() async throws {
+        let requests = Requests()
+        let run = try await session(["window move 5,6", "wait"], requests)
+        #expect(run.lines == ["= ok", "= settled"])
+        #expect(requests.methods == [WindowActionMethod.name, SnapshotMethod.name, SnapshotMethod.name])
+    }
+
+    @Test func aWaitForSecondsTakesThatLong() async throws {
+        let run = try await session(["press e1", "wait 0.6"])
+        #expect(run.lines == [#"= k1 text "0" → "1""#, #"~ k1 text "0" → "2""#, "= waited 0.6 s"])
+        #expect(run.seconds >= 0.6 && run.seconds < 5)
+    }
+
+    @Test func aRequestTheHelperDoesntAnswerIsGivenUpOn() async throws {
+        let run = try await session(["press z1"], patience: 0.3)
+        #expect(run.lines == ["! The helper didn't answer in time, and may still be busy with it. The line may or may not have run; look before writing it again."])
+        #expect(run.seconds < 2.5 && !run.succeeded)
     }
 
     @Test func theVerdictComesWhenNothingWasReported() async throws {

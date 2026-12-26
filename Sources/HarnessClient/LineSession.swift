@@ -37,6 +37,10 @@ final class LineSession {
     private var current = ""
     /// The last line that failed, trimmed, and how many times running it has failed.
     private var failing: (line: String, count: Int)?
+    /// Where the last read of a list stopped, by the ref of the element that was read.
+    var readSoFar: [String: ReadSoFar] = [:]
+    /// Whether the caller has cancelled the call whose lines are being run.
+    private let isCancelled: () -> Bool
 
     /// How many times running a line fails before its failure says so.
     static let repeatedFailures = 3
@@ -48,13 +52,14 @@ final class LineSession {
     /// `write`, but for the reply line of a picture from `see`, which goes with the picture to
     /// `give`; without `offersPictures` there is no `see`. `record` holds how pictures lie on their
     /// windows, for the points of later lines. A failure the helper gives has what `adding` returns
-    /// for it after it.
+    /// for it after it. No line starts once `isCancelled` says so.
     init(
         connection: HarnessConnection, target: Target, offersPictures: Bool = true, record: PictureRecord = PictureRecord(),
-        adding: @escaping (RPCError) -> String? = { _ in nil }, give: @escaping (ScreenshotMethod.Result, String) -> Void,
+        adding: @escaping (RPCError) -> String? = { _ in nil }, isCancelled: @escaping () -> Bool = { false }, give: @escaping (ScreenshotMethod.Result, String) -> Void,
         write: @escaping (String) -> Void
     ) {
         self.adding = adding
+        self.isCancelled = isCancelled
         self.connection = connection
         self.target = target
         self.give = give
@@ -99,6 +104,7 @@ final class LineSession {
         if running != nil { pollLater() }
         if let lostTo { return Performed(failed: true, lost: (lostTo, 0)) }
         for (index, line) in lines.enumerated() {
+            if isCancelled() { return Performed(failed: true, lost: nil) }
             let succeeded = step(line, behind: { Array(lines[(index + 1)...]) })
             if let lostTo { return Performed(failed: true, lost: (lostTo, index)) }
             if !succeeded { return Performed(failed: true, lost: nil) }
@@ -181,8 +187,8 @@ final class LineSession {
             point(.init(target: target, action: .scroll, element: place.selector, dx: dx, dy: dy, real: real ? true : nil), at: place)
         case .swipe(let place, let dx, let dy):
             point(.init(target: target, action: .swipe, element: place.selector, dx: dx, dy: dy, duration: 0.3), at: place)
-        case .drag(let from, let to, let modifiers, let place):
-            drag(from, to: to, modifiers: modifiers, place: place)
+        case .drag(let from, let to, let modifiers, let hold, let place):
+            drag(from, to: to, modifiers: modifiers, hold: hold ?? 0.3, place: place)
         case .menu(let path, let extras, let real):
             act(MenuSelectMethod.self, .init(app: target.app, path: path, extras: extras ? true : nil, real: real ? true : nil, live: true))
         case .menus(let path, let extras): menus(path, extras: extras)
@@ -190,13 +196,15 @@ final class LineSession {
         case .waitForDrawn(let text, let timeout): waitForDrawn(text, timeout: timeout)
         case .real(let action, let text): act(ActMethod.self, .init(target: target, element: nil, action: action, value: text, real: true, live: true))
         case .find(let wanted): find(wanted)
-        case .read(let element, let until, let max):
-            read(.init(target: target, element: element.selector), until: until, max: max, named: element.written)
-        case .readPage(let until, let max):
-            read(.init(target: target, page: true), until: until, max: max, named: "the page")
+        case .read(let element, let until, let max, let more):
+            let params = ReadMethod.Params(target: target, element: element.selector)
+            more ? readOn(params, until: until, max: max, named: element.written) : read(params, until: until, max: max, named: element.written)
+        case .readPage(let until, let max, let more):
+            let params = ReadMethod.Params(target: target, page: true)
+            more ? readOn(params, until: until, max: max, named: "page") : read(params, until: until, max: max, named: "page")
         case .waitFor(let wanted, let gone, let timeout):
             if case .ref = wanted { return expect(wanted, Expectation(gone: gone), timeout: timeout) }
-            guard let result = send(WaitMethod.self, .init(target: target, element: wanted.selector, gone: gone, timeout: timeout)) else { return }
+            guard let result = send(WaitMethod.self, .init(target: target, element: wanted.selector, gone: gone, timeout: timeout), timeout: timeout + Self.margin) else { return }
             remember(result.node?.ref)
             let reply = Lines.wait(result, for: wanted, gone: gone)
             if reply.failed {
@@ -219,7 +227,7 @@ final class LineSession {
         case .closeTab(let tab): closeTab(tab)
         case .reload:
             act(ActMethod.self, .init(target: target, element: nil, action: .key, value: Lines.shortcutKey + "+r", live: true))
-        case .launch(let line): launch(line)
+        case .launch: fail("launch runs before the lines after it, not among them")
         case .quit(let force): quit(force: force)
         case .clipboard: clipboard()
         case .device(let line): device(line)
@@ -230,11 +238,13 @@ final class LineSession {
         case .help(let word): succeed(Lines.help(word, pictures: offersPictures))
         case .pressKey(let key):
             pressKey(key)
-        case .waitUntilSettled:
-            settle()
-            if !lost { succeed("settled") }
+        case .waitUntilSettled: waitUntilSettled()
+        case .pause(let seconds): pause(seconds)
         }
     }
+
+    /// Seconds a request may take beyond the time it was itself given.
+    static let margin: TimeInterval = 60
 
     /// Sends a pointer action at `place` that may answer before its wait ends.
     private func point(_ params: PointerMethod.Params, at place: Lines.PointerTarget) {
@@ -246,7 +256,7 @@ final class LineSession {
 
     /// Drags from one place onto another, the second in the window or app `other` names when it
     /// isn't in the session's.
-    private func drag(_ from: Lines.PointerTarget, to: Lines.PointerTarget, modifiers: [String], place other: String?) {
+    private func drag(_ from: Lines.PointerTarget, to: Lines.PointerTarget, modifiers: [String], hold: Double, place other: String?) {
         var drop: Target?
         if let other {
             guard let found = place(named: other) else { return }
@@ -255,7 +265,7 @@ final class LineSession {
         guard let (point, start) = aim(from, in: target), let (toPoint, end) = aim(to, in: drop ?? start) else { return }
         act(PointerMethod.self, .init(
             target: drop == nil ? end : start, action: .drag, element: from.selector, point: point, to: to.selector, toPoint: toPoint,
-            toTarget: drop == nil ? nil : end, modifiers: modifiers, live: true
+            toTarget: drop == nil ? nil : end, modifiers: modifiers, hold: hold, live: true
         ))
     }
 
@@ -335,8 +345,8 @@ final class LineSession {
 
     /// Sends a request and writes the lines that came before its response; nil when it failed,
     /// after writing why.
-    func send<M: RPCMethod>(_ method: M.Type, _ params: M.Params) -> M.Result? {
-        switch attempt({ try connection.call(method, params) }) {
+    func send<M: RPCMethod>(_ method: M.Type, _ params: M.Params, timeout: TimeInterval? = nil) -> M.Result? {
+        switch attempt({ try connection.call(method, params, timeout: timeout) }) {
         case .success(let result)?: return result
         case .failure(let error)?: refuse(error)
         case nil: break
@@ -398,6 +408,43 @@ final class LineSession {
         }
     }
 
+    /// How long a bare `wait` watches a window that keeps changing, in seconds.
+    private static let settlePatience: TimeInterval = 5
+
+    /// Waits for the running action's last line, or with none running until two reads of the
+    /// window a moment apart are the same.
+    private func waitUntilSettled() {
+        if running != nil {
+            settle()
+            if !lost { succeed("settled") }
+            return
+        }
+        let deadline = Date().addingTimeInterval(Self.settlePatience)
+        let listing = SnapshotMethod.Params(target: target, maxNodes: 250, maxDepth: 40)
+        var last: UINode?
+        while true {
+            guard let read = attempt({ try connection.call(SnapshotMethod.self, listing).root }) else { return }
+            switch read {
+            case .failure(let error): return succeed("nothing to wait for: " + Lines.failure(of: error))
+            case .success(let root):
+                if root == last { return succeed("settled") }
+                last = root
+            }
+            guard deadline.timeIntervalSinceNow > 0, !isCancelled() else { return succeed("still changing after \(Self.settlePatience.short) s") }
+            Thread.sleep(forTimeInterval: 0.25)
+        }
+    }
+
+    /// Lets `seconds` pass, writing the lines that come for the running action meanwhile.
+    private func pause(_ seconds: Double) {
+        let deadline = Date().addingTimeInterval(seconds)
+        while deadline.timeIntervalSinceNow > 0, !lost, !isCancelled() {
+            Thread.sleep(forTimeInterval: min(max(deadline.timeIntervalSinceNow, 0), 0.1))
+            if running != nil { pollLater() }
+        }
+        if !lost { succeed("waited \(seconds.short) s") }
+    }
+
     /// Writes a notification's `~` line when it belongs to the running action.
     private func take(_ notification: RPCNotification) {
         guard notification.method == LaterChanges.method, let running,
@@ -428,10 +475,11 @@ final class LineSession {
         if let letters = ref.flatMap(Lines.refLetters) { refLetters = letters }
     }
 
-    /// Writes that the connection was lost and, when an action was being sent, that it may or may
-    /// not have happened.
+    /// Writes that the connection was lost, or that the helper took too long and is given up on,
+    /// and, when an action was being sent, that it may or may not have happened.
     private func lose(_ error: any Error) {
-        let lost = Lines.failure(message: "Lost the connection to the helper: \(String(describing: error))")
+        var lost = Lines.failure(message: "Lost the connection to the helper: \(String(describing: error))")
+        if case SocketError.timedOut = error { lost = "The helper didn't answer in time, and may still be busy with it." }
         let unsure = command.map { !$0.onlyReads } == true ? " The line may or may not have run; look before writing it again." : ""
         write(Lines.line(.failure, lost + unsure))
         lostTo = error

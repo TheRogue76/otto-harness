@@ -246,6 +246,13 @@ private let named = Lines.Target.identifier("save-button")
         #expect(command("key real cmd+s") == .real(.key, "cmd+s"))
         #expect(command(#"drag "a" to "b" in Inbox"#) == .drag(.element(.label("a")), to: .element(.label("b")), place: "Inbox"))
         #expect(command(#"drag e1 to 5,6 in "My notes""#) == .drag(.element(.ref("e1")), to: .point(Point(x: 5, y: 6)), place: "My notes"))
+        #expect(command("drag e1 to e2 hold 1.5") == .drag(.element(.ref("e1")), to: .element(.ref("e2")), hold: 1.5))
+        for line in ["drag e1 to e2 hold 2 in My notes", "drag e1 to e2 in My notes hold 2s"] {
+            #expect(command(line) == .drag(.element(.ref("e1")), to: .element(.ref("e2")), hold: 2, place: "My notes"))
+        }
+        #expect(command("read #feed more") == .read(.identifier("feed"), more: true))
+        #expect(command("read page more max 5") == .readPage(max: 5, more: true))
+        #expect(command("read \"Orders\" until \"x\" more") == .read(.label("Orders"), until: "x", more: true))
         #expect(problem("drag e1 to e2 in")?.hasPrefix("drag takes two targets") == true)
     }
 
@@ -254,6 +261,10 @@ private let named = Lines.Target.identifier("save-button")
         #expect(!Lines.help(nil, pictures: false).contains("see [") && !Lines.help(nil, pictures: false).contains("click <x>"))
         #expect(!Lines.help("click", pictures: false).contains("click <x>") && Lines.help("click").contains("click <x>"))
         #expect(!Lines.unknown("x", pictures: false).contains("see"))
+        for word in Lines.commandWords where word != "see" {
+            let help = Lines.help(word, pictures: false)
+            #expect(help.range(of: #"\bsee\b|picture"#, options: .regularExpression) == nil, "\(help)")
+        }
     }
 
     @Test func tabsAndTheRest() {
@@ -428,7 +439,7 @@ private let window = WindowInfo(
     @Test func aLongListKeepsTheEndItWasReadFor() {
         let long = items(300, length: 100)
         let whole = Lines.items(long, stopped: "end", columns: nil, role: "row", until: nil)
-        #expect(whole.contains(": r1 Row 1x") && whole.hasSuffix("more; read until <text> or max <n> gives a part)") && whole.count < Lines.readLimit + 200)
+        #expect(whole.contains(": r1 Row 1x") && whole.hasSuffix("more; read <el> more gives them)") && whole.count < Lines.readLimit + 200)
         let until = Lines.items(long, stopped: "until", columns: nil, role: "row", until: "Row 300")
         #expect(until.contains(" before these); r") && until.contains("; r300 Row 300x") && !until.contains("r1 Row 1x"))
     }

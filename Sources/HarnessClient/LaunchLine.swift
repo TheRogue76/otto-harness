@@ -45,29 +45,33 @@ public struct LaunchLine: Equatable, Sendable {
     }
 
     /// Starts `app`, or opens the line's files and addresses with it, in the window `window` names
-    /// when it is running, and says what came of it. A line that asks for nothing more leaves an
+    /// when it is running, and gives what came of it and the app it is now. `running` is what a
+    /// running copy answers to, when that isn't `app`, such as for one given by its path. A line that asks for nothing more leaves an
     /// app with a window alone and asks a running one with none to open one. `sending` is called
     /// before the request that launches, which isn't safe to send twice.
-    func run(app: String, window: String?, on connection: HarnessConnection, sending: () -> Void = {}) throws -> String {
+    func run(
+        app: String, running: String? = nil, window: String?, on connection: HarnessConnection, sending: () -> Void = {}
+    ) throws -> (reply: String, app: AppRef?) {
         guard Target.simulatorDevice(in: app) == nil, Target.androidDevice(in: app) == nil else {
             throw LineProblem("launch starts an app on this computer; on a device, write device launch <app id>.")
         }
         let isPlain = self == LaunchLine()
+        let running = running ?? app
         var windows: [WindowInfo]?
         do {
-            windows = try connection.call(WindowsMethod.self, .init(app: app)).windows
+            windows = try connection.call(WindowsMethod.self, .init(app: running)).windows
         } catch let error as RPCError where newInstance || MCPTools.isNotRunning(error) {}
-        if isPlain, windows?.isEmpty == false { return "already running" }
+        if isPlain, let window = windows?.first { return ("already running", window.app) }
         let opensIn: UInt32? = try open.isEmpty || newInstance ? nil : windows.flatMap { windows in
             try window.map { try UInt32($0) ?? WindowTitles.id(of: $0, in: windows, app: app) }
         }
         sending()
         let result = try connection.call(LaunchMethod.self, .init(
-            app: app, arguments: arguments, environment: environment, open: open.map { LaunchMethod.openItem($0) }, activate: activate,
+            app: windows == nil || newInstance ? app : running, arguments: arguments, environment: environment, open: open.map { LaunchMethod.openItem($0) }, activate: activate,
             timeout: timeout, newInstance: newInstance ? true : nil, appearance: appearance, language: language, locale: locale,
             allowIdleWhenCovered: allowIdle ? true : nil, window: opensIn, openWindow: open.isEmpty ? true : nil
-        ))
-        return reply(result, hadWindow: windows?.isEmpty == false, isPlain: isPlain)
+        ), timeout: timeout + LineSession.margin)
+        return (reply(result, hadWindow: windows?.isEmpty == false, isPlain: isPlain), result.app)
     }
 
     /// The reply for a launch: whether it started the app, as which process for a new copy, its

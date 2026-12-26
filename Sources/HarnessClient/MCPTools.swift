@@ -11,11 +11,25 @@ public final class MCPTools {
     private let note: (String) -> Void
     private var session: ToolSession?
     private let record = PictureRecord()
+    /// The process of each app launched by its path, by that path.
+    private var launched: [String: Int32] = [:]
+    /// Whether the caller has cancelled the call being answered.
+    private var isCancelled: () -> Bool = { false }
 
-    init(pictures: Bool, link: HelperLink, open: @escaping () throws -> HarnessConnection, note: @escaping (String) -> Void) {
+    /// Seconds a request may take when nothing gives it a time of its own: longer than a user has
+    /// to answer a prompt, so that a tool of the system's that hangs doesn't hang the server.
+    static let patience: TimeInterval = 180
+
+    /// The tools, reaching the helper through connections `open` makes.
+    init(pictures: Bool, open: @escaping () throws -> HarnessConnection, note: @escaping (String) -> Void) {
+        let patient = {
+            let connection = try open()
+            connection.patience = Self.patience
+            return connection
+        }
         self.pictures = pictures
-        self.link = link
-        self.open = open
+        link = HelperLink(open: patient)
+        self.open = patient
         self.note = note
     }
 
@@ -55,8 +69,11 @@ public final class MCPTools {
             tool(
                 "do", "Operate an app", grammar(pictures: pictures),
                 [
-                    "app": property(app + " Only clipboard, build, record stop and help work without one."), "window": window,
-                    "lines": property("The commands, one per line."),
+                    "app": property(app + " Only clipboard, build, record stop, device list and help work without one."), "window": window,
+                    "lines": .object([
+                        "type": .array([.string("string"), .string("array")]), "items": .object(["type": .string("string")]),
+                        "description": .string("The commands, one per line; or a list of them, one command each."),
+                    ]),
                 ], required: ["lines"]
             ),
         ]
@@ -140,13 +157,17 @@ public final class MCPTools {
     /// The names of the tools there are, as a sentence gives them.
     public static let names = "look, do and see"
 
-    /// Runs one tool call and gives its result.
-    func call(_ tool: String, _ arguments: MCPArguments) -> JSONValue {
-        do {
-            let (pieces, failed) = try answer(tool, arguments)
-            return Self.result(Self.content(pieces), isError: failed)
-        } catch {
-            return Self.result([Self.text(Lines.line(.failure, Lines.failure(of: error)))], isError: true)
+    /// Runs one tool call and gives its result; it runs no more lines once `isCancelled` says so.
+    func call(_ tool: String, _ arguments: MCPArguments, isCancelled: @escaping () -> Bool = { false }) -> JSONValue {
+        self.isCancelled = isCancelled
+        defer { self.isCancelled = { false } }
+        return Lines.$offersPictures.withValue(pictures) {
+            do {
+                let (pieces, failed) = try answer(tool, arguments)
+                return Self.result(Self.content(pieces), isError: failed)
+            } catch {
+                return Self.result([Self.text(Lines.line(.failure, Lines.failure(of: error)))], isError: true)
+            }
         }
     }
 
@@ -160,18 +181,20 @@ public final class MCPTools {
     }
 
     private func answer(_ tool: String, _ arguments: MCPArguments) throws -> (pieces: [AnswerPiece], failed: Bool) {
-        let window = arguments.text("window")
+        let window = arguments.window("window")
+        if case .object(let properties)? = Self.definitions(pictures: pictures).first(where: { $0["name"]?.stringValue == tool })?["inputSchema"]?["properties"] {
+            try arguments.check(against: properties, of: tool)
+        }
         switch tool {
         case "look": return try look(arguments, window: window)
         case "do":
-            let lines = (arguments.text("lines") ?? "").split(whereSeparator: \.isNewline).map(String.init)
-                .filter { !$0.allSatisfy(\.isWhitespace) }
+            let lines = arguments.commands("lines")
             guard !lines.isEmpty else { throw LineProblem("Give the commands to run in lines, one per line.") }
             guard let app = arguments.text("app") else { return try runWithoutApp(lines) }
-            return try run(lines, app: app, window: window)
+            return helpAlone(lines) ?? run(lines, app: app, window: window)
         case "see" where pictures:
             let element = arguments.text("on").map { " " + Self.elementWord($0) } ?? ""
-            return try run(["see" + element], app: try arguments.required("app"), window: window)
+            return run(["see" + element], app: try arguments.required("app"), window: window)
         default:
             throw LineProblem("There is no tool \(tool); the tools are \(pictures ? Self.names : "look and do").")
         }
@@ -187,10 +210,10 @@ public final class MCPTools {
         }
         if let find {
             guard inside == nil else { throw LineProblem("Give find or inside, not both: find searches the whole window.") }
-            return try run(["find " + Self.elementWord(find)], app: app, window: window)
+            return run(["find " + Self.elementWord(find)], app: app, window: window)
         }
-        if let inside { return try run(["look " + Self.elementWord(inside)], app: app, window: window) }
-        var (pieces, failed) = try run(["look"], app: app, window: window)
+        if let inside { return run(["look " + Self.elementWord(inside)], app: app, window: window) }
+        var (pieces, failed) = run(["look"], app: app, window: window)
         if !failed, let listed = session?.listedWindow, let others = try? otherWindows(of: app, besides: listed.id) {
             pieces.append(.line(others))
         }
@@ -204,22 +227,30 @@ public final class MCPTools {
             guard case .command(let command) = Lines.parse(line, pictures: pictures), command.needsApp else { continue }
             throw LineProblem("Give app: \(line.trimmingCharacters(in: .whitespaces)) works in an app's window, and look with no app lists the running apps. Nothing was run.")
         }
-        if let answered = helpAlone(lines) { return answered }
-        return try run(lines, app: "", window: nil)
+        if let answered = helpAlone(lines) ?? unreadable(lines) { return answered }
+        return run(lines, app: "", window: nil)
     }
 
-    /// The answers to `lines` when they are `help` lines, or lines that can't be read, which need no
-    /// helper; nil when one is anything else.
+    /// The answers to `lines` when they are all `help` lines, which need no helper; nil when one
+    /// isn't.
     private func helpAlone(_ lines: [String]) -> (pieces: [AnswerPiece], failed: Bool)? {
         var answers: [AnswerPiece] = []
-        for (index, line) in lines.enumerated() {
-            switch Lines.parse(line, pictures: pictures) {
-            case .command(.help(let word)): answers.append(.line(Lines.line(.reply, Lines.help(word, pictures: pictures))))
-            case .problem(let problem): return (answers + [.line(Lines.line(.failure, problem))] + Self.notRun(lines.count - index - 1), true)
-            case .command, .blank: return nil
-            }
+        for line in lines {
+            guard case .command(.help(let word)) = Lines.parse(line, pictures: pictures) else { return nil }
+            answers.append(.line(Lines.line(.reply, Lines.help(word, pictures: pictures))))
         }
         return (answers, false)
+    }
+
+    /// The answers to `lines` when only `help` lines come before one that can't be read, which need
+    /// no helper either; nil when anything else does.
+    private func unreadable(_ lines: [String]) -> (pieces: [AnswerPiece], failed: Bool)? {
+        for (index, line) in lines.enumerated() {
+            if case .problem(let problem) = Lines.parse(line, pictures: pictures), let answers = helpAlone(Array(lines[..<index])) {
+                return (answers.pieces + [.line(Lines.line(.failure, problem))] + Self.notRun(lines.count - index - 1), true)
+            }
+        }
+        return nil
     }
 
     /// An element as a line names it: one written in a form a listing prints as it is; any other
@@ -232,45 +263,62 @@ public final class MCPTools {
 
     /// Runs `lines` on the session for `app` and `window`, ending any other session and starting
     /// this one first, after the lines that landed since the last answer. A `launch` line runs
-    /// outside the session, which can't start in a window of an app that isn't running.
-    private func run(_ lines: [String], app: String, window: String?) throws -> (pieces: [AnswerPiece], failed: Bool) {
-        let (pieces, failed) = try runUnmarked(lines, app: app, window: window)
+    /// outside the session, which can't start in a window of an app that isn't running. When a
+    /// session can't start, the line it was for fails, after the replies there are.
+    private func run(_ lines: [String], app: String, window: String?) -> (pieces: [AnswerPiece], failed: Bool) {
+        var pieces: [AnswerPiece] = []
+        var done = 0
+        var failed = true
+        do {
+            failed = try run(lines, app: app, window: window, into: &pieces, done: &done)
+        } catch {
+            let advice = (error as? RPCError).map(Self.isNotRunning) == true ? Self.launchAdvice : nil
+            pieces.append(.line(Lines.line(.failure, Lines.failure(of: error, adding: advice))))
+            pieces += Self.notRun(lines.count - done - 1)
+        }
         return (Self.markingLater(pieces), failed)
     }
 
-    private func runUnmarked(_ lines: [String], app: String, window: String?) throws -> (pieces: [AnswerPiece], failed: Bool) {
-        var pieces: [AnswerPiece] = []
-        if let current = session, current.app != app || current.window != window || current.isLost {
-            session = nil
-            pieces += current.finish()
+    /// Runs `lines` as `run` does, adding what they answer to `pieces` and counting in `done` those
+    /// before the one being run; whether one failed. Throws when a session can't start.
+    private func run(_ lines: [String], app: String, window: String?, into pieces: inout [AnswerPiece], done: inout Int) throws -> Bool {
+        if let current = session, current.app != app || current.window != window || current.target != target(app) {
+            leave(current, into: &pieces)
         } else if let current = session {
             let caught = current.catchUp()
             pieces += current.isLost ? caught.dropLast() : caught
             if current.isLost { session = nil }
         }
-        var index = 0
-        while index < lines.count {
-            if let launch = Self.launch(lines[index]) {
-                index += 1
-                if window != nil, let current = session {
-                    session = nil
-                    pieces += current.finish()
-                }
+        while done < lines.count, !isCancelled() {
+            if let launch = Self.launch(lines[done]) {
+                if window != nil, let current = session { leave(current, into: &pieces) }
                 do {
                     pieces.append(.line(Lines.line(.reply, try start(launch, app: app, window: window))))
                 } catch {
                     pieces.append(.line(Lines.line(.failure, Lines.failure(of: error))))
-                    return (pieces + Self.notRun(lines.count - index), true)
+                    pieces += Self.notRun(lines.count - done - 1)
+                    return true
                 }
+                done += 1
                 continue
             }
-            let end = lines[index...].firstIndex { Self.launch($0) != nil } ?? lines.count
-            let (written, failed) = try perform(Array(lines[index..<end]), app: app, window: window)
-            pieces += written
-            if failed { return (pieces + Self.notRun(lines.count - end), true) }
-            index = end
+            let end = lines[done...].firstIndex { Self.launch($0) != nil } ?? lines.count
+            if try perform(lines, upTo: end, app: app, window: window, into: &pieces, done: &done) {
+                pieces += Self.notRun(lines.count - end)
+                return true
+            }
         }
-        return (pieces, false)
+        return false
+    }
+
+    /// Ends the session of another app or window, with its last lines. A lost connection is said as
+    /// something that came later, since it isn't a failure of the lines that follow.
+    private func leave(_ current: ToolSession, into pieces: inout [AnswerPiece]) {
+        session = nil
+        pieces += current.finish().map { piece in
+            guard case .line(let line) = piece, line.hasPrefix(Lines.Mark.failure.rawValue) else { return piece }
+            return .line(Lines.Mark.later.rawValue + line.dropFirst())
+        }
     }
 
     /// Runs a `launch` line on the connection the tools share, once: when the connection closes
@@ -278,33 +326,71 @@ public final class MCPTools {
     private func start(_ launch: LaunchLine, app: String, window: String?) throws -> String {
         var sent = false
         do {
-            return try link.with(isRepeatable: { !sent }) { try launch.run(app: app, window: window, on: $0) { sent = true } }
+            let (reply, process) = try link.with(isRepeatable: { !sent }) {
+                try launch.run(app: app, running: target(app), window: window, on: $0) { sent = true }
+            }
+            if Self.isPath(app), let process { launched[app] = process.pid }
+            return reply
         } catch where sent && HelperLink.isClosed(error) {
             throw LineProblem("Lost the connection to the helper while launching, so it may or may not have launched; look before writing it again.")
         }
     }
 
-    /// Runs `lines` on the session for `app` and `window`, starting one when there is none. When
-    /// the connection closes while a line that only reads runs, a new session runs the lines again
-    /// from it, once; when an action was being sent, the session's failure stands, the lines
-    /// behind it are not run, and the session is ended.
-    private func perform(_ lines: [String], app: String, window: String?) throws -> (pieces: [AnswerPiece], failed: Bool) {
-        var pieces: [AnswerPiece] = []
-        var remaining = lines
+    /// Whether `app` is the path of an app and not its name.
+    static func isPath(_ app: String) -> Bool {
+        app.contains("/") && Target.simulatorDevice(in: app) == nil && Target.androidDevice(in: app) == nil
+    }
+
+    /// What the helper knows a running app by: `app` itself, or for a path the process launched from
+    /// it, or else the app's bundle ID, or its file's name where it has none.
+    private func target(_ app: String) -> String {
+        guard Self.isPath(app) else { return app }
+        if let pid = launched[app], kill(pid, 0) == 0 || errno == EPERM { return String(pid) }
+        let path = (app as NSString).expandingTildeInPath
+        let file = ((path as NSString).lastPathComponent as NSString)
+        return Bundle(path: path)?.bundleIdentifier ?? (file.pathExtension == "app" ? file.deletingPathExtension : file as String)
+    }
+
+    /// The window `window` names now, by its ID or its title.
+    private func windowID(_ window: String, of app: String) throws -> UInt32 {
+        if let id = UInt32(window) { return id }
+        let windows = try link.with { try $0.call(WindowsMethod.self, .init(app: target(app))).windows }
+        return try WindowTitles.id(of: window, in: windows, app: Self.isPath(app) ? (app as NSString).lastPathComponent : app)
+    }
+
+    /// Runs the lines from `done` to `end` on the session for `app` and `window`, starting one when
+    /// there is none or a title is another window's now, and counts them in `done`; whether one
+    /// failed. When the connection closes while a line that only reads runs, a new session runs the
+    /// lines again from it, once; when an action was being sent, the session's failure stands, the
+    /// lines behind it are not run, and the session is ended.
+    private func perform(
+        _ lines: [String], upTo end: Int, app: String, window: String?, into pieces: inout [AnswerPiece], done: inout Int
+    ) throws -> Bool {
+        let id = try window.map { try windowID($0, of: app) }
+        if let current = session, current.windowID != id { leave(current, into: &pieces) }
         var retried = false
         while true {
-            let current = try session ?? ToolSession(app: app, window: window, pictures: pictures, record: record, open: open, note: note)
+            let current = try session ?? ToolSession(
+                app: app, target: target(app), window: window, windowID: id, pictures: pictures, record: record, open: open, note: note,
+                isCancelled: { [unowned self] in isCancelled() }
+            )
             session = current
-            let (performed, written) = current.perform(remaining)
-            guard let lost = performed.lost else { return (pieces + written, performed.failed) }
+            let (performed, written) = current.perform(Array(lines[done..<end]))
+            guard let lost = performed.lost else {
+                pieces += written
+                done = end
+                return performed.failed
+            }
             session = nil
-            if !retried, HelperLink.isClosed(lost.error), Self.onlyReads(remaining[lost.line]) {
+            if !retried, HelperLink.isClosed(lost.error), Self.onlyReads(lines[done + lost.line]) {
                 pieces += written.dropLast()
-                remaining = Array(remaining[lost.line...])
+                done += lost.line
                 retried = true
                 continue
             }
-            return (pieces + written + Self.notRun(remaining.count - lost.line - 1), true)
+            pieces += written + Self.notRun(end - done - lost.line - 1)
+            done = end
+            return true
         }
     }
 
@@ -319,8 +405,7 @@ public final class MCPTools {
         Array(repeating: .line(Lines.line(.failure, Lines.notRun)), count: max(count, 0))
     }
 
-    /// The running apps and their windows, one app a line: its name, then its windows' titles;
-    /// apps with no window are left out unless none has one.
+    /// The running apps, one a line.
     private func appsAndWindows() throws -> String {
         let (apps, windows) = try link.with { connection in
             (try connection.call(AppsMethod.self, .init()).apps, try connection.call(WindowsMethod.self, .init()).windows)
@@ -331,22 +416,24 @@ public final class MCPTools {
     /// The most lines `look` with no app gives with the apps that have no window in them.
     static let appListLimit = 20
 
-    /// Apps as `look` with no app gives them, one a line with how many windows it has: those with
-    /// windows, then those with none when every app fits in `appListLimit` lines or none has one.
+    /// Apps as `look` with no app gives them, one a line with how many windows it has, whether it is
+    /// in front, and its pid when another has its name: those with windows and the one in front,
+    /// then the others when every app fits in `appListLimit` lines or none has a window.
     static func appsAndWindows(_ apps: [AppsMethod.App], _ windows: [WindowInfo]) -> String {
-        let counted = apps.map { app in (app.name, windows.filter { $0.app.pid == app.pid }.count) }
-        let shown = counted.filter { $0.1 > 0 }
-        let idle = counted.filter { $0.1 == 0 }
-        let listed = shown.isEmpty || counted.count < appListLimit ? shown + idle : shown
+        let counted = apps.map { app in (app: app, count: windows.filter { $0.app.pid == app.pid }.count) }
+        let shown = counted.filter { $0.count > 0 || $0.app.active }
+        let idle = counted.filter { $0.count == 0 && !$0.app.active }
+        let listed = !shown.contains { $0.count > 0 } || counted.count < appListLimit ? shown + idle : shown
         guard !listed.isEmpty else { return "no apps running" }
-        return listed.map { name, count in
-            "\(name): " + (count == 0 ? "no windows" : count == 1 ? "1 window" : "\(count) windows")
+        return listed.map { app, count in
+            let shared = apps.filter { $0.name == app.name }.count > 1 ? " (pid \(app.pid))" : ""
+            return "\(app.name)\(shared): " + (count == 0 ? "no windows" : count == 1 ? "1 window" : "\(count) windows") + (app.active ? ", in front" : "")
         }.joined(separator: "\n")
     }
 
     /// The line after a listing naming `app`'s other windows than `listed`; nil when it has none.
     private func otherWindows(of app: String, besides listed: UInt32) throws -> String? {
-        let windows = try link.with { try $0.call(WindowsMethod.self, .init(app: app)).windows }
+        let windows = try link.with { try $0.call(WindowsMethod.self, .init(app: target(app))).windows }
         return Self.otherWindows(windows.filter { $0.id != listed })
     }
 
@@ -407,25 +494,29 @@ private final class WrittenPieces {
 /// One session of the server's, on a connection of its own, for one app and window.
 final class ToolSession {
     let app: String
-    /// The window as the call named it, nil for the focused one.
+    /// What the helper knows the app by.
+    let target: String
+    /// The window as the call named it, nil for the focused one, and the ID it had then.
     let window: String?
+    let windowID: UInt32?
     private let session: LineSession
     private let written = WrittenPieces()
 
-    /// Opens a connection with `open`, says hello, finds the window and asks for live mode, giving
-    /// `note` the lines that say where the user answers.
-    /// `record` holds how pictures lie on their windows, and outlives the session.
-    init(app: String, window: String?, pictures: Bool, record: PictureRecord, open: () throws -> HarnessConnection, note: (String) -> Void) throws {
-        self.app = app
-        self.window = window
+    /// Opens a connection with `open`, says hello and asks for live mode, giving `note` the lines
+    /// that say where the user answers. `record` holds how pictures lie on their windows, and
+    /// outlives the session.
+    init(
+        app: String, target: String, window: String?, windowID: UInt32?, pictures: Bool, record: PictureRecord,
+        open: () throws -> HarnessConnection, note: (String) -> Void, isCancelled: @escaping () -> Bool
+    ) throws {
+        (self.app, self.target, self.window, self.windowID) = (app, target, window, windowID)
         let connection = try open()
         let hello = try connection.helloAnnouncingPairing(kind: "mcp", note: note)
-        let windowID = try window.map { try WindowTitles.resolve($0, app: app, connection: connection) }
         try LineSession.announce(on: connection, name: hello.caller.displayName, liveAllowed: hello.caller.liveAllowed, note: note)
         let written = self.written
         session = LineSession(
-            connection: connection, target: Target(app: app, window: windowID),
-            offersPictures: pictures, record: record, adding: { MCPTools.isNotRunning($0) ? MCPTools.launchAdvice : nil },
+            connection: connection, target: Target(app: target, window: windowID),
+            offersPictures: pictures, record: record, adding: { MCPTools.isNotRunning($0) ? MCPTools.launchAdvice : nil }, isCancelled: isCancelled,
             give: { result, line in written.pieces.append(.picture(result, line)) }
         ) { line in
             written.pieces.append(.line(line))

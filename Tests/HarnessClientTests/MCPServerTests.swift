@@ -94,7 +94,22 @@ private func texts(_ server: MCPServer) throws -> [String] {
     @Test func aNumberIsTakenWhereATextIsWanted() {
         let arguments = MCPArguments(.object(["app": .number(412), "window": .string("7"), "find": .string("  "), "inside": .bool(true)]))
         #expect(arguments.text("app") == "412" && arguments.text("window") == "7" && arguments.text("find") == nil && arguments.text("inside") == nil)
+        #expect(MCPArguments(.object(["window": .number(4_141_263_551)])).window("window") == "4141263551")
         #expect(throws: RPCError(code: RPCErrorCode.invalidParams, message: "Missing required argument “find”.")) { try arguments.required("find") }
+    }
+
+    @Test func anArgumentItDoesntHaveIsRefusedWithTheOnesItHas() throws {
+        func refusal(_ tool: String, _ arguments: String) throws -> String? {
+            let call = #"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"\#(tool)","arguments":\#(arguments)}}"#
+            let answer = try reply(MCPServer(open: { throw HarnessClientError.helperNotFound }), call)
+            return answer["result"]?["content"]?.arrayValue?.first?["text"]?.stringValue
+        }
+        #expect(try refusal("look", #"{"app":"Notes","element":"k1"}"#) == "! look has no element; it takes app, find, inside and window.")
+        #expect(try refusal("do", #"{"app":"Notes","steps":[]}"#) == "! do has no steps; it takes app, lines and window.")
+        #expect(try refusal("see", #"{"app":true}"#) == "! app takes a text.")
+        #expect(try refusal("do", #"{"lines":[1]}"#) == "! lines takes a text, one command per line, or a list of texts, one command each.")
+        #expect(try refusal("do", #"{"lines":["help press"],"app":null}"#)?.hasPrefix("= press") == true)
+        #expect(try refusal("do", #"{"lines":"help press","app":"Notes"}"#)?.hasPrefix("= press") == true)
     }
 
     @Test func launchIsALineOfItsOwn() {
@@ -137,6 +152,9 @@ private func texts(_ server: MCPServer) throws -> [String] {
         #expect(MCPTools.appsAndWindows([app("Fixture", 1)], [window(1, "One")]) == "Fixture: 1 window")
         #expect(MCPTools.appsAndWindows([app("Idle", 2), app("Quiet", 3)], [window(1, "One")]) == "Idle: no windows\nQuiet: no windows")
         #expect(MCPTools.appsAndWindows([], []) == "no apps running")
+        var front = app("Fixture", 4)
+        front.active = true
+        #expect(MCPTools.appsAndWindows([app("Fixture", 1), front], [window(1, "One")]) == "Fixture (pid 1): 1 window\nFixture (pid 4): no windows, in front")
         let crowd = [app("Fixture", 1)] + (2...25).map { app("Idle \($0)", Int32($0)) }
         #expect(MCPTools.appsAndWindows(crowd, [window(1, "One")]) == "Fixture: 1 window")
         let few = [app("Fixture", 1)] + (2...19).map { app("Idle \($0)", Int32($0)) }

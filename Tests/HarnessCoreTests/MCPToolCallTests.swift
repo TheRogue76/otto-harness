@@ -12,7 +12,11 @@ private struct Call {
 }
 
 private func call(_ name: String, _ arguments: [String: String], pause: TimeInterval = 0) -> Call {
-    let params: JSONValue = .object(["name": .string(name), "arguments": .object(arguments.mapValues(JSONValue.string))])
+    call(name, given: arguments.mapValues(JSONValue.string), pause: pause)
+}
+
+private func call(_ name: String, given arguments: [String: JSONValue], pause: TimeInterval = 0) -> Call {
+    let params: JSONValue = .object(["name": .string(name), "arguments": .object(arguments)])
     let message: JSONValue = .object(["jsonrpc": .string("2.0"), "id": .number(1), "method": .string("tools/call"), "params": params])
     let data = (try? HarnessJSON.encoder.encode(message)) ?? Data()
     return Call(line: String(decoding: data, as: UTF8.self), pause: pause)
@@ -98,7 +102,7 @@ private func count(_ requests: Requests, _ method: String) -> Int {
     @Test func lookWithNoAppListsTheAppsAndTheirWindows() async throws {
         let requests = Requests()
         let run = try await serve([call("look", [:])], requests)
-        #expect(run.answers.map(text) == ["Fixture: 2 windows\nIdle: no windows"])
+        #expect(run.answers.map(text) == ["Fixture: 2 windows, in front\nIdle: no windows"])
         #expect(run.answers.map(failed) == [false])
         #expect(requests.methods == [AppsMethod.name, WindowsMethod.name])
         #expect(requests.params(WindowsMethod.self).first?.app == nil)
@@ -189,7 +193,103 @@ private func count(_ requests: Requests, _ method: String) -> Int {
         #expect(requests.params(SnapshotMethod.self).map(\.target) == [
             Target(app: "Fixture"), Target(app: "Notes"), Target(app: "Notes", window: 8), Target(app: "Notes", window: 8),
         ])
-        #expect(requests.params(WindowsMethod.self).map(\.app) == ["Fixture", "Notes", "Notes", "Notes", "Notes"])
+        #expect(requests.params(WindowsMethod.self).map(\.app) == ["Fixture", "Notes", "Notes", "Notes", "Notes", "Notes"])
+    }
+
+    @Test func aWindowIDTakesAll32Bits() async throws {
+        let requests = Requests()
+        let run = try await serve([call("look", given: ["app": .string("Huge"), "window": .number(4_141_263_551)])], requests)
+        #expect(run.answers.map(failed) == [false])
+        #expect(requests.params(SnapshotMethod.self).map(\.target) == [Target(app: "Huge", window: 4_141_263_551)])
+    }
+
+    @Test func aTitleIsLookedUpOnEveryCall() async throws {
+        let requests = Requests()
+        let run = try await serve([
+            call("do", ["app": "Moving", "window": "Report", "lines": "press a1"]), call("do", ["app": "Moving", "window": "Report", "lines": "press a1"]),
+            call("do", ["app": "Moving", "window": "Report", "lines": "press a1"]),
+        ], requests)
+        #expect(run.answers.map(failed) == [false, false, false])
+        #expect(requests.params(ActMethod.self).map(\.target.window) == [11, 12, 12])
+        #expect(count(requests, LiveStartMethod.name) == 2)
+    }
+
+    @Test func aSessionThatCantStartKeepsWhatWasAnswered() async throws {
+        let requests = Requests()
+        let run = try await serve([
+            call("do", ["app": "Fixture", "lines": "press e1"]),
+            call("do", ["app": "Notes", "window": "Nope", "lines": "launch new\npress e1\nlook"], pause: 0.5),
+        ], requests)
+        #expect(failed(run.answers[1]) == true)
+        let lines = text(run.answers[1]).split(separator: "\n").map(String.init)
+        #expect(lines.count == 4)
+        #expect(lines[0] == #"~ after your last call: k1 text "0" → "2""# && lines[1].hasPrefix("= launched another copy"))
+        #expect(lines[2].hasPrefix("! No window of Notes has “Nope” in its title.") && lines[3] == notRun)
+        #expect(count(requests, LaunchMethod.name) == 1)
+    }
+
+    @Test func aLineBreakInAQuotedTextRunsNothing() async throws {
+        let requests = Requests()
+        let run = try await serve([call("do", ["app": "Fixture", "lines": "paste \"Dear all,\nquit\nthanks\""])], requests)
+        #expect(text(run.answers[0]).hasPrefix("! paste's text starts with a double quote") && text(run.answers[0]).hasSuffix(notRun))
+        #expect(count(requests, QuitMethod.name) == 0 && count(requests, ActMethod.name) == 0)
+        let list = try await serve([
+            call("do", given: ["app": .string("Fixture"), "lines": .array([.string("paste \"Dear all,\nquit\nthanks\""), .string(""), .string("select r2")])]),
+        ], requests)
+        #expect(text(list.answers[0]) == "= ok\n= ok")
+        #expect(requests.params(ActMethod.self).map(\.value) == ["Dear all,\nquit\nthanks", nil] && count(requests, QuitMethod.name) == 0)
+    }
+
+    @Test func aLossInThePreviousAppIsNoFailureOfTheNext() async throws {
+        let connections = Mutex<[Int32]>([])
+        let server = try liveStandIn(Requests()) { descriptor in connections.withLock { $0.append(descriptor) } }
+        defer { server.stop() }
+        let path = server.path
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) {
+            for descriptor in connections.withLock({ $0 }) { _ = shutdown(descriptor, Int32(SHUT_RDWR)) }
+        }
+        let run = try await serve([call("do", ["app": "Fixture", "lines": "press h1"]), call("look", ["app": "Many"], pause: 1)]) { path }
+        #expect(failed(run.answers[1]) == false)
+        #expect(text(run.answers[1]).hasPrefix("~ after your last call: Lost the connection to the helper") && !text(run.answers[1]).contains("\n! "))
+    }
+
+    @Test func anAppLaunchedByItsPathIsWorkedInByItsProcess() async throws {
+        let requests = Requests()
+        let run = try await serve([
+            call("do", ["app": "/Apps/Path.app", "lines": "launch\nlook\npress a1"]), call("look", ["app": "/Apps/Path.app"]), call("look", ["app": "/Apps/Path.app/"]),
+        ], requests)
+        #expect(run.answers.map(failed) == [false, false, true])
+        #expect(requests.params(LaunchMethod.self).map(\.app) == ["/Apps/Path.app"])
+        #expect(requests.params(SnapshotMethod.self).prefix(2).map(\.target.app) == ["1", "1"] && requests.params(ActMethod.self).map(\.target.app) == ["1"])
+        #expect(text(run.answers[2]).hasSuffix("Start it with do and the line launch."))
+    }
+
+    @Test func aHashIsLookedForAsTextFirst() async throws {
+        let requests = Requests()
+        let run = try await serve([call("look", ["app": "Fixture", "find": "#general"]), call("look", ["app": "Fixture", "find": "#save"])], requests)
+        #expect(run.answers.map(text) == [##"= c1 link "#general" (out of view)"##, #"= c2 button "Save" (out of view)"#])
+        #expect(requests.params(FindMethod.self).map(\.identifier) == [nil, nil, "save"])
+    }
+
+    @Test func aCancelledCallRunsNoMoreLinesAndGetsNoAnswer() async throws {
+        let requests = Requests()
+        let server = try liveStandIn(requests)
+        defer { server.stop() }
+        let path = server.path
+        let answered = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Bool, any Error>) in
+            Thread {
+                let tools = MCPServer(open: { try HarnessConnection.connect(socketPath: path) }, note: { _ in })
+                let cancellations = tools.cancellations
+                DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) {
+                    cancellations.note(#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":1}}"#)
+                }
+                let started = Date()
+                let answer = tools.handle(call("do", ["app": "Fixture", "lines": "press a1\nwait 20\npress a1"]).line)
+                continuation.resume(returning: answer != nil || Date().timeIntervalSince(started) > 5)
+            }.start()
+        }
+        #expect(!answered)
+        #expect(count(requests, ActMethod.name) == 1)
     }
 
     @Test func lookFindsAText() async throws {
@@ -517,7 +617,7 @@ private let stood = " (read from where the list stood, not from its top: scroll 
     @Test func untilAndMaxScrollAnyList() async throws {
         let done = try await run("read #table until Total max 1\nread \"Notes\" max 3\nlook")
         #expect(done.lines == [
-            "= 1 row, with maybe more below, which a higher max reads\(stood): r1 Item 1",
+            "= 1 row, with maybe more below; read <el> more goes on\(stood): r1 Item 1",
             #"! until and max go with a list or a table, and "Notes" holds none; read it without them"#, notRun,
         ])
         #expect(done.requests.params(CollectMethod.self).first?.until == "Total")
@@ -640,6 +740,8 @@ private let stood = " (read from where the list stood, not from its top: scroll 
         #expect(done.requests.params(SimulatorMethod.self) == [.init(action: .button, device: "iPhone 18", button: .home)])
         let other = try await run("device boot\nlook")
         #expect(other.lines.first?.hasPrefix("! device works on the device named as the app: sim:<device>") == true && other.lines.last == notRun)
+        let listed = try await serve([call("do", ["lines": "device list"])])
+        #expect(text(listed.answers[0]) == "= simulators, as app sim:<name>: list done | one | two | Android, as app android:<name>: adb isn't installed")
         let unknown = try await run("build status build-0")
         #expect(unknown.lines == ["! No build build-0 in this session."])
     }
@@ -677,6 +779,23 @@ private let stood = " (read from where the list stood, not from its top: scroll 
         #expect(done.lines.first?.hasPrefix("= part (note:") == true)
         #expect(done.lines.first?.hasSuffix("(note: this is only part of the list, which couldn't be scrolled: Fixture is read-only)") == true)
         #expect(done.lines.last == "! Fixture is read-only.")
+    }
+
+    @Test func readMoreGoesOnWhereTheLastReadStopped() async throws {
+        let done = try await run("read #table max 2\nread #table more max 2\nread #table more\nread #table more")
+        #expect(done.lines == [
+            "= 2 rows, with maybe more below; read <el> more goes on\(stood): r1 Item 1; r2 Item 2",
+            "= 2 rows, with maybe more below; read <el> more goes on: r3 Item 3; r4 Item 4", "= 1 row, to the end of the list: r5 Item 5",
+            "= nothing more: the list was read to its end",
+        ])
+        #expect(done.requests.params(CollectMethod.self).map(\.continue) == [nil, true, true, true])
+        let early = try await run("read #table more")
+        #expect(early.lines == ["! there is no read of #table to go on from: write read #table first, with until or max for a part of it"])
+    }
+
+    @Test func aDragHoldsAsLongAsItIsTold() async throws {
+        let done = try await run("drag e1 to e2 hold 2\ndrag e1 to e2")
+        #expect(done.requests.params(PointerMethod.self).map(\.hold) == [2, 0.3])
     }
 
     @Test func aPlainReadOfAListTheHelperGaveWholeHasNoNote() async throws {

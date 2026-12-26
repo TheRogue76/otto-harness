@@ -126,10 +126,10 @@ extension Lines {
     ) -> String {
         let why = switch stopped {
         case _ where interrupted != nil: "until it couldn't be read on: \(interrupted ?? "")"
-        case "max": "with maybe more below, which a higher max reads"
+        case "max": "with maybe more below; read <el> more goes on"
         case "until": "the last one holding the text"
         case "end": "to the end of the list"
-        case "time": "before the time ran out; until or max reads less"
+        case "time": "before the time ran out; read <el> more goes on"
         case "stuck": "which is all that shows without scrolling it: use scroll, then read it again"
         default: stopped
         }
@@ -139,26 +139,31 @@ extension Lines {
         if started == "stood" || (started == nil && columns == nil) {
             head += " (read from where the list stood, not from its top: scroll it up and read again for anything above)"
         }
-        let texts: [String] = items.map { item in
-            let words = item.text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
-            let text: String = item.ref + " " + words.filter { !$0.isEmpty }.joined(separator: " | ")
-            guard text.count > readLimit else { return text }
-            return String(text.prefix(readLimit)) + "…(+\(text.count - readLimit) more characters)"
-        }
-        var length = 0
+        let texts = items.map(line)
         let fromEnd = stopped == "until"
-        var kept: [String] = []
-        for text in fromEnd ? Array(texts.reversed()) : texts {
-            length += text.count + 2
-            guard kept.isEmpty || length <= readLimit else { break }
-            kept.append(text)
-        }
+        let kept = Array((fromEnd ? Array(texts.reversed()) : texts).prefix(fitting(items, fromEnd: fromEnd)))
         let left = texts.count - kept.count
         var parts = [columns.flatMap { $0.isEmpty ? nil : $0.joined(separator: " | ") }].compactMap(\.self)
         if fromEnd, left > 0 { parts.append("(\(left) before these)") }
         parts += fromEnd ? kept.reversed() : kept
-        if !fromEnd, left > 0 { parts.append("(+\(left) more; read until <text> or max <n> gives a part)") }
+        if !fromEnd, left > 0 { parts.append("(+\(left) more; read <el> more gives them)") }
         return "\(head): " + parts.joined(separator: "; ")
+    }
+
+    /// An item of a list on one line, with its ref, cut at `readLimit` characters.
+    private static func line(_ item: CollectMethod.Item) -> String {
+        let text = item.ref + " " + item.text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            .joined(separator: " | ")
+        return text.count > readLimit ? String(text.prefix(readLimit)) + "…(+\(text.count - readLimit) more characters)" : text
+    }
+
+    /// How many of `items`, counted from the last when `fromEnd`, a reply has room for; one at least.
+    static func fitting(_ items: [CollectMethod.Item], fromEnd: Bool) -> Int {
+        var length = 0
+        return (fromEnd ? items.reversed() : items).enumerated().prefix { index, item in
+            length += line(item).count + 2
+            return index == 0 || length <= readLimit
+        }.count
     }
 
     /// The reply to `menus`: the items, a submenu marked ›, with their shortcuts.
