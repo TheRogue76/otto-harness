@@ -25,11 +25,12 @@ struct PageWatch {
     func hasGiven(_ pid: pid_t) -> Bool { given.contains(pid) }
 
     /// What to do about the page of window `window` of the browser `pid`, seen as `state`;
-    /// `buildsFromStart` when the browser was started so that it gives every page.
+    /// `buildsFromStart` when the browser was started so that it gives every page. A window that is
+    /// bare is asked for its page like any other, but nothing is said when it has none.
     mutating func next(
         _ state: BrowserWindow.PageState, window: UInt32, of pid: pid_t, buildsFromStart: Bool, now: Date = Date()
     ) -> Step {
-        guard state == .empty else {
+        guard state == .empty || state == .bare else {
             emptySince[window] = nil
             if state == .shown { given.insert(pid) }
             return .fine
@@ -39,6 +40,6 @@ struct PageWatch {
             emptySince[window] = now
             return .wake(within: given.contains(pid) ? Self.brief : Self.lasting)
         }
-        return now.timeIntervalSince(since) >= Self.lasting ? .say : .fine
+        return state == .empty && now.timeIntervalSince(since) >= Self.lasting ? .say : .fine
     }
 }

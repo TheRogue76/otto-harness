@@ -5,10 +5,13 @@ import Testing
 @testable import HarnessMac
 
 struct MenuItemClickTests {
-    private func pressed(_ role: String, in window: WindowInfo) -> ActMethod.Params? {
-        let params = PointerMethod.Params(target: Target(app: "Notes"), action: .click, element: ElementSelector(ref: "k4"))
-        let target = PointerService.Placement(point: .zero, node: UINode(ref: "k4", role: role), element: nil)
-        return PointerService.choosesFromMenu(params, target: target, window: WindowService.Window(info: window, element: AXUIElementCreateApplication(1)))
+    private func pressed(_ role: String, in window: WindowInfo, isInPage: Bool = false, real: Bool? = nil, modifiers: [String] = []) -> ActMethod.Params? {
+        var params = PointerMethod.Params(target: Target(app: "Notes"), action: .click, element: ElementSelector(ref: "k4"))
+        params.real = real
+        params.modifiers = modifiers
+        let element = AXUIElementCreateApplication(1)
+        let target = PointerService.Placement(point: .zero, node: UINode(ref: "k4", role: role), element: element)
+        return PointerService.choosesFromMenu(params, target: target, window: WindowService.Window(info: window, element: element), isInPage: { _ in isInPage })
     }
 
     @Test func aClickOnAnItemOfAnOpenMenuChoosesIt() {
@@ -19,5 +22,7 @@ struct MenuItemClickTests {
         let press = pressed("AXMenuItem", in: window)
         #expect(press?.action == .press && press?.element?.ref == "k4")
         #expect(pressed("AXButton", in: window) == nil)
+        #expect(pressed("AXMenuItem", in: window, isInPage: true) == nil)
+        #expect(pressed("AXMenuItem", in: window, real: true) == nil && pressed("AXMenuItem", in: window, modifiers: ["cmd"]) == nil)
     }
 }

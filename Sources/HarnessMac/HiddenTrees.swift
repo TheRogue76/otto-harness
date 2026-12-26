@@ -18,6 +18,7 @@ public actor HiddenTrees {
     private var engines: [pid_t: Engine?] = [:]
     private var enabled: Set<pid_t> = []
     private var pages = PageWatch()
+    private var shown: Set<UInt32> = []
     private var lastLook: [UInt32: Date] = [:]
 
     /// How often a window whose page was there is looked at again, since Chromium can turn its
@@ -59,6 +60,9 @@ public actor HiddenTrees {
         )
     }
 
+    /// Whether the page in `window` had elements when it was last looked at.
+    func isShown(_ window: UInt32) -> Bool { shown.contains(window) }
+
     /// Makes sure the page in a Chromium browser's window has its tree: the browser's toolbar and
     /// tabs have one regardless. A browser that Otto started gives its pages from the start.
     func preparePage(_ app: AppRef, window: WindowInfo, _ handle: ElementKey) async -> Notice? {
@@ -66,22 +70,23 @@ public actor HiddenTrees {
         let hasGiven = pages.hasGiven(app.pid)
         if hasGiven, !dueForAnotherLook(id) { return nil }
         let buildsFromStart = LaunchArguments.wasStarted(app.pid, with: LaunchArguments.pageTree)
-        let state = BrowserWindow(handle.element).state
+        var state = BrowserWindow(handle.element).state
         var step = pages.next(state, window: id, of: app.pid, buildsFromStart: buildsFromStart)
         if case .wake(let patience) = step {
             let element = AX.application(app.pid)
             AX.set(element, "AXManualAccessibility", kCFBooleanTrue)
             AX.set(element, "AXEnhancedUserInterface", kCFBooleanTrue)
-            let after = await Self.waitForPage(in: handle, within: patience)
-            step = pages.next(after, window: id, of: app.pid, buildsFromStart: buildsFromStart)
-            if after == .shown, !hasGiven {
+            state = await Self.waitForPage(in: handle, within: patience)
+            step = pages.next(state, window: id, of: app.pid, buildsFromStart: buildsFromStart)
+            if state == .shown, !hasGiven {
+                shown.insert(id)
                 return Notice(
                     kind: "treeEnabled",
                     message: "Switched on the accessibility tree of \(app.name)'s pages (Chromium browsers build it only when asked); it may run a little slower until it quits."
                 )
             }
         }
-        if state != .shown { lastLook[id] = nil }
+        if state == .shown { shown.insert(id) } else { (lastLook[id], _) = (nil, shown.remove(id)) }
         guard step == .say else { return nil }
         return Notice(kind: "treeHidden", message: Self.missingPage(of: app.name, hasGiven: hasGiven))
     }

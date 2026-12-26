@@ -77,12 +77,18 @@ public enum Snapshotter {
         return FindMethod.Result(window: window.info, matches: matches, notices: notices)
     }
 
+    /// Readies the target as `prepare` does for a request whose answer has no place for notices, and
+    /// has the session told with its next one.
+    static func ready(_ window: WindowService.Window, app: AppRef) async throws {
+        guard let notice = try await prepare(window, app: app), !window.isSimulator else { return }
+        await BrowserWatch.shared.keep(notice, for: window.info)
+    }
+
     /// Readies the target for reading: switches on a Chromium app's hidden tree, or waits for a
     /// simulator's screen to list its elements. Returns a notice when the agent should know.
     static func prepare(_ window: WindowService.Window, app: AppRef) async throws -> Notice? {
         guard window.isSimulator else {
-            if let notice = await HiddenTrees.shared.prepare(app, window: window.info, ElementKey(window.element)) { return notice }
-            return await BrowserWatch.shared.notice(for: window.info, ElementKey(window.element), of: app)
+            return await BrowserWatch.shared.due(for: window.info, ElementKey(window.element), of: app)
         }
         if await SimulatorScreens.waitForContent(window, timeout: 5) { return nil }
         return Notice(

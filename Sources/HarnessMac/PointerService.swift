@@ -183,11 +183,28 @@ extension PointerService {
         )
     }
 
-    /// The press that a click on an item of an open menu is done as: a click in the window the menu
-    /// is over would only close it. Nil for a click on anything else.
-    static func choosesFromMenu(_ params: PointerMethod.Params, target: Placement, window: WindowService.Window) -> ActMethod.Params? {
-        guard !window.isSimulator, target.node?.role == "AXMenuItem", let item = target.node?.ref else { return nil }
+    /// The press that a plain click on an item of an open menu is done as: a click in the window the
+    /// menu is over would only close it. Nil for a click with the real mouse or with modifiers, on
+    /// an item of a menu a web page draws, `isInPage`, and on anything else.
+    static func choosesFromMenu(
+        _ params: PointerMethod.Params, target: Placement, window: WindowService.Window, isInPage: (AXUIElement) -> Bool = isInPage
+    ) -> ActMethod.Params? {
+        guard !window.isSimulator, params.real != true, params.modifiers.isEmpty, target.node?.role == "AXMenuItem",
+              let item = target.node?.ref, let element = target.element, !isInPage(element) else { return nil }
         return ActMethod.Params(target: params.target, element: ElementSelector(ref: item), action: .press)
+    }
+
+    /// Whether `element` is in a web page.
+    static func isInPage(_ element: AXUIElement) -> Bool {
+        var current: AXUIElement? = element
+        for _ in 0..<100 {
+            guard let node = current else { return false }
+            let role = AX.role(node)
+            if role == "AXWebArea" { return true }
+            if role == "AXWindow" || role == "AXApplication" { return false }
+            current = AX.element(node, "AXParent")
+        }
+        return false
     }
 
     /// Most seconds a gesture holds or moves.

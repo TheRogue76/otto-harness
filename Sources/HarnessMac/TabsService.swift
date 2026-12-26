@@ -6,7 +6,7 @@ import HarnessProtocol
 public enum TabsService {
     public static func tabs(_ params: TabsMethod.Params) async throws -> TabsMethod.Result {
         let (app, window) = try await TargetResolver.resolve(params.target)
-        _ = try await Snapshotter.prepare(window, app: app)
+        try await Snapshotter.ready(window, app: app)
         var raw = AXReader(maxNodes: 4000, maxDepth: 60, timeBudget: 3).read(window.content)
         var found = ElementSearch.tabs(in: raw)
         for _ in 0..<4 {

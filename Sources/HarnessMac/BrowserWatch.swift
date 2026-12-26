@@ -26,6 +26,43 @@ actor BrowserWatch {
     private var told: Set<Place> = []
     private var browsers: [pid_t: Bool] = [:]
 
+    private var kept: [Place: Notice] = [:]
+    private var given: [Place: (request: FailureSteps, notice: Notice)] = [:]
+    private var saidMissing: Set<Place> = []
+
+    /// What the session being answered is to be told of `window` before it is read or acted in: a
+    /// notice an earlier request couldn't deliver, that its tree was switched on or its page is
+    /// missing, or what `notice` gives. A request that asks again, as one that looks a second time
+    /// does, is given the same, and it is kept for the next request when this one fails.
+    func due(for window: WindowInfo, _ handle: ElementKey, of app: AppRef) async -> Notice? {
+        let place = RequestCaller.owner.map { Place(owner: $0, window: window.id) }
+        if let place, let request = RequestCaller.failure, let last = given[place], last.request === request { return last.notice }
+        guard let notice = await next(for: window, handle, of: app) else { return nil }
+        guard let place, let request = RequestCaller.failure else { return notice }
+        if given.count > 200 { given = [:] }
+        given[place] = (request, notice)
+        request.add { await self.keep(notice, for: window, owner: place.owner) }
+        return notice
+    }
+
+    private func next(for window: WindowInfo, _ handle: ElementKey, of app: AppRef) async -> Notice? {
+        let place = RequestCaller.owner.map { Place(owner: $0, window: window.id) }
+        if let place, let notice = kept.removeValue(forKey: place) { return notice }
+        guard let tree = await HiddenTrees.shared.prepare(app, window: window, handle) else {
+            if let place, await HiddenTrees.shared.isShown(window.id) { saidMissing.remove(place) }
+            return await notice(for: window, handle, of: app)
+        }
+        guard tree.kind == "treeHidden", isBrowser(app), let place else { return tree }
+        return saidMissing.insert(place).inserted ? tree : nil
+    }
+
+    /// Has the session told `notice` with its next request in `window`.
+    func keep(_ notice: Notice, for window: WindowInfo, owner: String? = RequestCaller.owner) {
+        guard let owner else { return }
+        kept[Place(owner: owner, window: window.id)] = notice
+        if kept.count > 200 { kept = [:] }
+    }
+
     /// The notice the session being answered is due for `window`; nil outside a request, in an app
     /// that is no browser, and when there is nothing new.
     func notice(for window: WindowInfo, _ handle: ElementKey, of app: AppRef) async -> Notice? {
@@ -66,8 +103,7 @@ actor BrowserWatch {
 
     private static func showingTab(in window: AXUIElement) -> Tab? {
         let parts = BrowserWindow(window)
-        let title = parts.page.flatMap { AX.label($0) }
-        return parts.showing.map { Tab(element: ElementKey($0), title: title ?? AX.label($0) ?? "") }
+        return parts.showing.map { Tab(element: ElementKey($0), title: parts.title ?? parts.tabName ?? "") }
     }
 
     private func isBrowser(_ app: AppRef) -> Bool {
