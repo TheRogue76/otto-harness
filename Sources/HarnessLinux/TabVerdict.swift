@@ -168,9 +168,32 @@ enum ErrorPage {
     /// Whether `address` is that of Chromium's; Firefox gives its own the address that was asked for.
     static func isAddress(_ address: String) -> Bool { address.hasPrefix("chrome-error:") }
 
-    /// Whether an element with these `attributes` is what Firefox's holds first.
-    static func isFirefoxs(_ attributes: [String: String]) -> Bool {
-        attributes["tag"] == "net-error-card" || attributes["id"] == "text-container" && attributes["tag"] == "div"
+    /// Whether a page whose first elements have the attributes `parts` may be Firefox's own; a website
+    /// can have elements like them.
+    static func maybeFirefoxs(_ parts: [[String: String]]) -> Bool {
+        parts.contains { $0["tag"] == card || $0["id"] == texts }
+    }
+
+    /// Whether a page at `address` is Firefox's own: its first elements, `parts`, and those `inside` its
+    /// card are the ones that page has, and `shield`, the class of the toolbar's button about the site,
+    /// which no website can set, says that the page is an error or its certificate is bad; nil when
+    /// there is no such button.
+    static func isFirefoxs(_ parts: [[String: String]], inside: [[String: String]], at address: String, shield: String?) -> Bool {
+        let isCard = parts.first?["tag"] == card && inside.contains { has($0, "felt-privacy-container") }
+        let isPlain = parts.contains { $0["id"] == texts } && parts.contains { has($0, "advanced-panel-container") }
+        guard isCard || isPlain else { return false }
+        guard let shield else { return true }
+        let said = shield.split(separator: " ")
+        return said.contains("warning") || said.contains("insecure") && address.hasPrefix("https:")
+    }
+
+    /// The element Firefox's page is drawn with.
+    static let card = "net-error-card"
+    /// The identifier of the first element of its older pages.
+    private static let texts = "text-container"
+
+    private static func has(_ attributes: [String: String], _ name: String) -> Bool {
+        (attributes["class"] ?? "").split(separator: " ").contains { $0 == name }
     }
 
     /// The error that `text`, the page's, names by a code, which is the same in every language.

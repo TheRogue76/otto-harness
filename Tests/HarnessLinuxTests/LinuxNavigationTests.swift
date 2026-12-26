@@ -113,11 +113,31 @@ struct ErrorPageTests {
         #expect(ErrorPage.words(of: "\n") == nil)
     }
 
-    @Test func theBrowsersOwnPagesAreKnownByTheirSource() {
+    private let card = [["tag": "net-error-card"]]
+    private let inside = [["tag": "article", "class": "felt-privacy-container"]]
+    private let plain = [["tag": "div", "id": "text-container"], ["tag": "div", "id": "netErrorButtonContainer"], ["tag": "div", "class": "advanced-panel-container"]]
+
+    @Test func firefoxsPageIsKnownByWhatItHoldsAndWhatTheToolbarSays() {
+        let (address, warning) = ("http://example.com/", "entry-page secure warning")
+        #expect(ErrorPage.isFirefoxs(card, inside: inside, at: address, shield: warning))
+        #expect(ErrorPage.isFirefoxs(plain, inside: [], at: address, shield: warning))
+        #expect(ErrorPage.isFirefoxs(card, inside: inside, at: "https://example.com/", shield: "insecure entry-page"))
+        #expect(ErrorPage.isFirefoxs(card, inside: inside, at: address, shield: nil))
+    }
+
+    @Test func aWebsiteWithElementsLikeThemIsNoErrorPage() {
+        let (address, warning) = ("http://example.com/", "entry-page secure warning")
+        #expect(ErrorPage.maybeFirefoxs(plain) && ErrorPage.maybeFirefoxs(card))
+        #expect(!ErrorPage.isFirefoxs(plain, inside: [], at: address, shield: "entry-page secure"))
+        #expect(!ErrorPage.isFirefoxs(card, inside: inside, at: address, shield: "insecure entry-page"))
+        #expect(!ErrorPage.isFirefoxs(card, inside: [["tag": "p"]], at: address, shield: warning))
+        #expect(!ErrorPage.isFirefoxs([["tag": "div", "id": "text-container"], ["tag": "p"]], inside: [], at: address, shield: nil))
+        #expect(!ErrorPage.maybeFirefoxs([["tag": "p", "id": "main"]]))
+    }
+
+    @Test func chromiumsPageIsKnownByItsAddress() {
         #expect(ErrorPage.isAddress("chrome-error://chromewebdata/"))
         #expect(!ErrorPage.isAddress("https://example.com/chrome-error:"))
-        #expect(ErrorPage.isFirefoxs(["tag": "net-error-card"]))
-        #expect(!ErrorPage.isFirefoxs(["tag": "p", "id": "text-container"]))
     }
 }
 

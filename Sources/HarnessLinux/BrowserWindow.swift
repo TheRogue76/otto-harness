@@ -18,6 +18,8 @@ struct BrowserWindow {
     /// The address bar.
     private(set) var bar: ATSPIItem?
     private var reload: ATSPIItem?
+    /// Firefox's button about the site's safety, in the address bar.
+    private var shield: ATSPIItem?
     /// Whether the compositor says that the window isn't on the screen.
     var isOutOfSight = false
 
@@ -102,6 +104,7 @@ struct BrowserWindow {
         }
         let (field, buttons) = engine == .gecko ? ("urlbar-input", ["reload-button", "stop-button"]) : ("OmniboxViewViews", ["ReloadButton"])
         bar = controls.first { names[$0.path] == field }
+        shield = engine == .gecko ? controls.first { names[$0.path] == "trust-icon-container" } : nil
         reload = controls.first { buttons.contains(names[$0.path] ?? "") }
     }
 
@@ -153,7 +156,7 @@ struct BrowserWindow {
     mutating func errorPage(_ state: BrowserState) async -> String? {
         guard let page = state.page else { return nil }
         if engine == .gecko {
-            guard await isErrorOfFirefox(page) else { return nil }
+            guard await isErrorOfFirefox(page, at: state.url) else { return nil }
             items = (try? await ATSPI.items(of: app.bus, on: connection)) ?? items
         } else if !ErrorPage.isAddress(state.url) {
             return nil
@@ -162,18 +165,32 @@ struct BrowserWindow {
     }
 
     /// Whether the page at `path` is Firefox's own about an address that didn't load, asked again
-    /// while what it holds is being replaced.
-    private func isErrorOfFirefox(_ path: String) async -> Bool {
-        for attempt in 0..<4 {
+    /// while what it holds is being replaced, or looks like that page and the toolbar doesn't say so.
+    private func isErrorOfFirefox(_ path: String, at address: String) async -> Bool {
+        for attempt in 0..<15 {
             if attempt > 0 { try? await Task.sleep(for: .milliseconds(20)) }
-            let reply = try? await connection.call(app.bus, path, ATSPI.accessible, "GetChildren", timeout: ATSPI.timeout)
-            let parts = (reply?.first?.elements ?? []).compactMap { $0.fields?.last?.string }.prefix(3)
-            var read: [[String: String]] = []
-            for part in parts { read.append(await attributes(of: part)) }
-            if read.contains(where: ErrorPage.isFirefoxs) { return true }
-            if !read.isEmpty, read.allSatisfy({ $0["tag"] != nil }) { return false }
+            let parts = await parts(of: path)
+            let isRead = !parts.isEmpty && parts.allSatisfy { $0.attributes["tag"] != nil }
+            if ErrorPage.maybeFirefoxs(parts.map(\.attributes)) {
+                let card = parts.first { $0.attributes["tag"] == ErrorPage.card }
+                let inside = if let card { await self.parts(of: card.path).map(\.attributes) } else { [[String: String]]() }
+                let shield = if let shield { await attributes(of: shield.path)["class"] } else { String?.none }
+                if ErrorPage.isFirefoxs(parts.map(\.attributes), inside: inside, at: address, shield: shield) { return true }
+            } else if isRead || attempt >= 3 {
+                return false
+            }
         }
         return false
+    }
+
+    /// The first elements inside the one at `path`, with their attributes.
+    private func parts(of path: String) async -> [(path: String, attributes: [String: String])] {
+        let reply = try? await connection.call(app.bus, path, ATSPI.accessible, "GetChildren", timeout: ATSPI.timeout)
+        var parts: [(path: String, attributes: [String: String])] = []
+        for part in (reply?.first?.elements ?? []).compactMap({ $0.fields?.last?.string }).prefix(4) {
+            parts.append((part, await attributes(of: part)))
+        }
+        return parts
     }
 
     /// Whether the page showing has nothing in it so far.
