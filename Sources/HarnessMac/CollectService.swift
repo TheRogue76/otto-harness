@@ -137,8 +137,9 @@ extension CollectService {
     private static func wheelUp(over list: AXUIElement?, container: AXUIElement, window: WindowService.Window, app: AppRef) async -> Bool {
         guard let (point, height) = wheelPoint(over: list, container: container, window: window) else { return false }
         let origin = CGPoint(x: window.space.frame.minX, y: window.space.frame.minY)
+        let distance = 20 * Double(max(height, 400))
         guard await BackgroundClick.scroll(
-            pid: app.pid, window: window.info.id, at: point, windowOrigin: origin, dx: 0, dy: max(height, 400) * 20, events: 12
+            pid: app.pid, window: window.info.id, at: point, windowOrigin: origin, dx: 0, dy: distance, events: 12
         ) else { return false }
         try? await Task.sleep(for: .milliseconds(500))
         return true

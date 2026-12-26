@@ -29,6 +29,7 @@ steps:
   - shell: |
       PATH="$HOME/.local/bin:$PATH"
       act() { ${otto} "$@" -a "Harness Fixture" > '${files}/reply' 2>&1; }
+      trap 'code=$?; [ $code = 0 ] || cat '"'"'${files}/reply'"'"'; exit $code' EXIT
       refuses() { said=$1; shift; ! act "$@" && grep -q "$said" '${files}/reply' && ! ${otto} find -a "Harness Fixture" --role menuitem | grep -q "Medium\|Date"; }
       act select --id size-popup --option medium || exit 1
       refuses 'it has “Small”, “Medium”, “Large”, “Huge”' select --id size-popup --option Tiny || exit 2
