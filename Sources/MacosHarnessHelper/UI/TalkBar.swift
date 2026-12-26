@@ -13,6 +13,12 @@ private final class TalkPanel: NSPanel {
     override var canBecomeKey: Bool { true }
 
     override func cancelOperation(_ sender: Any?) { onCancel?() }
+
+    /// Drops the keys this process sent, which are an agent's real input and not the user's.
+    override func sendEvent(_ event: NSEvent) {
+        if [.keyDown, .keyUp].contains(event.type), event.cgEvent?.getIntegerValueField(.eventSourceUnixProcessID) == Int64(getpid()) { return }
+        super.sendEvent(event)
+    }
 }
 
 /// Opens the talk bar with its shortcut while the user has it turned on, and closes it when what was
@@ -55,6 +61,18 @@ final class TalkBarController {
 
     /// Stops the request that is running.
     func stop() { model.stop() }
+
+    /// Asks `request` in the bar for the test app in front, for checking the bar; says why when it
+    /// can't.
+    func demonstrate(_ request: String) -> String {
+        let front = NSWorkspace.shared.frontmostApplication
+        guard front?.localizedName == "Harness Fixture" else { return "the bar is only tried in Harness Fixture, which isn't in front" }
+        guard SpokenRequest.understood(request)?.app == nil else { return "the bar is only tried in Harness Fixture; that request names an app" }
+        if !panel.isVisible { toggle() }
+        model.text = request
+        model.submit()
+        return "asked “\(request)” in Harness Fixture"
+    }
 
     private func watchSettings() {
         withObservationTracking {
@@ -175,6 +193,7 @@ struct TalkBarView: View {
         }
         .font(.system(size: 14))
         .foregroundStyle(Self.text)
+        .environment(\.colorScheme, .dark)
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .frame(width: 380)
@@ -186,8 +205,11 @@ struct TalkBarView: View {
     private var field: some View {
         HStack(spacing: 10) {
             Image(nsImage: Glyphs.statusItem()).accessibilityHidden(true)
-            TextField("Ask \(HarnessProduct.displayName)", text: $model.text, prompt: Text(prompt).foregroundStyle(Self.quiet))
+            TextField(prompt, text: $model.text, prompt: Text(verbatim: ""))
                 .textFieldStyle(.plain)
+                .background(alignment: .leading) {
+                    if model.text.isEmpty { Text(prompt).foregroundStyle(Self.quiet).lineLimit(1).accessibilityHidden(true) }
+                }
                 .focused($isAsking)
                 .onSubmit(model.submit)
                 .onAppear { isAsking = true }

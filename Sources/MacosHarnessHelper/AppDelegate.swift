@@ -114,6 +114,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         talkBar = TalkBarController(settings: settings, socketPath: HarnessPaths.socketPath(for: variant), variant: variant)
 
+        hooks.talk = { [weak self] in self?.talkBar?.demonstrate($0) ?? "" }
+
         if !permissions.allGranted {
             onboarding.show()
         }

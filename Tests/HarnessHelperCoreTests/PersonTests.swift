@@ -19,6 +19,7 @@ import Testing
     @Test func onlyThisProcessIsThePerson() {
         #expect(CallerIdentity.orPerson(caller(pid: getpid())).isPerson)
         #expect(!CallerIdentity.orPerson(caller(pid: getppid())).isPerson)
+        #expect(CallerIdentity.person.instanceKey == CallerIdentity.personKey)
         #expect(!CallerIdentity.orPerson(CallerIdentity(displayName: "?", key: "?", chain: [])).isPerson)
     }
 

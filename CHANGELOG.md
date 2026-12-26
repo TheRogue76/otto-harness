@@ -9,9 +9,21 @@
   knows short requests of common forms, shows the lines it runs for each, and does nothing for one
   it doesn't know. It is the first part of [talking to
   Otto](https://github.com/TheRogue76/otto-harness/blob/main/docs/ask.md).
+- **A bar to ask in, on the Mac.** With **Ask with ⌃Space** turned on in the settings, ⌃Space opens
+  a small bar in any app, and what you type there is done in the app in front. It is off until you
+  turn it on.
 - **`scroll down` with no element** scrolls over the middle of the window.
 - **`tab next` and `tab previous`** show the browser tab beside the one that shows, in the
   background too, where Safari ignores the keyboard shortcuts.
+
+### Faster
+
+- **Long scrolls take under a second.** 100,000 points took 9 seconds.
+
+### Fixed
+
+- **Real typing never goes into Otto's own windows.** `type real` and `key real` are refused while
+  one of them has the keyboard.
 
 ## 3.0.0
 

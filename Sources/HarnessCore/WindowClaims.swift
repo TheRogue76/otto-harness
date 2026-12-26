@@ -69,8 +69,10 @@ public actor WindowClaims {
         claims[key] = claim
     }
 
-    /// The live claim on a window or device by a session other than `owner`.
+    /// The live claim on a window or device by a session other than `owner`; none for the person at
+    /// the computer, whom no agent's claim holds up.
     public func holder(of key: String, besides owner: String) -> Claim? {
+        guard owner != CallerIdentity.personKey else { return nil }
         guard let claim = claims[key] else { return nil }
         guard isLive(claim) else {
             claims.removeValue(forKey: key)

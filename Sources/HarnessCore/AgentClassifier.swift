@@ -44,7 +44,7 @@ public struct CallerIdentity: Sendable, Equatable {
     /// agent's key and its process. An unrecognized caller (a script, CI) has just its key, since
     /// the process found for it can be a new subshell on every call.
     public var instanceKey: String {
-        AgentClassifier.recognized(self) ? "\(key)#\(agentPID ?? 0)" : key
+        !isPerson && AgentClassifier.recognized(self) ? "\(key)#\(agentPID ?? 0)" : key
     }
 
 
