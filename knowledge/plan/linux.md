@@ -492,7 +492,9 @@ programs with the static Swift standard library and packs `otto-harness`:
 `otto-tower` in `/usr/libexec/otto-harness`, the systemd user units, a
 hidden desktop entry with `X-KDE-DBUS-Restricted-Interfaces`, the GNOME
 extension, the icons and the skill. The tarball's `install.sh` puts the
-same under `~/.local` or another prefix. There's no udev rule: input goes
+same under `~/.local` or another prefix. Since 3.0.1 it removes 2.x's
+`macos-harness` link when that points to `otto`; with a package, the package
+manager removes it, as the link belonged to the old package. There's no udev rule: input goes
 through the portals and libei, never `/dev/uinput`. The Linux packages
 workflow builds, installs and checks them on Ubuntu 24.04, Debian 13,
 Fedora 44 and Arch, and attaches them when a release is published, which

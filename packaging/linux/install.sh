@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Installs Otto from this unpacked tarball into ~/.local, or with --prefix into another folder
-# such as /usr/local (with sudo). --uninstall removes what it installed.
+# such as /usr/local (with sudo). --uninstall removes what it installed. Both also remove the
+# macos-harness link to otto that 2.x installed.
 #
 #   ./install.sh [--prefix DIR] [--uninstall]
 set -euo pipefail
@@ -31,10 +32,18 @@ FILES=(
   "share/systemd/user/otto.socket" "share/systemd/user/otto.service"
 )
 
+remove_old_link() {
+  local link="$PREFIX/bin/macos-harness" target
+  [[ -L "$link" ]] || return 0
+  target=$(readlink "$link")
+  if [[ "$target" == otto || "$target" == "$PREFIX/bin/otto" ]]; then rm -f "$link"; fi
+}
+
 if $UNINSTALL; then
   if [[ "$SCOPE" == --user ]]; then systemctl --user disable --now otto.socket otto.service >/dev/null 2>&1 || true
   else systemctl --global disable otto.socket >/dev/null 2>&1 || true; fi
   for file in "${FILES[@]}"; do rm -rf "${PREFIX:?}/$file"; done
+  remove_old_link
   echo "Removed Otto from $PREFIX. Your policy, journal and logs stay in ~/.config/otto and ~/.local/state/otto."
   exit 0
 fi
@@ -42,6 +51,7 @@ fi
 mkdir -p "$PREFIX/bin" "$PREFIX/libexec/$NAME" "$PREFIX/share/applications" "$PREFIX/share/gnome-shell/extensions" \
   "$PREFIX/share/icons/hicolor/scalable/apps" "$PREFIX/share/icons/hicolor/symbolic/apps" "$PREFIX/share/doc" "$UNITS"
 install -m 755 bin/otto "$PREFIX/bin/otto"
+remove_old_link
 install -m 755 "libexec/$NAME/otto-helper" "libexec/$NAME/otto-tower" "$PREFIX/libexec/$NAME/"
 sed "s|^Exec=.*|Exec=$HELPER|" "share/applications/$APP_ID.desktop" > "$PREFIX/share/applications/$APP_ID.desktop"
 rm -rf "${PREFIX:?}/share/gnome-shell/extensions/$UUID" "${PREFIX:?}/share/$NAME" "${PREFIX:?}/share/doc/$NAME"

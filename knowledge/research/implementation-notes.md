@@ -473,6 +473,18 @@ the API facts behind it, checked on macOS 27 with the installed layouts
   method calls on an exported path. Window UUIDs (`internalId`) become
   numbers by hashing. Screenshots and input go through the portals as on
   GNOME.
+- **Otto's driving panel sometimes keeps the keyboard focus in KDE**, though a
+  guard script (`focusGuard` in `KWinCompositor`) should give it back, so the
+  user's window doesn't have it and what they type can't reach it. In headless
+  KWin, in two series of 32 `window activate` lines (8 in each of 4 desktops),
+  the window was without the focus until the end of the 1.9 s watched after 2
+  and 3 of them, and for 25 to 100 ms after the first line in most desktops. In
+  Sway it never was, in 6 lines. The compositor's list of windows gave the focus
+  to `Driving panel`, of the marker's app, meanwhile. The cause is unknown.
+  Having the guard give the focus back again every 20 ms with a `QTimer` didn't
+  help (4 of 32), but whether KWin runs that timer wasn't checked. Not tried:
+  whether the guard, when it is loaded after the panel has the focus, knows no
+  window to give it to; and overlay windows that take no focus at all.
 - **Ubuntu's KDE packages are split oddly.** `kwin-wayland` doesn't pull in
   `kwin-common`, which holds KWin's `screenshot`, `screencast` and `eis`
   plugins; without it `org.kde.KWin.ScreenShot2` is missing and the
