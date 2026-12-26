@@ -1,0 +1,47 @@
+name: Chrome's address bar, formatted editors and context menus
+app: test-chrome
+vars:
+  profile: /tmp/macos-harness-chrome-own-window
+  otto: otto-dev
+setup:
+  - shell: "case '${profile}' in /tmp/macos-harness-*) rm -rf '${profile}' && mkdir -p '${profile}';; *) exit 1;; esac"
+  - launch:
+      app: Google Chrome
+      new_instance: true
+      as: test-chrome
+      arguments:
+        - "--user-data-dir=${profile}"
+        - --no-first-run
+        - --no-default-browser-check
+        - "file://${flow_dir}/pages/editor.html"
+  - wait: { role: heading, text: Editor, timeout: 20 }
+steps:
+  - shell: |
+      pid=$(pgrep -o -f -- '--user-data-dir=${profile}')
+      refuses() { ! ${otto} set-value -a "$pid" --role textarea --text "$1" --value "$2" > "${profile}/reply" 2>&1 && grep -q "formatted text ($3)" "${profile}/reply"; }
+      refuses Rich hello "2 blocks, a list and a link"
+  - expect: { role: text, text: alpha, exact: true }
+  - set-value: { role: textarea, text: Plain, value: "new text" }
+  - set-value: { role: textarea, text: Single, value: "another line" }
+  - expect: { role: textarea, text: Plain, value: "new text" }
+  - expect: { role: textarea, text: Single, value: "another line" }
+  - shell: |
+      pid=$(pgrep -o -f -- '--user-data-dir=${profile}')
+      ${otto} set-value -a "$pid" --role textfield --text "Address and search bar" --value "file://${flow_dir}/pages/outcomes.html" --json > "${profile}/reply" || exit 1
+      grep -q '"effect" : "unverifiable"' "${profile}/reply" && grep -q addressNotLoaded "${profile}/reply" || exit 2
+      ${otto} tabs -a "$pid" | grep -q "Showing: file://.*editor.html" || exit 3
+  - key: return
+  - wait: { role: heading, text: Outcomes, timeout: 10 }
+  - focus: { role: textfield, text: "Address and search bar" }
+  - type: { text: "file://${flow_dir}/pages/editor.html" }
+  - key: return
+  - wait: { role: heading, text: Editor, timeout: 10 }
+  - click: { role: link, text: "Outcomes page", exact: true, right: true }
+  - click: { role: menuitem, text: "Open Link in New Tab" }
+  - shell: |
+      pid=$(pgrep -o -f -- '--user-data-dir=${profile}')
+      for i in 1 2 3 4 5 6 7 8 9 10; do ${otto} tabs -a "$pid" | grep -q "Outcomes" && exit 0; sleep 0.5; done
+      exit 1
+teardown:
+  - quit: { app: test-chrome, if_launched: true }
+  - shell: "case '${profile}' in /tmp/macos-harness-*) rm -rf '${profile}';; esac"

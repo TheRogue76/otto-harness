@@ -338,6 +338,7 @@ extension ActionService {
                     message: "\(name) shows its text but can't be edited where it is: no cursor can be put in it. To change a name in a list, select it and send key return, then type, or set the field that takes the focus."
                 )
             }
+            if !window.isSimulator, !value.isEmpty { try FormattedEditor.check(target, name: name) }
             var wasChosen = false
             if isText, target.raw.focused != true, isSettable(target.element, "AXFocused") {
                 _ = AX.set(target.element, "AXFocused", kCFBooleanTrue)
@@ -486,6 +487,7 @@ extension ActionService {
             }
             if typeThroughAX(text, into: target) {
                 via = "AX"
+                if await AddressBar.holds(target.element, role: target.raw.role, app: app) { AddressBar.keepTyped(in: target.element) }
             } else {
                 try await checkKeyWindow(of: app, context: context, sending: "The typed keys")
                 postText(text, to: app.pid)
@@ -571,6 +573,12 @@ extension ActionService {
         }
 
         var result = ActionResult(app: app, window: window.info, element: node, performed: performed, via: via, notices: notices)
+        if [.setValue, .type].contains(params.action), !params.real, !window.isSimulator, let text = params.value,
+           await AddressBar.holds(target.element, role: target.raw.role, app: app) {
+            result.notices.append(AddressBar.notLoaded(text))
+            ActionEffect.judge(&result, step: .element(params.action), checked: false)
+            edits = false
+        }
         if let setOutcome, setOutcome != .unread { ActionEffect.judge(&result, step: .element(params.action), checked: false, outcome: setOutcome) }
         if let hit = node.hit {
             let global = window.space.global(hit)
