@@ -9,10 +9,12 @@ public enum BrowserNavigation {
     static let titlePatience: Duration = .milliseconds(1500)
     /// How long a page is waited for after an early reply, for the requests that read it.
     static let loadPatience: Duration = .seconds(10)
-    /// How long a page titled like an error page is searched for its error.
+    /// How long the browser's own page about an address that didn't load is searched for its error.
     static let errorPatience: Duration = .milliseconds(600)
-    /// How long an address bar that is as it was before is given to change.
-    static let startPatience: Duration = .milliseconds(400)
+    /// How long an address that was sent is given to be taken before it may be sent again.
+    static let takenPatience: Duration = .milliseconds(800)
+    /// How long a browser that doesn't answer is asked whether it took one.
+    static let silencePatience: Duration = .seconds(3)
 
     /// Loads `params.url` in the tab they name, the one showing or a new one: sets it in the address
     /// bar and has the browser load it, which leaves the user's app in front.
@@ -28,35 +30,55 @@ public enum BrowserNavigation {
         }
         let app = try await TargetResolver.app(params.target)
         try OwnUI.refuse(app)
-        guard LaunchWindow.isBrowser(NSRunningApplication(processIdentifier: app.pid)?.bundleURL) else { throw NavigateMethod.unsupported(app.name) }
+        guard let kind = await BrowserKind.of(app) else { throw NavigateMethod.unsupported(app.name) }
         let target = await TargetResolver.target(params.target, holding: params.tab)
-        let window = try WindowService.resolve(target, app: app)
+        var window = try WindowService.resolve(target, app: app)
+        let begun = ShownTab(in: window.element)
         try check(window, app: app)
         try await context.claim(window, app: app)
-        guard var controls = await BrowserControls(window.element, of: app) else { throw noBar(window.info) }
-        _ = await HiddenTrees.shared.prepare(app, window: window.info, ElementKey(window.element))
-
         var notices: [Notice] = []
+        if let notice = try await Snapshotter.prepare(window, app: app) {
+            if notice.kind == "tabChanged", isUnnamed(params) { throw insist(notice.message) }
+            notices.append(notice)
+        }
+
         let turn = try await context.takeTurn()
         if let notice = turn.notice { notices.append(notice) }
-        let before: PageState
         do {
-            try await makeWay(in: window, app: app, context: context)
-            if let ref = params.tab { try await show(ref, in: window, app: app, context: context) }
-            if params.newTab == true, controls.isSafari {
-                try await openTab(in: window, app: app)
-                if let now = await BrowserControls(window.element, of: app) { controls = now }
+            try await makeWay(in: window, app: app, borrowing: kind == .chromium || params.newTab == true, context: context)
+            window = try WindowService.resolve(Target(app: String(app.pid), window: window.info.id), app: app)
+            try check(window, app: app)
+            if isUnnamed(params), let changed = begun.change(to: ShownTab(in: window.element)) { throw insist(changed) }
+            var line = Line(
+                address: address, isNewTab: params.newTab == true, tab: params.tab, kind: kind, app: app, window: window, context: context,
+                had: WindowService.focusedWindowID(of: app), dialogs: BrowserDialogs(over: window, of: app)
+            )
+            do {
+                try await line.send()
+            } catch {
+                _ = line.returnKeys()
+                throw error
             }
-            before = PageState(of: window.element, controls: controls)
-            context.early?.wait.begin(in: app, window: window.info.id)
-            try await load(address, inNewTab: params.newTab == true, controls: controls, window: window, app: app, context: context)
-            notices += KeyLoan.current?.giveBack() ?? []
+            notices += line.returnKeys()
             await context.endTurn(turn.token)
+            return try await line.outcome(notices)
         } catch {
             await context.endTurn(turn.token)
             throw error
         }
-        return try await outcome(of: address, from: before, isNewTab: params.newTab == true, controls: controls, window: window, app: app, context: context, notices: notices)
+    }
+
+    /// Whether the line names no tab, so that whichever shows would be replaced.
+    private static func isUnnamed(_ params: NavigateMethod.Params) -> Bool {
+        params.tab == nil && params.newTab != true
+    }
+
+    /// The refusal to load an address in a tab other than the caller last saw showing.
+    static func insist(_ why: String) -> RPCError {
+        RPCError(
+            code: RPCErrorCode.failed,
+            message: "\(why) Nothing was loaded, so that it isn't replaced unasked. To load the address there all the same, name the tab: go <url> in \"<its title>\"."
+        )
     }
 
     /// Throws when an address set in the window wouldn't be loaded, or a dialog of the browser's
@@ -66,133 +88,75 @@ public enum BrowserNavigation {
         if window.info.minimized {
             throw RPCError(code: RPCErrorCode.failed, message: "\(app.name) loads nothing in a minimized window, and \(name) is minimized. `window restore` brings it back.")
         }
-        let isDialog = AppControl.dialogNotice(role: "AXWindow", subrole: window.info.subrole, title: nil, appName: app.name) != nil
-        if isDialog, AX.element(window.element, "AXMinimizeButton") == nil {
-            throw RPCError(code: RPCErrorCode.failed, message: "\(app.name) shows a dialog\(Notices.systemDialog(pid: app.pid).map { ": \($0)" } ?? ""). Answer it first.")
+        if BrowserDialogs.isDialog(window) {
+            throw RPCError(code: RPCErrorCode.failed, message: "\(app.name) shows a dialog: \(Notices.words(of: window.element) ?? "it says nothing"). Answer it first.")
         }
-        if window.info.hasSheet || AppControl.dialogInFront(of: window, app: app) != nil {
-            throw RPCError(code: RPCErrorCode.failed, message: "\(app.name) shows a dialog in front of \(name)\(dialog(of: app, besides: window).map { ": \($0)" } ?? ""). Answer it first.")
+        if let dialog = BrowserDialogs(over: window, of: app).first(onlyNew: false) {
+            throw RPCError(code: RPCErrorCode.failed, message: "\(app.name) shows a dialog in front of \(name): \(dialog.words). Answer it first.")
         }
     }
 
-    private static func noBar(_ window: WindowInfo) -> RPCError {
-        RPCError(
-            code: RPCErrorCode.failed,
-            message: "\(window.app.name)'s window \(window.id) “\(window.title)” shows no address bar to accessibility, so nothing was opened. An open find bar hides it: press the button that closes that. `launch <url>` opens an address with it."
-        )
-    }
-
-    /// Waits for a pause of the user's when they are working in the browser, in another window or in
-    /// this one. The keys of another are then borrowed, and `giveKeysBack` gives them back.
-    private static func makeWay(in window: WindowService.Window, app: AppRef, context: ActionContext) async throws {
+    /// Waits for a pause of the user's when they are working in the browser: in this window, or in
+    /// another whose keys the line needs, which are then borrowed.
+    private static func makeWay(in window: WindowService.Window, app: AppRef, borrowing: Bool, context: ActionContext) async throws {
         try await context.throwIfStopped()
-        if try await KeyLoan.take(for: window, of: app, context: context) { return }
+        if borrowing, try await KeyLoan.take(for: window, of: app, context: context) { return }
         guard await AppControl.frontmostPID() == app.pid, WindowService.focusedWindowID(of: app) == window.info.id else { return }
         guard try await RealInput.waitForUserIdle(quiet: KeyLoan.pause, context: context) else {
             throw RPCError(code: RPCErrorCode.failed, message: "The user is working in window \(window.info.id) “\(window.info.title)”, so nothing was loaded in it. Try again in a moment.")
         }
     }
 
-    /// Shows the tab `ref`, unless it shows already.
-    private static func show(_ ref: String, in window: WindowService.Window, app: AppRef, context: ActionContext) async throws {
-        let tab = try Snapshotter.element(for: ref, app: app)
-        func isShowing() -> Bool { AX.value(tab) == "1" || (AX.attribute(tab, "AXSelected") as? Bool) == true }
-        guard !isShowing() else { return }
-        AX.perform(tab, "AXPress")
-        let deadline = ContinuousClock.now + .seconds(1)
-        while !isShowing() {
-            try await context.throwIfStopped()
-            guard ContinuousClock.now < deadline else {
-                throw RPCError(code: RPCErrorCode.failed, message: "\(app.name) didn't show the tab \(ref), so nothing was loaded.")
+    /// The error for a tab that shows the browser's own page about an address that didn't load, with
+    /// what that page says; nil for any other page.
+    static func failure(on state: PageState, asked address: WebAddress, window: WindowService.Window, app: AppRef) async -> RPCError? {
+        guard PageVerdict.isErrorPage(state.url) else { return nil }
+        let deadline = ContinuousClock.now + errorPatience
+        var said: String?
+        while ContinuousClock.now < deadline {
+            if let shown = ElementSearch.page(in: AXReader(maxNodes: 4000, maxDepth: 60, timeBudget: 1).read(window.content)) {
+                said = PageVerdict.errorCode(in: shown) ?? PageVerdict.texts(in: shown)
+                if let said, !said.hasSuffix("_STARTED") { break }
             }
-            try? await Task.sleep(for: .milliseconds(20))
+            try? await Task.sleep(for: .milliseconds(60))
         }
-        try? await Task.sleep(for: .milliseconds(60))
+        return RPCError(
+            code: RPCErrorCode.failed,
+            message: "\(WebAddress.recorded(address.text)) didn't load\(said.map { ": \($0)" } ?? ""). The tab shows \(app.name)'s own page about it."
+        )
     }
 
-    /// Opens a tab in a window of Safari's with its menu item for it, and returns once it shows.
-    private static func openTab(in window: WindowService.Window, app: AppRef) async throws {
-        func isNew() async -> Bool {
-            guard let bar = await BrowserControls(window.element, of: app)?.bar, (AX.value(bar) ?? "").isEmpty else { return false }
-            return BrowserWindow(window.element).showing.map { ElementKey($0) } != before
-        }
-        let before = BrowserWindow(window.element).showing.map { ElementKey($0) }
-        guard let item = BrowserControls.newTabItem(of: app) else {
-            throw RPCError(code: RPCErrorCode.failed, message: "\(app.name) has no menu item for a new tab, so nothing was opened. `launch <url>` opens an address with it.")
-        }
-        let had = WindowService.focusedWindowID(of: app)
-        takeKeys(for: window, of: app)
-        AX.perform(item, "AXPress")
-        let deadline = ContinuousClock.now + .seconds(2)
-        var isOpen = await isNew()
-        while !isOpen, ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(20))
-            isOpen = await isNew()
-        }
-        giveKeysBack(to: had, from: window, of: app)
-        guard isOpen else {
-            throw RPCError(code: RPCErrorCode.failed, message: "\(app.name) didn't open a tab in window \(window.info.id) “\(window.info.title)”, so nothing was loaded.")
+    /// What to say of a page after a reply that it was still loading; nil while it is.
+    static func later(_ page: LoadedPage) -> Notice? {
+        switch page.state {
+        case .loaded: Notice(kind: "pageLoaded", message: "The page has loaded: \(page.title.map { "“\($0)”" } ?? page.url).")
+        case .stayed: Notice(kind: "pageLoaded", message: "The tab is still \(page.url.isEmpty ? "empty" : "at \(page.url)").")
+        case .closed: Notice(kind: "pageLoaded", message: "The tab that was opened closed again.")
+        case .loading: nil
         }
     }
 
-    /// Makes the window the one its app sends keys to, without bringing the app to the front; when it
-    /// is that window already, only `anyway`.
-    private static func takeKeys(for window: WindowService.Window, of app: AppRef, anyway: Bool = false) {
-        guard anyway || WindowService.focusedWindowID(of: app) != window.info.id else { return }
-        AX.set(window.element, "AXMain", kCFBooleanTrue)
-        AX.set(window.element, "AXFocused", kCFBooleanTrue)
-    }
-
-    /// Gives the app's keys back to the window `had` that had them, unless `window` no longer has
-    /// them, or they are borrowed from the user and `KeyLoan` gives them back.
-    private static func giveKeysBack(to had: UInt32?, from window: WindowService.Window, of app: AppRef) {
-        guard let had, had != window.info.id, KeyLoan.current?.isOut != true, WindowService.focusedWindowID(of: app) == window.info.id else { return }
-        FilePanels.giveKeysBack(to: had, of: app, raising: false)
-    }
-
-    /// Sets the address in the address bar and has the browser load it: in Safari by confirming the
-    /// field, and in a Chromium browser with return, or option and return for a new tab, for which
-    /// the window has the app's keys for a moment. They go back to the window that had them once the
-    /// key has arrived. The space after the address keeps the browser from completing it to a longer
-    /// one it knows, and one more is added when it completes that; the bar no longer holds them when
-    /// the browser has taken the address, and until then it is tried again.
-    private static func load(
-        _ address: WebAddress, inNewTab: Bool, controls: BrowserControls, window: WindowService.Window, app: AppRef, context: ActionContext
-    ) async throws {
-        let bar = controls.bar
-        let stood = AX.value(bar)
-        let key = try KeyCombo.parse(inNewTab ? "opt+return" : "return", layout: .us)
-        let had = WindowService.focusedWindowID(of: app)
-        defer { giveKeysBack(to: had, from: window, of: app) }
-        for attempt in 0..<3 {
-            try await context.throwIfStopped()
-            let text = address.text + String(repeating: " ", count: attempt + 1)
-            if !controls.isSafari {
-                takeKeys(for: window, of: app, anyway: attempt > 0)
-                guard await waitUntil(within: .milliseconds(600), { WindowService.focusedWindowID(of: app) == window.info.id }) else { continue }
-            }
-            AX.set(bar, "AXFocused", kCFBooleanTrue)
-            AX.set(bar, "AXValue", text as CFString)
-            _ = await waitUntil(within: .milliseconds(400)) { AX.value(bar)?.hasPrefix(text) == true }
-            guard AX.value(bar) == text else { continue }
-            if controls.isSafari {
-                AX.perform(bar, "AXConfirm")
-            } else {
-                guard await waitUntil(within: .milliseconds(400), { isFocused(bar) }), WindowService.focusedWindowID(of: app) == window.info.id else { continue }
-                try await context.throwIfStopped()
-                ActionService.post(key, to: app.pid)
-            }
-            if await waitUntil(within: .milliseconds(800), { AX.value(bar) != text }) { return }
+    /// The result for a page, loaded in the tab `tab` when one was named.
+    static func result(_ page: LoadedPage, tab: UINode?, window: WindowService.Window, app: AppRef, notices: [Notice]) -> ActionResult {
+        let (asked, url) = (WebAddress.recorded(page.asked), WebAddress.recorded(page.url))
+        let title = page.title.map { "“\($0)” at " } ?? ""
+        let performed = switch page.state {
+        case .loaded: "loaded \(title)\(url)"
+        case .loading: "is loading \(asked)"
+        case .stayed: "sent \(asked), and the tab is still \(url.isEmpty ? "empty" : "at \(url)")"
+        case .closed: "sent \(asked), and the tab opened for it closed again"
         }
-        AX.set(bar, "AXValue", (stood ?? "") as CFString)
-        throw RPCError(code: RPCErrorCode.failed, message: "\(app.name)'s address bar didn't load the address, which was tried three times. `launch <url>` opens it in a tab.")
+        var info = window.info
+        info.title = AX.string(window.element, "AXTitle") ?? info.title
+        var result = ActionResult(
+            app: app, window: info, element: tab, performed: (page.isNewTab ? "opened a tab: " : "") + performed, via: "AX",
+            notices: notices, effect: [.stayed, .closed].contains(page.state) ? "noChange" : "confirmed"
+        )
+        result.page = page
+        return result
     }
 
-    private static func isFocused(_ element: AXUIElement) -> Bool {
-        (AX.attribute(element, "AXFocused") as? Bool) == true
-    }
-
-    private static func waitUntil(within patience: Duration, _ isSo: () -> Bool) async -> Bool {
+    static func waitUntil(within patience: Duration, _ isSo: () -> Bool) async -> Bool {
         let deadline = ContinuousClock.now + patience
         while !isSo() {
             guard ContinuousClock.now < deadline else { return false }
@@ -200,142 +164,260 @@ public enum BrowserNavigation {
         }
         return true
     }
+}
 
-    /// What came of an address that was sent: replies once the page has loaded, or is loading and
-    /// `titlePatience` is over, and then goes on until it has loaded and the window is still, which
-    /// requests that read the window wait for.
-    private static func outcome(
-        of address: WebAddress, from before: PageState, isNewTab: Bool, controls: BrowserControls, window: WindowService.Window, app: AppRef,
-        context: ActionContext, notices: [Notice]
-    ) async throws -> ActionResult {
-        let started = ContinuousClock.now
-        let wait = context.early?.wait
-        var isLoading = false
-        while true {
-            let state = PageState(of: window.element, controls: controls)
-            let elapsed = ContinuousClock.now - started
-            let verdict = judge(state, before: before, elapsed: elapsed)
-            if verdict == nil, elapsed >= startPatience, let dialog = dialog(of: app, besides: window) {
-                throw RPCError(
-                    code: RPCErrorCode.failed,
-                    message: "\(app.name) shows a dialog before \(address.shown) has loaded: \(dialog). Answer it with one of its buttons, then look."
-                )
-            }
-            if verdict != nil || elapsed >= (isLoading ? loadPatience : titlePatience) || wait?.isCut == true {
-                let page = LoadedPage(
-                    state: verdict ?? .loading, asked: address.shown, url: WebAddress.withoutCredentials(state.url),
-                    title: verdict == .loaded && !state.title.isEmpty ? state.title : nil, isNewTab: isNewTab
-                )
-                if page.state == .loaded { try await checkForError(on: state, asked: address, window: window, app: app) }
-                let result = result(page, window: window, app: app, notices: notices + [isLoading ? later(page) : nil].compactMap(\.self))
-                context.early?.reply(result)
-                guard page.state == .loading, !isLoading, wait?.isCut != true, wait != nil else {
-                    _ = await Settle.untilStill(Target(app: String(app.pid), window: window.info.id), limit: .seconds(2), wait: wait)
-                    wait?.markSettled()
-                    return result
-                }
-                isLoading = true
-            }
-            try? await Task.sleep(for: .milliseconds(30))
+/// The tab a browser's window shows, by what tells it from another: its own element, or the page's
+/// where no tab is given.
+struct ShownTab: Equatable {
+    var tab: ElementKey?
+    var page: ElementKey?
+    var title: String
+
+    init(tab: ElementKey?, page: ElementKey?, title: String) {
+        (self.tab, self.page, self.title) = (tab, page, title)
+    }
+
+    init(in window: AXUIElement) {
+        let parts = BrowserWindow(window)
+        self.init(tab: parts.showing.map { ElementKey($0) }, page: parts.page.map { ElementKey($0) }, title: parts.title ?? parts.tabName ?? "")
+    }
+
+    /// What changed when `now` is another tab than this one; nil for the same.
+    func change(to now: ShownTab) -> String? {
+        let isAnother = tab == nil && now.tab == nil ? page != now.page : tab != now.tab
+        return isAnother ? "The tab showing is “\(now.title)” now, and was “\(title)” when the line began." : nil
+    }
+}
+
+extension BrowserNavigation {
+    /// One line being carried out, from the address bar to the page.
+    struct Line {
+        var address: WebAddress
+        var isNewTab: Bool
+        /// The ref of the tab named, when one was.
+        var tab: String?
+        var kind: BrowserKind
+        var app: AppRef
+        var window: WindowService.Window
+        var context: ActionContext
+        /// The window that had the app's keys before.
+        var had: UInt32?
+        var dialogs: BrowserDialogs
+        private var before = PageState(page: nil, url: "")
+        private var controls: BrowserControls?
+        private var named: UINode?
+
+        init(
+            address: WebAddress, isNewTab: Bool, tab: String?, kind: BrowserKind, app: AppRef, window: WindowService.Window, context: ActionContext,
+            had: UInt32?, dialogs: BrowserDialogs
+        ) {
+            (self.address, self.isNewTab, self.tab, self.kind) = (address, isNewTab, tab, kind)
+            (self.app, self.window, self.context, self.had, self.dialogs) = (app, window, context, had, dialogs)
         }
-    }
 
-    /// What to say of a page after a reply that it was still loading; nil while it is.
-    static func later(_ page: LoadedPage) -> Notice? {
-        switch page.state {
-        case .loaded: Notice(kind: "pageLoaded", message: "The page has loaded: \(page.title.map { "“\($0)”" } ?? page.url).")
-        case .stayed: Notice(kind: "pageLoaded", message: "The tab is still at \(page.url).")
-        case .loading: nil
+        /// Shows the tab named or opens Safari's, puts the address in the bar and has it loaded.
+        mutating func send() async throws {
+            if let tab { try await show(tab) }
+            if isNewTab, kind == .safari { try await openTab() }
+            let controls = try await findControls()
+            self.controls = controls
+            before = state(controls)
+            if let tab { named = UINode(ref: tab, role: "AXRadioButton", subrole: "AXTabButton", label: before.title) }
+            context.early?.wait.begin(in: app, window: window.info.id)
+            try await load(controls)
         }
-    }
 
-    /// Whether a tab that held `before` has loaded what it was sent, `elapsed` after that, or stayed
-    /// where it was, its address bar as it was too; nil while that isn't known. A page that isn't
-    /// given to accessibility counts as loaded once the button that loads it again is as it was.
-    static func judge(_ state: PageState, before: PageState, elapsed: Duration) -> LoadedPage.State? {
-        guard !state.isLoading else { return nil }
-        let hasMoved = state.url != before.url || state.page != before.page
-        if state.page != nil, hasMoved { return state.url.isEmpty ? nil : .loaded }
-        guard elapsed >= startPatience, state.reload == before.reload else { return nil }
-        if hasMoved { return state.url.isEmpty ? nil : .loaded }
-        return state.bar == before.bar ? .stayed : nil
-    }
-
-    /// Whether an address is that of the page a browser shows of its own when one doesn't load.
-    static func isErrorPage(_ url: String) -> Bool {
-        ["chrome-error:", "safari-resource:/ErrorPage"].contains { url.hasPrefix($0) }
-    }
-
-    /// Whether the browser took the address for words to search for: it went to another site, which
-    /// was given the whole address.
-    static func isSearch(_ url: String, for address: WebAddress) -> Bool {
-        guard let query = url.firstIndex(of: "?"), !address.isSame(as: url) else { return false }
-        let given = url[query...].replacingOccurrences(of: "+", with: " ").removingPercentEncoding ?? ""
-        return !url.hasPrefix(address.text) && given.contains("=" + address.text)
-    }
-
-    /// Throws when the page that has loaded is the browser's own about an address that didn't, with
-    /// what it says, or a search for the address.
-    private static func checkForError(on state: PageState, asked address: WebAddress, window: WindowService.Window, app: AppRef) async throws {
-        if isSearch(state.url, for: address) {
-            throw RPCError(code: RPCErrorCode.failed, message: "\(app.name) took \(address.shown) for words to search for, and the tab shows what it found.")
+        private func findControls() async throws -> BrowserControls {
+            if let controls = await BrowserControls(window.element, of: app) { return controls }
+            throw RPCError(
+                code: RPCErrorCode.failed,
+                message: "\(app.name)'s window \(window.info.id) “\(window.info.title)” shows no address bar to accessibility, so nothing was opened. An open find bar hides it: press the button that closes that. `launch <url>` opens an address with it."
+            )
         }
-        guard isErrorPage(state.url) else { return }
-        let deadline = ContinuousClock.now + errorPatience
-        var said: String?
-        while ContinuousClock.now < deadline {
-            if let shown = ElementSearch.page(in: AXReader(maxNodes: 4000, maxDepth: 60, timeBudget: 1).read(window.content)) {
-                said = errorCode(in: shown) ?? texts(in: shown)
-                if let said, !said.hasSuffix("_STARTED") { break }
-            }
+
+        private func state(_ controls: BrowserControls) -> PageState { PageState(of: window.element, controls: controls, kind: kind) }
+
+        private var hasKeys: Bool { WindowService.focusedWindowID(of: app) == window.info.id }
+
+        /// Shows the tab `ref`, unless it shows already.
+        private func show(_ ref: String) async throws {
+            let tab = try Snapshotter.element(for: ref, app: app)
+            func isShowing() -> Bool { AX.value(tab) == "1" || (AX.attribute(tab, "AXSelected") as? Bool) == true }
+            guard !isShowing() else { return }
+            AX.perform(tab, "AXPress")
+            let isShown = await waitUntil(within: .seconds(1), isShowing)
+            try await context.throwIfStopped()
+            guard isShown else { throw RPCError(code: RPCErrorCode.failed, message: "\(app.name) didn't show the tab \(ref), so nothing was loaded.") }
             try? await Task.sleep(for: .milliseconds(60))
         }
-        throw RPCError(code: RPCErrorCode.failed, message: "\(address.shown) didn't load\(said.map { ": \($0)" } ?? ""). The tab shows \(app.name)'s own page about it.")
-    }
 
-    /// The first texts of a page, up to 160 characters, without the full stop at their end; nil when
-    /// it has none.
-    static func texts(in page: RawNode) -> String? {
-        var found: [String] = []
-        func visit(_ node: RawNode) {
-            if node.role == "AXStaticText", let text = node.value, !text.trimmingCharacters(in: .whitespaces).isEmpty { found.append(text) }
-            node.children.forEach(visit)
+        /// Opens a tab in a window of Safari's with its menu item for it, which works in the window
+        /// that has the app's keys, and returns once another tab shows and its bar holds still.
+        private func openTab() async throws {
+            guard let item = BrowserControls.newTabItem(of: app) else {
+                throw RPCError(code: RPCErrorCode.failed, message: "\(app.name) has no menu item for a new tab, so nothing was opened. `launch <url>` opens an address with it.")
+            }
+            let (shown, count) = (ShownTab(in: window.element), tabs())
+            takeKeys(anyway: false)
+            guard await waitUntil(within: .milliseconds(600), { hasKeys }) else { throw noKeys }
+            try await context.throwIfStopped()
+            guard hasKeys else { throw noKeys }
+            AX.perform(item, "AXPress")
+            guard await waitUntil(within: .seconds(2), { isOpened(since: shown, count: count) }) else {
+                throw RPCError(code: RPCErrorCode.failed, message: "\(app.name) didn't open a tab in window \(window.info.id) “\(window.info.title)”, so nothing was loaded.")
+            }
+            var held: String?
+            for _ in 0..<8 {
+                let now = (await BrowserControls(window.element, of: app)).map { AX.value($0.bar) ?? "" }
+                if now != nil, now == held { return }
+                held = now
+                try? await Task.sleep(for: .milliseconds(60))
+            }
         }
-        visit(page)
-        let text = String(found.joined(separator: " ").prefix(160)).trimmingCharacters(in: .whitespacesAndNewlines)
-        return text.isEmpty ? nil : text.hasSuffix(".") ? String(text.dropLast()) : text
-    }
 
-    /// The error a browser's own page names, which is the same in every language: a code such as
-    /// `ERR_CONNECTION_REFUSED`, or `HTTP ERROR 500` for an answer with no page in it.
-    static func errorCode(in page: RawNode) -> String? {
-        for text in [page.value, page.label].compactMap(\.self) {
-            if text.range(of: "^((ERR|DNS)_[A-Z0-9_]+|HTTP ERROR [0-9]{3})$", options: .regularExpression) != nil { return text }
+        private func tabs() -> Int? { PageState.tabs(beside: BrowserWindow(window.element).showing) }
+
+        /// Whether the window has a tab more than `count`, or shows another than `shown`.
+        private func isOpened(since shown: ShownTab, count: Int?) -> Bool {
+            let now = ShownTab(in: window.element)
+            guard now.tab != nil || shown.tab == nil else { return false }
+            if let count, let more = tabs() { return more > count && now.tab != shown.tab }
+            return now.change(to: shown) != nil
         }
-        return page.children.lazy.compactMap(errorCode).first
-    }
 
-    /// What a dialog of the browser's that has the focus instead of `window` says, with its buttons;
-    /// nil when there is none.
-    private static func dialog(of app: AppRef, besides window: WindowService.Window) -> String? {
-        AppControl.dialogInFront(of: window, app: app).map { Notices.systemDialog(pid: app.pid) ?? $0.message }
-    }
-
-    /// The result for a page.
-    static func result(_ page: LoadedPage, window: WindowService.Window, app: AppRef, notices: [Notice]) -> ActionResult {
-        let title = page.title.map { "“\($0)” at " } ?? ""
-        let performed = switch page.state {
-        case .loaded: "loaded \(title)\(page.url)"
-        case .loading: "is loading \(page.asked)"
-        case .stayed: "sent \(page.asked), and the tab is still at \(page.url)"
+        private var noKeys: RPCError {
+            RPCError(code: RPCErrorCode.failed, message: "\(app.name)'s window \(window.info.id) “\(window.info.title)” didn't take the app's keys, so nothing was opened.")
         }
-        var info = window.info
-        info.title = AX.string(window.element, "AXTitle") ?? info.title
-        var result = ActionResult(
-            app: app, window: info, element: nil, performed: (page.isNewTab ? "opened a tab: " : "") + performed, via: "AX",
-            notices: notices, effect: page.state == .stayed ? "noChange" : "confirmed"
-        )
-        result.page = page
-        return result
+
+        /// Makes the window the one its app sends keys to, without bringing the app to the front; when
+        /// it is that window already, only `anyway`.
+        private func takeKeys(anyway: Bool) {
+            guard anyway || !hasKeys else { return }
+            AX.set(window.element, "AXMain", kCFBooleanTrue)
+            AX.set(window.element, "AXFocused", kCFBooleanTrue)
+        }
+
+        /// Gives the app's keys back to the window that had them, also from a dialog that the address
+        /// brought up, and says so when that is the user's; leaves them when they have gone elsewhere
+        /// by themselves.
+        func returnKeys() -> [Notice] {
+            let isOnDialog = !hasKeys && had != WindowService.focusedWindowID(of: app) && dialogs.first(onlyNew: true) != nil
+            let loan = KeyLoan.current.flatMap { $0.isOut ? $0 : nil }
+            if let loan, !isOnDialog { return loan.giveBack() }
+            if let had, had != window.info.id, hasKeys || isOnDialog { FilePanels.giveKeysBack(to: had, of: app, raising: false) }
+            guard let loan, let had else { return [] }
+            _ = loan.giveBack()
+            return KeyLoan.notices(.returned, from: had, to: window.info.id, appName: app.name, userTyped: false)
+        }
+
+        /// Sets the address in the address bar and has the browser load it: in Safari by confirming
+        /// the field, and in a Chromium browser with return, or option and return for a new tab, for
+        /// which the window has the app's keys for a moment. The space after the address keeps the
+        /// browser from completing it to a longer one it knows, and one more is added when it completes
+        /// that. It is sent again only when the browser is sure not to have taken it, and the bar holds
+        /// what it held when it wasn't sent.
+        private func load(_ controls: BrowserControls) async throws {
+            let bar = controls.bar
+            let stood = AX.value(bar) ?? ""
+            let key = try KeyCombo.parse(isNewTab ? "opt+return" : "return", layout: .us)
+            try await leavingAsItWas({ if AX.value(bar) != stood { AX.set(bar, "AXValue", stood as CFString) } }) { isSent in
+                for attempt in 0..<3 {
+                    try await context.throwIfStopped()
+                    let text = address.text + String(repeating: " ", count: attempt + 1)
+                    if kind == .chromium {
+                        takeKeys(anyway: attempt > 0)
+                        guard await waitUntil(within: .milliseconds(600), { hasKeys }) else { continue }
+                    }
+                    AX.set(bar, "AXFocused", kCFBooleanTrue)
+                    AX.set(bar, "AXValue", text as CFString)
+                    _ = await waitUntil(within: .milliseconds(400)) { AX.value(bar)?.hasPrefix(text) == true }
+                    guard AX.value(bar) == text else { continue }
+                    if kind == .safari {
+                        try await context.throwIfStopped()
+                        AX.perform(bar, "AXConfirm")
+                    } else {
+                        guard await waitUntil(within: .milliseconds(400), { (AX.attribute(bar, "AXFocused") as? Bool) == true }) else { continue }
+                        try await context.throwIfStopped()
+                        guard hasKeys, AX.value(bar) == text else { continue }
+                        ActionService.post(key, to: app.pid)
+                    }
+                    let taken = await taken(text, controls)
+                    guard taken.allowsAnother(inNewTab: isNewTab && kind == .chromium, tabs: before.tabs) else {
+                        isSent = true
+                        return
+                    }
+                }
+                throw RPCError(code: RPCErrorCode.failed, message: "\(app.name)'s address bar didn't load the address, which was tried three times. `launch <url>` opens it in a tab.")
+            }
+        }
+
+        /// Whether the browser has taken the address sent as `text`. A browser that is busy answers
+        /// late or not at all, so the last look is made after it has answered in good time.
+        private func taken(_ text: String, _ controls: BrowserControls) async -> AddressTaken {
+            let started = ContinuousClock.now
+            while true {
+                let asked = ContinuousClock.now
+                let isLate = asked - started >= takenPatience
+                let now = isLate ? state(controls) : PageState(page: nil, url: "", reload: PageState.saying(controls.reload))
+                let answer = AddressTaken.by(AX.value(controls.bar), now, before: before, sent: text)
+                if answer == .yes { return .yes }
+                let wasSlow = ContinuousClock.now - asked > .milliseconds(250)
+                if isLate, answer == .no, !wasSlow { return .no }
+                if asked - started >= silencePatience { return .unknown }
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+        }
+
+        /// What came of the address: replies once the page has loaded, or is loading and
+        /// `titlePatience` is over, and then goes on until it has loaded and the window is still, which
+        /// requests that read the window wait for.
+        func outcome(_ notices: [Notice]) async throws -> ActionResult {
+            guard let controls else { throw noKeys }
+            let started = ContinuousClock.now
+            let wait = context.early?.wait
+            let idle = kind == .chromium ? IdleReload.shared.content(for: app.pid, seen: before) : nil
+            var isLoading = false
+            while true {
+                let state = state(controls)
+                let elapsed = ContinuousClock.now - started
+                let verdict = PageVerdict.of(state, before: before, asked: address, isNewTab: isNewTab && kind == .chromium, idle: idle, elapsed: elapsed)
+                let dialog = dialogs.first(onlyNew: true)
+                if let dialog {
+                    _ = returnKeys()
+                    guard verdict == .loaded else {
+                        throw RPCError(
+                            code: RPCErrorCode.failed,
+                            message: "\(app.name) shows a dialog before \(WebAddress.recorded(address.text)) has loaded: \(dialog.words). It is left open; press one of its buttons, then look."
+                        )
+                    }
+                }
+                if verdict != nil || elapsed >= (isLoading ? loadPatience : titlePatience) || wait?.isCut == true {
+                    let isThere = state.tabs.flatMap { now in before.tabs.map { now > $0 } } ?? (verdict != .closed)
+                    let page = LoadedPage(
+                        state: verdict ?? .loading, asked: address.text, url: state.url,
+                        title: verdict == .loaded && !state.title.isEmpty ? state.title : nil, isNewTab: isNewTab && (kind == .safari || isThere)
+                    )
+                    if page.state == .loaded, let failure = await failure(on: state, asked: address, window: window, app: app) { throw failure }
+                    let said = [isLoading ? later(page) : nil, dialog.map { Notice(kind: "dialogInFront", message: "The page shows a dialog: \($0.words).") }]
+                    let result = result(page, tab: named, window: window, app: app, notices: notices + said.compactMap(\.self))
+                    context.early?.reply(result)
+                    guard page.state == .loading, !isLoading, let wait, !wait.isCut else {
+                        _ = await Settle.untilStill(Target(app: String(app.pid), window: window.info.id), limit: .seconds(2), wait: wait)
+                        if page.state == .loaded, kind == .chromium { IdleReload.shared.learn(self.state(controls), of: app.pid) }
+                        wait?.markSettled()
+                        return result
+                    }
+                    isLoading = true
+                }
+                try? await Task.sleep(for: .milliseconds(30))
+            }
+        }
+    }
+
+    /// Runs `body`, and `restore` when it ends, however it ends, without having set its flag.
+    static func leavingAsItWas(_ restore: () -> Void, _ body: (inout Bool) async throws -> Void) async throws {
+        var isDone = false
+        defer { if !isDone { restore() } }
+        try await body(&isDone)
     }
 }

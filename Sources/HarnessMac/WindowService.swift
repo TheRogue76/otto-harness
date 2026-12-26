@@ -377,7 +377,11 @@ public enum Notices {
     static func systemDialog(pid: pid_t) -> String? {
         let app = AX.application(pid)
         AX.setTimeout(app, seconds: 0.5)
-        guard let window = AX.elements(app, "AXWindows").first else { return nil }
+        return AX.elements(app, "AXWindows").first.flatMap(words)
+    }
+
+    /// The text and buttons of a dialog or sheet, as `systemDialog` gives them; nil when it has none.
+    static func words(of dialog: AXUIElement) -> String? {
         var texts: [String] = []
         var buttons: [String] = []
         func walk(_ element: AXUIElement, _ depth: Int) {
@@ -387,7 +391,7 @@ public enum Notices {
             guard depth < 6 else { return }
             AX.children(element).forEach { walk($0, depth + 1) }
         }
-        walk(window, 0)
+        walk(dialog, 0)
         guard !texts.isEmpty || !buttons.isEmpty else { return nil }
         return "\"\(texts.joined(separator: " "))\" \(buttons.joined(separator: " "))"
     }

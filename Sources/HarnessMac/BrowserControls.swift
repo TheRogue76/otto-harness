@@ -1,21 +1,37 @@
+import AppKit
 import ApplicationServices
 import Foundation
 import HarnessCore
 import HarnessProtocol
+
+/// The browsers Otto can send to an address.
+enum BrowserKind {
+    case chromium, safari
+
+    private static let safaris: Set<String> = ["com.apple.Safari", "com.apple.SafariTechnologyPreview"]
+
+    /// The kind of browser `app` is; nil for any other app, and for a browser made from another
+    /// source, such as Firefox.
+    static func of(_ app: AppRef) async -> BrowserKind? {
+        if let identifier = app.bundleIdentifier, safaris.contains(identifier) { return .safari }
+        guard LaunchWindow.isBrowser(NSRunningApplication(processIdentifier: app.pid)?.bundleURL) else { return nil }
+        return await HiddenTrees.shared.engine(for: app) == .chromium ? .chromium : nil
+    }
+}
 
 /// The controls of a browser's window that Otto uses, known by the names their makers gave them,
 /// which are the same in every language.
 struct BrowserControls {
     /// The address bar.
     var bar: AXUIElement
-    /// Whether it is Safari's, which loads what the bar holds when it is confirmed.
-    var isSafari: Bool
 
-    /// The button that loads the page again, in a Chromium browser.
+    /// The button that loads the page again, or stops it while it loads.
     var reload: AXUIElement?
 
-    /// A Chromium browser's classes for the address bar and the button that loads the page again.
+    /// A Chromium browser's class for the address bar.
     private static let omnibox = "OmniboxViewViews"
+    /// What both kinds of browser call the button that loads the page again: its class in a Chromium
+    /// browser and its identifier in Safari's.
     private static let reloadButton = "ReloadButton"
 
     /// The most elements looked at.
@@ -34,14 +50,14 @@ struct BrowserControls {
             switch role {
             case "AXWebArea", "AXSheet", "AXMenu", "AXOutline", "AXTable", "AXList": continue
             case "AXButton":
-                if reload == nil, Self.classes(of: element).contains(Self.reloadButton) { reload = element }
+                if reload == nil, Self.classes(of: element).contains(Self.reloadButton) || AX.string(element, "AXIdentifier") == Self.reloadButton { reload = element }
             case "AXTextField", "AXComboBox":
                 if Self.classes(of: element).contains(Self.omnibox) {
-                    (bar, isSafari) = (element, false)
+                    bar = element
                     return
                 }
                 if await AddressBar.holds(element, role: role, app: app) {
-                    (bar, isSafari) = (element, AX.actions(element).contains("AXConfirm"))
+                    bar = element
                     return
                 }
             default: queue += AX.children(element)
@@ -67,48 +83,3 @@ struct BrowserControls {
     }
 }
 
-/// What a browser's window says of the page in the tab showing.
-struct PageState {
-    /// The page's element, another one for every page that is loaded; nil while there is none.
-    var page: ElementKey?
-    /// The page's address; empty when it isn't given.
-    var url: String
-    var title: String
-    /// Whether the page is loading, as far as the browser says.
-    var isLoading: Bool
-    /// What stands in the address bar.
-    var bar: String
-    /// What a Chromium browser says of the button that loads the page again, which stops the page
-    /// while it loads and then says something else.
-    var reload: Data?
-
-    init(page: ElementKey?, url: String, title: String, isLoading: Bool = false, bar: String = "", reload: Data? = nil) {
-        (self.page, self.url, self.title, self.isLoading, self.bar, self.reload) = (page, url, title, isLoading, bar, reload)
-    }
-
-    init(of window: AXUIElement, controls: BrowserControls) {
-        bar = AX.value(controls.bar) ?? ""
-        reload = controls.reload.flatMap { AX.attribute($0, "AXCustomContent") as? Data }
-        guard let page = BrowserWindow(window).page else {
-            (self.page, title, isLoading) = (nil, "", false)
-            url = AX.string(window, "AXDocument") ?? ""
-            return
-        }
-        self.page = ElementKey(page)
-        url = AXReader.urlText(AX.attribute(page, "AXURL") as AnyObject?) ?? ""
-        title = AX.string(page, "AXTitle") ?? AX.string(page, "AXDescription") ?? ""
-        let progress = (AX.attribute(page, "AXLoadingProgress") as? Double) ?? 1
-        isLoading = (AX.attribute(page, "AXLoaded") as? Bool) == false || progress < 1 || Self.saysLoading(page)
-    }
-
-    /// Whether Safari says that the view holding the page hasn't loaded it.
-    private static func saysLoading(_ page: AXUIElement) -> Bool {
-        var current = AX.element(page, "AXParent")
-        for _ in 0..<6 {
-            guard let view = current else { return false }
-            if let name = AX.string(view, "AXIdentifier"), name.hasPrefix("BrowserView?") { return name.contains("IsPageLoaded=false") }
-            current = AX.element(view, "AXParent")
-        }
-        return false
-    }
-}

@@ -35,8 +35,10 @@ public enum NavigateMethod: RPCMethod {
 public struct LoadedPage: Codable, Sendable, Equatable {
     public enum State: String, Codable, Sendable {
         case loaded, loading
-        /// The tab kept the page it had, as when the address was a file to download.
+        /// The tab kept the page it had, or stayed empty, as when the address was a file to download.
         case stayed
+        /// The tab that was opened for it has closed again, as a file to download closes its own.
+        case closed
     }
 
     public var state: State
@@ -46,7 +48,7 @@ public struct LoadedPage: Codable, Sendable, Equatable {
     public var url: String
     /// The page's title, once it has loaded.
     public var title: String?
-    /// Whether a tab was opened for it.
+    /// Whether a tab was opened for it and is there.
     public var isNewTab: Bool
 
     public init(state: State, asked: String, url: String, title: String?, isNewTab: Bool) {

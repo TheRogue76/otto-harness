@@ -258,9 +258,9 @@ private func registerMore(_ router: Router, _ requests: Requests) {
         requests.record(NavigateMethod.name, params)
         guard params.target.app == "Fixture" else { throw NavigateMethod.unsupported(params.target.app) }
         var result = result()
-        let state: LoadedPage.State = params.url.contains("slow") ? .loading : params.url.contains("zip") ? .stayed : .loaded
+        let state: LoadedPage.State = params.url.contains("slow") ? .loading : params.url.contains("zip") ? (params.newTab == true ? .closed : .stayed) : .loaded
         let url = state == .stayed ? "https://example.com/list" : params.url.replacingOccurrences(of: "old", with: "new")
-        result.page = LoadedPage(state: state, asked: params.url, url: url, title: state == .loaded ? "The “page”" : nil, isNewTab: params.newTab == true)
+        result.page = LoadedPage(state: state, asked: params.url, url: url, title: state == .loaded ? "The “page”" : nil, isNewTab: params.newTab == true && state != .closed)
         return result
     }
     router.register(MenuMethod.self) { params, _ in
@@ -550,16 +550,17 @@ private func failedTimes(_ count: Int) -> String {
     @Test func anAddressIsLoadedInATabOrANewOne() async throws {
         let requests = Requests()
         let run = try await session(
-            ["go example.com", "go https://example.com/old in \"inb\"", "open https://example.com/slow", "go https://example.com/a.zip in t9"], requests
+            ["go example.com", "go https://example.com/old in \"inb\"", "open https://example.com/slow", "go https://example.com/a.zip in t9", "open https://example.com/a.zip"], requests
         )
         #expect(run.lines == [
             "= loaded \"The “page”\" at https://example.com", "= loaded \"The “page”\" at https://example.com/new, where https://example.com/old led",
             "= opened a tab; loading https://example.com/slow; it hasn't finished, and a line that reads waits for it",
             "= sent https://example.com/a.zip, but the tab is still at https://example.com/list: the address may be a file that was downloaded, or one another app opens",
+            "= sent https://example.com/a.zip, and the tab opened for it closed again: the address may be a file that was downloaded, or one another app opens",
         ])
         let sent = requests.params(NavigateMethod.self)
-        #expect(sent.map(\.tab) == [nil, "t8", nil, "t9"])
-        #expect(sent.map(\.newTab) == [nil, nil, true, nil])
+        #expect(sent.map(\.tab) == [nil, "t8", nil, "t9", nil])
+        #expect(sent.map(\.newTab) == [nil, nil, true, nil, true])
         #expect(sent.first?.url == "https://example.com")
     }
 

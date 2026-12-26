@@ -90,9 +90,10 @@ public enum FlowExporter {
             let given = Int(bounded: params?["arguments"]?.numberValue ?? 0) + (params?["environment"]?.arrayValue?.count ?? 0)
             let rest = given == 0 ? [] : [variable("arguments", length: given, in: &variables)]
             let words = [params?["newInstance"]?.boolValue == true ? "new" : nil, params?["activate"]?.boolValue == true ? "activate" : nil]
-            let files = params?["open"]?.arrayValue?.compactMap(\.stringValue).map(Lines.quoted) ?? []
+            let open = params?["open"]?.arrayValue?.compactMap(\.stringValue).map(replayed) ?? []
+            let files = open.map { Lines.quoted($0.address) }
             let options = ["appearance", "language", "locale"].compactMap { name in params?[name]?.stringValue.map { "\(name)=\($0)" } }
-            return [(["launch"] + files + words.compactMap(\.self) + options + rest).joined(separator: " ")]
+            return [(["launch"] + files + words.compactMap(\.self) + options + rest).joined(separator: " ") + (open.first { !$0.comment.isEmpty }?.comment ?? "")]
         case QuitMethod.name: return [params?["force"]?.boolValue == true ? "quit force" : "quit"]
         case MenuSelectMethod.name:
             let path = params?["path"]?.arrayValue?.compactMap(\.stringValue) ?? entry.value?.components(separatedBy: " › ") ?? []
@@ -104,6 +105,7 @@ public enum FlowExporter {
             guard let action = entry.action else { return [] }
             let numbers = ["x", "y", "width", "height"].compactMap { params?[$0]?.numberValue?.short }
             return ["window \(action)" + (numbers.isEmpty ? "" : " " + numbers.joined(separator: ","))]
+        case NavigateMethod.name: return address(entry).map { [$0] } ?? []
         case WaitMethod.name:
             guard let target = target(entry, params?["element"]) else { return [] }
             let gone = params?["gone"]?.boolValue == true ? "gone " : ""

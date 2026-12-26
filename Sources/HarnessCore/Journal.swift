@@ -138,14 +138,19 @@ public actor Journal {
                 let names = fields["environment"]?.objectValue?.keys.sorted() ?? []
                 fields["environment"] = .array(names.map(JSONValue.string))
                 fields["arguments"] = .number(Double(fields["arguments"]?.arrayValue?.count ?? 0))
+                if let open = fields["open"]?.arrayValue {
+                    fields["open"] = .array(open.map { item in item.stringValue.map { .string(LaunchMethod.isURL($0) ? WebAddress.recorded($0) : $0) } ?? item })
+                }
                 entry.params = .object(fields)
             }
+            entry.error = response.error.map { RPCError(code: $0.code, message: WebAddress.recording(in: $0.message)) }
         case NavigateMethod.name:
             entry.action = params?["newTab"]?.boolValue == true ? "open" : "go"
             if case .object(var fields) = params, let address = fields["url"]?.stringValue {
-                fields["url"] = .string(WebAddress.withoutCredentials(address))
+                fields["url"] = .string(WebAddress.recorded(address))
                 entry.params = .object(fields)
             }
+            entry.error = response.error.map { RPCError(code: $0.code, message: WebAddress.recording(in: $0.message)) }
         case AndroidMethod.name:
             entry.action = params?["action"]?.stringValue
         case SimulatorMethod.name:

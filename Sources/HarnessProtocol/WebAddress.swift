@@ -31,32 +31,21 @@ public struct WebAddress: Equatable, Sendable {
             return
         }
         guard ["http", "https", "file"].contains(scheme) else {
+            guard !Self.authority(ofRest: trimmed[...]).contains("@") else { throw Self.credentials }
             throw Refusal(message: "\(scheme): isn't opened: \(Self.kinds) are")
         }
         let rest = trimmed.dropFirst(scheme.count + 1)
         guard rest.hasPrefix("//") else { throw Refusal(message: "\(scheme): is followed by //, like \(scheme == "file" ? "file:///Users/me/page.html" : "https://example.com")") }
-        let written = "\(scheme):" + rest.replacingOccurrences(of: " ", with: "%20")
-        let host = Self.host(of: written)
+        let after = rest.dropFirst(2)
+        let site = Self.authority(ofRest: after)
         if scheme == "file" {
-            guard host.isEmpty || host.lowercased() == "localhost", Self.afterAuthority(of: written).hasPrefix("/") else {
+            guard site.isEmpty || site.lowercased() == "localhost", after.dropFirst(site.count).hasPrefix("/") else {
                 throw Refusal(message: "a file's address has three slashes and the whole path, like file:///Users/me/page.html")
             }
         } else {
-            guard Self.isHost(host) else { throw Refusal(message: "the address names no site; write it like https://example.com") }
-            try Self.checkCanExist(host)
+            try Self.check(site: String(site))
         }
-        text = written
-    }
-
-    /// The address without a name and password in it, for what is shown or kept.
-    public var shown: String { Self.withoutCredentials(text) }
-
-    /// `address` without the name and password it may hold before its site.
-    public static func withoutCredentials(_ address: String) -> String {
-        guard let start = address.range(of: "://")?.upperBound else { return address }
-        let authority = address[start...].prefix { !"/?#\\".contains($0) }
-        guard let at = authority.lastIndex(of: "@") else { return address }
-        return String(address[..<start]) + address[address.index(after: at)...]
+        text = "\(scheme):" + rest.replacingOccurrences(of: " ", with: "%20")
     }
 
     /// Whether `other`, as a browser gives it, is this address: the browser may add the last slash,
@@ -65,13 +54,53 @@ public struct WebAddress: Equatable, Sendable {
         Self.comparable(text) == Self.comparable(other)
     }
 
+    /// What is recorded of `address`: neither a name and password in it nor what follows `?` or `#`,
+    /// any of which can hold a secret; `…` stands for what was cut.
+    public static func recorded(_ address: String) -> String {
+        guard let start = address.range(of: "://")?.upperBound else { return address }
+        let authority = authority(ofRest: address[start...])
+        let site = authority.lastIndex(of: "@").map { authority[authority.index(after: $0)...] } ?? authority
+        let rest = address[start...].dropFirst(authority.count)
+        let kept = rest.prefix { $0 != "?" && $0 != "#" }
+        let cut = rest.dropFirst(kept.count).first.map { "\($0)…" } ?? ""
+        return address[..<start] + site + kept + cut
+    }
+
+    /// `text` with every address in it as `recorded` gives it.
+    public static func recording(in text: String) -> String {
+        var written = ""
+        var rest = text[...]
+        while let found = rest.range(of: #"[A-Za-z][A-Za-z0-9+.-]*://[^\s“”"<>]+"#, options: .regularExpression) {
+            var address = rest[found]
+            while let last = address.last, ".,;:!)'’".contains(last) { address = address.dropLast() }
+            written += rest[..<found.lowerBound] + recorded(String(address))
+            rest = rest[address.endIndex...]
+        }
+        return written + rest
+    }
+
+    /// Whether what stands in a browser's address bar, which leaves out the scheme, `www.` and the
+    /// last slash, is `address`.
+    public static func isShown(_ bar: String, for address: String) -> Bool {
+        let bar = bar.trimmingCharacters(in: .whitespaces)
+        guard !bar.isEmpty else { return false }
+        func short(_ address: String) -> String {
+            var text = comparable(address)
+            if let scheme = text.range(of: "://") { text = String(text[scheme.upperBound...]) }
+            if text.hasPrefix("www.") { text = String(text.dropFirst(4)) }
+            return text.hasSuffix("/") ? String(text.dropLast()) : text
+        }
+        let whole = bar.contains("://") || bar.hasPrefix("about:") ? bar : (bar.hasPrefix("/") ? "file://" : "https://") + bar
+        return short(whole) == short(address)
+    }
+
     private static func comparable(_ address: String) -> String {
-        let plain = withoutCredentials(address.replacingOccurrences(of: " ", with: "%20"))
-        let page = String(plain.prefix { $0 != "#" })
-        guard let start = page.range(of: "://")?.upperBound else { return page.lowercased() }
-        let site = page[start...].prefix { !"/?".contains($0) }
-        let after = String(page[start...].dropFirst(site.count))
-        var origin = page[..<start].lowercased() + site.lowercased()
+        let page = String(address.replacingOccurrences(of: " ", with: "%20").prefix { $0 != "#" })
+        let plain = URL(string: page)?.absoluteString ?? page
+        guard let start = plain.range(of: "://")?.upperBound else { return plain.lowercased() }
+        let site = authority(ofRest: plain[start...])
+        let after = String(plain[start...].dropFirst(site.count))
+        var origin = plain[..<start].lowercased() + site.lowercased()
         for port in [("http://", ":80"), ("https://", ":443")] where origin.hasPrefix(port.0) && origin.hasSuffix(port.1) {
             origin = String(origin.dropLast(port.1.count))
         }
@@ -96,52 +125,64 @@ public struct WebAddress: Equatable, Sendable {
         guard !"/~.".contains(name.first ?? "/") else {
             throw Refusal(message: "a file's address starts with file://, like file:///Users/me/page.html")
         }
-        let site = String(name.prefix { !"/?#\\".contains($0) })
-        let host = String(hostname(of: site))
-        let isLocal = ["localhost", "127.0.0.1", "[::1]"].contains(host.lowercased())
-        let labels = host.split(separator: ".", omittingEmptySubsequences: false)
-        guard isLocal || (labels.count > 1 && !labels.contains("")), isHost(site), !site.contains("@") else {
+        let site = String(authority(ofRest: name[...]))
+        let host = String(parts(of: site).host).lowercased()
+        let isLocal = ["localhost", "127.0.0.1", "[::1]"].contains(host)
+        guard isLocal || host.contains(".") || site.contains("@") else {
             throw Refusal(message: "that isn't an address: write one like example.com or https://example.com/page")
         }
-        try checkCanExist(site)
+        try check(site: site)
         return (isLocal ? "http://" : "https://") + name.replacingOccurrences(of: " ", with: "%20")
     }
 
-    /// The part of `address` between its `//` and what follows the site.
-    private static func authority(of address: String) -> Substring {
-        guard let start = address.range(of: "://")?.upperBound else { return "" }
-        return address[start...].prefix { !"/?#\\".contains($0) }
+    /// The site `rest`, what follows an address's `//`, starts with, and all else before its path.
+    private static func authority(ofRest rest: Substring) -> Substring {
+        rest.prefix { !"/?#\\".contains($0) }
     }
 
-    private static func afterAuthority(of address: String) -> Substring {
-        guard let start = address.range(of: "://")?.upperBound else { return "" }
-        return address[start...].dropFirst(authority(of: address).count)
+    /// A site's name and its port, nil without one.
+    private static func parts(of site: String) -> (host: Substring, port: Substring?) {
+        let end = site.first == "[" ? site.firstIndex(of: "]").map { site.index(after: $0) } ?? site.endIndex : site.firstIndex(of: ":") ?? site.endIndex
+        let after = site[end...]
+        return (site[..<end], after.isEmpty ? nil : after.first == ":" ? after.dropFirst() : after)
     }
 
-    /// The site of `address`, without a name and password.
-    private static func host(of address: String) -> String {
-        let authority = authority(of: address)
-        return String(authority.lastIndex(of: "@").map { authority[authority.index(after: $0)...] } ?? authority)
-    }
+    private static let credentials = Refusal(message: "a name and password don't go in an address: open the page and sign in on it")
 
-    /// `site` without its port.
-    private static func hostname(of site: String) -> Substring {
-        guard let colon = site.lastIndex(of: ":"), site[site.index(after: colon)...].allSatisfy(\.isNumber) else { return site[...] }
-        return site[..<colon]
-    }
-
-    /// Throws for a site that can't exist, which a browser would search the web for: a name ending in
-    /// `.invalid`, or four numbers one of which is above 255.
-    private static func checkCanExist(_ site: String) throws {
-        let labels = hostname(of: site).lowercased().split(separator: ".")
-        let numbers = labels.compactMap { UInt64($0) }
-        guard labels.last != "invalid", numbers.count < labels.count || (numbers.count <= 4 && numbers.dropLast().allSatisfy { $0 < 256 } && (numbers.count < 4 || numbers[3] < 256)) else {
+    /// Throws for a site a browser wouldn't go to but search the web for, which would send the whole
+    /// address there: one with a port that is no number up to 65535, or a name that doesn't parse or
+    /// that no site can have.
+    private static func check(site: String) throws {
+        guard !site.contains("@") else { throw credentials }
+        let (host, port) = parts(of: site)
+        guard !host.isEmpty else { throw Refusal(message: "the address names no site; write it like https://example.com") }
+        if let port {
+            guard port.allSatisfy({ $0.isASCII && $0.isNumber }), let number = Int(port), (1...65535).contains(number) else {
+                throw Refusal(message: "the number after the site's colon is a port, from 1 to 65535")
+            }
+        }
+        guard host.first == "[" ? isIPv6(host) : isName(host) else {
             throw Refusal(message: "no site can have that name, so a browser would search the web for it")
         }
     }
 
-    /// Whether `site` can name one: something before its port, and no character no name has.
-    private static func isHost(_ site: String) -> Bool {
-        !hostname(of: site).isEmpty && !site.contains { $0.isWhitespace || "%\"<>".contains($0) }
+    /// Whether `host`, in square brackets, holds an IPv6 address.
+    private static func isIPv6(_ host: Substring) -> Bool {
+        guard host.last == "]" else { return false }
+        let halves = host.dropFirst().dropLast().components(separatedBy: "::")
+        let groups = halves.flatMap { $0.isEmpty ? [] : $0.split(separator: ":", omittingEmptySubsequences: false) }
+        let isHex = groups.allSatisfy { (1...4).contains($0.count) && $0.allSatisfy { $0.isASCII && $0.isHexDigit } }
+        return isHex && (halves.count == 1 ? groups.count == 8 : halves.count == 2 && groups.count < 8)
+    }
+
+    /// Whether `host` is a name or four numbers a site can have.
+    private static func isName(_ host: Substring) -> Bool {
+        let labels = (host.last == "." ? host.dropLast() : host).split(separator: ".", omittingEmptySubsequences: false)
+        let isWritten = labels.allSatisfy { label in
+            (1...63).contains(label.count) && label.allSatisfy { $0.isASCII ? $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" : $0.isLetter || $0.isNumber || $0.unicodeScalars.allSatisfy(\.properties.isEmoji) }
+        }
+        guard isWritten, host.count <= 253, let last = labels.last, last.lowercased() != "invalid" else { return false }
+        guard last.allSatisfy({ $0.isASCII && $0.isNumber }) || last.lowercased().hasPrefix("0x") else { return true }
+        return labels.count == 4 && labels.allSatisfy { label in label.allSatisfy(\.isNumber) && (Int(label) ?? 256) < 256 }
     }
 }

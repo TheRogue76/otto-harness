@@ -53,6 +53,7 @@ extension Lines {
     /// The reply to `go` and `open`: the page and its address, that it is still loading, or that the
     /// tab kept what it had; then the notices.
     static func navigated(_ result: ActionResult) -> String {
+        let leftAlone = "the address may be a file that was downloaded, or one another app opens"
         guard let page = result.page else { return reply(result) }
         func short(_ address: String) -> String {
             address.count > addressLimit ? String(address.prefix(addressLimit)) + "…" : address
@@ -60,7 +61,8 @@ extension Lines {
         var said = switch page.state {
         case .loaded: "loaded " + (page.title.map { Render.quote($0, limit: 80, escaped: true) + " at " } ?? "") + short(page.url)
         case .loading: "loading \(short(page.asked)); it hasn't finished, and a line that reads waits for it"
-        case .stayed: "sent \(short(page.asked)), but the tab is still at \(short(page.url)): the address may be a file that was downloaded, or one another app opens"
+        case .stayed: "sent \(short(page.asked)), but the tab is still \(page.url.isEmpty ? "empty" : "at " + short(page.url)): \(leftAlone)"
+        case .closed: "sent \(short(page.asked)), and the tab opened for it closed again: \(leftAlone)"
         }
         if page.state == .loaded, (try? WebAddress(page.asked).isSame(as: page.url)) == false { said += ", where \(short(page.asked)) led" }
         let opened = page.isNewTab ? ["opened a tab"] : []
