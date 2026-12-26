@@ -36,9 +36,9 @@ look              list the window, each element as: ref role "label" state
 look <el>         list only what is inside one element
 find <text>       elements whose label or value holds the text, in view or not
 see [<el>]        a picture of the window, or of one element
-read <el>         all the text of an element, a list or table to its end; until <text> or max <n> reads part of one
+read <el>         all the text of an element, a list or table to its end; until <text> or max <n> reads part of one, and more goes on from there
 read page         the text of the web page
-wait [gone] <text> until the text shows, or goes; wait alone, until the window is still
+wait [gone] <text> until the text shows, or goes; wait <seconds> pauses; wait alone, until the window is still
 expect <el> <state> fail unless it is on, off, enabled, disabled, focused, selected, visible, gone, or shows "text"
 press <el>        press a button, link, tab or other control
 select <el>       select a row or item, such as a file in a list by its name
@@ -80,8 +80,8 @@ A reply that starts with = says what changed, and where the keyboard focus went 
 
 | Parameter | Type | Description |
 | --- | --- | --- |
-| `lines` (required) | string | The commands, one per line. |
-| `app` | string | App name, bundle ID or pid; sim:\<device> for an iOS Simulator, android:\<device> for Android. Only clipboard, build, record stop and help work without one. |
+| `lines` (required) | string or array | The commands, one per line; or a list of them, one command each. |
+| `app` | string | App name, bundle ID or pid; sim:\<device> for an iOS Simulator, android:\<device> for Android. Only clipboard, build, record stop, device list and help work without one. |
 | `window` | string | Window ID or part of its title; by default the focused window. |
 
 ## see
@@ -135,20 +135,21 @@ see "Chart"
 
 ### read
 
-- `read <el>`: all the text of an element, a list or table to its end; until \<text> or max \<n> reads part of one
+- `read <el>`: all the text of an element, a list or table to its end; until \<text> or max \<n> reads part of one, and more goes on from there
 - `read page`: the text of the web page
 
-On a list or table, until \<text> stops after the first item that holds the text and max \<n> after n items; either reads from the top and says so when it couldn't. A plain read scrolls a list when the app shows that it holds more, which a web page that loads more as it scrolls doesn't: give max 500 there. read page takes until and max too, for the longest list on the page.
+On a list or table, until \<text> stops after the first item that holds the text and max \<n> after n items; either reads from the top and says so when it couldn't. A plain read scrolls a list when the app shows that it holds more, which a web page that loads more as it scrolls doesn't: give max 500 there. read \<el> more carries on after the last item the last read of it gave, with until or max if you like. read page takes all three too, for the longest list on the page.
 
 ```text
 read "Orders" until "March 3" max 200
+read "Orders" more
 ```
 
 ### wait
 
-- `wait [gone] <text>`: until the text shows, or goes; wait alone, until the window is still
+- `wait [gone] <text>`: until the text shows, or goes; wait \<seconds> pauses; wait alone, until the window is still
 
-It gives up after 10 seconds, or after within \<seconds> at the end. In place of a text it takes a ref, a role and a label, or an identifier; a text that looks like one of those goes in double quotes. wait ocr \<text> waits for a text in the window's pixels, for text that isn't an element, and answers with a point to click.
+A wait for a text gives up after 10 seconds, or after within \<seconds> at the end. In place of a text it takes a ref, a role and a label, or an identifier; a text that looks like one of those, or is a number, goes in double quotes. A pause is at most 30 seconds. wait ocr \<text> waits for a text in the window's pixels, for text that isn't an element, and answers with a point to click.
 
 ```text
 wait gone "Loading" within 60
@@ -316,10 +317,11 @@ swipe "Card" left 200
 
 - `drag <el> to <el>`: drag one thing onto another
 
-It uses the user's own mouse. Either end can be a point x,y; cmd, shift, opt or ctrl before the first is held down. in \<window title or ID> at the end drops it in another window, and in \<app> in another app.
+It uses the user's own mouse. Either end can be a point x,y; cmd, shift, opt or ctrl before the first is held down. hold \<seconds> after the second presses that long before moving, for what has to be picked up first. in \<window title or ID> at the end drops it in another window, and in \<app> in another app.
 
 ```text
 drag "Report" to "Archive"
+drag "Card" to "Done" hold 1
 drag "photo.png" to "Attachments" in "New message"
 ```
 
@@ -439,7 +441,7 @@ clipboard
 
 - `device <what>`: on app sim:\<device> or android:\<device>: list, boot, shutdown, install \<path>, launch \<app id>, open \<url>, button \<name> and more in help device
 
-Its actions: list; boot [headless]; shutdown; install \<path>; uninstall \<app id>; launch \<app id> [arg=\<argument> …] [env=\<name>=\<value> …]; quit \<app id>; open \<url> [in=\<app id>]; button \<name>; permission \<grant|revoke|reset> \<what> \<app id>; location \<latitude>,\<longitude>, or device location clear; appearance \<light|dark>; rotate \<left|right> on a simulator, \<portrait|landscape|reverse-portrait|reverse-landscape|auto> on Android; status-bar \<option=value …>, or device status-bar clear; the options are time=, battery=, battery-state=, wifi=, cellular=, network= and carrier=; push \<app id> \<payload as JSON>; pasteboard, or device pasteboard set \<text>. push and pasteboard are for simulators.
+Its actions: list; boot [headless]; shutdown; install \<path>; uninstall \<app id>; launch \<app id> [arg=\<argument> …] [env=\<name>=\<value> …]; quit \<app id>; open \<url> [in=\<app id>]; button \<name>; permission \<grant|revoke|reset> \<what> \<app id>; location \<latitude>,\<longitude>, or device location clear; appearance \<light|dark>; rotate \<left|right> on a simulator, \<portrait|landscape|reverse-portrait|reverse-landscape|auto> on Android; status-bar \<option=value …>, or device status-bar clear; the options are time=, battery=, battery-state=, wifi=, cellular=, network= and carrier=; push \<app id> \<payload as JSON>; pasteboard, or device pasteboard set \<text>. push and pasteboard are for simulators. device list works with no app too, and lists both kinds.
 
 ```text
 device location 37.33,-122.03

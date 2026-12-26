@@ -101,6 +101,13 @@ it, spaces at the ends aside, is one string in double quotes. Only then
 are the quotes taken off and `\n`, `\t`, `\"` and `\\` read, so `type
 C:\temp\new` types what it says.
 
+A text that opens with a double quote and doesn't close it is refused by
+every line that takes one. A caller that writes a real line break inside
+quotes has its text cut there, and the rest would run as commands: `paste
+"Dear all,⏎quit⏎thanks"` would quit the app. The refusal says to write `\n`,
+and since a failed line stops the call, nothing after it runs. `lines` given as
+a list isn't cut: each text is one command, line breaks and all.
+
 `wait` is stricter, because a text no one meant is gone at once: what
 starts like an element or a quoted text and goes on with anything but
 `within <seconds>` is refused, and so is a quote in the middle. When what
@@ -126,6 +133,16 @@ count as its picture from then on.
   its own window for its role and the start of its text finds the same
   ref. `wait` with a ref is the same check. `count <n>` searches for one
   more than it expects, in flows as well, which stopped at 20 before.
+- **`wait <seconds>`** pauses, for 30 seconds at most. A bare `wait` lets the
+  running action finish, or with none running (after `launch`, `device` or
+  `window`) reads the window until two reads a moment apart are the same, for 5
+  seconds at most.
+- **`read <el> more`** goes on after the last item the last read of the element
+  gave. The helper knows which items it gave (`collect`'s `continue`), and the
+  session keeps those a reply had no room for.
+- **`find #name`** looks for the text `#name` first and for the identifier only
+  when nothing holds it, since the name of a channel is written the same way.
+- **`drag … hold <seconds>`** keeps the button down that long before moving.
 - **`tab` and `close-tab`** look the title up in `tabs` and act on the
   ref. A plain search by text in a browser window prefers the page. A
   ref or an identifier has to be one of those tabs. Closing presses only
@@ -186,7 +203,10 @@ Waiting for Apple Events: `open` and `go`.
 
 What the parameters of the 24 tools did and no line does, dropped on
 purpose: `exact`, `links`, `role` alone, a snapshot's `since` and limits,
-`count`, a screenshot's `labels` and `grid`, a quit's timeout, `collect`'s
-`key`, background apps in `apps`, and `doctor`. `ocr` for the pointer is
+`visible` on a read, `count`, a screenshot's `labels`, `grid` and size,
+`diff=false`, a menu's `depth`, choosing a menu item without bringing the app
+forward (but for `--background-only`, where it never is), choosing from the
+menu bar extras without the extra's name, pasting with the real keyboard, a
+quit's timeout, `collect`'s `key`, background apps in `apps`, and `doctor`. `ocr` for the pointer is
 `find ocr` and a click at the point it gives. `wait ocr`, `type real` and
 `menu real extras` came with [step 3](/design/three-tools.md).

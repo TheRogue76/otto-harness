@@ -71,8 +71,13 @@ rest the same way: the line `help` lists them, and `help launch` gives one comma
 options with an example.
 
 A few lines are taken as they were meant, because models write them: `press tab` sends
-the tab key unless something in the window is labelled exactly "tab", `wait 1` is a pause
-and not a wait for the text "1", and a colon before a command is ignored.
+the tab key unless something in the window is labelled exactly "tab", `wait 2` pauses for
+two seconds and isn't a wait for the text "2", and a colon before a command is ignored.
+
+A text runs to the end of its line. A line break in one is written `\n` inside double
+quotes, `paste "Dear all,\nthanks"`; a quote that isn't closed on its line is refused, so
+that the lines after it don't run as commands. `lines` also takes a list of texts, one
+command each, where a text may hold real line breaks.
 
 ## Writing the loop yourself
 
@@ -137,6 +142,8 @@ mode for it, as it does for pairing.
 - **A field on a Mac may keep its text only when editing ends.** When nothing else in the
   window took the text, `set` says `nothing else in the window took it: if it should show
   elsewhere, key tab or key return ends the editing`.
+- **Nothing hangs for good.** Otto gives up on a request that takes far longer than it
+  should, and says so. A call the host cancels stops before its next line.
 - **The first `look` at a Chromium or Electron app** takes four or five seconds, while the
   app turns its accessibility on. Later ones don't.
 - **The real mouse** is used only when a click can't be made in the background;

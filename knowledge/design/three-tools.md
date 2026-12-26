@@ -26,15 +26,42 @@ and window, and `Lines` is the parser, the help and the wording.
   `find`, `inside` and `on` are sent as the lines `find`, `look <el>` and
   `see <el>`, and a text that isn't written as a listing prints an element
   is put in quotes first. `app` and `window` may come as numbers, since a
-  model reads a pid or an ID off a reply.
+  model reads a pid or an ID off a reply; an ID keeps all 32 bits, which Linux
+  uses. `lines` may be a list. A parameter that a tool doesn't have, or one of
+  another kind, is refused with the ones it has, since a host's schema check
+  can't be counted on and an ignored `element` gives the wrong answer.
+- **A window named by its title** is looked up on every call. When the title is
+  another window's now, the session starts again there; before, it went on in
+  the first one, or failed for good once that had closed.
+- **An app named by its path** is known to the helper only by its process, its
+  bundle ID or its name. After a `launch` the lines go to the process it
+  started, and otherwise to the bundle ID the path has.
 - **`do` without an app** runs the lines that work in none: `clipboard`,
-  `build`, `build status`, `record stop` and `help`. A call that holds any
+  `build`, `build status`, `record stop`, `device list` and `help`. A call that holds any
   other line is refused whole, so that half of it isn't done. They run on a
   session of their own and not on the last call's, so that `build` doesn't
   build for a simulator an earlier call happened to name.
 - **`help` alone needs no helper**, so it answers before Otto is set up,
   and `scripts/gen_reference.py` can read the lines from it in CI.
-- `--no-pictures` leaves `see` out of the tools, the lines and the help.
+- `--no-pictures` leaves `see` out of the tools, the lines, the help and the
+  advice in the helper's messages (`Lines.offersPictures`, set for the length
+  of a call).
+
+# When something goes wrong in a call
+
+- **What was answered is kept.** A session that can't start partway through a
+  call fails the line it was for, after the replies before it. Otherwise a
+  model would do again what had been done.
+- **A connection lost in the app of the last call** is told as a `~` line in the
+  next app's answer, which it is no failure of.
+- **Every request has a time limit**, `MCPTools.patience` unless it has its own
+  (booting, installing, launching, waiting), so that an adb or simctl that hangs
+  doesn't hang the server. The limit is longer than the two minutes a user has
+  to answer a prompt. The session is ended, since its connection is still busy.
+- **A cancelled call** (`notifications/cancelled`) stops before its next line, or
+  in the middle of a `wait` for seconds, and gets no answer, as the protocol
+  wants. Input is read on a thread of its own for that. A line already sent to
+  the helper isn't taken back.
 
 # When Otto isn't ready
 

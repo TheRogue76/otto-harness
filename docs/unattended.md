@@ -27,7 +27,8 @@ silicon, `/usr/local/bin` on Intel), or set `PATH` in the property list's
 ## Approve the agent once, while you're there
 
 The first time an agent acts, the menu bar asks you to allow it. A scheduled job has nobody
-to answer, so the request is refused after 2 minutes (error 1001). Run the job once while
+to answer, so the request is refused after 2 minutes: "isn't allowed to use Otto" (code
+1001 with `--json`). Run the job once while
 you're at the Mac and choose **Allow**, not **This session only**. Agents are recognized by
 their code signature, so every later run of the same agent is covered. If you revoke it in
 the panel's settings, it asks again.
@@ -102,7 +103,8 @@ front back.
 A job that must never take them should run in the background only: start its MCP server
 with `otto mcp --background-only`, or set `OTTO_BACKGROUND_ONLY=1` for
 CLI calls. Steps that would need the real mouse or keyboard, or bring an app to the front
-(`launch --activate`, `window activate`), then fail with error 1005 instead, and
+(`launch --activate`, `window activate`), are then refused: "Agents work in the background
+only here" (code 1005 with `--json`), and
 `menu-select` chooses without bringing the app forward. To hold every agent to this, put
 `background_only: true` in the policy file.
 
@@ -114,8 +116,8 @@ lands a moment later is missed.
 ## Stops
 
 You can stop any agent from the menu bar or with ⌃⌥⌘. (the stop hotkey). Its calls then
-fail with error 1004 until you resume it, and the stop survives restarts. A job should
-treat 1004 as "stop now" and exit, not retry.
+fail with "The user stopped …" (code 1004 with `--json`) until you resume it, and the stop
+survives restarts. A job should take that as "stop now" and exit, not retry.
 
 ## Checking what a run did
 

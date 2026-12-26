@@ -2,6 +2,7 @@
 
 ## 2026-12-26
 
+* **Update**: [Three tools](/design/three-tools.md) and [the lines](/design/lines.md): after a review of step 3: titles looked up on every call, replies kept when a session can't start, time limits, cancelling, apps by path, arguments checked, a quote left open refused, `read … more`, `drag … hold`, `wait <seconds>`, and what was dropped on purpose in full.
 * **New**: [Three tools: the MCP server from 3.0](/design/three-tools.md): step 3 of 3.0: `otto mcp` serves `look`, `do` and `see`, always loaded, and the 24 tools, `--slim` and `otto live` are gone; what an error says when Otto isn't ready, how the helper's messages are put in the words of the lines and the test that reads them out of its sources, and `wait ocr`, `type real` and `menu real extras`.
 * **Update**: [The API map](/design/api-map.md): its verbs are the lines of `do` now, read from what `help` answers. [The lines](/design/lines.md), [The 3.0 API](/design/api-3.md) and [Otto live](/design/live.md) follow; the guide is `docs/any-model.md`, with a small host over MCP as its example.
 * **Update**: the Linux half of step 2 of 3.0: [Actions](/design/actions.md) (which controls, menus and file dialogs each toolkit lets Otto work in the background), [Collect](/design/collect.md) (how lists scroll in GTK, Qt and the browsers, and what isn't covered), [The lines](/design/lines.md) (when Linux says a list was read in part). [Platform quirks](/research/implementation-notes.md): Foundation and `/proc`, and `wsdd` in private desktops.
