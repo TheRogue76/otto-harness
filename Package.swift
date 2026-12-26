@@ -50,7 +50,7 @@ products += [
 ]
 targets += [
     .systemLibrary(name: "CZlib"),
-    .target(name: "HarnessImaging", dependencies: ["CZlib"], swiftSettings: strictSafety),
+    .target(name: "HarnessImaging", dependencies: ["CZlib", "HarnessProtocol"], swiftSettings: strictSafety),
     .testTarget(name: "HarnessImagingTests", dependencies: ["HarnessImaging"], swiftSettings: strictSafety),
     .target(name: "HarnessDBus", dependencies: ["HarnessProtocol"], swiftSettings: strictSafety),
     .target(name: "HarnessWayland", dependencies: ["HarnessProtocol"], swiftSettings: strictSafety),

@@ -1,4 +1,5 @@
 import Foundation
+import HarnessProtocol
 
 /// The labels and grid drawn on screenshots, in the same colors as on macOS.
 public enum Markup {
