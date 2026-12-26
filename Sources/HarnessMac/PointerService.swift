@@ -20,6 +20,9 @@ extension PointerService {
         let (app, window, drop, treeNotice, dropNotice) = (located.app, located.window, located.drop, located.treeNotice, located.dropNotice)
         var (before, dropBefore, target) = (located.before, located.dropBefore, located.target)
         let early = answersEarly(params.action, dropsElsewhere: drop != nil, onSimulator: window.isSimulator) ? context.early : nil
+        if params.action == .click, let choosing = choosesFromMenu(params, target: target, window: window) {
+            return try await ActionService.act(choosing, context: context)
+        }
         if window.isSimulator, params.action == .scroll,
            let paged = await scrollSimulatorPages(params, target: target, window: window, app: app, before: before) {
             return paged
@@ -178,6 +181,13 @@ extension PointerService {
             app: app, window: window, drop: drop, before: before, dropBefore: dropBefore, target: target, treeNotice: treeNotice,
             dropNotice: dropNotice
         )
+    }
+
+    /// The press that a click on an item of an open menu is done as: a click in the window the menu
+    /// is over would only close it. Nil for a click on anything else.
+    static func choosesFromMenu(_ params: PointerMethod.Params, target: Placement, window: WindowService.Window) -> ActMethod.Params? {
+        guard !window.isSimulator, target.node?.role == "AXMenuItem", let item = target.node?.ref else { return nil }
+        return ActMethod.Params(target: params.target, element: ElementSelector(ref: item), action: .press)
     }
 
     /// Most seconds a gesture holds or moves.
