@@ -72,7 +72,9 @@ extension ReadService {
                 return pages ? .hidesMore(true) : nil
             }
             guard node.role == "AXScrollArea", let area = node.element else { return nil }
-            return AX.contentHeight(area).map(ListHint.Scroller.content)
+            if let height = AX.contentHeight(area) { return .content(height: height) }
+            guard AX.element(area, "AXVerticalScrollBar") != nil, let visible = AX.frame(area)?.height else { return nil }
+            return .scrolls(visible: visible)
         }
         var around: RawNode?
         var current = AX.element(element, "AXParent")

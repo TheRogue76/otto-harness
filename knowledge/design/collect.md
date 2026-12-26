@@ -212,6 +212,11 @@ past its own height, so lists there fail or end early.
   selector for an hour, for `--continue`.
 - **Items scrolled away** keep their text and links in the result but their
   refs end once the list drops them.
+- **Up to macOS 15 a scroll area doesn't say how high its content is**
+  (`AXContentSize` came later), so a read tells a partly read list there
+  from its scroll bar and from items that end with the view. A short list
+  that was read whole and ends less than an item past the view can be
+  called partial by mistake.
 - **Chromium pauses minimised and hidden pages**, so a list in one doesn't
   load further; `collect` then ends with `end`. Background wheel scrolls
   also need the window on the current Space

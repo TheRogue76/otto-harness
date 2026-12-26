@@ -16,6 +16,8 @@ public enum ListHint {
         case content(height: CGFloat)
         /// The tree holds only what is in view, and there is more to scroll to or there isn't.
         case hidesMore(Bool)
+        /// It scrolls, `visible` points of its content showing, and doesn't say how high that is.
+        case scrolls(visible: CGFloat)
     }
 
     /// The notice that `node` is, or holds, a list some of whose items weren't read; nil when all
@@ -37,6 +39,7 @@ public enum ListHint {
         switch scroller(node) {
         case .hidesMore(true)? where !holdsWhole: return true
         case .content(let height)? where !holdsWhole && lacksItems(node, of: height): return true
+        case .scrolls(let visible)? where !holdsWhole && endsWithView(node, visible): return true
         default: break
         }
         if listRoles.contains(node.role), let height = node.frame?.height, lacksItems(node, of: height) { return true }
@@ -49,6 +52,7 @@ public enum ListHint {
         switch scroller(around) {
         case .hidesMore(let more)?: return more
         case .content(let height)?: return around.children.count <= 1 && lacksItems(node, of: height)
+        case .scrolls(let visible)?: return around.children.count <= 1 && endsWithView(node, visible)
         case nil: return false
         }
     }
@@ -60,6 +64,18 @@ public enum ListHint {
         guard let top = frames.map(\.minY).min(), let bottom = frames.map(\.maxY).max() else { return false }
         let usual = frames.map(\.height).sorted()[frames.count / 2]
         return height - (bottom - top) > max(2 * usual, 48)
+    }
+
+    /// Whether the elements read inside `node`, a list of small ones, reach no further than one of
+    /// them past the `visible` points that show: what a list that makes its items as they scroll
+    /// into view holds.
+    private static func endsWithView(_ node: RawNode, _ visible: CGFloat) -> Bool {
+        let frames = items(of: node).compactMap(\.frame).filter { $0.height >= 1 }
+        guard frames.count >= 4, let top = frames.map(\.minY).min(), let bottom = frames.map(\.maxY).max() else { return false }
+        let usual: CGFloat = frames.map(\.height).sorted()[frames.count / 2]
+        guard usual <= visible / 4 else { return false }
+        let span: CGFloat = bottom - top
+        return span >= visible / 2 && span <= visible + 1.5 * usual
     }
 
     /// The children of `node`, or of the only container in it, without its scroll bars.

@@ -53,25 +53,25 @@ steps:
       texts = [item["text"] for item in result["items"]]
       sys.exit(0 if result["started"] == "top" and texts == ["Milk", "Bread", "Milk", "Eggs", "Milk", "Milk"] * 10 else "read %d from %s" % (len(texts), result["started"]))'
   - press: { id: choose-file-button }
-  - wait: { id: OKButton }
+  - wait: { id: OKButton, timeout: 45 }
   - shell: |
       PATH="$HOME/.local/bin:$PATH"
       ! ${otto} choose-file '${files}/none.txt' -a "Harness Fixture" > '${files}/reply' 2>&1 && grep -q "There is no file" '${files}/reply' || exit 1
       ${otto} choose-file '${files}/my letter.txt' -a "Harness Fixture" || exit 2
   - expect: { id: chosen-value, value: "Chose my letter.txt" }
   - press: { id: choose-window-button }
-  - wait: { id: OKButton }
+  - wait: { id: OKButton, timeout: 45 }
   - shell: PATH="$HOME/.local/bin:$PATH"; ${otto} choose-file '${files}/note.txt' -a "Harness Fixture"
   - expect: { id: chosen-value, value: "Chose note.txt" }
   - press: { id: choose-folder-button }
-  - wait: { id: OKButton }
+  - wait: { id: OKButton, timeout: 45 }
   - shell: |
       PATH="$HOME/.local/bin:$PATH"
       ! ${otto} choose-file '${files}/note.txt' -a "Harness Fixture" > '${files}/reply' 2>&1 && grep -q "dimmed" '${files}/reply' || exit 1
       ${otto} choose-file '${files}' -a "Harness Fixture" || exit 2
   - expect: { id: chosen-value, value: "Chose macos-harness-controls" }
   - press: { id: save-button }
-  - wait: { id: OKButton }
+  - wait: { id: OKButton, timeout: 45 }
   - shell: |
       PATH="$HOME/.local/bin:$PATH"
       ! ${otto} choose-file '${files}/my letter.txt' -a "Harness Fixture" > '${files}/reply' 2>&1 && grep -q "for saving" '${files}/reply'

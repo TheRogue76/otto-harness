@@ -55,4 +55,12 @@ import Testing
         let list = RawNode(role: "AXList", frame: CGRect(x: 0, y: 0, width: 100, height: 6000), children: rows(8))
         #expect(ListHint.notice(for: list)?.kind == "partialList")
     }
+
+    @Test func aScrollerThatDoesNotSayItsHeightHasMoreWhenItsItemsEndWithTheView() {
+        let scroller: (RawNode) -> ListHint.Scroller? = { $0.role == "AXScrollArea" ? .scrolls(visible: 100) : nil }
+        #expect(ListHint.notice(for: scrolling(rows(6)), scroller: scroller)?.kind == "partialList")
+        #expect(ListHint.notice(for: scrolling(rows(30)), scroller: scroller) == nil)
+        #expect(ListHint.notice(for: scrolling(rows(2)), scroller: scroller) == nil)
+        #expect(ListHint.notice(for: scrolling(rows(3, height: 45)), scroller: scroller) == nil)
+    }
 }
