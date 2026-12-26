@@ -2,7 +2,7 @@
 
 Start with `otto doctor`: it shows the versions, the helper's permissions, the
 policy, the menu bar panel's settings, and whether the caller is paired or stopped. Errors
-carry a code, which `--json` prints; over MCP they come as the message alone.
+carry a code, which `--json` prints; without it, and over MCP, they come as the message alone.
 
 ## Setup
 
@@ -32,7 +32,7 @@ record to `.webm` instead. GStreamer's messages are in
 **Homebrew says the latest version is installed, but it isn't.** Run `brew update` before
 `brew upgrade --cask otto-harness`; the tap isn't refreshed otherwise.
 
-**A sandboxed agent can't reach the helper.** The CLI talks to the helper over a Unix
+**A sandboxed agent can't reach the helper.** `otto` talks to the helper over a Unix
 socket in `~/Library/Application Support/otto/`, and says so when a sandbox
 blocks it (Codex's default one does). Connect the agent over MCP instead (`otto
 setup codex`), since agents start MCP servers outside their sandbox, or allow that path in
@@ -45,7 +45,7 @@ again; `doctor` says when it's locked.
 **`clipboard` or `paste` fails with "doesn't let Otto read the clipboard".** You
 denied Otto pasting from other apps. Allow it in System Settings › Privacy &
 Security › Paste from Other Apps (`doctor` shows the setting), or use `type` or
-`set-value` instead.
+`set` instead.
 
 ## Pairing and stops
 
@@ -68,15 +68,16 @@ than the request could wait. Try again.
 
 ## Actions
 
-**Error 1008, nothing matches; 1009, several do.** Look with `find` or `snapshot`, then
-use a ref or narrow the selector with `--role` or `--id`. Refs end when the app or the
+**Error 1008, nothing matches; 1009, several do.** See what is there with `look` or
+`find`, then use a ref, or name the element by its role and label (`button "Save"`) or its
+identifier (`#save`). Refs end when the app or the
 helper restarts, so an old ref may no longer match.
 
 **Error 1010, disabled.** The element or menu item is disabled right now; something else
 has to happen first (a selection, a filled-in field).
 
 **Error 1011, timed out.** The client stopped waiting for the helper, but the request may
-still finish. Check what happened (`snapshot --since last`) before repeating it.
+still finish. Look at what happened before repeating it.
 
 **"The user moved the mouse" or "The user typed".** A step with the real mouse or keyboard
 stopped because you used yours. Keep your hands off for a moment and retry.
@@ -90,33 +91,29 @@ the window is covered or on another Space. Agents work the same either way.
 
 **A click reports `backgroundUnconfirmed`.** It went to the window in the background and
 nothing visible changed. It may have worked out of sight (an effect scrolled away), so it
-wasn't repeated. If it didn't take, repeat it with `--real` (over MCP, the line
-`click real`).
+wasn't repeated. If it didn't take, repeat it with `click real`.
 
 **Chrome shows "Aw, Snap!" (error code 5) after a click.** Versions 0.9.0 to 1.0.0-rc.1
 sent background clicks with an event field that crashes Chrome's page renderer, mostly on
 clicks that rebuild the page. Update; on those versions, turn off **Clicks and scrolls in
-the background** in the menu bar panel's settings, or click with `--real` (over
-MCP, `click real`).
+the background** in the menu bar panel's settings, or use `click real`.
 
 **An app's menu bar extra isn't listed.** When the menu bar is full, macOS 27 hides the newest
-extras behind its « button. `menu` and `menu-select` show them, reach the one you asked for, and
+extras behind its « button. `menus` and `menu` show them, reach the one you asked for, and
 hide them again (a `hiddenExtras` notice says so); on earlier macOS versions, quit an app with an
 extra you don't need to make room.
 
 **A menu bar extra "showed no menu or window".** Some extras open only on a real click and
-ignore an accessibility press, such as SwiftUI's window-style ones. Repeat with `--real`:
-`menu-select --extras --real -a App Extra` (over MCP, `menu real extras > Extra`) clicks it with your mouse,
-leaves its panel open as a window to snapshot, screenshot and press, and `key escape` closes
-it.
+ignore an accessibility press, such as SwiftUI's window-style ones. `menu real extras > <name>` clicks it with your mouse
+and leaves its panel open as a window to look at and press in, and `key escape` closes it.
 
 **An action says it was sent and nothing has shown yet.** It answers before the window has
-settled. Look at the window next: a snapshot or a screenshot waits until it has.
+settled. Look at the window next: `look` and `see` wait until it has.
 
-**The action reports `noChange`.** The app took it but the tree didn't change. For a
-`press`, try `click`; for things the tree doesn't show, take a screenshot. A text field
-often saves only when editing ends: send `key tab` or `key return` after `set-value` or
-`type`. `set-value` says so when the field holds the text and nothing else took it.
+**"No change seen in the window".** The app took it but the tree didn't change. For a
+`press`, try `click`; for things the tree doesn't show, take a picture with `see`. A text field
+often saves only when editing ends: send `key tab` or `key return` after `set` or
+`type`. `set` says so when the field holds the text and nothing else took it.
 
 **"… is on another display, where macOS doesn't show that part of the window".** The
 window spans two displays, and macOS draws it only on the one holding most of it. Move it
@@ -125,18 +122,18 @@ onto one display (`window move`) and try again.
 **"… is on another Space (desktop) that isn't showing".** Reading, accessibility actions,
 screenshots and clicks, scrolls and keys in the background reach a window on another
 desktop (an `otherSpace` notice says so), but the real mouse and keyboard don't, so steps
-that need them (drags, hovers, `--real`) fail with this message. It also comes when the
+that need them (drags, hovers, `click real`) fail with this message. It also comes when the
 harness can't reach the window there at all: it gets an app's main or focused window, or a
 window read before it moved, but not a background window nothing has read. Switch to that
-desktop, or run `launch "App" --activate`, which takes you there.
+desktop, or write `launch activate`, which takes you there.
 
 **"… is drawn smaller than its frame, as in Stage Manager's strip".** The window is a
-thumbnail in Stage Manager's strip. `window activate` brings it to the stage; `snapshot`
+thumbnail in Stage Manager's strip. `window activate` brings it to the stage; `look`
 and `press` work without that.
 
 **Keys go to the wrong window.** Keys go to the app's focused window. When you name a window,
 Otto makes it the app's focused window first (a `keyWindow` notice says so) and refuses to send
-the keys if it can't; then bring it forward with `window activate` or type into a named field.
+the keys if it can't; then bring it forward with `window activate` or put the text in a field with `set`.
 
 **Secure Input is on.** A password field has focus somewhere, and macOS blocks synthetic
 typing until it loses focus.
@@ -151,8 +148,8 @@ through the clipboard.
 **An Electron or Chrome app shows almost nothing.** The harness switches on its hidden
 tree the first time it reads it (a `treeEnabled` notice). If a `treeHidden` notice says it
 stayed hidden, quit the app and launch it again with
-`launch "App" --arg=--force-renderer-accessibility`. For Chrome and other Chromium
-browsers, `launch "Google Chrome"` adds that flag itself, and Chrome reopens your tabs.
+`launch arg=--force-renderer-accessibility`. For Chrome and other Chromium
+browsers, `launch` adds that flag itself, and Chrome reopens your tabs.
 
 **Chrome's toolbar and tabs show up but not the page.** Up to 1.1.0, the harness said it
 had switched Chrome's tree on when only the toolbar's part had appeared. It now checks the
@@ -160,15 +157,15 @@ page and switches it on, or says with `treeHidden` that Chrome needs a relaunch 
 `launch`. Ticking the boxes in chrome://accessibility works too, but only until Chrome
 restarts.
 
-**A screenshot is blank.** The window is minimized.
+**A picture is blank.** The window is minimized.
 
-**Text isn't in the tree** (canvases, images, games). Use `find --ocr`, `click --ocr
---text …`, or `screenshot --grid 100` and click by coordinates.
+**Text isn't in the tree** (canvases, images, games). Use `find ocr <text>` or
+`click ocr "<text>"`, or take a picture with `see` and click a point of it.
 
 ## iOS Simulators
 
 **A simulator shows no elements** (`simulatorLoading`). Device Hub only sees simulators
-that were running when it started. Boot with `otto sim boot`; if Device Hub was
+that were running when it started. Boot with the line `device boot`; if Device Hub was
 already open with other simulators running, quit it yourself once they can be shut down,
 then boot again. Never quit Device Hub while an agent is using a simulator: it shuts them
 all down.
@@ -178,7 +175,7 @@ on a screen whose elements run past its edges (a row of cards, a long page) open
 Device Hub window each time. Upgrade, then close all but the newest of those windows; the
 harness opens another itself if it needs one.
 
-**`sim button home` says the screen didn't change.** Device Hub didn't pass the press on,
+**`device button home` says the screen didn't change.** Device Hub didn't pass the press on,
 which happens on a heavily loaded Mac. Try again once the load drops.
 
 **A list search gives up after 35 s.** iOS lists only what's on screen, so the harness
@@ -190,7 +187,7 @@ first, then act.
 **adb isn't found.** The helper doesn't read your shell's profile. Install the SDK in
 `~/Library/Android/sdk` (Android Studio's default) or adb with Homebrew.
 
-**Typing fails.** Android's `input text` takes plain ASCII only; use `set-value` or the
+**Typing fails.** Android's `input text` takes plain ASCII only; use `set` or the
 app's own input for anything else.
 
 ## Reporting a bug

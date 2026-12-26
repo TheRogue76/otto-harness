@@ -91,7 +91,7 @@ read_only:
   - Messages
 ```
 
-Agents can't see blocked apps at all (they're missing from `apps` and `windows`), and can
+Agents can't see blocked apps at all (they're missing from `look` and `windows`), and can
 read but not act on read-only ones. `background_only: true` keeps every agent off the real
 mouse and keyboard and stops them bringing apps to the front: they work through
 accessibility and background clicks, scrolls and keys, and steps that would need more fail.

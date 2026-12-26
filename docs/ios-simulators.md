@@ -1,65 +1,60 @@
 # iOS Simulators
 
-With Xcode 27 or later, every command that takes `-a` also takes `sim:<device>`: a UDID, a
-name, or `sim:booted` for the only booted simulator.
+With Xcode 27 or later, `sim:<device>` goes wherever an app does: a UDID, a name, or `sim:booted`
+for the only booted simulator.
 
 ```bash
-otto sim boot "iPhone 18 Pro"
-otto build --device booted --run
-otto snapshot -a sim:booted
-otto press -a sim:booted --text "Sign in"
-otto type "ada@example.com" -a sim:booted --into s12
-otto swipe -a sim:booted --up 400
-otto sim button booted home
+otto do -a "sim:iPhone 18 Pro" 'device boot'
+otto do -a sim:booted 'build run'
+otto look -a sim:booted
+otto do -a sim:booted 'press "Sign in"' 'type ada@example.com' 'swipe "Card" up 400' look
+otto do -a sim:booted 'device button home'
 ```
 
-MCP agents use the same three tools with `app: sim:<device>`, and the lines `device` for the
-device itself and `build` for builds.
+MCP agents use the same three tools with `app: sim:<device>`.
 
 ## How it works
 
 The simulator's screen is reached through Device Hub, Xcode's simulator window, which
-passes the iOS accessibility tree to macOS. Trees, hit points, `--x/--y`, screenshots and
-grids are in the device's own points, top-left at 0,0, whatever Device Hub's zoom.
+passes the iOS accessibility tree to macOS. Pictures and the points in them are in the device's own points, top-left at 0,0, whatever Device Hub's zoom.
 
 | You ask for | On a simulator |
 |---|---|
-| `press`, `select`, `increment`, `decrement`, `set-value`, `type` | Accessibility, in the background |
+| `press`, `select`, `set`, `type` | Accessibility, in the background |
 | `key` | The on-screen keyboard's key when it shows one; otherwise a tap on the field, then the key |
 | `scroll`, `scroll-to` | Accessibility scrolling, a page at a time |
 | `click`, `long-press`, `swipe`, `drag` | The real mouse in Device Hub's window |
-| `sim button home`, `rotate-left/right` | Device Hub's own buttons |
-| `sim button lock`, `siri`, `app-switcher`, `action` | Device Hub's Controls menu, which brings it to the front |
+| `device button home`, `device rotate left` | Device Hub's own buttons |
+| `device button lock`, `siri`, `app-switcher`, `action` | Device Hub's Controls menu, which brings it to the front |
 
 iOS lists only what's on screen, so a selector that matches nothing pages through the
 screen's main list looking for it, for up to 35 s. The bridged tree lags the screen by
 1–4 s, so actions wait for it.
 
-Screenshots and recordings come straight from the simulator (`simctl`), with no window
+Pictures and films come straight from the simulator (`simctl`), with no window
 around them and no Screen Recording permission needed.
 
-## The `sim` command
+## The `device` line
 
-`sim list|boot|shutdown|install|uninstall|launch|terminate|open-url|button|privacy|push|location|appearance|status-bar|pasteboard`
-(over MCP, the line `device`; `help device` lists what it takes). For example, `sim status-bar booted --time 9:41
---battery 100` gives clean screenshots, and `sim privacy booted grant photos <bundle-id>`
-skips a permission prompt. Creating, erasing and deleting simulators stays with you
-(`xcrun simctl`).
+`device list|boot|shutdown|install|uninstall|launch|quit|open|button|permission|location|appearance|rotate|status-bar|push|pasteboard`
+works on the device named as the app; `otto do 'help device'` says what each takes. For example,
+`device status-bar time=9:41 battery=100` gives clean pictures, and `device permission grant
+photos <bundle ID>` skips a permission prompt. `device list` needs no app. Creating, erasing and
+deleting simulators stays with you (`xcrun simctl`).
 
 ## Building
 
-`build` finds the `.xcworkspace` or `.xcodeproj` in the current folder (or `--project`,
-`--workspace`, `--scheme`), builds it for the simulator with `xcodebuild`, and reports
-errors and the built app. `--device booted --run` installs and launches it afterwards. The
-full log goes to `~/Library/Logs/otto/builds`. Over MCP, the line `build` answers with an ID at
-once (builds outlast tool timeouts) and `build status <id>` reports progress and the result;
-`build <scheme> run` installs and launches it. A scheme with no iOS Simulator, or `--mac`, builds for
-this Mac instead ([your own Mac app](getting-started.md#your-own-mac-app)).
+With `sim:<device>` as the app, `build` builds the project in the current folder (or
+`project=`, `workspace=`, a scheme's name) for that simulator with `xcodebuild`, and `build run`
+installs and launches it afterwards. The full log goes to `~/Library/Logs/otto/builds`. Over MCP
+the line answers with an ID at once, since builds outlast a tool's time limit, and `build status
+<id>` reports progress and the result. A scheme with no iOS Simulator, or `mac`, builds for this
+Mac instead ([your own Mac app](getting-started.md#your-own-mac-app)).
 
 ## Device Hub
 
 - Device Hub only sees the screens of simulators that were already running when it
-  started. Boot with `otto sim boot`, which boots first and opens Device Hub
+  started. Boot with `device boot`, which boots first and opens Device Hub
   after; a simulator booted while Device Hub was open may have no elements until Device Hub
   restarts.
 - Quitting Device Hub shuts down every simulator it shows, so the harness never quits it

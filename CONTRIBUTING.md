@@ -70,9 +70,8 @@ Flows that delete or close things must only touch what they created.
 
 ## Documentation
 
-The guides are in [`docs/`](docs/README.md). The CLI and MCP reference in
-`docs/reference` is generated from `--help` and the tool schemas: after changing a
-command, an option or a tool, run `python3 scripts/gen_reference.py`. CI fails when the
+The guides are in [`docs/`](docs/README.md). The reference in `docs/reference` is generated from
+`--help`, the tools and the line `help`: after changing a command, an option or a line, run `python3 scripts/gen_reference.py`. CI fails when the
 reference is out of date. Names agents and scripts rely on change only as the
 [interface contract](knowledge/design/interface-contract.md) allows.
 

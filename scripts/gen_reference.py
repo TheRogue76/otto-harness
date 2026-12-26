@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Writes docs/reference/cli.md from the CLI's --help, docs/reference/mcp.md from the MCP server's
-instructions, its tools and what its line `help` says of every line, and docs/reference/api.md, a
-map of the whole API, from both, so the reference can't drift from the code.
+instructions and its tools, docs/reference/lines.md from what the line `help` says of every line, for
+both, and docs/reference/api.md, a map of the whole API, so the reference can't drift from the code.
 
 The map sorts every line and command into a group and says what it touches on the user's Mac. Those
-judgements are the tables LINES, TOOLS and CLI_ONLY below; the tools, lines and commands themselves
-are read from the code, and CLI_LINES says which line a command of another name is. One that the
-tables don't classify, or that they classify and the code no longer has, stops the script with what
-to add or remove, so the map changes with the API or the check fails.
+judgements are the tables LINES, VERBS and COMMANDS below; the lines, the three verbs and the
+commands beside them are read from the code. One that the tables don't classify, or that they
+classify and the code no longer has, stops the script with what to add or remove, so the map changes
+with the API or the check fails.
 
 Usage:
     python3 scripts/gen_reference.py [--cli PATH] [--check]
@@ -133,7 +133,10 @@ LINES = {
     "tab": ("Manage a window", "acts", "Which tab the browser window shows."),
     "close-tab": ("Manage a window", "acts", "Closes the tab."),
     "reload": ("Manage a window", "takes", "The app's key window, as `key` does."),
-    "record": ("Film and automate", "acts", "Records that app's windows, and no other app's, to a movie file."),
+    "record": (
+        "Film and automate", "acts",
+        "Records that app's windows, and no other app's, to a movie file; `record frames` only saves stills of one.",
+    ),
     "device": (
         "Devices and builds", "acts",
         "The simulator, emulator or phone only. `boot` opens Device Hub to show a simulator, and some buttons use "
@@ -146,30 +149,15 @@ LINES = {
     ),
     "help": ("Setup and control", "reads", NOTHING),
 }
-TOOLS = {
+VERBS = {
     "look": ("reads", "Nothing. Lists what is in an app's window, or the running apps."),
     "do": ("acts", "Whatever its lines touch, below."),
     "see": ("reads", "Nothing. Gives a picture of an app's window, or of one element."),
 }
-CLI_LINES = {
-    "apps": "look",
-    "snapshot": "look",
-    "screenshot": "see",
-    "collect": "read",
-    "set-value": "set",
-    "increment": "set",
-    "decrement": "set",
-    "menu": "menus",
-    "menu-select": "menu",
-    "sim": "device",
-    "android": "device",
-}
-CLI_ONLY = {
-    "steps": ("Film and automate", "acts", "Whatever its steps touch, written as a flow writes them."),
+COMMANDS = {
     "flow run": ("Film and automate", "acts", "Whatever the flow's steps touch."),
     "flow check": ("Film and automate", "housekeeping", "Only files: checks flows for mistakes without running them."),
     "flow export": ("Film and automate", "housekeeping", "Only files: turns a session in the journal into a flow."),
-    "record frames": ("Film and automate", "housekeeping", "Only files: saves stills from a movie."),
     "doctor": ("Setup and control", "reads", "Nothing; says whether the helper runs, has its permissions and knows you."),
     "journal": ("Setup and control", "reads", "Nothing; lists agent sessions and what each one asked for."),
     "setup": (
@@ -225,7 +213,7 @@ TIER_CLASSES = (
     "    classDef takes fill:#ffe2a8,stroke:#bf8700,color:#4d2d00,stroke-width:2px",
     "    classDef housekeeping fill:none,stroke:#8c959f,stroke-dasharray: 4 3",
 )
-Row = collections.namedtuple("Row", "group name tier note cli")
+Row = collections.namedtuple("Row", "group name tier note command")
 Line = collections.namedtuple("Line", "name forms detail examples")
 
 
@@ -265,8 +253,12 @@ def cli_reference(entries):
     parts = [
         HEADER.format(source=f"`{COMMAND} <command> --help`"),
         "# CLI reference\n\n",
-        "Every command, as `--help` prints it. Every command takes `--json`; the values that stay "
-        "stable are in the [interface contract](../../knowledge/design/interface-contract.md).\n\n",
+        "Every command, as `--help` prints it. `look`, `do` and `see` are for apps, and `do` takes "
+        "[the lines](lines.md); the others set Otto up and control it. With `--json` the three print a result for "
+        "each line: the `line`, its `status` (`ran`, `failed` or `notRun`), the `reply` or the `error` with its code, and "
+        "the helper's `result`. They exit with 0 when every line ran, 64 when the first that failed couldn't be read, "
+        "and 1 when it failed. The values that stay stable are in the "
+        "[interface contract](../../knowledge/design/interface-contract.md).\n\n",
     ]
     parts.append("".join(f"- [`{' '.join((COMMAND, *path))}`](#{anchor(path)})\n" for path, _ in entries[1:]))
     for path, text in entries:
@@ -339,20 +331,13 @@ def cell(text):
     return prose(text).replace("|", "\\|").replace("\n", " ")
 
 
-def line_anchor(name):
-    """The anchor of a line's heading in mcp.md, where a tool of the same name has the plain one."""
-    return f"{name}-1" if name in TOOLS else name
-
-
-def mcp_reference(initialized, tools, lines):
+def mcp_reference(initialized, tools):
     parts = [
-        HEADER.format(source=f"`{COMMAND} mcp` (initialize, tools/list and the line `help`)"),
+        HEADER.format(source=f"`{COMMAND} mcp` (initialize and tools/list)"),
         "# MCP reference\n\n",
-        f"`{COMMAND} mcp` serves {len(tools)} tools, and `do` takes the lines below. What each line touches on your "
-        "Mac is in the [API at a glance](api.md); how to connect a model is in the "
-        "[guide for any model](../any-model.md).\n\n",
+        f"`{COMMAND} mcp` serves {len(tools)} tools, the same as the commands of these names, and `do` takes "
+        "[the lines](lines.md). How to connect a model is in the [guide for any model](../any-model.md).\n\n",
         "".join(f"- [`{tool['name']}`](#{tool['name']}): {tool.get('title', '')}\n" for tool in tools),
-        "- [The lines](#the-lines)\n",
         "\n## Instructions\n\nWhat the server tells an agent when it connects:\n\n",
         "> " + prose(initialized.get("instructions", "").strip()).replace("\n", "\n> ") + "\n",
     ]
@@ -369,13 +354,21 @@ def mcp_reference(initialized, tools, lines):
             prop = properties[name]
             shown = f"`{name}`" + (" (required)" if name in required else "")
             parts.append(f"| {shown} | {cell(kind(prop))} | {cell(prop.get('description', ''))} |\n")
-    parts.append(
-        "\n## The lines\n\nWhat `do` takes, one a line, with what the line `help <command>` says of each. `<el>` is an "
-        "element: a ref, a label in double quotes, a role and a label, or an identifier, as a listing prints it.\n\n"
-        + ", ".join(f"[`{line.name}`](#{line_anchor(line.name)})" for line in lines) + "\n"
-    )
+    return "".join(parts)
+
+
+def lines_reference(lines):
+    parts = [
+        HEADER.format(source="the line `help`"),
+        "# The lines\n\n",
+        "What `do` takes, over MCP, on the command line and as the steps of a [flow](../flows.md), one a line, with what the "
+        "line `help <command>` says of each. `<el>` is an element: a ref, a label in double quotes, a role and a "
+        "label, or an identifier, as a listing prints it. What each line touches on your Mac is in the "
+        "[API at a glance](api.md).\n\n",
+        ", ".join(f"[`{line.name}`](#{line.name})" for line in lines) + "\n",
+    ]
     for line in lines:
-        parts.append(f"\n### {line.name}\n\n")
+        parts.append(f"\n## {line.name}\n\n")
         parts += [f"- `{form}`: {prose(meaning)}\n" for form, meaning in line.forms]
         parts.append(f"\n{prose(line.detail)}\n\n```text\n" + "\n".join(line.examples) + "\n```\n")
     return "".join(parts)
@@ -401,50 +394,35 @@ def differences(what, found, classified, table, wanted, shown=str):
     ]
 
 
-def cli_only(entries, lines):
-    """The CLI's commands, and subcommands, that no line covers, written like `flow run`: a command is
-    covered by the line of its name, or the one CLI_LINES gives it; a subcommand of a line of the same
-    name by a form of that line."""
-    top = [path[0] for path, _ in entries if len(path) == 1]
-    below = {name: [path[1] for path, _ in entries if len(path) == 2 and path[0] == name] for name in top}
-    written = {line.name: [form for form, _ in line.forms] for line in lines}
-    only = []
-    for name in top:
-        if name in CLI_LINES:
-            continue
-        if name in written:
-            only += [f"{name} {sub}" for sub in below[name] if not any(form.startswith(f"{name} {sub}") for form in written[name])]
-        else:
-            only += [f"{name} {sub}" for sub in below[name]] or [name]
-    return only
+def beside_the_verbs(entries):
+    """The CLI's commands and subcommands other than the three verbs, written like `flow run`."""
+    paths = [path for path, _ in entries if path and path[0] not in VERBS]
+    parents = {path[:-1] for path in paths}
+    return [" ".join(path) for path in paths if path not in parents]
 
 
 def classify(tools, entries, lines):
-    """Every line and every CLI-only command as a Row, in the order of GROUPS. Stops with what to add
-    or remove when the tables above and the code disagree."""
+    """Every line and every command beside the three verbs as a Row, in the order of GROUPS. Stops
+    with what to add or remove when the tables above and the code disagree."""
     offered = {tool["name"]: tool for tool in tools}
     names = [line.name for line in lines]
-    commands_there = [path[0] for path, _ in entries if len(path) == 1]
-    problems = differences("the MCP tool", offered, TOOLS, "TOOLS", TOOL_WANTS)
+    there = [path[0] for path, _ in entries if len(path) == 1]
+    beside = beside_the_verbs(entries)
+    problems = differences("the MCP tool", offered, VERBS, "VERBS", TOOL_WANTS)
+    problems += [f"`{COMMAND}` has no command `{name}`, though VERBS in {SCRIPT} has it" for name in VERBS if name not in there]
     problems += [
-        f"the server and TOOLS in {SCRIPT} disagree on whether the tool `{name}` only reads: one of them is wrong"
-        for name, (tier, _) in TOOLS.items() if name in offered and (tier == "reads") != marked_read_only(offered[name])
+        f"the server and VERBS in {SCRIPT} disagree on whether the tool `{name}` only reads: one of them is wrong"
+        for name, (tier, _) in VERBS.items() if name in offered and (tier == "reads") != marked_read_only(offered[name])
     ]
     problems += differences("the line", names, LINES, "LINES", LINE_WANTS)
-    problems += [
-        f"CLI_LINES in {SCRIPT} says the command `{name}` is the line `{line}`, and there is no such "
-        + ("line" if line not in names else "command") + ": change it or remove it"
-        for name, line in CLI_LINES.items() if name not in commands_there or line not in names
-    ]
-    only = cli_only(entries, lines)
-    problems += differences("the CLI command", only, CLI_ONLY, "CLI_ONLY", LINE_WANTS, lambda name: f"{COMMAND} {name}")
+    problems += differences("the command", beside, COMMANDS, "COMMANDS", LINE_WANTS, lambda name: f"{COMMAND} {name}")
     rows = [Row(LINES[name][0], name, *LINES[name][1:], False) for name in names if name in LINES]
-    rows += [Row(group, name, tier, note, True) for name, (group, tier, note) in CLI_ONLY.items() if name in only]
+    rows += [Row(group, name, tier, note, True) for name, (group, tier, note) in COMMANDS.items() if name in beside]
     problems += [
         f'`{row.name}` is in the group "{row.group}", which GROUPS in {SCRIPT} doesn\'t list'
         for row in rows if row.group not in GROUPS
     ]
-    marked = [(row.name, row.tier) for row in rows] + [(name, tier) for name, (tier, _) in TOOLS.items()]
+    marked = [(row.name, row.tier) for row in rows] + [(name, tier) for name, (tier, _) in VERBS.items()]
     problems += [
         f"`{name}` is marked `{tier}`, which TIERS in {SCRIPT} doesn't list" for name, tier in marked if tier not in TIERS
     ]
@@ -464,12 +442,11 @@ def fenced(lines):
 
 def ways_in_diagram(entries, tools, lines):
     """The ways into Otto, the helper they all reach, and what the helper drives."""
-    count = sum(1 for path, _ in entries if len(path) == 1)
-    names = [tool["name"] for tool in tools]
+    verbs = ", ".join(tool["name"] for tool in tools)
     ways = (
-        ("mcp", f"MCP server<br/>{len(tools)} tools: {', '.join(names)}<br/>do takes {len(lines)} commands,<br/>one per line"),
-        ("cli", f"CLI<br/>{count} commands"),
-        ("flows", "Flows<br/>YAML files of steps"),
+        ("mcp", f"MCP server<br/>{verbs}<br/>as tools"),
+        ("cli", f"Command line<br/>{verbs}<br/>as commands"),
+        ("flows", "Flows<br/>YAML files<br/>whose steps are lines"),
     )
     targets = (
         ("mac", "Mac apps"),
@@ -500,13 +477,13 @@ def packed(items, width):
 
 def box(rows, tier):
     """What a group's box for one tier lists, in the order of the tables: the lines, then the
-    commands only the CLI has."""
+    commands beside the three verbs."""
     mine = [row for row in rows if row.tier == tier]
-    lines = [row.name for row in mine if not row.cli]
-    only = [row.name for row in mine if row.cli]
+    lines = [row.name for row in mine if not row.command]
+    only = [row.name for row in mine if row.command]
     boxes = [packed(lines, LABEL_WIDTH)] if lines else []
     if only:
-        boxes.append(packed([f"CLI only: {only[0]}", *only[1:]], LABEL_WIDTH))
+        boxes.append(packed([f"commands: {only[0]}", *only[1:]], LABEL_WIDTH))
     return "<br/>".join(boxes)
 
 
@@ -539,7 +516,7 @@ def touch_table(rows):
     for row in rows:
         first = "" if row.group == shown else f"**{row.group}**"
         shown = row.group
-        parts.append(f"| {first} | [`{row.name}`](mcp.md#{line_anchor(row.name)}) | {TIERS[row.tier][0]} | {cell(row.note)} |\n")
+        parts.append(f"| {first} | [`{row.name}`](lines.md#{row.name}) | {TIERS[row.tier][0]} | {cell(row.note)} |\n")
     return "".join(parts)
 
 
@@ -549,10 +526,10 @@ def api_reference(entries, tools, lines):
         HEADER.format(source=f"`{COMMAND} --help`, `{COMMAND} mcp` and the tables in the script"),
         "# Otto's API at a glance\n\n",
         "Everything an agent or a script can ask Otto to do, on one page: the ways in, and every verb by "
-        "what it is for and what it touches on your Mac. The options of each are in the "
-        "[MCP reference](mcp.md) and the [CLI reference](cli.md); what stays stable across versions is in "
-        "the [interface contract](../../knowledge/design/interface-contract.md).\n\n",
-        f"This page is drawn from the code. A new or changed tool, line or command has to be given its "
+        "what it is for and what it touches on your Mac. The options of each are in the reference of "
+        "[the lines](lines.md), the [MCP server](mcp.md) and the [command line](cli.md); what stays stable across "
+        "versions is in the [interface contract](../../knowledge/design/interface-contract.md).\n\n",
+        f"This page is drawn from the code. A new or changed line or command has to be given its "
         f"place in the tables at the top of `{SCRIPT}`, or the reference check in CI fails, so the page "
         "can't fall behind the API.\n\n",
         "## The ways in\n\n",
@@ -560,22 +537,21 @@ def api_reference(entries, tools, lines):
         "\nEvery way in reaches the same helper, so pairing, the policy file, window claims, Stop and the "
         "journal apply whichever one a caller uses. On a Mac the helper is Otto.app; on Linux it is a "
         "headless helper, which drives Linux apps and Android.\n\n",
-        "| MCP tool | Touches | Note |\n| --- | --- | --- |\n",
-        "".join(f"| [`{name}`](mcp.md#{name}) | {TIERS[tier][0]} | {cell(note)} |\n" for name, (tier, note) in TOOLS.items()),
+        "| Tool and command | Touches | Note |\n| --- | --- | --- |\n",
+        "".join(f"| [`{name}`](mcp.md#{name}) | {TIERS[tier][0]} | {cell(note)} |\n" for name, (tier, note) in VERBS.items()),
         "\n## Every verb, by what it touches\n\n",
         "".join(f"- **{name}**: {meaning}\n" for name, _, meaning in TIERS.values()),
         "\n",
         verbs_diagram(rows),
-        "\nThe names are the lines the MCP tool `do` takes. The CLI has a command for most of them, by the same name "
-        "but for these: " + ", ".join(f"`{COMMAND} {name}` is `{line}`" for name, line in CLI_LINES.items()) + ".\n\n",
+        "\nThe names are the lines `do` takes, and the commands beside `look`, `do` and `see`.\n\n",
         "## Every line\n\n",
-        touch_table([row for row in rows if not row.cli]),
+        touch_table([row for row in rows if not row.command]),
         "\nWhere a line reaches further than its row says:\n\n",
         "".join(f"- {prose(exception)}\n" for exception in EXCEPTIONS),
-        "\n## Only in the CLI\n\n| Command | Group | Touches | Note |\n| --- | --- | --- | --- |\n",
+        "\n## The other commands\n\n| Command | Group | Touches | Note |\n| --- | --- | --- | --- |\n",
     ]
     for row in rows:
-        if row.cli:
+        if row.command:
             link = f"[`{COMMAND} {row.name}`](cli.md#{anchor(tuple(row.name.split()))})"
             parts.append(f"| {link} | {row.group} | {TIERS[row.tier][0]} | {cell(row.note)} |\n")
     return "".join(parts)
@@ -594,7 +570,8 @@ def main():
     tools, lines = listed["tools"], lines_of(cli)
     files = {
         OUT / "cli.md": cli_reference(entries),
-        OUT / "mcp.md": mcp_reference(initialized, tools, lines),
+        OUT / "mcp.md": mcp_reference(initialized, tools),
+        OUT / "lines.md": lines_reference(lines),
         OUT / "api.md": api_reference(entries, tools, lines),
     }
     stale = [path for path, text in files.items() if not path.exists() or path.read_text() != text]

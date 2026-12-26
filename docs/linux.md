@@ -36,7 +36,7 @@ sudo pacman -S gtk4 libadwaita at-spi2-core tesseract tesseract-data-eng     # A
 ```
 
 GTK 4 and libadwaita are for the Control Tower panel; without them the helper builds and
-runs with a tray menu instead. Tesseract is for text recognition (`--ocr`). Recording
+runs with a tray menu instead. Tesseract is for text recognition (`find ocr`, `wait ocr`). Recording
 needs GStreamer (`gstreamer1.0-tools` and its good plugins, and `gstreamer1.0-pipewire`
 on GNOME and KDE).
 
@@ -59,14 +59,13 @@ extension; log out and back in once so GNOME loads it.
 
 ## What works
 
-On desktop apps: `apps`, `windows` and `window`, `launch` and `quit`, `snapshot`, `find`,
-`read`, `collect`, `wait`, menus and status icons in the tray (`menu`, `menu-select`
-with `--extras`), element actions (`press`, `set-value`, `focus`, `select`, `choose-file`,
-`increment` and the rest), `type`, `paste` and `key`, the pointer (`click`, `hover`, `drag`, `scroll`),
-`screenshot`, text recognition, `record`, the clipboard, `steps` and flows. Android
-emulators and phones work as on the Mac (see [Android](android.md)).
+On desktop apps: `look`, `find`, `read` and `see`, `windows` and `window`, `launch` and `quit`,
+`wait` and `expect`, menus and status icons in the tray (`menu extras > …`), `press`, `set`,
+`focus`, `select`, `choose-file`, `type`, `paste` and `key`, the pointer (`click`, `hover`,
+`drag`, `scroll`), text recognition, `record`, `clipboard`, and flows. Android emulators and
+phones work as on the Mac (see [Android](android.md)).
 
-`sim` and `build` need macOS: iOS Simulators and Xcode only run there.
+`build` and simulators need macOS: Xcode only runs there.
 
 Some things differ from the Mac:
 

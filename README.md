@@ -11,10 +11,10 @@
 </p>
 
 Otto gives coding agents (Claude Code, Codex, Cursor, Gemini CLI, opencode, pi and others) the
-apps on your computer: each window's element tree with click points, screenshots, clicks
+apps on your computer: what is in each window, as a list of elements and as a picture, clicks
 and taps, typing, menus, windows and tray icons. It runs on **macOS** and on **Linux**
-desktops (GNOME, KDE Plasma and Sway), as one CLI and one MCP server, so an agent that
-knows it on one uses it unchanged on the other.
+desktops (GNOME, KDE Plasma and Sway), through three tools, `look`, `do` and `see`: as an
+MCP server and as commands, the same on both.
 
 Agents work through accessibility first, so your cursor stays put. When they have to, they use
 the real mouse and keyboard behind guard rails, and you can stop them at any moment.
@@ -80,13 +80,15 @@ otto setup claude
 `setup` shows what it will change and asks first. Use `codex`, `cursor`, `gemini` or
 `opencode` for those agents, or `pi` to install the skill for pi; `otto setup` alone shows
 what's connected. All but pi get an MCP server; pi and any other shell-based agent use the
-CLI directly. The first time each agent uses Otto, you're asked to allow it, once.
+commands directly. The first time each agent uses Otto, you're asked to allow it, once.
 
 ## What agents can do
 
-- **See** any app's windows as an element tree with click points, screenshots of one
-  window, menus, menu bar extras and tray icons, and only what changed since the last look.
-- **Act** through accessibility (press, type, set values, choose menu items) without
+- **Look** at any app's window as a list of its elements, one a line, read a long table or list
+  to its end, and **see** a picture of the window or of one element; menus, menu bar extras and
+  tray icons too.
+- **Do** what is needed in lines, such as `press "Save"` or `menu File > Export…`, through
+  accessibility (press, type, set values, choose menu items) without
   touching your cursor, and with the real mouse and keyboard only when nothing else works.
   On the Mac, clicks and scrolls can also go to a window in the background. Every action
   reports what changed.
@@ -94,7 +96,7 @@ CLI directly. The first time each agent uses Otto, you're asked to allow it, onc
   movie.
 - **Drive Android** emulators and phones on both platforms and **iOS Simulators** on the
   Mac with the same commands, and build and run iOS and Mac apps with `build`.
-- **Repeat checks** as YAML flows, export an agent's session as one, and run them in CI on
+- **Repeat checks** as YAML flows of the same lines, export an agent's session as one, and run them in CI on
   macOS and Linux runners.
 - **Stay in your control**: one approval per agent, a stop button and shortcut, real input
   that waits for you and stops when you move, a policy file to block apps, and a journal of
@@ -102,8 +104,8 @@ CLI directly. The first time each agent uses Otto, you're asked to allow it, onc
 
 ## Guides
 
-- [Getting started](docs/getting-started.md): install, permissions, pairing, first
-  commands, and every command at a glance
+- [Getting started](docs/getting-started.md): install, permissions, pairing, a first
+  look, and what the lines do
 - [Linux](docs/linux.md): installing on GNOME, KDE Plasma and Sway, and what differs there
 - [Connect any model](docs/any-model.md): the three MCP tools and an example host
 - [Flows](docs/flows.md): repeatable UI checks, exporting sessions, CI
@@ -112,7 +114,8 @@ CLI directly. The first time each agent uses Otto, you're asked to allow it, onc
 - [Staying in control](docs/security-model.md): pairing, stops, the policy file, the
   journal, and what isn't a security boundary
 - [Troubleshooting](docs/troubleshooting.md) and [known limitations](docs/limitations.md)
-- Reference: [CLI](docs/reference/cli.md), [MCP tools](docs/reference/mcp.md), and the
+- Reference: [the lines](docs/reference/lines.md), [command line](docs/reference/cli.md),
+  [MCP server](docs/reference/mcp.md), and the
   [interface contract](knowledge/design/interface-contract.md) for what stays stable
   across versions
 
