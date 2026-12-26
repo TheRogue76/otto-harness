@@ -1,5 +1,6 @@
 # Design
 
+* [The 3.0 API: three tools and one line language](api-3.md) - The design that follows from the owner's 3.0 decisions: `look`, `do` and `see` as the whole MCP API, the lines `do` takes and how an element is named in them, what a reply says and when it comes, what each 2.x tool becomes, where the agents' feedback lands, what is removed, and the order of the work.
 * [Actions, safety rules and the MCP server](actions.md) - How agents act on apps (AX first, background keys second, real mouse and keyboard last with guard rails), how targets are chosen, what an action reports back, the focus, typing and real-input guards, key combinations on any keyboard layout, stops, drags into other windows, menu bar extras, and the MCP tools.
 * [Helper UI: Control Tower](ui-control-tower.md) - The chosen menu bar design (direction B, refined in October 2026) in light and dark, what each surface shows, the settings page, and the rules behind sessions, stopping, pairing, settings and the on-screen window marker.
 * [Snapshot format and pruning rules](snapshot-format.md) - What `snapshot`, `find` and `screenshot` show an agent, how the raw AX tree is pruned, how refs and coordinates work, and which notices exist.

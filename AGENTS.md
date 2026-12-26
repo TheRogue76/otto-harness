@@ -61,7 +61,8 @@ python3 scripts/gen_reference.py          # regenerate docs/reference, API map i
 - Testing on the owner's Mac: Notes, Reminders and Calendar only inside a
   `macos-harness tests` folder, list or calendar you create and remove;
   Finder only in `~/macos-harness-sandbox`; Mail, Messages and FaceTime read
-  only. Prefer `find` and `screenshot --element` over full snapshots of those
+  only; Safari freely, since the owner doesn't use it; Chrome only as a
+  throwaway profile you start and address by pid. Prefer `find` and `screenshot --element` over full snapshots of those
   apps, which show personal data. See
   [test targets](knowledge/plan/test-targets.md).
 - `flows/tier-b`, `tier-c`, `tier-d` and `chromium` touch the owner's apps
