@@ -226,19 +226,34 @@ enum PortalRequests {
     static let path = "/org/freedesktop/portal/desktop/request"
     static let backendPrefix = "org.freedesktop.impl.portal.desktop."
 
+    /// One request an app has open.
+    struct Request: Hashable, Sendable {
+        /// The process of the portal backend that answers it.
+        var backend: Int32
+        /// The process of the app that made it.
+        var requester: Int32
+        var path: String
+    }
+
     /// The process ids of the apps with a request open in each running portal backend, by the
-    /// backend's process id. A request's path says which bus connection made it.
+    /// backend's process id.
     static func requesters() async -> [Int32: Set<Int32>] {
+        Dictionary(grouping: await open(), by: \.backend).mapValues { Set($0.map(\.requester)) }
+    }
+
+    /// Every request open in a running portal backend. Its path says which bus connection made it.
+    static func open() async -> Set<Request> {
         guard let bus = try? await SessionBus.shared.connection(),
               let names = try? await bus.call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "ListNames").first?.elements else {
-            return [:]
+            return []
         }
-        var found: [Int32: Set<Int32>] = [:]
+        var found: Set<Request> = []
         for name in names.compactMap(\.string) where name.hasPrefix(backendPrefix) || name == "org.gnome.Nautilus" {
             guard let backend = await pid(of: name, on: bus) else { continue }
             for sender in await children(of: path, in: name, on: bus) {
-                guard !(await children(of: path + "/" + sender, in: name, on: bus)).isEmpty, let requester = await pid(of: busName(sender), on: bus) else { continue }
-                found[backend, default: []].insert(requester)
+                let tokens = await children(of: path + "/" + sender, in: name, on: bus)
+                guard !tokens.isEmpty, let requester = await pid(of: busName(sender), on: bus) else { continue }
+                for token in tokens { found.insert(Request(backend: backend, requester: requester, path: "\(path)/\(sender)/\(token)")) }
             }
         }
         return found
@@ -600,16 +615,19 @@ extension LinuxDesktop {
     /// Chooses a file in the app's open file dialog and says what the window made of it.
     static func chooseFile(_ params: ActMethod.Params, context: ActionContext) async throws -> ActionResult {
         let url = try file(at: try ActionService.required(params.value, "choose-file needs the path of a file"))
-        let target = try await place(params.target)
-        let dialog = try await fileDialog(of: target, isNamed: params.target.window != nil)
+        let (target, dialog) = try await lookingAgain(in: params.target, context: context, late: lateCodes.union([RPCErrorCode.failed])) {
+            let target = try await place(params.target)
+            return (target, try await fileDialog(of: target, isNamed: params.target.window != nil))
+        }
         guard let tree = await dialog.tree(), !tree.isSave else {
             throw RPCError(code: RPCErrorCode.failed, message: "\(target.ref.name)'s dialog is for saving, and choose-file only answers one that opens files; set its name field and press Save.")
         }
         let isOwn = dialog.app.bus == target.app.bus
         let shown = isOwn && dialog.path == target.window.path ? await owner(of: dialog, app: target) : target
-        try await context.claim(WindowClaims.key(window: (shown ?? target).info.id), place: "\(target.ref.name)'s window “\((shown ?? target).info.title)”")
+        try await claim(shown ?? target, context: context)
         var before: RawNode?
         if let shown { before = try await self.tree(of: shown, limit: 4000) }
+        beginWait(context.early?.wait, in: shown ?? target)
         let answer = FileDialogAnswer(dialog: dialog, name: target.ref.name, home: home(of: dialog.app.pid), aborted: context.shouldAbort)
         try await answer.choose(url)
         var result = ActionResult(
@@ -618,7 +636,7 @@ extension LinuxDesktop {
         )
         judge(&result, step: .element(.chooseFile), compared: false, outcome: .took)
         if let before, let shown {
-            await settle(&result, before: before, place: shown, changes: nil, early: context.early, patient: true)
+            await settle(&result, before: before, place: shown, changes: nil, context: context, early: context.early, patient: true)
             judge(&result, step: .element(.chooseFile), compared: true, outcome: .took)
         }
         return result

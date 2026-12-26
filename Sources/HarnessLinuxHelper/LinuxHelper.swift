@@ -39,7 +39,7 @@ final class LinuxHelper {
         journal = Journal(directory: HarnessPaths.journalDirectory(for: variant))
         prompt = NotificationPrompt(appName: variant.appName)
         let observer = HelperObserver(activity: activity, policy: policy, journal: journal, whereStopped: "")
-        let router = Router(gate: pairing, observer: observer)
+        let router = Router(gate: pairing, observer: observer) { await AppLookup.pid(of: $0) }
         let processes = LinuxProcesses()
         server = SocketServer(path: HarnessPaths.socketPath(for: variant), router: router) { processes.identifyPeer($0) }
         LinuxHandlers.register(on: router, helper: self)

@@ -431,6 +431,13 @@ public enum LinuxPermissions {
     /// when it holds no answer.
     /// Whether the user has let the harness take screenshots through the desktop's portal, which
     /// the compositor's own window captures (that don't ask) wait for, so consent stays the portal's.
+    /// Whether the compositor gives a window's pixels without the user being asked first.
+    static func canCaptureUnasked(_ compositor: any Compositor) async -> Bool {
+        if compositor is SwayCompositor { return true }
+        guard let session = try? await SessionBus.shared.connection() else { return false }
+        return await screenshotsAllowed(session)
+    }
+
     static func screenshotsAllowed(_ connection: DBusConnection) async -> Bool {
         if screenshotsWorked.withLock({ $0 }) { return true }
         return await storedScreenshotPermission(connection) == true

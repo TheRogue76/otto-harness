@@ -16,7 +16,7 @@ extension LinuxDesktop {
         if (placed.appID ?? "").hasPrefix(HarnessProduct.linuxAppID) {
             throw RPCError(code: RPCErrorCode.failed, message: "That's one of the harness's own windows, which agents can't rearrange.")
         }
-        try await context.claim(WindowClaims.key(window: place.info.id), place: "\(place.ref.name)'s window “\(place.info.title)”")
+        try await claim(place, context: context)
         let name = "window \(place.info.id) “\(place.info.title)”"
         var notices = place.notices
         let performed: String
@@ -79,25 +79,47 @@ extension LinuxDesktop {
         if params.action == .minimize, compositor is SwayCompositor {
             notices.append(Notice(kind: "scratchpad", message: "Sway has no minimizing, so the window went to its scratchpad; `window restore` brings it back."))
         }
-        try? await Task.sleep(for: .milliseconds(300))
-        let standing = await WindowStanding.look(for: placed) {
-            try? await compositor.windows()
-        } isListed: {
-            await isListed(place)
+        let acted = ContinuousClock.now
+        context.early?.wait.begin(in: place.ref, window: params.action == .close ? nil : place.info.id)
+        /// The window as it is now, and what that says of the action.
+        func outcome() async -> ActionResult {
+            let standing = await WindowStanding.look(for: placed) {
+                try? await compositor.windows()
+            } isListed: {
+                await isListed(place)
+            }
+            let now = standing.window.map { info(place.info, placedAs: $0) }
+            let isStillOpen = params.action == .close && now != nil
+            let asking = Notice(kind: "stillOpen", message: "The window is still open; it may be asking to save changes. Take a snapshot to see.")
+            let judged = standing == .unknown || isFrontUnknown
+                ? WindowStanding.unknownEffect(compositor: compositor.name)
+                : ActionEffect.window(params, before: place.info, now: now, fullScreen: standing.window?.fullscreen)
+            return ActionResult(
+                app: place.ref, window: now ?? place.info, element: nil,
+                performed: params.action == .close ? ActionEffect.closed(name, stillOpen: isStillOpen || standing == .unknown) : performed,
+                via: compositor.name, notices: notices + (isStillOpen ? [asking] : []),
+                effect: judged.effect, suggestion: judged.suggestion
+            )
         }
-        let now = standing.window.map { info(place.info, placedAs: $0) }
-        if params.action == .close, now != nil {
-            notices.append(Notice(kind: "stillOpen", message: "The window is still open; it may be asking to save changes. Take a snapshot to see."))
+        var result = await outcome()
+        while result.effect != "confirmed", ContinuousClock.now - acted < .milliseconds(300) {
+            try? await Task.sleep(for: .milliseconds(30))
+            result = await outcome()
         }
-        let judged = standing == .unknown || isFrontUnknown
-            ? WindowStanding.unknownEffect(compositor: compositor.name)
-            : ActionEffect.window(params, before: place.info, now: now, fullScreen: standing.window?.fullscreen)
-        return ActionResult(
-            app: place.ref, window: now ?? place.info, element: nil,
-            performed: params.action == .close ? ActionEffect.closed(name, stillOpen: now != nil || standing == .unknown) : performed,
-            via: compositor.name, notices: notices,
-            effect: judged.effect, suggestion: judged.suggestion
-        )
+        guard let early = context.early else { return result }
+        early.reply(result)
+        let target = Target(app: String(place.ref.pid), window: params.action == .close ? nil : place.info.id)
+        _ = await untilStill(target, limit: SettlePace.limit, wait: early.wait, aborted: context.shouldAbort)
+        early.wait.markSettled()
+        var settled = await outcome()
+        if params.action == .close, await hasNoWindows(place), let quit = await quit(of: place.ref, wait: early.wait) { settled.notices.append(quit) }
+        return settled
+    }
+
+    /// Whether the place's app shows no window any more, or can't be asked.
+    private static func hasNoWindows(_ place: Place) async -> Bool {
+        guard let items = try? await ATSPI.items(of: place.app.bus, on: place.connection) else { return true }
+        return AppWindows(items: items, bus: place.app.bus).windows.isEmpty
     }
 
     /// The title of the app's own dialog that `front`, the focused window, is, read from its tree now.

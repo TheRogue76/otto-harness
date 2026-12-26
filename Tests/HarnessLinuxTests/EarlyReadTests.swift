@@ -47,7 +47,7 @@ private final class Timeline: Sendable {
 /// pacer, with or without a watch on the app's changes.
 private func earlyReadTime(patient: Bool, changes: [Int] = [], watched: Bool = true) async -> Int {
     let timeline = Timeline(changes: changes)
-    let pacer = timeline.driving(patient ? LinuxDesktop.settlePacer : LinuxDesktop.earlyPacer)
+    let pacer = timeline.driving(patient ? LinuxDesktop.patientPacer : LinuxDesktop.earlyPacer)
     return await LinuxDesktop.earlyRead(watched ? ChangeWatch(timeline.counter) : nil, pacer: pacer) { timeline.elapsed }
 }
 

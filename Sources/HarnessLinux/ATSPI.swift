@@ -100,8 +100,9 @@ enum ATSPI {
     static let accessible = "org.a11y.atspi.Accessible"
     static let timeout = Duration.seconds(3)
 
-    /// Every app on the bus with its process.
-    static func apps(on connection: DBusConnection) async throws -> [ATSPIApp] {
+    /// Every app on the bus with its process; one that doesn't give its name within `timeout` has an
+    /// empty one.
+    static func apps(on connection: DBusConnection, timeout: Duration = timeout) async throws -> [ATSPIApp] {
         let children = try await connection.call("org.a11y.atspi.Registry", root, accessible, "GetChildren", timeout: timeout)
         let buses = (children.first?.elements ?? []).compactMap { $0.fields?.first?.string }
         return await withTaskGroup(of: (Int, ATSPIApp).self) { group in

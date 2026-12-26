@@ -19,20 +19,11 @@ extension LinuxDesktop {
         if params.action == .key || params.action == .paste || (params.action == .type && params.real) {
             return try await realKeys(params, context: context)
         }
-        let (place, before, target) = try await waitForElement(params.element, target: params.target, allowFocused: params.action == .type)
-        try await context.claim(WindowClaims.key(window: place.info.id), place: "\(place.ref.name)'s window “\(place.info.title)”")
-        guard let key = target.key?.base as? ATSPIKey, let item = place.items.first(where: { $0.path == key.path }) else {
-            throw RPCError(code: RPCErrorCode.failed, message: "That element is no longer in \(place.ref.name); take a new snapshot.")
-        }
-        let shaper = TreeShaper(window: place.frame, maxNodes: 1, maxDepth: 0, ref: registrar(place))
-        let node = shaper.makeNode(target, visible: target.frame?.intersection(place.frame))
-        let name = ActionService.describe(node)
-        let needsEnabled: Set<ElementAction> = [.press, .setValue, .select, .type, .increment, .decrement]
-        if needsEnabled.contains(params.action), target.enabled == false {
-            throw RPCError(code: RPCErrorCode.disabled, message: "\(name) is disabled, so nothing happened.")
-        }
+        let located = try await lookingAgain(in: params.target, context: context) { try await locate(params, context: context) }
+        let (place, before, target, item, node, name) = (located.place, located.before, located.target, located.item, located.node, located.name)
         let element = Element(bus: place.app.bus, item: item, connection: place.connection, name: name)
         let changes = await watch(place)
+        beginWait(context.early?.wait, in: place)
         let isSecure = isSecure(item.path, in: place.items)
         let performed: String
         var readBack: ReadBack?
@@ -68,7 +59,7 @@ extension LinuxDesktop {
             performed = "chose “\(done.option ?? "")” in \(name)" + (done.wasSo ? ", as it was already" : "")
         case .select:
             let done = try await select(element, node: target, in: place) { item in
-                item.path == element.item.path ? name : describe(item, in: before, place: place, shaper: shaper)
+                item.path == element.item.path ? name : describe(item, in: before, place: place)
             }
             performed = done.performed
             if done.isSelected { setOutcome = .took }
@@ -110,7 +101,7 @@ extension LinuxDesktop {
             result.screenPoint = Point(x: placed.frame.minX + frame.midX, y: placed.frame.minY + frame.midY)
         }
         let after = await settle(
-            &result, before: before, place: place, changes: changes, early: context.early, patient: params.action == .press
+            &result, before: before, place: place, changes: changes, context: context, early: context.early, patient: params.action == .press
         )
         let isCompared = after != nil
         if let readBack, let first = setOutcome, first != .unread, let now = await readBack.value() {
@@ -121,7 +112,7 @@ extension LinuxDesktop {
             }
             setOutcome = last
         }
-        if let notice = typedTextNotice(typed, pasted: false, into: target, name: name, after: after) { result.notices.append(notice) }
+        if context.early?.wait.isCut != true, let notice = typedTextNotice(typed, pasted: false, into: target, name: name, after: after) { result.notices.append(notice) }
         judge(&result, step: .element(params.action), compared: isCompared, outcome: setOutcome)
         return result
     }
@@ -259,7 +250,8 @@ extension LinuxDesktop {
     }
 
     /// How an action names `item`, from its node in `tree` when it's there.
-    static func describe(_ item: ATSPIItem, in tree: RawNode, place: Place, shaper: TreeShaper) -> String {
+    static func describe(_ item: ATSPIItem, in tree: RawNode, place: Place) -> String {
+        let shaper = TreeShaper(window: place.frame, maxNodes: 1, maxDepth: 0, ref: registrar(place))
         let key = AnyHashable(ATSPIKey(bus: place.app.bus, path: item.path))
         guard let raw = node(withKey: key, in: tree) ?? ATSPITree.makeNode(item, bus: place.app.bus, extras: ATSPITree.Extras()) else {
             return "the element around it"
@@ -275,21 +267,42 @@ extension LinuxDesktop {
         try await pressPacer.press(element.bus + " " + element.item.path) { try await element.doAction("AXPress") }
     }
 
-    /// The window and the element a selector names, read again for up to 3 s while it isn't
-    /// there yet: a popover or dialog the last step opened takes GTK a moment to show.
-    static func waitForElement(
-        _ selector: ElementSelector?, target: Target, allowFocused: Bool
-    ) async throws -> (Place, RawNode, RawNode) {
-        let deadline = Date().addingTimeInterval(3)
-        while true {
-            let place = try await place(target)
-            let tree = try await tree(of: place, limit: 4000)
-            do {
-                return (place, tree, try await element(selector, in: place, tree: tree, allowFocused: allowFocused))
-            } catch let error as RPCError where error.code == RPCErrorCode.notFound && Date() < deadline {
-                try await Task.sleep(for: .milliseconds(250))
-            }
+    /// What an action found before it acts.
+    struct Located {
+        var place: Place
+        /// The window as it was before the action.
+        var before: RawNode
+        var target: RawNode
+        var item: ATSPIItem
+        /// The element as the result names it.
+        var node: UINode
+
+        /// The element as messages name it.
+        var name: String { ActionService.describe(node) }
+    }
+
+    /// Finds the window and the element an action names and claims the window, before anything is
+    /// done to it; an error when one isn't there or the element is disabled.
+    static func locate(_ params: ActMethod.Params, context: ActionContext) async throws -> Located {
+        let place = try await place(params.target)
+        try await claim(place, context: context)
+        let before = try await tree(of: place, limit: 4000)
+        let target = try await element(params.element, in: place, tree: before, allowFocused: params.action == .type)
+        guard let key = target.key?.base as? ATSPIKey, let item = place.items.first(where: { $0.path == key.path }) else {
+            throw RPCError(code: RPCErrorCode.failed, message: "That element is no longer in \(place.ref.name); take a new snapshot.")
         }
+        let shaper = TreeShaper(window: place.frame, maxNodes: 1, maxDepth: 0, ref: registrar(place))
+        let node = shaper.makeNode(target, visible: target.frame?.intersection(place.frame))
+        let needsEnabled: Set<ElementAction> = [.press, .setValue, .select, .type, .increment, .decrement]
+        if needsEnabled.contains(params.action), target.enabled == false {
+            throw RPCError(code: RPCErrorCode.disabled, message: "\(ActionService.describe(node)) is disabled, so nothing happened.")
+        }
+        return Located(place: place, before: before, target: target, item: item, node: node)
+    }
+
+    /// Claims the place's window for this session.
+    static func claim(_ place: Place, context: ActionContext) async throws {
+        try await context.claim(WindowClaims.key(window: place.info.id), place: "\(place.ref.name)'s window “\(place.info.title)”")
     }
 
     /// The element a selector names, or the focused one when there's no selector and that's allowed.
@@ -310,111 +323,6 @@ extension LinuxDesktop {
             throw RPCError(code: RPCErrorCode.failed, message: "Nothing in \(place.ref.name)'s window has focus; name the field with a ref or --text.")
         }
         return focused
-    }
-
-    /// How long an action waits before reading the window again when the app's changes can't be
-    /// listened for, or it reports none.
-    static let fixedSettle = Duration.milliseconds(300)
-    static let settlePacer = SettlePacer(quiet: .milliseconds(50), silent: fixedSettle)
-    /// When an action that doesn't press reads the window for its early reply: once the
-    /// app's changes pause, or after the same time with none. A press is patient and uses
-    /// `settlePacer` instead.
-    static let earlyPacer = SettlePacer(quiet: .milliseconds(50), silent: .milliseconds(50))
-    /// How much later than `fixedSettle` an action's last read comes, so that waking
-    /// sooner never makes it report less.
-    static let margin = Duration.milliseconds(10)
-
-    /// A watch on the changes the place's app reports from now, for `settle`; nil when its events
-    /// can't be listened for.
-    static func watch(_ place: Place) async -> ChangeWatch? {
-        await ATSPIChanges.shared.watch(place.app.bus, on: place.connection)
-    }
-
-    /// Waits for the window to settle after an action and reports what changed: until the app's
-    /// changes pause when `changes` watches them, else for a fixed time. With `reply`, it replies
-    /// early with what the first read shows, still reads at the end of the fixed time (or when the
-    /// wait is cut, or at once when the early read came later), and sends what that read adds.
-    /// `patient` is for presses through accessibility, which GTK carries out 250 ms later: their
-    /// early read waits for the app's first change for as long as the usual wait would.
-    /// Each read also notes the app's windows that opened or closed, and where the keyboard focus
-    /// went when it left the acted-on window.
-    @discardableResult
-    static func settle(
-        _ result: inout ActionResult, before: RawNode, place: Place, changes: ChangeWatch?, early reply: EarlyReply? = nil,
-        patient: Bool = false
-    ) async -> RawNode? {
-        let started = Date()
-        let read: () async -> Look? = {
-            guard let items = try? await ATSPI.items(of: place.app.bus, on: place.connection) else { return nil }
-            var after = place
-            after.items = items
-            return Look(items: items, tree: try? await tree(of: after, limit: 4000), windows: AppWindows(items: items, bus: place.app.bus))
-        }
-        let original = flatten(before, place: place)
-        let windowsBefore = AppWindows(items: place.items, bus: place.app.bus)
-        let beforeHasPage = ElementSearch.page(in: before) != nil
-        let changed: (Look?) -> Bool = { look in
-            guard let look else { return false }
-            if look.windows.windows.map(\.id) != windowsBefore.windows.map(\.id) { return true }
-            guard let tree = look.tree, !beforeHasPage, ElementSearch.page(in: tree) == nil else { return false }
-            return Settle.showsEffect(before: original, after: flatten(tree, place: place))
-        }
-        let aftermath: (Look) async -> (notices: [Notice], focus: FocusMove?) = { look in
-            let notices = AppWindows.notices(before: windowsBefore, after: look.windows, acted: place.info.id)
-            let moved = AppWindows.movedFocus(before: windowsBefore, after: look.windows, acted: place.window.path)
-            guard let moved else { return (notices, nil) }
-            return (notices, await focusMove(to: moved, items: look.items, place: place))
-        }
-        let settled: Look?
-        if let reply {
-            let wait = Task { await reply.wait.sleep(for: fixedSettle + margin) }
-            var early: [(ref: String, node: UINode)]?
-            if let look = await earlyRead(changes, pacer: patient ? settlePacer : earlyPacer, read: read) {
-                var answer = result
-                answer.settledMilliseconds = Int(Date().timeIntervalSince(started) * 1000)
-                let nodes = look.tree.map { flatten($0, place: place) } ?? []
-                if look.tree != nil {
-                    let shown = Settle.diff(before: original, after: nodes)
-                    answer.changes = Array(shown.prefix(40))
-                    answer.moreChanges = max(0, shown.count - 40)
-                }
-                let (notices, focus) = await aftermath(look)
-                answer.notices += notices
-                answer.focus = focus
-                ActionEffect.judgeEarly(&answer)
-                reply.reply(answer)
-                if look.tree != nil { early = nodes }
-            }
-            await wait.value
-            settled = await read()
-            if let settled {
-                let later = early.flatMap { early in settled.tree.map { Settle.diff(before: early, after: flatten($0, place: place)) } } ?? []
-                reply.send(later, focus: await aftermath(settled).focus)
-            }
-        } else if let changes {
-            settled = await settlePacer.settle(changes, read: read, changed: changed).reading
-        } else {
-            try? await Task.sleep(for: fixedSettle)
-            settled = await read()
-        }
-        guard let settled else { return nil }
-        result.settledMilliseconds = Int(Date().timeIntervalSince(started) * 1000)
-        let (notices, focus) = await aftermath(settled)
-        result.notices += notices
-        result.focus = focus
-        guard let tree = settled.tree else { return nil }
-        let changes = Settle.diff(before: original, after: flatten(tree, place: place))
-        result.changes = Array(changes.prefix(40))
-        result.moreChanges = max(0, changes.count - 40)
-        return tree
-    }
-
-    /// One read of the app after an action: its items, the acted-on window's tree (nil when the
-    /// window is gone), and its windows and focus.
-    struct Look {
-        var items: [ATSPIItem]
-        var tree: RawNode?
-        var windows: AppWindows
     }
 
     /// The focus at `path`, among `items`, as a result reports it: the element with a ref, and the
@@ -441,15 +349,6 @@ extension LinuxDesktop {
               let start = bounds[0].int, let end = bounds[1].int, end > start,
               let text = await call("GetText", [.int32(Int32(clamping: start)), .int32(Int32(clamping: end))])?.first?.string, !text.isEmpty else { return nil }
         return text
-    }
-
-    /// What an action reads for its early reply once `pacer` says so: once the app's changes
-    /// pause, or after the pacer's `silent` time when it reports none or can't be listened to.
-    /// That is 50 ms with `earlyPacer`, and the usual wait's `fixedSettle` with `settlePacer`.
-    static func earlyRead<Reading>(_ changes: ChangeWatch?, pacer: SettlePacer, read: () async -> Reading) async -> Reading {
-        if let changes { return await pacer.settle(changes, read: read).reading }
-        await pacer.sleep(pacer.silent)
-        return await read()
     }
 
     /// A notice when text typed or pasted into `field` isn't all in its value in `after`, the
@@ -660,11 +559,13 @@ extension LinuxDesktop {
 
 extension LinuxDesktop {
     /// `wait` on a desktop app: until an element appears, or goes away, in the window the target
-    /// names, read again each time so a dialog that opens and takes focus is searched too.
+    /// names, read again each time so a dialog that opens and takes focus is searched too; or,
+    /// naming no element, until the window holds still.
     public static func wait(_ params: WaitMethod.Params) async throws -> WaitMethod.Result {
         if params.element.ocr == true, params.element.text?.isEmpty ?? true {
             throw RPCError(code: RPCErrorCode.invalidParams, message: "Text recognition needs the text to look for (--text).")
         }
+        if params.element.isEmpty { return try await waitUntilStill(params) }
         let started = Date()
         var window: WindowInfo?
         repeat {
