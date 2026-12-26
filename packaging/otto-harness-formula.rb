@@ -17,7 +17,6 @@ class @CLASS@ < Formula
 
   def install
     prefix.install "bin", "libexec", "share"
-    bin.install_symlink "otto" => "macos-harness"
   end
 
   def caveats

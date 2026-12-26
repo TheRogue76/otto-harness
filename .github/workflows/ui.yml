@@ -19,8 +19,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:
-      MACOS_HARNESS_LAUNCH: child
-      MACOS_HARNESS_AUTO_APPROVE: "1"
+      OTTO_LAUNCH: child
+      OTTO_AUTO_APPROVE: "1"
     steps:
       - uses: actions/checkout@v7
       - name: Use Xcode 26 or later, which the package's tools version needs
@@ -37,10 +37,8 @@ jobs:
           killall Dock
       - name: Build and install the dev app with an ad-hoc signature
         run: HARNESS_SIGN_IDENTITY=- scripts/build-app.sh dev --install
-      - name: Doctor, under the command's name and its name before 2.0
-        run: |
-          ~/.local/bin/otto-dev doctor
-          ~/.local/bin/macos-harness-dev doctor
+      - name: Doctor
+        run: ~/.local/bin/otto-dev doctor
       - name: Check every flow
         run: ~/.local/bin/otto-dev flow check flows
       - name: Run the fixture, app and Mac build flows
@@ -125,8 +123,8 @@ jobs:
     timeout-minutes: 45
     continue-on-error: true
     env:
-      MACOS_HARNESS_LAUNCH: child
-      MACOS_HARNESS_AUTO_APPROVE: "1"
+      OTTO_LAUNCH: child
+      OTTO_AUTO_APPROVE: "1"
       SWIFTLY_HOME_DIR: /opt/swiftly
       SWIFTLY_BIN_DIR: /opt/swiftly/bin
     steps:
