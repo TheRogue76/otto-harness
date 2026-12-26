@@ -552,8 +552,8 @@ public enum AppControl {
         repeat {
             var app = simulator?.app
             if app == nil { app = try? await MainActor.run(body: { try AppResolver.resolve(params.target.app) }) }
-            if let app, simulator == nil { _ = await HiddenTrees.shared.prepare(app) }
             if let app, let window = try? simulator?.window ?? WindowService.resolve(target, app: app) {
+                if simulator == nil { _ = await HiddenTrees.shared.prepare(app, window: window.info, ElementKey(window.element)) }
                 lastWindow = window.info
                 let found: UINode?
                 if params.element.ocr == true {

@@ -80,7 +80,9 @@ public enum Snapshotter {
     /// Readies the target for reading: switches on a Chromium app's hidden tree, or waits for a
     /// simulator's screen to list its elements. Returns a notice when the agent should know.
     static func prepare(_ window: WindowService.Window, app: AppRef) async throws -> Notice? {
-        guard window.isSimulator else { return await HiddenTrees.shared.prepare(app) }
+        guard window.isSimulator else {
+            return await HiddenTrees.shared.prepare(app, window: window.info, ElementKey(window.element))
+        }
         if await SimulatorScreens.waitForContent(window, timeout: 5) { return nil }
         return Notice(
             kind: "simulatorLoading",
