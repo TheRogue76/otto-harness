@@ -133,6 +133,18 @@ struct VerifiedEffectTests {
         #expect(result.suggestion?.contains("what was meant") == true)
     }
 
+    @Test func aFieldThatEmptiesWhileTheWindowChangesIsUnverifiable() {
+        let field = UINode(ref: "k1", role: "AXTextField", value: "")
+        var result = ActionResult(app: app, window: nil, element: field, performed: "set", via: "AX", notices: [SetValue.reverted(to: "")])
+        result.changes = [UIChange(kind: "changed", node: field)]
+        ActionEffect.judge(&result, step: .element(.setValue), checked: true, outcome: .refused(""))
+        #expect(result.effect == "noChange")
+        result.changes.append(UIChange(kind: "added", node: UINode(ref: "k2", role: "AXButton", label: "milk")))
+        ActionEffect.judge(&result, step: .element(.setValue), checked: true, outcome: .refused(""))
+        #expect(result.effect == "unverifiable")
+        #expect(result.suggestion?.contains("another way") == true)
+    }
+
     @Test func aValueTheAppPutBackIsNoChange() {
         var result = ActionResult(app: app, window: nil, element: nil, performed: "set", via: "AX", notices: [SetValue.reverted(to: "7")])
         ActionEffect.judge(&result, step: .element(.setValue), checked: true, outcome: .refused("7"))

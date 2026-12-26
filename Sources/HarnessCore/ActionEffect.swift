@@ -11,12 +11,17 @@ package enum ActionEffect {
 
     /// Sets the result's effect and suggestion from what it saw; `checked` is false when the
     /// result wasn't diffed. A keyboard focus that moved counts as a change. `outcome`, what a set
-    /// left in the element, decides by itself when it was read, and so does a notice that the
-    /// element went back to what it held.
+    /// left in the element, decides by itself when it was read. A notice that the element went back
+    /// to what it held means no change, unless something else in the window changed, which leaves
+    /// it unverifiable.
     package static func judge(_ result: inout ActionResult, step: Step, checked: Bool, outcome: SetValue.Outcome? = nil) {
         if result.notices.contains(where: { $0.kind == SetValue.revertedKind }) {
-            result.effect = "noChange"
-            result.suggestion = "The app put its own value back. `focus` it and `type`, or choose the value the way a user would."
+            let element = result.element?.ref
+            let elsewhere = result.moreChanges > 0 || result.changes.contains { $0.node.ref != element }
+            result.effect = elsewhere ? "unverifiable" : "noChange"
+            result.suggestion = elsewhere
+                ? "The element is as it was, but the window changed; check whether the value was taken another way, as a tag for example."
+                : "The app put its own value back. `focus` it and `type`, or choose the value the way a user would."
             return
         }
         switch outcome {
