@@ -99,9 +99,11 @@ Each of these is the owner's.
 
 - **One 3.0, with no 2.5 in between.**[^call] "I don't fear a version
   bump if it is the right call."[^interview]
-- **It is released as soon as the work is done**: "The release date is
-  as soon as we're done."[^call] On 25 December he had left it for
-  later.[^interview]
+- **It is released as soon as the work is done**, with no further
+  sign-off: "The release date is as soon as we're done… as soon as all
+  of the work we're doing right now is done and merged, we can bump it
+  to three. It doesn't need any sort of anything."[^call] On 25
+  December he had left it for later.[^interview]
 - **No 2.4.1.** The faults the head-to-head found in 2.4.0 are fixed
   in 3.0 and not released earlier: "So no 2.4.1. We're just gonna do
   three. Not that many users. It's fine. That's also why the 3.0 is
