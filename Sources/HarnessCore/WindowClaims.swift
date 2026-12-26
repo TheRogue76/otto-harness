@@ -77,6 +77,11 @@ public actor WindowClaims {
         return claim.owner == owner ? nil : claim
     }
 
+    /// Whether `owner` holds a live claim on a window or device.
+    public func isHeld(_ key: String, by owner: String) -> Bool {
+        claims[key].map { $0.owner == owner && isLive($0) } ?? false
+    }
+
     /// The claim key for what a window listing describes: a simulator, an Android device or a Mac
     /// window.
     public static func key(for window: WindowInfo) -> String {

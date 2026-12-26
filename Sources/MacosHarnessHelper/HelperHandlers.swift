@@ -185,7 +185,7 @@ enum HelperHandlers {
             }
         }
         router.register(LaunchMethod.self) { params, context in
-            let launched = try await AppControl.launch(params)
+            let launched = try await AppControl.launch(params, context: actionContext(context))
             AppControl.settle(launched, by: params, owner: context.caller.instanceKey)
             return launched
         }

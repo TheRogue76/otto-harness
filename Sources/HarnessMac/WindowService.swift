@@ -47,7 +47,7 @@ public enum AppResolver {
     /// Finds a running app by pid, bundle ID or name (case-insensitive).
     @MainActor
     public static func resolve(_ query: String) throws -> AppRef {
-        let apps = NSWorkspace.shared.runningApplications
+        let apps = NSWorkspace.shared.runningApplications.filter { !Departures.isGone($0.processIdentifier) }
         let needle = query.lowercased()
         let match: NSRunningApplication?
         if let pid = Int32(query) {

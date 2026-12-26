@@ -326,7 +326,8 @@ public enum LaunchMethod: RPCMethod {
         public var allowIdleWhenCovered: Bool?
         /// The running app's window to open the files or URLs in: it's made the app's main window first.
         public var window: UInt32?
-        /// A running app with no window anywhere is asked to open one.
+        /// Whether a running app with no window anywhere is asked to open one, when there is nothing
+        /// else to open; it is unless this is false.
         public var openWindow: Bool?
 
         public init(

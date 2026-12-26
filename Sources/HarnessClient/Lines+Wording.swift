@@ -24,7 +24,7 @@ extension Lines {
         "backgroundNoEffect": "the real mouse was used",
         "backgroundOff": "the real mouse was used: background clicks are turned off",
         "partialList": "it holds a list, and only part of its items; read the list itself to read it to its end",
-        "launchArgumentsIgnored": "its options weren't applied: quit it first, or add new",
+        "launchArgumentsIgnored": "its options weren't applied: new starts another copy with them",
     ]
 
     /// A notice's message in the lines' wording: wording of its own for the common kinds and for a
