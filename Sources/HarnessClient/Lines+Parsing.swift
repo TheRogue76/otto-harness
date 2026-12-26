@@ -1,7 +1,7 @@
 import Foundation
 import HarnessProtocol
 
-extension LiveLines {
+extension Lines {
     /// The command `body` makes, or the problem it threw.
     static func parsed(_ body: () throws -> Command) -> Parsed {
         do {
@@ -17,6 +17,9 @@ extension LiveLines {
     static func alone(_ word: String, _ argument: String, _ command: Command) -> Parsed {
         argument.isEmpty ? .command(command) : .problem("\(word) takes nothing after it")
     }
+
+    /// The word a menu path starts with to mean the app's menu bar extras.
+    static let extrasWord = "extras"
 
     /// The titles of a menu path written `File > Save`, in angle brackets or not, and whether it
     /// starts at the app's menu bar extras, which `extras` in small letters and no quotes means. A
@@ -40,7 +43,7 @@ extension LiveLines {
                 let written = rest.prefix { $0 != ">" }
                 title = written.trimmingCharacters(in: .whitespaces)
                 rest = rest.dropFirst(written.count)
-                if path.isEmpty, !extras, title == LiveSession.extrasWord {
+                if path.isEmpty, !extras, title == extrasWord {
                     extras = true
                     title = ""
                     if rest.isEmpty { return ([], true) }
@@ -55,11 +58,26 @@ extension LiveLines {
         }
     }
 
+    /// `menu <path>` or `menu real extras > <path>`, from what follows the command word. Only the
+    /// extras can be clicked with the real mouse, so before any other path `real` is part of a title.
+    static func menu(_ argument: String) -> Parsed {
+        let word = argument.prefix { !$0.isWhitespace }
+        if word.lowercased() == "real", let (path, extras) = menuPath(argument.dropFirst(word.count).trimmingCharacters(in: .whitespaces)), extras {
+            guard !path.isEmpty else { return .problem("menu real extras needs the extra's name after it, like menu real extras > Timer; menus extras lists them") }
+            return .command(.menu(path, extras: true, real: true))
+        }
+        guard let (path, extras) = menuPath(argument), !path.isEmpty else {
+            return .problem("menu needs menu titles separated by >, like menu File > Save; a title that holds > goes in double quotes")
+        }
+        return .command(.menu(path, extras: extras))
+    }
+
     /// `find <text>`, or a role and a label, or an identifier, or `find ocr <text>`, from what follows the command word.
     static func find(_ argument: String) -> Parsed {
         let trimmed = argument.trimmingCharacters(in: .whitespaces)
         let word = trimmed.prefix { !$0.isWhitespace }
         let drawn = trimmed.dropFirst(word.count).trimmingCharacters(in: .whitespaces)
+        if let problem = unclosed(word.lowercased() == "ocr" ? drawn : trimmed, for: "find") { return .problem(problem) }
         if word.lowercased() == "ocr", !drawn.isEmpty { return .command(.findDrawn(unquoted(drawn))) }
         if let target = unquotable(trimmed) { return .command(.find(target)) }
         let text = unquoted(trimmed)
@@ -77,17 +95,17 @@ extension LiveLines {
         }
     }
 
-    /// `read <el>` or `read page`, each with `until <text>` and `max <n>`, from what follows the
+    /// `read <el>` or `read page`, each with `more`, `until <text>` and `max <n>`, from what follows the
     /// command word.
     static func read(_ argument: String) -> Parsed {
         let start = Substring(argument)
         let word = start.prefix { !$0.isWhitespace }
         return parsed {
-            if word.lowercased() == "page", let (until, max) = try readOptions(start.dropFirst(word.count)) {
-                return .readPage(until: until, max: max)
+            if word.lowercased() == "page", let (until, max, more) = try readOptions(start.dropFirst(word.count)) {
+                return .readPage(until: until, max: max, more: more)
             }
-            if let (target, after) = elementPrefix(start), !after.allSatisfy(\.isWhitespace), let (until, max) = try readOptions(after) {
-                return .read(target, until: until, max: max)
+            if let (target, after) = elementPrefix(start), !after.allSatisfy(\.isWhitespace), let (until, max, more) = try readOptions(after) {
+                return .read(target, until: until, max: max, more: more)
             }
             switch element(argument, for: "read") {
             case .target(let target): return .read(target)
@@ -96,17 +114,21 @@ extension LiveLines {
         }
     }
 
-    /// The `until <text>` and `max <n>` in `text`, in either order; nil when it holds anything
+    /// The `more`, `until <text>` and `max <n>` in `text`, in any order; nil when it holds anything
     /// else first. The text runs to the end of the line, or to `max` and a number there, unless it
     /// is in double quotes.
-    private static func readOptions(_ text: Substring) throws -> (until: String?, max: Int?)? {
+    private static func readOptions(_ text: Substring) throws -> (until: String?, max: Int?, more: Bool)? {
         var rest = text.drop { $0.isWhitespace }
+        var more = false
         var until: String?
         var max: Int?
         while !rest.isEmpty {
             let word = rest.prefix { !$0.isWhitespace }
             let after = rest.dropFirst(word.count).drop { $0.isWhitespace }
             switch word.lowercased() {
+            case "more" where !more:
+                more = true
+                rest = after
             case "max":
                 let number = after.prefix { !$0.isWhitespace }
                 guard max == nil, let most = Int(number), most > 0 else { throw LineProblem("read's max takes a whole number, like read \"Orders\" max 50") }
@@ -132,20 +154,32 @@ extension LiveLines {
                 return nil
             }
         }
-        return (until, max)
+        return (until, max, more)
     }
 
-    /// `wait`, `wait <text>` or `wait gone <text>`, each with `within <seconds>` after it, from what
+    /// The longest `wait <seconds>` pauses.
+    static let longestPause = 30.0
+
+    /// `wait`, `wait <seconds>`, or `wait <text>` or `wait gone <text>`, each with `within <seconds>` after it, from what
     /// follows the command word. In place of the text it takes a ref, a role and a label, or an
     /// identifier. What could be meant as one of these and isn't is refused, since a text no one
     /// meant is gone at once.
     static func wait(_ argument: String) -> Parsed {
         let trimmed = argument.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty, !isPause(trimmed) else { return .command(.waitUntilSettled) }
+        guard !trimmed.isEmpty else { return .command(.waitUntilSettled) }
+        if let seconds = duration(trimmed) {
+            guard seconds <= longestPause else { return .problem("wait pauses for at most \(longestPause.short) seconds; for something that takes longer, write what to wait for, like wait \"Done\" within 120") }
+            return .command(.pause(seconds))
+        }
         var wanted = Substring(trimmed)
         let word = wanted.prefix { !$0.isWhitespace }
         let gone = word.lowercased() == "gone"
         if gone { wanted = wanted.dropFirst(word.count).drop { $0.isWhitespace } }
+        let marker = wanted.prefix { !$0.isWhitespace }
+        if marker.lowercased() == "ocr", marker.count < wanted.count {
+            guard !gone else { return .problem("wait ocr waits for a text to show in the window's pixels, not for one to go; find ocr <text> says whether it is still there") }
+            return waitForDrawn(String(wanted.dropFirst(marker.count)).trimmingCharacters(in: .whitespaces))
+        }
         let example = gone ? "like wait gone \"Loading\" within 60" : "like wait \"Saved\" within 60"
         guard !wanted.isEmpty else { return .problem("wait gone needs the text that should go, \(example)") }
         if let (target, after) = elementPrefix(wanted) {
@@ -167,6 +201,22 @@ extension LiveLines {
             return .command(.waitFor(.label(text), gone: gone, timeout: seconds))
         }
         return .command(.waitFor(.label(String(wanted)), gone: gone))
+    }
+
+    /// `wait ocr <text>`, with `within <seconds>` after it, from what follows `ocr`.
+    private static func waitForDrawn(_ wanted: String) -> Parsed {
+        var text = wanted
+        var timeout = 10.0
+        if let range = wanted.range(of: " within ", options: [.caseInsensitive, .backwards]), let seconds = within(wanted[range.lowerBound...]) {
+            text = wanted[..<range.lowerBound].trimmingCharacters(in: .whitespaces)
+            timeout = seconds
+        }
+        guard text.first != "\"" || wholeQuoted(text) != nil else {
+            return .problem("wait ocr takes a text in double quotes from the first word to the last, like wait ocr \"Total\" within 60")
+        }
+        text = unquoted(text)
+        guard !text.isEmpty else { return .problem("wait ocr needs the text to wait for, like wait ocr Total") }
+        return .command(.waitForDrawn(text, timeout: timeout))
     }
 
     /// The seconds `text` gives as `within <seconds>` and nothing else; nil for anything else.

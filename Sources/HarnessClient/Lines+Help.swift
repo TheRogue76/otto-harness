@@ -1,7 +1,7 @@
 import Foundation
 import HarnessProtocol
 
-extension LiveLines {
+extension Lines {
     /// One line of the command list: a command's form and what it does; `pictures` when it is one
     /// of the lines about pictures.
     struct CommandHelp {
@@ -30,8 +30,8 @@ extension LiveLines {
         }
     }
 
-    /// Every command, in the order it is listed: the one place its wording is kept, for the lists
-    /// that `do` and `otto live --describe` give, for `help`, and for the words there are.
+    /// Every command, in the order it is listed: the one place its wording is kept, for the list
+    /// that `do`'s description gives, for `help`, and for the words there are.
     static let verbs: [Verb] = [
         Verb(
             word: "look",
@@ -57,17 +57,17 @@ extension LiveLines {
         Verb(
             word: "read",
             forms: [
-                CommandHelp(form: "read <el>", meaning: "all the text of an element, a list or table to its end; until <text> or max <n> reads part of one"),
+                CommandHelp(form: "read <el>", meaning: "all the text of an element, a list or table to its end; until <text> or max <n> reads part of one, and more goes on from there"),
                 CommandHelp(form: "read page", meaning: "the text of the web page"),
             ],
-            detail: "On a list or table, until <text> stops after the first item that holds the text and max <n> after n items; either reads from the top and says so when it couldn't. A plain read scrolls a list when the app shows that it holds more, which a web page that loads more as it scrolls doesn't: give max 500 there. read page takes until and max too, for the longest list on the page.",
-            examples: [#"read "Orders" until "March 3" max 200"#]
+            detail: "On a list or table, until <text> stops after the first item that holds the text and max <n> after n items; either reads from the top and says so when it couldn't. A plain read scrolls a list when the app shows that it holds more, which a web page that loads more as it scrolls doesn't: give max 500 there. read <el> more carries on after the last item the last read of it gave, with until or max if you like. read page takes all three too, for the longest list on the page.",
+            examples: [#"read "Orders" until "March 3" max 200"#, #"read "Orders" more"#]
         ),
         Verb(
             word: "wait",
-            forms: [CommandHelp(form: "wait [gone] <text>", meaning: "until the text shows, or goes; wait alone, until the window is still")],
-            detail: "It gives up after 10 seconds, or after within <seconds> at the end. In place of a text it takes a ref, a role and a label, or an identifier; a text that looks like one of those goes in double quotes.",
-            examples: [#"wait gone "Loading" within 60"#]
+            forms: [CommandHelp(form: "wait [gone] <text>", meaning: "until the text shows, or goes; wait <seconds> pauses; wait alone, until the window is still")],
+            detail: "A wait for a text gives up after 10 seconds, or after within <seconds> at the end. In place of a text it takes a ref, a role and a label, or an identifier; a text that looks like one of those, or is a number, goes in double quotes. A pause is at most 30 seconds. wait ocr <text> waits for a text in the window's pixels, for text that isn't an element, and answers with a point to click.",
+            examples: [#"wait gone "Loading" within 60"#, "wait ocr Total"]
         ),
         Verb(
             word: "expect",
@@ -105,8 +105,8 @@ extension LiveLines {
         Verb(
             word: "type",
             forms: [CommandHelp(form: "type <text>", meaning: "type at the keyboard focus")],
-            detail: #"The text runs to the end of the line; in double quotes it may hold \n, \t, \" and \\."#,
-            examples: ["type hello"]
+            detail: #"The text runs to the end of the line; in double quotes it may hold \n, \t, \" and \\. type real "<text>", with the quotes, brings the app to the front and uses the real keyboard, for an app that ignores the other."#,
+            examples: ["type hello", #"type real "hello""#]
         ),
         Verb(
             word: "key",
@@ -171,14 +171,14 @@ extension LiveLines {
         Verb(
             word: "drag",
             forms: [CommandHelp(form: "drag <el> to <el>", meaning: "drag one thing onto another")],
-            detail: "It uses the user's own mouse. Either end can be a point x,y; cmd, shift, opt or ctrl before the first is held down. in <window title or ID> at the end drops it in another window, and in <app> in another app.",
-            examples: [#"drag "Report" to "Archive""#, #"drag "photo.png" to "Attachments" in "New message""#]
+            detail: "It uses the user's own mouse. Either end can be a point x,y; cmd, shift, opt or ctrl before the first is held down. hold <seconds> after the second presses that long before moving, for what has to be picked up first. in <window title or ID> at the end drops it in another window, and in <app> in another app.",
+            examples: [#"drag "Report" to "Archive""#, #"drag "Card" to "Done" hold 1"#, #"drag "photo.png" to "Attachments" in "New message""#]
         ),
         Verb(
             word: "menu",
             forms: [CommandHelp(form: "menu <path>", meaning: "choose a menu bar command, written like: menu File > Save")],
-            detail: "It brings the app to the front. A path that starts with extras chooses from the app's icon on the right of the menu bar; a menu really called that, or a title that holds >, goes in double quotes.",
-            examples: ["menu Edit > Find > Find…", #"menu Go > "A > B""#]
+            detail: "It brings the app to the front. A path that starts with extras chooses from the app's icon on the right of the menu bar, and menu real extras > <name> clicks the icon with the user's own mouse, for one that opens only on a click; a menu really called extras, or a title that holds >, goes in double quotes.",
+            examples: ["menu Edit > Find > Find…", #"menu Go > "A > B""#, "menu real extras > Timer"]
         ),
         Verb(
             word: "menus",
@@ -245,7 +245,7 @@ extension LiveLines {
             forms: [CommandHelp(form: "device <what>", meaning: "on app sim:<device> or android:<device>: list, boot, shutdown, install <path>, launch <app id>, open <url>, button <name> and more in help device")],
             detail: "Its actions: "
                 + DeviceLine.Action.allCases.map { String(DeviceLine.form($0).dropFirst("device ".count)) }.joined(separator: "; ")
-                + ". push and pasteboard are for simulators.",
+                + ". push and pasteboard are for simulators. device list works with no app too, and lists both kinds.",
             examples: ["device location 37.33,-122.03"]
         ),
         Verb(
@@ -287,18 +287,6 @@ extension LiveLines {
         }
         return verbs.first { $0.word == word }?.help(pictures: pictures) ?? unknown(word, pictures: pictures)
     }
-
-    /// The command list for a model's prompt, as `otto live --describe` prints it.
-    public static var describe: String { describe(pictures: false) }
-
-    /// The command list for a model's prompt, with the lines about pictures when `pictures`, as
-    /// `otto live --describe --pictures` prints it.
-    public static func describe(pictures: Bool) -> String {
-        ([opening] + commandLines(pictures: pictures) + [elementSentence, replySentence]).joined(separator: "\n")
-    }
-
-    /// The first line of the command list.
-    static let opening = "You operate one app window by writing commands, one per line, and nothing else. Each line gets one line back."
 
     /// What the list says `<el>` is.
     static let elementSentence =

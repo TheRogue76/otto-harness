@@ -20,7 +20,7 @@ therogue76/tap` first.
   against 16.5 s. Neither shows in `--help` yet and the lines may still change. The first
   time an agent uses live mode you are asked once to allow it; the panel shows its live
   sessions; pairing, the policy file, Stop and the journal apply as before. The guide,
-  with an example loop for any OpenAI-style endpoint, is [docs/live.md](docs/live.md)
+  with an example loop for any OpenAI-style endpoint, is [docs/live.md](https://github.com/TheRogue76/otto-harness/blob/v2.4.0/docs/live.md)
   ([#210](https://github.com/TheRogue76/otto-harness/pull/210) to
   [#218](https://github.com/TheRogue76/otto-harness/pull/218)).
 - **Mac apps Otto launches don't nap.** macOS slows an app whose windows are covered:

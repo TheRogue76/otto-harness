@@ -461,9 +461,10 @@ struct FileDialogAnswer: Sendable {
         if !tree.items(called: name).isEmpty { return tree }
         let known = await LinuxDesktop.listPositions(of: tree.children(of: list.path).map(\.path), bus: dialog.app.bus, on: dialog.connection)
         guard let count = known.values.first?.count, count > known.count, let bar = scrollBar(of: list, in: tree) else { throw notListed(url) }
-        try await ListPager(bus: dialog.app.bus, connection: dialog.connection, count: count).run(bar: bar.path, aborted: aborted) {
+        let sawAll = try await ListPager(bus: dialog.app.bus, connection: dialog.connection, count: count).run(bar: bar.path, aborted: aborted) {
             await dialog.rows(of: list, called: name)
         }
+        guard sawAll else { throw tooMany(url, of: count) }
         guard let paged = await dialog.tree() else { throw cancelled }
         return paged
     }
@@ -523,6 +524,11 @@ struct FileDialogAnswer: Sendable {
 
     private func notListed(_ url: URL) -> RPCError {
         RPCError(code: RPCErrorCode.failed, message: "\(name)'s file dialog doesn't list \(url.lastPathComponent) in its folder; it may be hidden or of a type it doesn't take. The dialog is still open.")
+    }
+
+    /// The error for a file not yet come to when the time for looking through its folder ran out.
+    private func tooMany(_ url: URL, of count: Int) -> RPCError {
+        RPCError(code: RPCErrorCode.failed, message: "\(url.lastPathComponent) wasn't among the first files of its folder in \(name)'s file dialog, and with \(count) there the rest weren't looked through, so nothing was chosen. The dialog is still open.")
     }
 
     /// The error for a file in a folder the dialog can't be taken to without a key.

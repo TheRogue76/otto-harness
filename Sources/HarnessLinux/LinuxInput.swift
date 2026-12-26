@@ -18,7 +18,7 @@ extension LinuxDesktop {
         let (compositor, place) = try await placedWindow(params.target, needs: params.action.rawValue)
         try await context.claim(WindowClaims.key(window: place.info.id), place: "\(place.ref.name)'s window “\(place.info.title)”")
         let before = try await tree(of: place, limit: 4000)
-        let (start, node) = try await point(params.element, or: params.point, in: place, tree: before)
+        var (start, node) = try await point(params.element, or: params.point, in: place, tree: before)
         let shaper = TreeShaper(window: place.frame, maxNodes: 1, maxDepth: 0, ref: registrar(place))
         let name = node.map { ActionService.describe(shaper.makeNode($0, visible: $0.frame)) } ?? "the point \(Int(bounded: start.x)),\(Int(bounded: start.y))"
         var end: CGPoint?
@@ -27,6 +27,12 @@ extension LinuxDesktop {
                 throw RPCError(code: RPCErrorCode.failed, message: "Dragging into another window isn't supported on Linux yet.")
             }
             end = try await point(params.to, or: params.toPoint, in: place, tree: before).point
+            if let node, params.to != nil {
+                guard let moved = await pointInView(of: node, in: place) else {
+                    throw RPCError(code: RPCErrorCode.failed, message: "\(name) went out of view when what to drag it to was scrolled into view, so nothing was dragged. They have to show at the same time.")
+                }
+                start = moved
+            }
         }
         let modifiers = try xkbModifiers(KeyChord.modifiers(named: params.modifiers))
         let (token, waited) = try await context.takeTurn()
@@ -219,7 +225,8 @@ extension LinuxDesktop {
         return (compositor, place)
     }
 
-    /// A window-relative point: an element's center, or the point given.
+    /// A window-relative point: the middle of the part of an element that shows, which is scrolled
+    /// into view first when none does, or the point given.
     static func point(_ selector: ElementSelector?, or point: Point?, in place: Place, tree: RawNode) async throws -> (point: CGPoint, node: RawNode?) {
         if let selector, selector.ocr == true {
             return (try await recognizedPoint(selector, in: place), nil)
@@ -229,12 +236,44 @@ extension LinuxDesktop {
             guard let frame = node.frame, frame.width > 0, frame.height > 0 else {
                 throw RPCError(code: RPCErrorCode.failed, message: "That element has no size on screen, so there's nowhere to point at.")
             }
-            return (CGPoint(x: frame.midX, y: frame.midY), node)
+            if let shown = await pointInView(of: node, in: place) { return (shown, node) }
+            if let key = node.key?.base as? ATSPIKey, let item = place.items.first(where: { $0.path == key.path }) {
+                try? await Element(bus: place.app.bus, item: item, connection: place.connection, name: "").scrollIntoView(in: place)
+                if let shown = await settledPoint(of: node, in: place) { return (shown, node) }
+            }
+            let shaper = TreeShaper(window: place.frame, maxNodes: 1, maxDepth: 0, ref: registrar(place))
+            throw RPCError(
+                code: RPCErrorCode.failed,
+                message: "\(ActionService.describe(shaper.makeNode(node, visible: nil))) is scrolled out of view and couldn't be brought into it, so the mouse wasn't used. Scroll what holds it first."
+            )
         }
         guard let point else {
             throw RPCError(code: RPCErrorCode.invalidParams, message: "Say where: an element (a ref, --text, --role or --id) or --x and --y.")
         }
         return (CGPoint(x: point.x, y: point.y), nil)
+    }
+
+    /// The middle of the part of an element that shows now, in its window; nil when none does.
+    static func pointInView(of node: RawNode, in place: Place) async -> CGPoint? {
+        guard let key = node.key?.base as? ATSPIKey else { return node.frame.map { CGPoint(x: $0.midX, y: $0.midY) } }
+        var fresh = place
+        if let items = try? await ATSPI.items(of: place.app.bus, on: place.connection) { fresh.items = items }
+        guard let frame = await extents(of: key.path, in: place) ?? node.frame, !LinuxLists.isUntold(frame) else { return nil }
+        var view: CGRect?
+        if let holder = LinuxLists.holder(of: key.path, in: fresh.items) { view = await extents(of: holder, in: place) }
+        return LinuxLists.middle(of: frame, isShowing: LinuxLists.isShowing(key.path, in: fresh.items), in: view)
+    }
+
+    /// Where an element shows once it has stopped moving, within a second; nil when it doesn't.
+    private static func settledPoint(of node: RawNode, in place: Place) async -> CGPoint? {
+        var last: CGPoint?
+        for _ in 0..<10 {
+            try? await Task.sleep(for: .milliseconds(100))
+            let now = await pointInView(of: node, in: place)
+            if let now, now == last { return now }
+            last = now
+        }
+        return last
     }
 
     /// XKB's modifier masks for a chord's modifiers; ⌘ is Control, as Linux apps expect.

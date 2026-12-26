@@ -380,3 +380,35 @@ struct HeldTextTests {
         #expect(ATSPITree.makeNode(article, bus: ":1.5", extras: .init(held: "\u{FFFC}"))?.title == nil)
     }
 }
+
+struct PointInViewTests {
+    @Test func theHolderIsThePaneOrPageAroundIt() {
+        #expect(LinuxLists.holder(of: "/t1", in: window) == "/pane" && LinuxLists.holder(of: "/button", in: window) == nil)
+    }
+
+    @Test func aMenuInsideAPaneIsNotHeldByIt() {
+        let items = window + [
+            item("/menu", in: "/r0", role: 33, childCount: 1, .showing), item("/choice", in: "/menu", role: 35, .showing),
+        ]
+        #expect(LinuxLists.holder(of: "/choice", in: items) == nil)
+    }
+
+    @Test func theMouseGoesToThePartThatShows() {
+        let view = CGRect(x: 0, y: 100, width: 200, height: 100)
+        #expect(LinuxLists.middle(of: CGRect(x: 0, y: 120, width: 200, height: 20), isShowing: true, in: view) == CGPoint(x: 100, y: 130))
+        #expect(LinuxLists.middle(of: CGRect(x: 0, y: 180, width: 200, height: 800), isShowing: true, in: view) == CGPoint(x: 100, y: 190))
+        #expect(LinuxLists.middle(of: CGRect(x: 0, y: 40, width: 200, height: 20), isShowing: true, in: view) == nil)
+        #expect(LinuxLists.middle(of: CGRect(x: 0, y: 120, width: 200, height: 20), isShowing: false, in: view) == nil)
+        #expect(LinuxLists.middle(of: CGRect(x: 0, y: 900, width: 20, height: 20), isShowing: true, in: nil) == CGPoint(x: 10, y: 910))
+    }
+
+    @Test func whatIsOutOfViewIsReadUnlessSomethingInViewIsNamedSo() {
+        func hits(_ label: String) -> [ElementSearch.Hit] {
+            let root = RawNode(role: "AXButton", title: label, frame: CGRect(x: 0, y: 0, width: 10, height: 10))
+            return ElementSearch.search(root, for: ElementSelector(text: "Attach"), clip: CGRect(x: 0, y: 0, width: 100, height: 100), limit: 5)
+        }
+        let attach = ElementSelector(text: "Attach")
+        #expect(LinuxDesktop.namesOneInView(attach, hits: hits("attach")) && !LinuxDesktop.namesOneInView(attach, hits: hits("Attach a file")))
+        #expect(!LinuxDesktop.namesOneInView(attach, hits: []) && !LinuxDesktop.namesOneInView(ElementSelector(identifier: "x"), hits: []))
+    }
+}

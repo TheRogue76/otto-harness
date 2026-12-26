@@ -97,7 +97,7 @@ struct LineWords: Equatable {
             var equals: Int?
             while let next = rest.first, !next.isWhitespace {
                 if next == "\"" {
-                    guard let (inner, after) = LiveLines.quotedLabel(rest) else { throw LineProblem("\(command) needs a closing double quote") }
+                    guard let (inner, after) = Lines.quotedLabel(rest) else { throw LineProblem("\(command) needs a closing double quote") }
                     word.text += inner
                     rest = after
                     continue

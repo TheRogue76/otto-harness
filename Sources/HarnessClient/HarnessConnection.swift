@@ -34,6 +34,8 @@ public final class HarnessConnection {
     private var abandoned: Set<Int> = []
     /// Notifications that arrived while a response was awaited, oldest first.
     private var queued: [RPCNotification] = []
+    /// How long `call` waits when it isn't told, in seconds; nil waits forever.
+    var patience: TimeInterval?
     /// The id of the request sent last.
     public private(set) var lastRequestID: Int?
     /// The helper's version, once it has said hello.
@@ -171,7 +173,8 @@ public final class HarnessConnection {
         }
     }
 
-    /// Sends one request and waits for its response; a nil `timeout` waits forever. Late replies
+    /// Sends one request and waits for its response, for `timeout` seconds or as long as `patience`
+    /// says. Late replies
     /// to requests that timed out earlier are skipped.
     public func call<M: RPCMethod>(_ method: M.Type, _ params: M.Params, timeout: TimeInterval? = nil) throws -> M.Result {
         if (params as? ActMethod.Params)?.option != nil { try requireOptions() }
@@ -180,7 +183,7 @@ public final class HarnessConnection {
         lastRequestID = id
         let request = RPCRequest(id: id, method: M.name, params: try JSONValue(encoding: params))
         try socket.writeLine(try HarnessJSON.encoder.encode(request))
-        let deadline = timeout.map { Date().addingTimeInterval($0) }
+        let deadline = (timeout ?? patience).map { Date().addingTimeInterval($0) }
         var response = try readResponse(to: id, until: deadline)
         while let late = response.id, late != id, abandoned.remove(late) != nil {
             response = try readResponse(to: id, until: deadline)

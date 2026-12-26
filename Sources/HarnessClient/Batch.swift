@@ -161,16 +161,4 @@ public enum Batch {
         guard unseen > 0 else { return "All \(steps.count) steps passed." }
         return "All \(steps.count) steps ran; the effect of \(unseen == steps.count ? "none" : "\(unseen)") \(unseen == steps.count ? "was" : "wasn't") seen (→)."
     }
-
-    /// A JSON value as the plain values YAML parsing gives, so JSON steps parse like YAML ones.
-    public static func plain(_ value: JSONValue) -> Any {
-        switch value {
-        case .null: return NSNull()
-        case .bool(let bool): return bool
-        case .number(let number): return number.rounded() == number && abs(number) < 1e15 ? Int(number) : number
-        case .string(let string): return string
-        case .array(let values): return values.map(plain)
-        case .object(let object): return object.mapValues(plain)
-        }
-    }
 }

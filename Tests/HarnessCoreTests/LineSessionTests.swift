@@ -1,5 +1,5 @@
 import Foundation
-import HarnessClient
+@testable import HarnessClient
 @testable import HarnessCore
 import HarnessProtocol
 import Synchronization
@@ -32,6 +32,12 @@ struct NoLiveGate: PairingGate {
     func requestApproval(for caller: CallerIdentity) async -> Bool { true }
     func isLiveApproved(_ caller: CallerIdentity) async -> Bool { false }
     func requestLiveApproval(for caller: CallerIdentity) async -> Bool { false }
+}
+
+/// A gate that pairs no one.
+struct ClosedGate: PairingGate {
+    func isPaired(_ caller: CallerIdentity) async -> Bool { false }
+    func requestApproval(for caller: CallerIdentity) async -> Bool { false }
 }
 
 private let app = AppRef(name: "Fixture", bundleIdentifier: nil, pid: 1)
@@ -155,7 +161,7 @@ private func titled(_ id: UInt32, _ title: String) -> WindowInfo {
 /// Throws the Linux helper's error for an app that isn't running when `app` is `Broken`, or `Gone`
 /// before it was launched.
 private func notRunning(_ app: String?, _ requests: Requests) throws {
-    guard app == "Broken" || (app == "Gone" && !requests.methods.contains(LaunchMethod.name)) else { return }
+    guard app == "Broken" || app?.contains("/") == true || app == "Path" || (app == "Gone" && !requests.methods.contains(LaunchMethod.name)) else { return }
     throw RPCError(code: RPCErrorCode.notFound, message: "No app matching “\(app ?? "")” has an accessibility tree. Apps that do: Fixture.")
 }
 
@@ -193,6 +199,8 @@ private func longList(_ params: ReadMethod.Params) throws -> ReadMethod.Result? 
 /// sidebar and the 2 articles of the page in the app `Web`; the text area `e5`; and the text `Drawn` in the pixels. Nil
 /// for anything else.
 private func specialMatches(_ params: FindMethod.Params) -> [FindMethod.Match]? {
+    if params.text == "#general" { return [FindMethod.Match(node: UINode(ref: "c1", role: "AXLink", label: "#general"), path: [])] }
+    if params.identifier == "save" { return [FindMethod.Match(node: UINode(ref: "c2", role: "AXButton", label: "Save"), path: [])] }
     if params.ocr == true {
         guard params.text == "Drawn" else { return [] }
         return [FindMethod.Match(node: UINode(ref: "o1", role: "AXStaticText", label: "Drawn", value: "Drawn here", hit: Point(x: 211, y: 101)), path: [])]
@@ -265,7 +273,7 @@ private func registerMore(_ router: Router, _ requests: Requests) {
     }
     router.register(QuitMethod.self) { params, _ in
         requests.record(QuitMethod.name, params)
-        return QuitMethod.Result(app: app, quit: params.force, message: params.force ? "Fixture quit." : "Fixture is still running; Take a snapshot to see, or use --force.")
+        return QuitMethod.Result(app: app, quit: params.force, message: params.force ? "Fixture quit." : "Fixture is still running; it may be asking to save changes. Take a snapshot to see, or use --force (unsaved work is lost).")
     }
     router.register(ClipboardMethod.self) { params, _ in
         requests.record(ClipboardMethod.name, params)
@@ -283,7 +291,18 @@ private func registerMore(_ router: Router, _ requests: Requests) {
         requests.record(SimulatorMethod.name, params)
         return SimulatorMethod.Result(performed: "\(params.action.rawValue) done", text: "one\ntwo")
     }
+    router.register(AndroidMethod.self) { params, _ in
+        requests.record(AndroidMethod.name, params)
+        throw RPCError(code: RPCErrorCode.failed, message: "adb isn't installed.")
+    }
 }
+
+/// What the stand-in helper answers a listing of these apps with, as when it isn't ready to work.
+private let refusals = [
+    "Unpermitted": RPCError(code: RPCErrorCode.permissionMissing, message: "Otto doesn't have Accessibility permission. Run `otto doctor`."),
+    "Unshared": RPCError(code: RPCErrorCode.permissionMissing, message: "KDE didn't allow remote control. Run `otto permissions grant input` and allow it."),
+    "Stopped": RPCError(code: RPCErrorCode.stoppedByUser, message: "The user stopped Test Agent. Ask them to resume it before trying again."),
+]
 
 private func startServer(
     _ requests: Requests, gate: any PairingGate = OpenGate(), knowsLiveStart: Bool = true, connected: @escaping @Sendable (Int32) -> Void = { _ in }
@@ -310,6 +329,11 @@ private func startServer(
         switch params.app {
         case "Empty", "Closed", "Windowless":
             return WindowsMethod.Result(windows: [])
+        case "Moving":
+            let isFirst = requests.params(WindowsMethod.self).count { $0.app == "Moving" } == 1
+            return WindowsMethod.Result(windows: [titled(isFirst ? 11 : 12, "Report"), titled(isFirst ? 12 : 11, "Other")])
+        case "Huge":
+            return WindowsMethod.Result(windows: [titled(4_141_263_551, "Huge")])
         case nil, "Notes":
             return WindowsMethod.Result(windows: [window, titled(8, "Other")])
         case "Many":
@@ -337,6 +361,7 @@ private func startServer(
     router.register(SnapshotMethod.self) { params, _ in
         requests.record(SnapshotMethod.name, params)
         try notRunning(params.target.app, requests)
+        if let refusal = refusals[params.target.app] { throw refusal }
         let isHidden = params.root == "l5" && !requests.params(ActMethod.self).contains { $0.action == .scrollTo }
         if let inside = isHidden ? UINode(ref: "l5", role: "AXList") : insides(params.root, of: params.target.app) {
             return SnapshotMethod.Result(window: window, root: inside, notices: [], shownCount: 1, readCount: 1, milliseconds: 1)
@@ -407,6 +432,13 @@ private func startServer(
     }
     router.register(WaitMethod.self) { params, _ in
         requests.record(WaitMethod.name, params)
+        if params.element.ocr == true {
+            guard params.element.text == "Total" else {
+                return WaitMethod.Result(satisfied: false, node: nil, window: window, milliseconds: 2_000, lastRead: ["Name", "Sum 42"])
+            }
+            let node = UINode(ref: "o1", role: "OCRText", label: "Total", value: "Total 42", hit: Point(x: 111, y: 61))
+            return WaitMethod.Result(satisfied: true, node: node, window: window, milliseconds: 300)
+        }
         if params.element.text == "Slow" {
             try await Task.sleep(for: .seconds(3))
             return WaitMethod.Result(satisfied: true, node: UINode(ref: "e8", role: "AXStaticText", label: "Slow"), window: nil, milliseconds: 3_000)
@@ -423,18 +455,18 @@ private func startServer(
     return server
 }
 
-/// What a session wrote, whether it succeeded, and how many seconds it took.
+/// What a session wrote, whether the last call's lines succeeded, how many pictures it gave, and
+/// how many seconds it took.
 private struct Run {
-    var lines: [String]
-    var succeeded: Bool
-    var seconds: Double
+    var lines: [String] = []
+    var succeeded = true
+    var pictures = 0
+    var seconds = 0.0
 }
 
-/// Runs a session on `input` against a stand-in helper; `onLine` sees each line as it's written.
-private func session(
-    _ input: LiveInputQueue, _ requests: Requests = Requests(), pictureSize: Int = LiveSession.defaultPictureSize, inlinePictures: Bool = false,
-    pictureDirectory: URL = TemporaryScreenshots.directory, onLine: @escaping @Sendable (String) -> Void = { _ in }
-) async throws -> Run {
+/// Runs `calls`, each a list of lines given together, through one session on a stand-in helper,
+/// then waits for the last action's last line.
+private func session(calls: [[String]], _ requests: Requests = Requests(), patience: TimeInterval? = nil) async throws -> Run {
     let server = try startServer(requests)
     defer { server.stop() }
     let path = server.path
@@ -442,43 +474,30 @@ private func session(
         Thread {
             continuation.resume(with: Result {
                 let connection = try HarnessConnection.connect(socketPath: path)
-                var lines: [String] = []
+                connection.patience = patience
+                var run = Run()
                 let started = Date()
-                let succeeded = LiveSession(
-                    connection: connection, target: Target(app: "Fixture"), pictureSize: pictureSize,
-                    pictures: inlinePictures ? .inline : .files(in: pictureDirectory)
-                ) { line in
-                    lines.append(line)
-                    onLine(line)
-                }.run(input)
-                return Run(lines: lines, succeeded: succeeded, seconds: Date().timeIntervalSince(started))
+                let session = LineSession(connection: connection, target: Target(app: "Fixture")) { _, line in
+                    run.pictures += 1
+                    run.lines.append(line)
+                } write: { run.lines.append($0) }
+                for lines in calls { run.succeeded = !session.perform(lines).failed }
+                session.finish()
+                run.seconds = Date().timeIntervalSince(started)
+                return run
             })
         }.start()
     }
 }
 
-private func session(_ lines: [String], _ requests: Requests = Requests()) async throws -> Run {
-    try await session(LiveInputQueue(lines, ended: true), requests)
+/// Runs a session given `lines` together.
+private func session(_ lines: [String], _ requests: Requests = Requests(), patience: TimeInterval? = nil) async throws -> Run {
+    try await session(calls: [lines], requests, patience: patience)
 }
 
-/// Runs a session that is given each of `lines` only once the line before it has had its reply.
-private func sessionOneAtATime(_ lines: [String], _ requests: Requests = Requests(), inlinePictures: Bool = false) async throws -> Run {
-    let input = LiveInputQueue(Array(lines.prefix(1)))
-    let next = Mutex(1)
-    return try await session(input, requests, inlinePictures: inlinePictures) { line in
-        guard line.hasPrefix("= ") || line.hasPrefix("! ") else { return }
-        let index = next.withLock { index in
-            defer { index += 1 }
-            return index
-        }
-        DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) {
-            if index < lines.count {
-                input.append(lines[index])
-            } else {
-                input.finish()
-            }
-        }
-    }
+/// Runs a session given each of `lines` only once the line before it has had its reply.
+private func sessionOneAtATime(_ lines: [String], _ requests: Requests = Requests()) async throws -> Run {
+    try await session(calls: lines.map { [$0] }, requests)
 }
 
 private let noElement = "! No element x1. Take a new listing."
@@ -487,7 +506,7 @@ private func failedTimes(_ count: Int) -> String {
     noElement + " This line has failed \(count) times; look, then try another way."
 }
 
-@Suite struct LiveSessionTests {
+@Suite struct LineSessionTests {
     @Test func aListing() async throws {
         let requests = Requests()
         let run = try await session(["look", "look e2"], requests)
@@ -607,8 +626,27 @@ private func failedTimes(_ count: Int) -> String {
         let requests = Requests()
         let run = try await session(["wait", "press e1", "wait", "look"], requests)
         #expect(run.lines == ["= settled", #"= k1 text "0" → "1""#, #"~ k1 text "0" → "2""#, "= settled", #"= e0 window "Fixture" | e3 button "Add""#])
-        #expect(requests.methods == [ActMethod.name, SnapshotMethod.name])
+        #expect(requests.methods == [SnapshotMethod.name, SnapshotMethod.name, ActMethod.name, SnapshotMethod.name])
         #expect(run.seconds < 10)
+    }
+
+    @Test func aBareWaitWatchesTheWindowUntilItIsStill() async throws {
+        let requests = Requests()
+        let run = try await session(["window move 5,6", "wait"], requests)
+        #expect(run.lines == ["= ok", "= settled"])
+        #expect(requests.methods == [WindowActionMethod.name, SnapshotMethod.name, SnapshotMethod.name])
+    }
+
+    @Test func aWaitForSecondsTakesThatLong() async throws {
+        let run = try await session(["press e1", "wait 0.6"])
+        #expect(run.lines == [#"= k1 text "0" → "1""#, #"~ k1 text "0" → "2""#, "= waited 0.6 s"])
+        #expect(run.seconds >= 0.6 && run.seconds < 5)
+    }
+
+    @Test func aRequestTheHelperDoesntAnswerIsGivenUpOn() async throws {
+        let run = try await session(["press z1"], patience: 0.3)
+        #expect(run.lines == ["! The helper didn't answer in time, and may still be busy with it. The line may or may not have run; look before writing it again."])
+        #expect(run.seconds < 2.5 && !run.succeeded)
     }
 
     @Test func theVerdictComesWhenNothingWasReported() async throws {
@@ -616,15 +654,6 @@ private func failedTimes(_ count: Int) -> String {
         #expect(run.lines.count == 2)
         #expect(run.lines.first == "= ok")
         #expect(run.lines.last == "~ no change seen in the window")
-    }
-
-    @Test func theEndOfInputWaitsForTheLastLine() async throws {
-        let input = LiveInputQueue(["press e1"])
-        DispatchQueue.global().asyncAfter(deadline: .now() + 0.01) { input.finish() }
-        let run = try await session(input)
-        #expect(run.lines == [#"= k1 text "0" → "1""#, #"~ k1 text "0" → "2""#])
-        #expect(run.seconds < 10)
-        #expect(run.succeeded)
     }
 
     @Test func aBlankLineGetsNoReplyAndIsntAFailure() async throws {
@@ -636,18 +665,12 @@ private func failedTimes(_ count: Int) -> String {
         #expect(last.succeeded)
     }
 
-    @Test func runSaysWhetherTheLastCommandSucceeded() async throws {
+    @Test func aCallSaysWhetherALineOfItFailed() async throws {
         #expect(try await session(["look", "press x1"]).succeeded == false)
+        #expect(try await session(["press x1", "look"]).succeeded == false)
         #expect(try await session(["look"]).succeeded)
         #expect(try await session([]).succeeded)
-        let input = LiveInputQueue(["press x1"])
-        let run = try await session(input) { line in
-            guard line.hasPrefix("! No element") else { return }
-            DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) {
-                input.append("look")
-                input.finish()
-            }
-        }
+        let run = try await sessionOneAtATime(["press x1", "look"])
         #expect(run.lines == ["! No element x1. Take a new listing.", #"= e0 window "Fixture" | e3 button "Add""#])
         #expect(run.succeeded)
     }
@@ -666,7 +689,7 @@ private func announce(gate: any PairingGate = OpenGate(), knowsLiveStart: Bool =
                 let connection = try HarnessConnection.connect(socketPath: path)
                 var notes: [String] = []
                 do {
-                    try LiveSession.announce(on: connection, name: "Test Agent", liveAllowed: liveAllowed) { notes.append($0) }
+                    try LineSession.announce(on: connection, name: "Test Agent", liveAllowed: liveAllowed) { notes.append($0) }
                     return (notes, nil, requests.methods)
                 } catch let error as RPCError {
                     return (notes, error, requests.methods)
@@ -703,7 +726,7 @@ private func announce(gate: any PairingGate = OpenGate(), knowsLiveStart: Bool =
     }
 }
 
-@Suite struct LiveHonestyRunTests {
+@Suite struct LineSessionHonestyTests {
     @Test func aReplyWithAFocusSaysWhereItWent() async throws {
         let run = try await session(["press m1"])
         #expect(run.lines == [#"= focus is now in e122 textfield "notes.txt", with "notes" selected"#])
@@ -761,60 +784,28 @@ private func announce(gate: any PairingGate = OpenGate(), knowsLiveStart: Bool =
         #expect(run.lines == [#"= e0 window "Fixture" | e3 button "Add""#, "= ok"])
     }
 
-    @Test func aLiveLineSaysWhatTheLiveCommandsDo() async throws {
+    @Test func aMissNamesTheLineThatLists() async throws {
         let run = try await session(["press x2"])
         #expect(run.lines == ["! Nothing matches “x2”. look lists what is there."])
     }
 }
 
-/// A new empty folder for a test's pictures.
-private func pictureFolder() throws -> URL {
-    let folder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("live-pictures-\(UUID().uuidString)")
-    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    return folder
-}
-
-private func pictureFiles(_ folder: URL) -> [URL] {
-    (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-}
-
-@Suite struct LivePictureRunTests {
-    @Test func seeWritesThePictureAndGivesItsPath() async throws {
-        let folder = try pictureFolder()
-        defer { try? FileManager.default.removeItem(at: folder) }
+@Suite struct LineSessionPictureTests {
+    @Test func seeGivesThePictureWithItsReplyLine() async throws {
         let requests = Requests()
-        let run = try await session(LiveInputQueue(["see"], ended: true), requests, pictureDirectory: folder)
-        let files = pictureFiles(folder)
-        #expect(files.count == 1)
-        let file = try #require(files.first)
-        #expect(file.lastPathComponent.hasPrefix("Fixture-7-") && file.pathExtension == "png")
-        #expect(try Data(contentsOf: file) == Data(base64Encoded: tinyPNG))
-        let written = folder.appendingPathComponent(file.lastPathComponent).path
-        #expect(run.lines == ["= picture \(written) 400x300"])
+        let run = try await session(["see"], requests)
+        #expect(run.lines == ["= picture 400x300"])
+        #expect(run.pictures == 1 && run.succeeded)
         let params = try #require(requests.params(ScreenshotMethod.self).first)
         #expect(params.target == Target(app: "Fixture") && params.element == nil)
         #expect(params.maxSize == 768 && params.points == true && params.labels == false && params.grid == nil)
-        #expect(run.succeeded)
     }
 
-    @Test func seeARefCropsToItAndTakesTheSizeGiven() async throws {
-        let folder = try pictureFolder()
-        defer { try? FileManager.default.removeItem(at: folder) }
+    @Test func seeARefCropsToIt() async throws {
         let requests = Requests()
-        let run = try await session(LiveInputQueue(["see e7", "see <e9>"], ended: true), requests, pictureSize: 300, pictureDirectory: folder)
-        #expect(run.lines.count == 2)
-        #expect(run.lines.allSatisfy { $0.hasPrefix("= picture \(folder.path)/Fixture-7-") })
-        #expect(run.lines.last?.hasSuffix(".png 50x40") == true)
+        let run = try await session(["see e7", "see <e9>"], requests)
+        #expect(run.lines == ["= picture 400x300", "= picture 50x40"])
         #expect(requests.params(ScreenshotMethod.self).map(\.element) == ["e7", "e9"])
-        #expect(requests.params(ScreenshotMethod.self).allSatisfy { $0.maxSize == 300 && $0.points == true })
-    }
-
-    @Test func inlinePicturesComeAsADataURLWithNoFile() async throws {
-        let folder = try pictureFolder()
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let run = try await session(LiveInputQueue(["see"], ended: true), inlinePictures: true, pictureDirectory: folder)
-        #expect(run.lines == ["= picture data:image/png;base64,\(tinyPNG) 400x300"])
-        #expect(pictureFiles(folder).isEmpty)
     }
 
     @Test func aPointBeforeAnyPictureIsRefused() async throws {
@@ -825,11 +816,9 @@ private func pictureFiles(_ folder: URL) -> [URL] {
     }
 
     @Test func aPointAfterAPictureIsTurnedIntoTheWindowsPoint() async throws {
-        let folder = try pictureFolder()
-        defer { try? FileManager.default.removeItem(at: folder) }
         let requests = Requests()
         let lines = ["see", "click 100,50", "see e9", "click 100,50", "drag 0,0 to 100,50", "scroll 20,40 down", "click e5", "drag e1 to 4,6", "see", "click 100,50"]
-        let run = try await session(LiveInputQueue(lines, ended: true), requests, inlinePictures: true, pictureDirectory: folder)
+        let run = try await session(lines, requests)
         #expect(run.lines.count == lines.count)
         #expect(run.succeeded)
         let pointer = requests.params(PointerMethod.self)
@@ -845,30 +834,14 @@ private func pictureFiles(_ folder: URL) -> [URL] {
 
     @Test func aFailedPictureKeepsTheLastOne() async throws {
         let requests = Requests()
-        let run = try await sessionOneAtATime(["see e9", "see x9", "click 100,50"], requests, inlinePictures: true)
-        #expect(run.lines.count == 3)
-        #expect(run.lines[1] == "! x9 isn't visible in the window, so there's nothing to crop to.")
-        #expect(run.lines[2] == "= ok")
+        let run = try await sessionOneAtATime(["see e9", "see x9", "click 100,50"], requests)
+        #expect(run.lines == ["= picture 50x40", "! x9 isn't visible in the window, so there's nothing to crop to.", "= ok"])
         #expect(requests.params(PointerMethod.self).first?.point == Point(x: 211, y: 121))
     }
 
-    @Test func aPictureThatCantBeWrittenFails() async throws {
-        let folder = try pictureFolder()
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let unwritable = folder.appendingPathComponent("file")
-        try Data("x".utf8).write(to: unwritable)
-        let requests = Requests()
-        let run = try await session(LiveInputQueue(["see"], ended: true), requests, pictureDirectory: unwritable)
-        #expect(run.lines.count == 1)
-        #expect(run.lines.first?.hasPrefix("! Couldn't write the picture") == true)
-        #expect(!run.succeeded)
-    }
-
     @Test func aPictureAfterAnActionWaitsForAllOfItsWait() async throws {
-        let folder = try pictureFolder()
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let run = try await session(LiveInputQueue(["press w1", "see"], ended: true), inlinePictures: true, pictureDirectory: folder)
-        #expect(run.lines == ["= ok", #"~ k1 text "0" → "late""#, #"~ k1 text "0" → "watched""#, "= picture data:image/png;base64,\(tinyPNG) 400x300"])
+        let run = try await session(["press w1", "see"])
+        #expect(run.lines == ["= ok", #"~ k1 text "0" → "late""#, #"~ k1 text "0" → "watched""#, "= picture 400x300"])
         #expect(run.seconds >= 0.8)
         #expect(run.seconds < 10)
         let look = try await session(["press w1", "look"])
@@ -877,8 +850,8 @@ private func pictureFiles(_ folder: URL) -> [URL] {
 
     @Test func aLabelIsReadForItsRefAndThePictureTakenOfIt() async throws {
         let requests = Requests()
-        let run = try await sessionOneAtATime([#"see "Canvas""#, "click 100,50"], requests, inlinePictures: true)
-        #expect(run.lines == ["= picture data:image/png;base64,\(tinyPNG) 50x40", "= ok"])
+        let run = try await sessionOneAtATime([#"see "Canvas""#, "click 100,50"], requests)
+        #expect(run.lines == ["= picture 50x40", "= ok"])
         #expect(requests.methods == [ReadMethod.name, ScreenshotMethod.name, PointerMethod.name])
         #expect(requests.params(ReadMethod.self).first?.element == ElementSelector(text: "Canvas"))
         #expect(requests.params(ScreenshotMethod.self).first?.element == "e9")
@@ -887,17 +860,17 @@ private func pictureFiles(_ folder: URL) -> [URL] {
 
     @Test func anAmbiguousOrMissingLabelIsRefusedWithNoPicture() async throws {
         let requests = Requests()
-        let run = try await sessionOneAtATime(["see e9", #"see "Many""#, #"see "Nope""#, "click 100,50"], requests, inlinePictures: true)
-        #expect(run.lines.count == 4)
-        #expect(run.lines[1] == "! 2 elements match “Many”: e3; e9. Use one of these refs.")
-        #expect(run.lines[2] == "! Nothing matches “Nope”. look lists what is there.")
+        let run = try await sessionOneAtATime(["see e9", #"see "Many""#, #"see "Nope""#, "click 100,50"], requests)
+        #expect(run.lines == [
+            "= picture 50x40", "! 2 elements match “Many”: e3; e9. Use one of these refs.", "! Nothing matches “Nope”. look lists what is there.", "= ok",
+        ])
         #expect(requests.params(ScreenshotMethod.self).map(\.element) == ["e9"])
         #expect(requests.params(PointerMethod.self).first?.point == Point(x: 211, y: 121))
     }
 
     @Test func aLabelIsReadOnlyOnceTheActionsWaitHasEnded() async throws {
-        let run = try await session(LiveInputQueue(["press w1", #"see "Canvas""#], ended: true), inlinePictures: true)
-        #expect(run.lines == ["= ok", #"~ k1 text "0" → "late""#, #"~ k1 text "0" → "watched""#, "= picture data:image/png;base64,\(tinyPNG) 50x40"])
+        let run = try await session(["press w1", #"see "Canvas""#])
+        #expect(run.lines == ["= ok", #"~ k1 text "0" → "late""#, #"~ k1 text "0" → "watched""#, "= picture 50x40"])
         #expect(run.seconds < 10)
     }
 }

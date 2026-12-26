@@ -471,12 +471,8 @@ private extension JournalEntry {
 
 struct BatchTests {
     @Test func stepsParseLikeAFlowsSteps() throws {
-        let steps: [JSONValue] = [
-            .object(["press": .object(["id": .string("Seven")])]),
-            .object(["click": .object(["ref": .string("k3"), "count": .number(2)])]),
-            .object(["type": .string("hi"), "app": .string("TextEdit")]),
-        ]
-        let flow = try Batch.flow(steps: steps.map(Batch.plain), app: "Calculator", window: 812)
+        let steps: [Any] = [["press": ["id": "Seven"]], ["click": ["ref": "k3", "count": 2]], ["type": "hi", "app": "TextEdit"]]
+        let flow = try Batch.flow(steps: steps, app: "Calculator", window: 812)
         #expect(flow.steps.count == 3)
         #expect(flow.steps[0].action == .act(.press, ElementSelector(identifier: "Seven"), value: nil, count: 1, real: false))
         #expect(flow.steps[0].window == 812)

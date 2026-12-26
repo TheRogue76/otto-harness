@@ -34,6 +34,8 @@ element named the way a listing prints it.
 | `do` | `app?, window?, lines` | Runs lines, one command a line, and answers each with one line. A line that fails stops the rest. |
 | `see` | `app, window?, on?` | A picture of the window or of one element. Reads only. |
 
+- `do` without an app runs only the lines that need none: `clipboard`,
+  `build`, `record stop` and `help`.
 - `app` is a name, bundle ID or pid; `sim:<device>` or
   `android:<device>` for a device. `window` is an ID or part of a
   title, by default the focused window.
@@ -56,7 +58,8 @@ find <text>                  elements whose label or value holds the text, in vi
 read <el> | read page        the whole text of an element or the web page; a long list or
                              table is read to its end   [until <text>] [max <n>]
 see [<el>]                   a picture of the window or one element, in the reply
-wait [<text> | gone <text>]  until the text shows, or goes; alone, until the window is still
+wait [<text> | gone <text>]  until the text shows, or goes; alone, until the window is still;
+                             wait ocr <text> reads the window's pixels
 expect <el> <state or "text">   fail unless the element is so
 
 press <el>                   press a button, link, tab or other control
@@ -64,8 +67,8 @@ set <el> <value>             a field's text, or any control's value: a switch, c
                              slider, stepper, pop-up
 select <el> [<option>]       select a row or item; with an option, choose it in a pop-up
 focus <el>                   put the keyboard focus there
-type <text>                  type at the keyboard focus
-key <keys>                   a key or shortcut: return, tab, escape, cmd+s
+type <text>                  type at the keyboard focus; type real "<text>" with the real keyboard
+key <keys>                   a key or shortcut: return, tab, escape, cmd+s; key real <keys>
 paste <text>                 through the clipboard, which is put back
 choose-file <path>           answer the open file dialog
 scroll-to <el>               bring it into view
@@ -76,7 +79,8 @@ drag <el or x,y> to <el or x,y>
 scroll <el or x,y> <up|down|left|right> [amount]
 long-press <el or x,y>       swipe <el or x,y> <up|down|left|right>
 
-menu <path>                  choose a menu command: menu File > Save
+menu <path>                  choose a menu command: menu File > Save; menu extras > <name> an icon on
+                             the right of the menu bar, menu real extras > <name> with a real click
 menus [<path>]               list the menu bar, or one menu
 windows                      the app's windows
 window activate | move <x>,<y> | resize <w>,<h> | minimize | restore | fullscreen | exit-fullscreen | close
@@ -205,7 +209,9 @@ trips for Sonnet, replies a third to a half longer.
 Removed with them: `otto live` and its `--describe`; the live approval
 card, its badge and its stored answers; `otto mcp --slim`; `quick`.
 None of them is left as an option that does nothing. The guide `docs/live.md`
-and its example host are rewritten for the three tools.
+and its example host became `docs/any-model.md` and
+`docs/examples/mcp_host.py`. How the step was built is in
+[three tools](/design/three-tools.md).
 
 # The command line and flows
 

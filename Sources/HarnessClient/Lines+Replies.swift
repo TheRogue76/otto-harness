@@ -1,7 +1,7 @@
 import Foundation
 import HarnessProtocol
 
-extension LiveLines {
+extension Lines {
     /// Most elements `find` gives.
     static let findLimit = 20
 
@@ -26,21 +26,41 @@ extension LiveLines {
     /// The reply to `find ocr`: each place the text is drawn, as a point of the picture `measure`
     /// describes, with the line it is in.
     static func drawn(_ result: FindMethod.Result, text: String, measure: PictureMeasure) -> String {
-        var parts = result.matches.compactMap { match in
-            match.node.hit.map { hit in
-                let point = measure.pixel(hit)
-                let line = match.node.value.map { " in \(Render.quote($0, limit: 120, escaped: true))" } ?? ""
-                return "\(Render.quote(match.node.label ?? text, limit: 80, escaped: true)) at \(point.x.short),\(point.y.short)\(line)"
-            }
-        }
+        var parts = result.matches.compactMap { drawn($0.node, text: text, measure: measure) }
         if parts.isEmpty { parts = ["no text drawn in the window holds \(Render.quote(text, limit: 80, escaped: true))"] }
         if result.matches.count >= findLimit { parts.append("(the first \(findLimit); a longer text narrows it)") }
         return (parts + messages(result.notices).map { "(note: \($0))" }).joined(separator: " | ")
     }
 
+    /// One place `text` is drawn, as a point of the picture `measure` describes, with the line it is
+    /// in; nil when it has no point.
+    static func drawn(_ node: UINode, text: String, measure: PictureMeasure) -> String? {
+        node.hit.map { hit in
+            let point = measure.pixel(hit)
+            let line = node.value.map { " in \(Render.quote($0, limit: 120, escaped: true))" } ?? ""
+            return "\(Render.quote(node.label ?? text, limit: 80, escaped: true)) at \(point.x.short),\(point.y.short)\(line)"
+        }
+    }
+
+    /// Most characters of the text last read that a `wait ocr` that gave up says.
+    static let lastReadLimit = 200
+
+    /// Why `wait ocr` gave up: the text, how long it waited and what it read last.
+    static func undrawn(_ text: String, _ result: WaitMethod.Result) -> String {
+        let read = result.lastRead.map { lines in
+            lines.isEmpty ? "; no text was read there" : "; the last text read there was " + Render.quote(lines.joined(separator: " | "), limit: lastReadLimit, escaped: true)
+        }
+        return "\(Render.quote(text, limit: 80, escaped: true)) wasn't drawn in the window in \(seconds(result.milliseconds)) s" + (read ?? "")
+    }
+
+    /// Milliseconds as whole seconds.
+    static func seconds(_ milliseconds: Int) -> Int {
+        Int((Double(milliseconds) / 1000).rounded())
+    }
+
     /// An error's message as a note gives it, on one line and without its closing full stop.
     static func reason(_ error: any Error) -> String {
-        let message = failure(message: (error as? RPCError)?.message ?? String(describing: error))
+        let message = failure(of: error)
         return message.hasSuffix(".") ? String(message.dropLast()) : message
     }
 
@@ -50,13 +70,9 @@ extension LiveLines {
         return (isOne ? 1 : 0) + root.children.reduce(0) { $0 + count(role, in: $1) }
     }
 
-    /// What a read couldn't show, in the live wording.
+    /// What a read couldn't show, in the lines' wording.
     static func partial(_ result: ReadMethod.Result) -> [String] {
-        result.notices.filter { ["partialList", "truncated", "incompleteRows"].contains($0.kind) }.map { notice in
-            let text = message(notice)
-            guard let advice = text.range(of: "; `collect`") else { return text }
-            return text[..<advice.lowerBound] + "."
-        }
+        result.notices.filter { ["partialList", "truncated", "incompleteRows"].contains($0.kind) }.map(message)
     }
 
     /// Roles of elements that hold items, one below the other or in a grid.
@@ -110,10 +126,10 @@ extension LiveLines {
     ) -> String {
         let why = switch stopped {
         case _ where interrupted != nil: "until it couldn't be read on: \(interrupted ?? "")"
-        case "max": "with maybe more below, which a higher max reads"
+        case "max": "with maybe more below; read <el> more goes on"
         case "until": "the last one holding the text"
         case "end": "to the end of the list"
-        case "time": "before the time ran out; until or max reads less"
+        case "time": "before the time ran out; read <el> more goes on"
         case "stuck": "which is all that shows without scrolling it: use scroll, then read it again"
         default: stopped
         }
@@ -123,26 +139,31 @@ extension LiveLines {
         if started == "stood" || (started == nil && columns == nil) {
             head += " (read from where the list stood, not from its top: scroll it up and read again for anything above)"
         }
-        let texts: [String] = items.map { item in
-            let words = item.text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
-            let text: String = item.ref + " " + words.filter { !$0.isEmpty }.joined(separator: " | ")
-            guard text.count > readLimit else { return text }
-            return String(text.prefix(readLimit)) + "…(+\(text.count - readLimit) more characters)"
-        }
-        var length = 0
+        let texts = items.map(line)
         let fromEnd = stopped == "until"
-        var kept: [String] = []
-        for text in fromEnd ? Array(texts.reversed()) : texts {
-            length += text.count + 2
-            guard kept.isEmpty || length <= readLimit else { break }
-            kept.append(text)
-        }
+        let kept = Array((fromEnd ? Array(texts.reversed()) : texts).prefix(fitting(items, fromEnd: fromEnd)))
         let left = texts.count - kept.count
         var parts = [columns.flatMap { $0.isEmpty ? nil : $0.joined(separator: " | ") }].compactMap(\.self)
         if fromEnd, left > 0 { parts.append("(\(left) before these)") }
         parts += fromEnd ? kept.reversed() : kept
-        if !fromEnd, left > 0 { parts.append("(+\(left) more; read until <text> or max <n> gives a part)") }
+        if !fromEnd, left > 0 { parts.append("(+\(left) more; read <el> more gives them)") }
         return "\(head): " + parts.joined(separator: "; ")
+    }
+
+    /// An item of a list on one line, with its ref, cut at `readLimit` characters.
+    private static func line(_ item: CollectMethod.Item) -> String {
+        let text = item.ref + " " + item.text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            .joined(separator: " | ")
+        return text.count > readLimit ? String(text.prefix(readLimit)) + "…(+\(text.count - readLimit) more characters)" : text
+    }
+
+    /// How many of `items`, counted from the last when `fromEnd`, a reply has room for; one at least.
+    static func fitting(_ items: [CollectMethod.Item], fromEnd: Bool) -> Int {
+        var length = 0
+        return (fromEnd ? items.reversed() : items).enumerated().prefix { index, item in
+            length += line(item).count + 2
+            return index == 0 || length <= readLimit
+        }.count
     }
 
     /// The reply to `menus`: the items, a submenu marked ›, with their shortcuts.

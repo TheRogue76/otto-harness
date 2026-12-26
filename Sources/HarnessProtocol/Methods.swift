@@ -289,7 +289,7 @@ public enum SpikeMethod: RPCMethod {
     }
 }
 
-/// Announces an `otto live` session on the connection, so the user is asked to allow live mode
+/// Announces a session of the MCP server's lines on the connection, so the user is asked to allow live mode
 /// before the first command rather than at it.
 public enum LiveStartMethod: RPCMethod {
     public static let name = "live.start"

@@ -37,7 +37,7 @@ jobs:
       - name: Check knowledge bundle
         run: python3 scripts/okf_lint.py
       - name: Check the example host
-        run: python3 -m py_compile docs/examples/live_host.py
+        run: python3 -m py_compile docs/examples/mcp_host.py
       - name: Check the generated reference
         if: matrix.os == 'macos-15'
         run: python3 scripts/gen_reference.py --check

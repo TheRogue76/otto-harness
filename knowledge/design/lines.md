@@ -1,8 +1,8 @@
 ---
 type: Design
 title: "The lines cover what the tools do"
-description: "Step 2a of 3.0: how `otto live` and `do` of the slim MCP profile came to have a line for what the 24 MCP tools do without a change in the helper: the element forms, when `read` scrolls a list, how `expect`, tabs, `launch`, `device`, `build` and `record` are written, how `help` and the descriptions stay in step, and what has no line."
-tags: [design, 3.0, live, lines, mcp, slim, parser, help]
+description: "Step 2a of 3.0: how `do` came to have a line for what the 24 MCP tools of 2.x did without a change in the helper: the element forms, when `read` scrolls a list, how `expect`, tabs, `launch`, `device`, `build` and `record` are written, how `help` and the descriptions stay in step, and what has no line."
+tags: [design, 3.0, lines, mcp, parser, help]
 status: draft
 generated: { by: claude-code/claude-opus-5-6, at: 2026-12-26T12:00:00Z }
 ---
@@ -13,7 +13,8 @@ generated: { by: claude-code/claude-opus-5-6, at: 2026-12-26T12:00:00Z }
 rest, each one mapped onto a request the helper already answers, so the
 three-tool API of 3.0 can do what the 24 tools do. Nothing was removed
 and the timing of a reply is as it was. The parser, the runner and the
-wording are shared by `otto live` and `do`, so both have every line.
+wording were shared by `otto live` and `do`; [step 3](/design/three-tools.md)
+removed `otto live` and the 24 tools, and `do` has every line.
 
 # Naming an element
 
@@ -100,6 +101,13 @@ it, spaces at the ends aside, is one string in double quotes. Only then
 are the quotes taken off and `\n`, `\t`, `\"` and `\\` read, so `type
 C:\temp\new` types what it says.
 
+A text that opens with a double quote and doesn't close it is refused by
+every line that takes one. A caller that writes a real line break inside
+quotes has its text cut there, and the rest would run as commands: `paste
+"Dear all,⏎quit⏎thanks"` would quit the app. The refusal says to write `\n`,
+and since a failed line stops the call, nothing after it runs. `lines` given as
+a list isn't cut: each text is one command, line breaks and all.
+
 `wait` is stricter, because a text no one meant is gone at once: what
 starts like an element or a quoted text and goes on with anything but
 `within <seconds>` is refused, and so is a quote in the middle. When what
@@ -107,7 +115,7 @@ should go wasn't there at the first look, the reply says so.
 
 # Points
 
-A point is a pixel of the last picture of its window. The slim profile
+A point is a pixel of the last picture of its window. The server
 replaces its session whenever a call names another app or window, so the
 pictures' measures are kept beside the sessions, by window. A call that
 names no window takes the app's last picture, and the action goes to the
@@ -125,6 +133,16 @@ count as its picture from then on.
   its own window for its role and the start of its text finds the same
   ref. `wait` with a ref is the same check. `count <n>` searches for one
   more than it expects, in flows as well, which stopped at 20 before.
+- **`wait <seconds>`** pauses, for 30 seconds at most. A bare `wait` lets the
+  running action finish, or with none running (after `launch`, `device` or
+  `window`) reads the window until two reads a moment apart are the same, for 5
+  seconds at most.
+- **`read <el> more`** goes on after the last item the last read of the element
+  gave. The helper knows which items it gave (`collect`'s `continue`), and the
+  session keeps those a reply had no room for.
+- **`find #name`** looks for the text `#name` first and for the identifier only
+  when nothing holds it, since the name of a channel is written the same way.
+- **`drag … hold <seconds>`** keeps the button down that long before moving.
 - **`tab` and `close-tab`** look the title up in `tabs` and act on the
   ref. A plain search by text in a browser window prefers the page. A
   ref or an identifier has to be one of those tabs. Closing presses only
@@ -134,7 +152,7 @@ count as its picture from then on.
 - **Lines that read and whose request would cut a live wait** (`menus`,
   `windows`, `tabs`, `clipboard`, and the scrolling of `read`) first let
   the running action finish, so they show what it did.
-- **`launch`** stays outside the session in the slim profile, since a
+- **`launch`** stays outside the session, since a
   session can't start in a named window of an app that isn't running.
   A bare word such as `launch Notes` is refused: it would be taken for
   a file. When the connection closes after the launch was sent it isn't
@@ -159,9 +177,9 @@ count as its picture from then on.
 
 # `help` and the descriptions
 
-`LiveLines.verbs` holds everything said of a command: its lines in the
-list, what more there is to know, and examples. `otto live
---describe`, the description of `do`, `help`, `help <command>` and the
+`Lines.verbs` holds everything said of a command: its lines in the
+list, what more there is to know, and examples. The description of `do`,
+`help`, `help <command>`, the generated reference and the
 list of words in "isn't a command" are all made from it, and tests
 parse every example. The description of `do` has to stay under 4,096
 characters, where Claude Code cuts one; a test checks that. A line's
@@ -183,8 +201,12 @@ detail goes in what `help` adds, not in the list.
 
 Waiting for Apple Events: `open` and `go`.
 
-Parameters of the tools that no line has: `ocr` for `wait` and the
-pointer, `exact`, `links`, `role` alone, a snapshot's `since` and limits,
-`real` for typing and for menu bar extras, `count`, a screenshot's
-`labels` and `grid`, a recording's or quit's timeout, `collect`'s `key`,
-background apps in `apps`, and `doctor`.
+What the parameters of the 24 tools did and no line does, dropped on
+purpose: `exact`, `links`, `role` alone, a snapshot's `since` and limits,
+`visible` on a read, `count`, a screenshot's `labels`, `grid` and size,
+`diff=false`, a menu's `depth`, choosing a menu item without bringing the app
+forward (but for `--background-only`, where it never is), choosing from the
+menu bar extras without the extra's name, pasting with the real keyboard, a
+quit's timeout, `collect`'s `key`, background apps in `apps`, and `doctor`. `ocr` for the pointer is
+`find ocr` and a click at the point it gives. `wait ocr`, `type real` and
+`menu real extras` came with [step 3](/design/three-tools.md).

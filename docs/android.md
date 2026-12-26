@@ -14,8 +14,8 @@ otto type "ada@example.com" -a android:booted --into a12
 otto android button booted back
 ```
 
-MCP agents use the same tools with `app="android:<device>"`, plus `android` for the device
-itself.
+MCP agents use the same three tools with `app: android:<device>`, and the line `device` for
+the device itself.
 
 ## How it works
 
@@ -44,7 +44,7 @@ looking for it.
 ## The `android` command
 
 `android list|boot|shutdown|install|uninstall|launch|terminate|open-url|button|permission|location|appearance|rotate|status-bar`
-(MCP: `android` with an `action`). `boot` starts an emulator (`--headless` for no window)
+(over MCP, the line `device`; `help device` lists what it takes). `boot` starts an emulator (`--headless` for no window)
 and waits until it has booted; phones are never started or stopped. `location` works on
 emulators only. Creating, wiping and deleting emulators stays with you.
 

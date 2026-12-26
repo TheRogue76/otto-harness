@@ -693,7 +693,7 @@ public enum FlowParser {
         "latitude", "longitude", "appearance", "time", "battery", "text",
     ]
 
-    /// A `sim:` step: the same fields as the MCP simulator tool.
+    /// A `sim:` step: the fields of the helper's `simulator` request.
     static func simulator(_ value: Any) throws -> FlowStep {
         let map = try mapping(value, "sim", allowed: simulatorKeys)
         let name = try required(string(map["action"], "action", optional: true), "sim needs an `action`")
@@ -732,7 +732,7 @@ public enum FlowParser {
         "appearance", "orientation", "time", "battery", "headless",
     ]
 
-    /// An `android:` step: the same fields as the MCP android tool.
+    /// An `android:` step: the fields of the helper's `android` request.
     static func android(_ value: Any) throws -> FlowStep {
         let map = try mapping(value, "android", allowed: androidKeys)
         let name = try required(string(map["action"], "action", optional: true), "android needs an `action`")

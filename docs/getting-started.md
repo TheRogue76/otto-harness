@@ -109,7 +109,8 @@ server, `setup` edits their config file (`~/.cursor/mcp.json`,
 touch a file with comments.
 
 Any other MCP host can run the server itself: the command is `otto mcp`
-(stdio). Any agent that can run shell commands can use the CLI.
+(stdio), and it has three tools, `look`, `do` and `see`; see
+[Connect any model](any-model.md). Any agent that can run shell commands can use the CLI.
 
 ## Pairing
 
@@ -134,7 +135,7 @@ Every action reports what changed in the window, so agents rarely need a new sna
 and says whether its effect was seen (`confirmed`, `noChange` or `unverifiable`). Every
 command takes `--json`.
 
-To report it, an action waits for the window to settle. `--quick` (`quick=true` over MCP)
+To report it, an action waits for the window to settle. `--quick`
 waits only until the app's own change events pause, which is often half the time; a
 change that lands a moment later, such as a label a timer updates, isn't reported then.
 
@@ -170,8 +171,8 @@ change that lands a moment later, such as a label a timer updates, isn't reporte
 | `android …` | Android emulators and phones ([guide](android.md)) |
 | `setup [claude\|codex\|pi]`, `mcp` | Connect agents; run as an MCP server |
 
-Every option of every command is in the [CLI reference](reference/cli.md), and the MCP
-tools are in the [MCP reference](reference/mcp.md).
+Every option of every command is in the [CLI reference](reference/cli.md), and the three
+MCP tools and their lines are in the [MCP reference](reference/mcp.md).
 
 ## How agents act
 
@@ -206,6 +207,6 @@ an iOS Simulator builds for this Mac; one with both builds for the simulator unl
 With `--run`, a copy of the app that's already running (the same bundle ID, no other app)
 is asked to quit first; one that asks to save stops the run instead of losing your work.
 The new build then opens in the background, like `launch`, and the command waits for its
-first window. Over MCP it's `build` with `mac=true` and `run=true`, then `build_status`; in
+first window. Over MCP it's the line `build <scheme> mac run`, then `build status <id>`; in
 a flow, `build: { mac: true, launch: true, as: myapp }` and `app: myapp`. Details:
 [building and running your own Mac app](../knowledge/design/mac-app-builds.md).

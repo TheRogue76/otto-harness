@@ -62,8 +62,8 @@ agent did, step by step. Text it typed becomes `${text_1}`, `${text_2}`… varia
 in, since the journal never records typed text. `otto journal` lists the
 sessions.
 
-The `steps` command (MCP: `steps`) runs flow steps from an agent in one call, so a
-sequence an agent got right can be pasted into a flow unchanged.
+The `steps` command runs flow steps from an agent in one call, so a sequence an agent got
+right can be pasted into a flow unchanged.
 
 ## In CI
 

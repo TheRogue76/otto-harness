@@ -101,30 +101,6 @@ struct MenuExtraRequestTests {
         let extras = try JSONValue(encoding: MenuSelectMethod.Params(app: "Control Center", path: ["Wi‑Fi"], extras: true))
         #expect(extras["extras"]?.boolValue == true)
     }
-
-    @Test func mcpToolsTakeExtras() throws {
-        let menu = try MCPTools.menuParams(MCPArguments(.object(["app": .string("Control Center"), "extras": .bool(true)])))
-        #expect(menu.extras == true && menu.path.isEmpty && menu.depth == 1)
-        #expect(try MCPTools.menuParams(MCPArguments(.object(["app": .string("TextEdit")]))).extras == nil)
-
-        let only = try MCPTools.menuSelectParams(MCPArguments(.object(["app": .string("macOS Harness"), "extras": .bool(true)])))
-        #expect(only.extras == true && only.path.isEmpty && only.activate)
-        let item = try MCPTools.menuSelectParams(MCPArguments(.object([
-            "app": .string("Dropbox"), "path": .array([.string("Dropbox"), .string("Preferences…")]), "extras": .bool(true),
-        ])))
-        #expect(item.path == ["Dropbox", "Preferences…"])
-        #expect(throws: RPCError.self) { try MCPTools.menuSelectParams(MCPArguments(.object(["app": .string("TextEdit")]))) }
-    }
-
-    @Test func mcpSchemasOfferExtras() throws {
-        func tool(_ name: String) -> JSONValue? { MCPTools.definitions.first { $0["name"]?.stringValue == name } }
-        let menu = try #require(tool("menu"))
-        let select = try #require(tool("menu_select"))
-        #expect(menu["inputSchema"]?["properties"]?["extras"] != nil)
-        #expect(select["inputSchema"]?["properties"]?["extras"] != nil)
-        #expect(select["inputSchema"]?["required"] == .array([.string("app")]))
-        #expect(MCPTools.instructions.contains("extras=true"))
-    }
 }
 
 struct MenuExtraRenderTests {
