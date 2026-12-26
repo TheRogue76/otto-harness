@@ -33,6 +33,16 @@ enum SpeechInput {
         if #available(macOS 26, *) { SpeechListener() } else { nil }
     }
 
+    /// Has the system load what it needs to know its languages, which takes a quarter of a second the
+    /// first time.
+    static func warmUp() {
+        guard #available(macOS 26, *) else { return }
+        Task {
+            guard let transcriber = await SpeechListener.transcriber() else { return }
+            _ = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber])
+        }
+    }
+
     /// The language listened for: the user's own kind of English, or American English, since only
     /// requests in English are known.
     static var locale: Locale {
@@ -59,18 +69,40 @@ enum SpeechInput {
 /// Changes sound into the form the recognizer takes and passes it on.
 @available(macOS 26, *)
 private final class SoundFeed: @unchecked Sendable {
-    private let format: AVAudioFormat
+    private let lock = NSLock()
+    private var format: AVAudioFormat?
     private let input: AsyncStream<AnalyzerInput>.Continuation
+    /// The sound that came before the recognizer said which form it takes.
+    private var waiting: [AVAudioPCMBuffer] = []
+    private var hasEnded = false
     private var converter: AVAudioConverter?
     /// The piece the converter hasn't taken yet.
     private var pending: AVAudioPCMBuffer?
 
-    init(format: AVAudioFormat, input: AsyncStream<AnalyzerInput>.Continuation) {
-        (self.format, self.input) = (format, input)
+    init(input: AsyncStream<AnalyzerInput>.Continuation) {
+        self.input = input
     }
 
-    /// Passes on one piece of sound. The pieces come one at a time.
+    /// Passes on one piece of sound, or keeps it until the form is known. The pieces come one at a
+    /// time.
     func take(_ sound: AVAudioPCMBuffer) {
+        lock.withLock {
+            guard let format else { return waiting.append(sound) }
+            pass(sound, as: format)
+        }
+    }
+
+    /// Passes on what was kept, and from now on every piece, in this form.
+    func begin(_ format: AVAudioFormat) {
+        lock.withLock {
+            self.format = format
+            waiting.forEach { pass($0, as: format) }
+            waiting = []
+            if hasEnded { input.finish() }
+        }
+    }
+
+    private func pass(_ sound: AVAudioPCMBuffer, as format: AVAudioFormat) {
         if converter?.inputFormat != sound.format { converter = AVAudioConverter(from: sound.format, to: format) }
         let frames = Double(sound.frameLength) * format.sampleRate / sound.format.sampleRate
         guard let converter, let changed = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames) + 64) else { return }
@@ -83,7 +115,13 @@ private final class SoundFeed: @unchecked Sendable {
         if changed.frameLength > 0 { input.yield(AnalyzerInput(buffer: changed)) }
     }
 
-    func end() { input.finish() }
+    /// Ends the sound, once what was kept has been passed on.
+    func end() {
+        lock.withLock {
+            hasEnded = true
+            if format != nil { input.finish() }
+        }
+    }
 }
 
 /// Listens with the system's recognizer, which works without the network.
@@ -97,6 +135,9 @@ private final class SpeechListener: Listening {
     private var analyzer: SpeechAnalyzer?
     private var playing: Task<Void, any Error>?
 
+    /// How long the microphone stays on after the shortcut is let go, for the piece it is filling.
+    private static let lastPiece: Duration = .milliseconds(60)
+
     /// A recognizer for the language listened for; nil when the system has none.
     static func transcriber() async -> SpeechTranscriber? {
         guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: SpeechInput.locale) else { return nil }
@@ -104,15 +145,23 @@ private final class SpeechListener: Listening {
     }
 
     func start(from source: SpeechInput.Source, heard: @escaping @MainActor (String) -> Void) {
+        let (sounds, input) = AsyncStream<AnalyzerInput>.makeStream()
+        let feed = SoundFeed(input: input)
+        self.feed = feed
+        let started = Result {
+            switch source {
+            case .microphone: try listen(with: feed)
+            case .file(let url): playing = Task.detached { try await Self.play(url, to: feed) }
+            }
+        }
         setup = Task {
+            try started.get()
             guard let transcriber = await Self.transcriber(),
                   let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else {
                 throw RPCError(code: RPCErrorCode.failed, message: "This Mac has no speech to text for English.")
             }
             try Task.checkCancellation()
-            let (sounds, input) = AsyncStream<AnalyzerInput>.makeStream()
-            let feed = SoundFeed(format: format, input: input)
-            self.feed = feed
+            feed.begin(format)
             let analyzer = SpeechAnalyzer(modules: [transcriber])
             self.analyzer = analyzer
             hearing = Task {
@@ -124,19 +173,18 @@ private final class SpeechListener: Listening {
                 }
                 return settled
             }
-            switch source {
-            case .microphone: try listen(with: feed)
-            case .file(let url): playing = Task.detached { try await Self.play(url, to: feed) }
-            }
             try await analyzer.start(inputSequence: sounds)
         }
     }
 
     func finish() async throws -> String {
-        try await setup?.value
+        if playing == nil {
+            try? await Task.sleep(for: Self.lastPiece)
+            stopEngine()
+        }
         try await playing?.value
-        stopEngine()
         feed?.end()
+        try await setup?.value
         try await analyzer?.finalizeAndFinishThroughEndOfInput()
         return try await hearing?.value ?? ""
     }
@@ -155,7 +203,7 @@ private final class SpeechListener: Listening {
         let engine = AVAudioEngine()
         self.engine = engine
         let microphone = engine.inputNode
-        microphone.installTap(onBus: 0, bufferSize: 2_048, format: microphone.outputFormat(forBus: 0), block: Self.tap(feed))
+        microphone.installTap(onBus: 0, bufferSize: 2_048, format: microphone.inputFormat(forBus: 0), block: Self.tap(feed))
         try engine.start()
     }
 
@@ -165,8 +213,8 @@ private final class SpeechListener: Listening {
     }
 
     private func stopEngine() {
-        engine?.inputNode.removeTap(onBus: 0)
         engine?.stop()
+        engine?.inputNode.removeTap(onBus: 0)
         engine = nil
     }
 

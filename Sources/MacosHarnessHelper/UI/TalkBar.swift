@@ -82,6 +82,7 @@ final class TalkBarController {
     private func watchSettings() {
         withObservationTracking {
             setShortcut(on: settings.talkBar)
+            if settings.talkBar, settings.talkVoice { SpeechInput.warmUp() }
         } onChange: { [weak self] in
             Task { @MainActor in self?.watchSettings() }
         }

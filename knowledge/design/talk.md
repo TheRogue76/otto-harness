@@ -116,6 +116,18 @@ helper app holds the shortcut and the panel.
 - **Holding the shortcut speaks.** The microphone starts with the press, so
   that no word is lost, and a quarter of a second later the bar shows that it
   listens. A shorter press drops the sound and leaves the bar to type in.
+- **The microphone starts before the recognizer is asked for.** What it
+  hears meanwhile is kept and passed on. Asking first took 250 ms the first
+  time and lost the start of the first word. On letting go it stays on 60 ms
+  for the piece it is filling, and the engine stops before its tap is
+  removed: the other way round can crash Core Audio, which Freefall
+  found.
+- **Words before a request are skipped**: a greeting, “can you”, “um”,
+  “okay, so”, “go ahead and”, and after it “please”, “for me”, “thanks”.
+  Freefall and Opensky skip only their own name, “please” and “can you”,
+  match the whole of what is left as Otto does, and give anything else to
+  their model. Opensky, which can listen without a key, also keeps the last
+  0.56 s from before speech is noticed, so that a soft first word stays.
 - **The microphone is a second setting**, off as well, and macOS is asked for
   it only when that is turned on. The app is signed with the audio input
   entitlement, without which the hardened runtime refuses the microphone.

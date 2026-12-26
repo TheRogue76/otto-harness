@@ -103,10 +103,11 @@ public struct SpokenRequest: Equatable, Sendable {
         return known
     }()
 
-    /// `text` on one line's spacing, without what is said to be polite or to call Otto.
+    /// `text` on one line's spacing, without what is said before a request: to call Otto, to be
+    /// polite or to think.
     private static func plain(_ text: String) -> String {
         var said = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        while let courtesy = said.firstMatch(of: /^(?:(?:hey|hi|ok|okay)[ ,]+)?(?:otto|please|(?:can|could|would|will) you)\b[ ,]*/.ignoresCase()), !courtesy.0.isEmpty {
+        while let courtesy = said.firstMatch(of: /^(?:hey|hi|ok|okay|otto|please|um+|uh+|er+|hm+|oh|so|well|now|alright|all right|just|like|go ahead and|(?:can|could|would|will) you|i want you to|i'd like you to|i’d like you to|let's|let’s)\b(?:[ ,.…]+|$)/.ignoresCase()), !courtesy.0.isEmpty {
             said.removeSubrange(courtesy.range)
         }
         return said
@@ -114,7 +115,7 @@ public struct SpokenRequest: Equatable, Sendable {
 
     /// `text` without the full stop or the “please” it ends with, and with single spaces.
     private static func withoutEnd(_ text: String) -> String {
-        text.replacing(/[ ,]+please[.!?]*$/.ignoresCase(), with: "").replacing(/[ .!?]+$/, with: "").replacing(/\s+/, with: " ")
+        text.replacing(/(?:[ ,]+(?:please|thanks|thank you|for me|now))+[.!?]*$/.ignoresCase(), with: "").replacing(/[ .!?]+$/, with: "").replacing(/\s+/, with: " ")
     }
 
     /// `label` as a line writes it, in double quotes.
