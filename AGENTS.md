@@ -124,6 +124,8 @@ python3 scripts/check_examples.py         # read every command, line and flow th
   too. Install Swift with swiftly. Code in those
   targets builds with strict memory safety and warnings as errors, so mark
   unsafe calls with `unsafe` and check both platforms in CI.
+- The home page is `site/`, published by `pages.yml` on every change on `main`; its
+  pictures come from the app in `fixtures/ridge` ([design](knowledge/design/home-page.md)).
 - User guides live in `docs/`; `docs/reference` is generated and CI checks
   it, and that every example in the guides, the README, this file and the skill
   can be read. Tag a block of lines ```` ```lines ````. Command, option, tool and parameter names follow the

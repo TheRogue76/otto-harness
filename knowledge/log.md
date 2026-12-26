@@ -2,6 +2,7 @@
 
 ## 2026-12-26
 
+* **New**: [The home page](/design/home-page.md): the one-page site, the films in it and the made-up app of its pictures.
 * **Update**: [Platform quirks](/research/implementation-notes.md): Otto's driving panel sometimes keeps the keyboard focus in KDE: how often, what was tried and what wasn't; [Going to an address](/design/browser-addresses.md) points there.
 * **Update**: [Linux](/plan/linux.md): the tarball's `install.sh` removes 2.x's `macos-harness` link, from 3.0.1 on.
 * **Update**: [Roadmap](/plan/roadmap.md): 3.0 is done and released as 3.0.0.
