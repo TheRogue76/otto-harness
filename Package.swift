@@ -92,7 +92,7 @@ products += [
 ]
 targets += [
     .target(name: "HarnessMac", dependencies: ["HarnessCore", "HarnessProtocol", .product(name: "Yams", package: "Yams")]),
-    .executableTarget(name: "MacosHarnessHelper", dependencies: ["HarnessMac", "HarnessHelperCore", "HarnessCore"]),
+    .executableTarget(name: "MacosHarnessHelper", dependencies: ["HarnessMac", "HarnessHelperCore", "HarnessCore", "HarnessClient"]),
     .executableTarget(name: "HarnessFixture"),
     .testTarget(name: "HarnessMacTests", dependencies: ["HarnessMac", "HarnessCore", "HarnessClient"]),
 ]

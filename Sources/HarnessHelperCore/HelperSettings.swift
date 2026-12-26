@@ -28,11 +28,17 @@ package final class HelperSettings {
         didSet { store.drivingPanel = drivingPanel }
     }
 
+    /// The bar the user asks Otto things in, with its shortcut.
+    package var talkBar: Bool {
+        didSet { store.talkBar = talkBar }
+    }
+
     package init(store: SettingsStore = .shared) {
         self.store = store
         backgroundRoute = store.backgroundRoute
         windowOutline = store.windowOutline
         outlineReads = store.outlineReads
         drivingPanel = store.drivingPanel
+        talkBar = store.talkBar
     }
 }

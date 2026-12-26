@@ -49,8 +49,10 @@ public actor WindowClaims {
     public static func key(android serial: String) -> String { "android \(serial)" }
 
     /// Claims the window or device for the owner, or renews its claim, waiting up to the patience
-    /// for another session's claim to lapse; throws saying who works there when it doesn't.
+    /// for another session's claim to lapse; throws saying who works there when it doesn't. The person at the computer neither
+    /// waits for an agent's claim nor holds one.
     public func claim(_ key: String, place: String, owner: String, ownerName: String) async throws {
+        guard owner != CallerIdentity.personKey else { return }
         let deadline = now().addingTimeInterval(patience)
         while let holder = holder(of: key, besides: owner) {
             guard now() < deadline else { throw Self.refusal(holder, now: now()) }

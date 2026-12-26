@@ -34,6 +34,13 @@ struct SettingsView: View {
                     isOn: $startsAtLogin
                 )
             }
+            section("Talk to \(HarnessProduct.displayName)") {
+                SettingRow(
+                    title: "Ask with ⌃Space",
+                    detail: "A small bar for requests such as “scroll down” or “press Save”, done in the app in front. No AI, and nothing leaves this Mac.",
+                    isOn: $settings.talkBar
+                )
+            }
             section("Input") {
                 SettingRow(
                     title: "Clicks and scrolls in the background",

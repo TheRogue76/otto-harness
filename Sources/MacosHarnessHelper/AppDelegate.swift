@@ -19,7 +19,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var server: SocketServer?
     private var statusItem: StatusItemController?
     private var onboarding: OnboardingWindowController?
-    private var hotkey: StopHotkey?
+    private var hotkey: Hotkey?
+    private var talkBar: TalkBarController?
     private let hooks = UIHooks()
     private let policy = PolicyStore.mac()
     private lazy var journal = Journal(directory: HarnessPaths.journalDirectory(for: variant))
@@ -36,7 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let journal = self.journal
         Task { await journal.prune() }
 
-        let server = SocketServer(path: HarnessPaths.socketPath(for: variant), router: router, identify: SocketServer.identifyPeer)
+        let server = SocketServer(path: HarnessPaths.socketPath(for: variant), router: router, identify: { .orPerson(SocketServer.identifyPeer($0)) })
         do {
             try server.start()
         } catch {
@@ -104,11 +105,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             try? await Task.sleep(for: .milliseconds(180))
         }
-        hotkey = StopHotkey { [weak self] in
+        hotkey = Hotkey(.stop) { [weak self] in
             self?.activity.stopAll()
+            self?.talkBar?.stop()
             self?.overlay.hideHUD()
             statusItem.show(activate: false)
         }
+
+        talkBar = TalkBarController(settings: settings, socketPath: HarnessPaths.socketPath(for: variant), variant: variant)
 
         if !permissions.allGranted {
             onboarding.show()

@@ -47,6 +47,14 @@ private final class TestClock: @unchecked Sendable {
         #expect(error?.message.contains("20 s ago") == true)
     }
 
+    @Test func thePersonNeitherWaitsNorHoldsTheWindow() async throws {
+        let claims = claims(TestClock())
+        try await claims.claim(WindowClaims.key(window: 455), place: place, owner: first, ownerName: "Claude Code")
+        #expect(await refusal(claims, owner: CallerIdentity.personKey) == nil)
+        #expect(await claims.holder(of: WindowClaims.key(window: 455), besides: second)?.owner == first)
+        #expect(await refusal(claims, owner: first) == nil)
+    }
+
     @Test func aClaimLapsesWhenTheSessionGoesQuiet() async throws {
         let clock = TestClock()
         let claims = claims(clock)
