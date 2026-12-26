@@ -117,22 +117,23 @@ public enum AppControl {
             if window.info.minimized { _ = AX.set(element, "AXMinimized", kCFBooleanFalse) }
             let raised = AX.perform(element, "AXRaise")
             _ = AX.set(element, "AXMain", kCFBooleanTrue)
-            switch raiseOutcome(raised) {
-            case .raised:
-                break
-            case .unconfirmed:
-                try ActionService.check(raised, doing: "raise \(name)", notices: &notices)
-            case .focusInstead:
+            let canRaise = raiseOutcome(raised) != .focusInstead
+            if !canRaise { _ = AX.set(element, "AXFocused", kCFBooleanTrue) }
+            var inFront = await isInFront(window, of: app)
+            if !inFront {
+                await MainActor.run { _ = NSRunningApplication(processIdentifier: app.pid)?.activate() }
+                if canRaise { AX.perform(element, "AXRaise") }
+                _ = AX.set(element, "AXMain", kCFBooleanTrue)
                 _ = AX.set(element, "AXFocused", kCFBooleanTrue)
-                if !(await isInFront(window.info.id, of: app)) {
-                    await MainActor.run { _ = NSRunningApplication(processIdentifier: app.pid)?.activate() }
-                    _ = AX.set(element, "AXMain", kCFBooleanTrue)
-                    _ = AX.set(element, "AXFocused", kCFBooleanTrue)
-                }
-                guard await isInFront(window.info.id, of: app) else {
-                    try ActionService.check(raised, doing: "raise \(name)", notices: &notices)
-                    break
-                }
+                inFront = await isInFront(window, of: app, timeout: 1.5)
+            }
+            guard inFront else {
+                throw RPCError(
+                    code: RPCErrorCode.failed,
+                    message: "\(app.name) \(name) didn't come to the front; \(await whatIsInFront(insteadOf: app)). A dialog may be holding it back, or the app may not let it come forward."
+                )
+            }
+            if !canRaise {
                 notices.append(Notice(
                     kind: "raisedByFocus",
                     message: "\(app.name) doesn't support raising windows through accessibility (AX error \(raised.rawValue)), so the window was made main and focused instead."
@@ -178,7 +179,11 @@ public enum AppControl {
         if params.action == .close, now != nil {
             notices.append(Notice(kind: "stillOpen", message: "The window is still open; it may be asking to save changes. Take a snapshot to see."))
         }
-        return ActionResult(app: app, window: now ?? window.info, element: nil, performed: performed, via: "AX", notices: notices)
+        let judged = ActionEffect.window(params, before: window.info, now: now, fullScreen: AX.attribute(element, "AXFullScreen") as? Bool)
+        return ActionResult(
+            app: app, window: now ?? window.info, element: nil, performed: performed, via: "AX", notices: notices,
+            effect: judged.effect, suggestion: judged.suggestion
+        )
     }
 
     @MainActor
@@ -567,15 +572,29 @@ public enum AppControl {
         }
     }
 
-    /// Whether the app is frontmost with this window as its focused window, waiting briefly for
-    /// the change to land.
-    static func isInFront(_ id: CGWindowID, of app: AppRef, timeout: Double = 0.5) async -> Bool {
+    /// Whether the app is frontmost with this window as its main or focused window, waiting
+    /// briefly for the change to land.
+    static func isInFront(_ window: WindowService.Window, of app: AppRef, timeout: Double = 0.5) async -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         repeat {
-            if await frontmostPID() == app.pid, WindowService.focusedWindowID(of: app) == id { return true }
+            if await frontmostPID() == app.pid,
+               WindowService.focusedWindowID(of: app) == window.info.id || (AX.attribute(window.element, "AXMain") as? Bool) == true { return true }
             try? await Task.sleep(for: .milliseconds(50))
         } while Date() < deadline
         return false
+    }
+
+    /// What is in front now, for a window of `app` that isn't: `its window 12 “Notes” is in front`,
+    /// or `Finder is in front`.
+    static func whatIsInFront(insteadOf app: AppRef) async -> String {
+        guard await frontmostPID() == app.pid else {
+            let name = await MainActor.run { NSWorkspace.shared.frontmostApplication?.localizedName }
+            return "\(name ?? "nothing") is in front"
+        }
+        guard let front = (try? WindowService.windows(of: app))?.first(where: { $0.info.focused || $0.info.main })?.info else {
+            return "the app is in front, without a focused window"
+        }
+        return "its window \(front.id) “\(front.title)” is in front"
     }
 
     static func frontmostPID() async -> pid_t? {

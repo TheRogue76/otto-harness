@@ -10,8 +10,14 @@ package enum ActionEffect {
     }
 
     /// Sets the result's effect and suggestion from what it saw; `checked` is false when the
-    /// result wasn't diffed. A keyboard focus that moved counts as a change.
-    package static func judge(_ result: inout ActionResult, step: Step, checked: Bool) {
+    /// result wasn't diffed. A keyboard focus that moved counts as a change. `verified` says the
+    /// action's own result was read back and is what was asked, which confirms it by itself.
+    package static func judge(_ result: inout ActionResult, step: Step, checked: Bool, verified: Bool = false) {
+        guard !verified else {
+            result.effect = "confirmed"
+            result.suggestion = nil
+            return
+        }
         let changed = !result.changes.isEmpty || result.moreChanges > 0 || !(result.destination?.changes.isEmpty ?? true)
             || result.focus != nil
         let assessed = assess(step: step, via: result.via, changed: changed, notices: result.notices.map(\.kind), checked: checked)
@@ -56,6 +62,34 @@ package enum ActionEffect {
             return ("noChange", "Nothing changed where the drag started or ended. The drop may need a longer hold (hold) or another spot; take a snapshot of the destination.")
         case .element(.press), .pointer(.click), .pointer(.doubleClick), .pointer(.rightClick), .pointer(.longPress):
             return ("noChange", "Nothing changed after clicking. Check the point with `screenshot --grid 100`, find the target with `find --ocr`, or make sure nothing covers it.")
+        }
+    }
+
+    /// The effect of a window action from the window as it was and is now (nil when it's gone),
+    /// and whether it is full screen now, when that's known.
+    package static func window(
+        _ params: WindowActionMethod.Params, before: WindowInfo, now: WindowInfo?, fullScreen: Bool? = nil
+    ) -> (effect: String, suggestion: String?) {
+        if params.action == .close {
+            return now == nil ? ("confirmed", nil) : ("noChange", "The window is still open; it may be asking to save changes.")
+        }
+        guard let now else { return ("unverifiable", "The window isn't listed now; `windows` shows the app's windows.") }
+        func arranged(_ asked: (Double?, Double?), _ old: (Double, Double), _ new: (Double, Double)) -> (effect: String, suggestion: String?) {
+            let there = abs((asked.0 ?? new.0) - new.0) <= 1 && abs((asked.1 ?? new.1) - new.1) <= 1
+            return there || old != new ? ("confirmed", nil) : ("noChange", "The window stayed as it was; its app may not allow it.")
+        }
+        switch params.action {
+        case .activate, .close:
+            return ("confirmed", nil)
+        case .move:
+            return arranged((params.x, params.y), (before.frame.x, before.frame.y), (now.frame.x, now.frame.y))
+        case .resize:
+            return arranged((params.width, params.height), (before.frame.width, before.frame.height), (now.frame.width, now.frame.height))
+        case .minimize, .restore:
+            return now.minimized == (params.action == .minimize) ? ("confirmed", nil) : ("noChange", "The window stayed as it was; its app may not allow it.")
+        case .fullscreen, .exitFullscreen:
+            return fullScreen == (params.action == .fullscreen)
+                ? ("confirmed", nil) : ("unverifiable", "The change may still be under way; take a screenshot to check.")
         }
     }
 }

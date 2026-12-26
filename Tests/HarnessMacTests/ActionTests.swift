@@ -301,3 +301,31 @@ struct UneditableFieldTests {
         #expect(!ActionService.cantBeEdited(hasFocus: false, focusSettable: true, rangeSettable: true))
     }
 }
+
+struct AttachmentTests {
+    /// Whether the last of `roles`, listed from the top down, leads up to a window; `cut` is the
+    /// index whose parent the app doesn't say.
+    private func leads(_ roles: [String], cut: Int? = nil) -> Bool {
+        ElementResolver.leadsToWindow(roles.count - 1, role: { roles[$0] }) { index in
+            if index == cut { return .unknown }
+            return index == 0 ? .none : .parent(index - 1)
+        }
+    }
+
+    @Test func elementsUnderAWindowASheetOrTheMenuBarAreAttached() {
+        #expect(leads(["AXApplication", "AXWindow", "AXGroup", "AXButton"]))
+        #expect(leads(["AXSheet", "AXGroup", "AXButton"]))
+        #expect(leads(["AXApplication", "AXMenu", "AXMenuItem"]))
+    }
+
+    @Test func aTreeThatEndsBelowAWindowIsDetached() {
+        #expect(!leads(["AXScrollArea", "AXWebArea", "AXGroup", "AXButton"]))
+        #expect(!leads(["AXGroup", "AXButton"]))
+        #expect(!leads(["AXButton"]))
+    }
+
+    @Test func anAppThatDoesNotAnswerIsGivenTheBenefitOfTheDoubt() {
+        #expect(leads(["AXScrollArea", "AXGroup", "AXButton"], cut: 1))
+        #expect(leads(Array(repeating: "AXGroup", count: 200)))
+    }
+}
