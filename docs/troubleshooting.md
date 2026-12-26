@@ -112,7 +112,7 @@ it.
 **The action reports `noChange`.** The app took it but the tree didn't change. For a
 `press`, try `click`; for things the tree doesn't show, take a screenshot. A text field
 often saves only when editing ends: send `key tab` or `key return` after `set-value` or
-`type`.
+`type`. `set-value` says so when the field holds the text and nothing else took it.
 
 **"… is on another display, where macOS doesn't show that part of the window".** The
 window spans two displays, and macOS draws it only on the one holding most of it. Move it

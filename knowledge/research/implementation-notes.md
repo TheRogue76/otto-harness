@@ -22,6 +22,12 @@ acceptance runs is in the [M1](/research/m1-acceptance.md),
   `AXUIElementCopyMultipleAttributeValues` returns an `AXValue` of type
   `.axError` for each attribute an element lacks; `AXReader` treats those as
   absent.
+- **The intersection of two rectangles that don't meet has an infinite
+  origin.** `CGRect.intersection` gives `CGRect.null`, whose x and y are
+  `inf`, and JSON can't hold that. A listing of an element outside its window
+  failed with `EncodingError` for this reason, not for a frame an app
+  reported. `TreeShaper.makeNode` leaves out any frame that isn't finite, and
+  `visiblePart(in:)` gives nil where nothing shows.
 - **Window IDs need a private call.** `_AXUIElementGetWindow` (private, but
   stable for years) maps an AX window to its `CGWindowID`. Matching by frame
   and title instead fails for identical windows. An ID of 0 means it isn't a

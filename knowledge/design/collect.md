@@ -48,13 +48,15 @@ further).
 One loop for every kind of target, with the reading and scrolling plugged
 in, so the loop itself is unit-tested against a fake list:
 
+0. Go to the top of the list, unless continuing ([below](#where-it-starts)).
 1. Read the list (`--within`, or the window) and find the items with the
    same search `find` uses, in tree order, which is reading order. A first
    read with no items is tried again for 2 s (6 s on simulators and Android)
    before failing: an Android dump taken while a list is still settling
    after a scroll once left the whole list out.
 2. Take each item not seen before. Its identity is its `--key` link's URL
-   when it has one, else its whole text; an item with neither text nor
+   when it has one, else its text and its place among the items read
+   before ([below](#items-with-the-same-text)); an item with neither text nor
    links (a placeholder still loading) is skipped until it has some.
 3. Stop at `max` or `until` as soon as they're reached.
 4. Scroll from the last item, wait for the list to redraw, and read again.
@@ -75,8 +77,52 @@ the user:
 - **Android:** a swipe up most of the main scrollable element's height
   through adb, as `find` does.
 
+A lazy SwiftUI list (`LazyVStack`) is scrolled by its bar, measured against
+the scroll area's `AXContentSize`: the list's own frame ends at the last row
+it has made, which skipped rows.
+
 Pages that load more over the network take a moment: a scroll that brings
 nothing new counts as idle, and three idle scrolls in a row end the run.
+
+# Where it starts
+
+From 3.0 every list is read from its top, as tables were before, and
+`--continue` carries on where the last call ended. A scroll up is repeated
+until the list shows the same items after it as before, for at most half of
+the time a call has:
+
+- **Mac:** the scroll bar is set to 0, and the bar says when it is there. In a
+  web page the first item is brought into view, and when that moves nothing a
+  background wheel scroll goes up twenty times the list's height.
+- **Simulator:** pages up while the list has a page above.
+- **Android:** swipes down. At the top of a list that refreshes when pulled,
+  that swipe refreshes it.
+
+The result has `started`: `top`, `continued` or `stood`. When nothing can
+scroll the list up it is `stood`, and a `notFromTop` notice gives the first
+item read. A helper that doesn't go to the top yet leaves `started` out.
+
+# Items with the same text
+
+Two rows that say "Milk" are two items, and a row that is still in view after
+a scroll is one. Each read is laid over the one before it: the longest end of
+the last read that the new one starts with is what stayed in view, and what
+comes after is new. When no end fits, because something was inserted or
+changed, the most items both have in the same order stand in for it. An
+element read both times is only ever itself, so a run of identical rows is
+counted by its elements even when the list reuses the ones that left at the
+top.
+
+Elements count on the Mac (native and web). On simulators and Android what
+stands for an element is a place on the screen, so only text and order do: a
+run of identical items longer than what stays in view after a scroll is
+counted short there. A matching text far from the end of the last read isn't
+taken for the same item when more of what followed it is gone than matched,
+so a repeated "Advertisement" is counted each time.
+
+A row's position (`AXIndex`) tells it apart only in a Mac table. A web page's
+is its place among the rows the page has made, which starts again in a list
+that drops rows, and in a second table on the page.
 
 # Tables
 

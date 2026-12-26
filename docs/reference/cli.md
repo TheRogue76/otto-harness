@@ -21,6 +21,7 @@ Every command, as `--help` prints it. Every command takes `--json`; the values t
 - [`otto key`](#otto-key)
 - [`otto focus`](#otto-focus)
 - [`otto select`](#otto-select)
+- [`otto choose-file`](#otto-choose-file)
 - [`otto scroll-to`](#otto-scroll-to)
 - [`otto increment`](#otto-increment)
 - [`otto decrement`](#otto-decrement)
@@ -115,7 +116,8 @@ SUBCOMMANDS:
                           extras.
   press                   Press a button, checkbox, tab, menu button or any element with a press
                           action (through AX; your cursor stays put).
-  set-value               Set a text field, slider, checkbox or other value directly.
+  set-value               Set a field's text, a switch or checkbox (on or off), a slider, a stepper
+                          or a pop-up button.
   type                    Type text at the cursor of the focused element (or --into a ref), without
                           moving your cursor.
   paste                   Paste text at the cursor of the focused element (or --into a ref) through
@@ -123,7 +125,10 @@ SUBCOMMANDS:
   key                     Send a key or shortcut to an app, e.g. return, esc, cmd+s, ⇧⌘N (letters
                           and digits follow the current keyboard layout).
   focus                   Give an element keyboard focus.
-  select                  Select a row, tab or item.
+  select                  Select a row, tab or item, or with --option choose in a pop-up button,
+                          menu button or combo box.
+  choose-file             Answer an app's open file dialog with a file or folder, in the background
+                          where the dialog takes that.
   scroll-to               Scroll an element into view.
   increment               Step a slider or stepper up.
   decrement               Step a slider or stepper down.
@@ -457,7 +462,8 @@ OPTIONS:
 ## otto set-value
 
 ```text
-OVERVIEW: Set a text field, slider, checkbox or other value directly.
+OVERVIEW: Set a field's text, a switch or checkbox (on or off), a slider, a stepper or a pop-up
+button.
 
 USAGE: otto set-value [<ref>] [--text <text>] [--role <role>] [--id <id>] [--exact] [--ocr] --value <value> --app <app> [--window <window>] [--no-diff] [--quick] [--json]
 
@@ -600,9 +606,10 @@ OPTIONS:
 ## otto select
 
 ```text
-OVERVIEW: Select a row, tab or item.
+OVERVIEW: Select a row, tab or item, or with --option choose in a pop-up button, menu button or
+combo box.
 
-USAGE: otto select [<ref>] [--text <text>] [--role <role>] [--id <id>] [--exact] [--ocr] --app <app> [--window <window>] [--no-diff] [--quick] [--json]
+USAGE: otto select [<ref>] [--text <text>] [--role <role>] [--id <id>] [--exact] [--ocr] [--option <option>] --app <app> [--window <window>] [--no-diff] [--quick] [--json]
 
 ARGUMENTS:
   <ref>                   Ref from snapshot or find, e.g. k12.
@@ -614,6 +621,33 @@ OPTIONS:
   --exact                 --text must match the whole label, value or identifier.
   --ocr                   Find --text in the window's pixels with text recognition (for the pointer
                           commands).
+  --option <option>       The option to choose, by its name; an option that isn't there is refused
+                          with the ones that are.
+  -a, --app <app>         App name, bundle ID or pid; sim:<device> for an iOS Simulator;
+                          android:<device> for an Android emulator or phone.
+  -w, --window <window>   Window ID from `windows`, or part of the window's title; defaults to the
+                          focused window.
+  --no-diff               Don't wait for the UI to settle or report changes.
+  --quick                 Report what changed as soon as the app's own change events pause instead
+                          of waiting the full time; a change that lands a moment later isn't
+                          reported.
+  --json                  Print JSON instead of text.
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## otto choose-file
+
+```text
+OVERVIEW: Answer an app's open file dialog with a file or folder, in the background where the
+dialog takes that.
+
+USAGE: otto choose-file <path> --app <app> [--window <window>] [--no-diff] [--quick] [--json]
+
+ARGUMENTS:
+  <path>                  The file's path.
+
+OPTIONS:
   -a, --app <app>         App name, bundle ID or pid; sim:<device> for an iOS Simulator;
                           android:<device> for an Android emulator or phone.
   -w, --window <window>   Window ID from `windows`, or part of the window's title; defaults to the

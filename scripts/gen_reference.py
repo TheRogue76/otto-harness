@@ -86,17 +86,30 @@ API = {
     "clipboard": ("See", "reads", "Nothing; the first read may make the system ask you to allow it."),
     "act": ("Act on an element", {
         "press": ("acts", "The element's press action, through accessibility."),
-        "set-value": ("acts", "The element's value, through accessibility."),
+        "set-value": (
+            "acts",
+            "The element's value, through accessibility; a switch is pressed, a slider that takes no value stepped, and "
+            "a pop-up's menu opened and closed again.",
+        ),
         "type": (
             "acts",
             "Text at the cursor of a field, through accessibility; where a field doesn't take that, background keys "
             "to the app's focused window.",
         ),
         "focus": ("acts", "The keyboard focus inside the app."),
-        "select": ("acts", "The selection: a row, a tab or an item."),
+        "select": ("acts", "The selection: a row, a tab or an item, or with `option` a pop-up button's, menu button's or combo box's choice."),
         "increment": STEPPER,
         "decrement": STEPPER,
-        "scroll-to": ("acts", "The scroll position, to bring the element into view."),
+        "scroll-to": (
+            "acts",
+            "The scroll position, to bring the element into view; the real mouse only where neither accessibility nor "
+            "a background scroll moves it.",
+        ),
+        "choose-file": (
+            "acts",
+            "The app's open file dialog, which it answers and closes; the real keyboard only for a dialog that ignores "
+            "background keys.",
+        ),
         "key": (
             "takes",
             "The app's key window: background keys go to its focused window, wherever the keyboard focus is.",
@@ -232,6 +245,7 @@ LIVE_LINES = {
     "type": ("act", "type"),
     "key": ("act", "key"),
     "paste": ("act", "paste"),
+    "choose-file": ("act", "choose-file"),
     "scroll-to": ("act", "scroll-to"),
     "click": ("pointer", "click"),
     "hover": ("pointer", "hover"),

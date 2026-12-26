@@ -65,6 +65,11 @@ scroll-bar fallback, which works out the document's height from position
 and size, moved nothing. A page's step in scroll-bar units comes from row
 counts instead: (rows on screen − 1) / (rows − rows on screen).
 
+A SwiftUI lazy stack in a scroll view has the same trap: its frame ends at the
+last row it has made (346 points of 1,794 for 60 rows, 12 of them made). The
+scroll area's `AXContentSize` has the whole height, and its bar takes a value,
+so scrolling and telling whether rows are missing go by that (2026-12-26).
+
 # What the harness does with this
 
 See [Collecting the items of a long list](/design/collect.md): reads and

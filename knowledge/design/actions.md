@@ -22,6 +22,8 @@ sources:
 | CLI | MCP tool | Does |
 |---|---|---|
 | `press`, `set-value`, `focus`, `select`, `scroll-to`, `increment`, `decrement`, `type`, `key` | `act` (`action` = one of those) | Act on one element, or on the focused element for `type` and `key` |
+| `select <el> --option <name>` | `act` `select` with `option` | [Choose an option](#choosing-an-option) in a pop-up button, menu button or combo box |
+| `choose-file <path>` | `act` `choose-file` with `value` | [Answer an open file dialog](#out-of-process-file-panels) |
 | `menu-select -a App File "Save…"` | `menu_select` | Choose a menu item by path |
 | `menu-select --extras -a App [Extra] Item` | `menu_select` with `extras` | Choose from a menu bar extra's menu, or press the extra |
 | `window <activate\|move\|resize\|minimize\|restore\|fullscreen\|exit-fullscreen\|close>` | `window` | Window management |
@@ -323,6 +325,16 @@ on Linux is at the end of this section.
   last line carries, and makes the effect `noChange`. It isn't an error: a
   field that empties itself after taking its text (a tag field) did its
   work, and looks the same.
+- **What is as asked already is done.** `focus` on the element that has the
+  focus, `select` on what is selected and `set-value` to the value it holds
+  are `confirmed` and say "as it was already"; they read as `noChange`
+  before, which made agents try again. A focus, a selection and a
+  `scroll-to` are read back like a value.
+- **A window that stays open wasn't closed.** `window close` says it asked
+  the window to close when it is still there afterwards.
+- **An app that has quit is gone when its process is.** `quit` also looks at
+  the process: LaunchServices can take five seconds more to call an app
+  terminated, which made `quit` say it was still running.
 - **A password never comes back.** `performed` for a password field names the
   field and not the text, for `set-value`, `type` and `paste`.
 - **A web number field is set with text.** Chrome shows
@@ -408,6 +420,63 @@ is particular to Linux:
   holding 1e300 took the helper down. `init(bounded:)` in HarnessProtocol
   keeps a number within `Int32` and makes NaN 0; it is used for whatever comes
   from an app, the compositor, the bus or a request.
+
+# Setting any control
+
+`set-value` takes every control, and reads each back as above:
+
+- **Switches, checkboxes and radio buttons** take `on`/`off`, `true`/`false`,
+  `1`/`0`, `yes`/`no`. One that is as asked is left alone; any other is
+  pressed, since Chrome accepts a set of the value and ignores it. A box
+  with a third state is pressed twice at most. A radio button can't be
+  turned off, and the error says to press another one. Anything but on or
+  off is refused; until 3.0 it meant off.
+- **Sliders and steppers** take a finite number (`inf`, `nan` and `1e400`
+  are refused). It is set directly where accessibility takes it. A SwiftUI
+  slider's value can't be set, and Chrome's and Safari's range inputs
+  report success and ignore it, so those are stepped with `AXIncrement` and
+  `AXDecrement`: one step to learn its size, then as many as fit, up to 50
+  at a time, then back by one if that is nearer, within 12 s. It ends at the
+  nearest step or limit. When that isn't what was asked the effect is
+  `unverifiable` with what it holds, and when that is where it was already,
+  an error.
+- **Pop-up buttons** choose the option with that name, as below. A **combo
+  box** takes the text, and chooses the option when it doesn't keep it, as
+  one a page builds from its own elements doesn't.
+
+On a simulator, switches are pressed and sliders stepped the same way.
+
+# Choosing an option
+
+`select` with an option, and `set-value` on a pop-up, open the control,
+press the item and read the control's value back, all in the background:
+
+- **The name** is matched whole: the first item written exactly so, else the
+  only one that differs in case alone. Two that differ from it only in case
+  are ambiguous. A disabled item is refused.
+- **An option that isn't there** is answered with the ones there are, as many
+  as fit in about 200 characters.
+- **Which menu.** Chrome shows a `<select>` twice while it is open, as a menu
+  inside the pop-up button and as the native menu beside the page. Pressing
+  an item of the first changes the value and leaves the native menu open, so
+  the one outside the control comes first.
+- **Which list.** An `NSComboBox` opens with its button, has the list inside
+  it, and its items have no actions: the item is made the list's
+  `AXSelectedChildren`, then the box is confirmed. A page's own combo box
+  isn't linked to its list, so the list is the one that wasn't in the window
+  before the press.
+- **Nothing is left open.** Whatever happens, the menu is cancelled if it is
+  still there, `AXExpanded` is set to false, Escape is sent to the app in the
+  background, and the control is pressed once more, until it is closed. If it
+  still isn't, the error says so. Whether a page's list is still there is read
+  from the window's tree: a hidden one goes on answering in Safari.
+- **A page's button may not say it is open.** Pressing one that was open closes
+  it, so a press that brings up nothing is repeated once.
+- **`AXShowMenu`** opens the context menu of anything but a menu or pop-up
+  button, so only those are opened with it.
+- A menu button has no value that says what was chosen, nor has a button a
+  page builds a pop-up from, so the effect is confirmed when its label shows
+  the option and is judged by the window otherwise.
 
 # Focus and the user
 
@@ -658,15 +727,27 @@ the edge of the display, first tries the element's (or an ancestor's)
 `AXScrollToVisible`, then the scroll area's scroll bars, then the real
 wheel over the innermost scroll area that hides it, and re-reads every
 position inside the session. SwiftUI scroll areas only respond to the
-wheel. `scroll-to` (AX only) says so when an app offers no way.
+wheel. The scroll bars are set by where the element is in all the area
+scrolls over (`AXContentSize`): a lazy list's own frame ends at the last row
+it made, which sent the bar far past the element.
+
+`scroll-to` tries accessibility first and looks whether the element shows.
+When no way there is offered, it turns the wheel over that scroll area, in
+the background where the window takes that and otherwise with the real mouse,
+as a click on an off-screen element does. SwiftUI forms take the scroll bar
+or the background wheel, so the mouse is rarely needed.
 
 # Text fields
 
 `set-value` on a text field focuses it first. Written without an editing
 session, the field shows the text but some apps never hear of it (a
 Reminders title kept its old name).[^m3] Many apps still save only when
-editing ends, so the result carries an `editing` notice: send `key tab` or
-`key return` if the change didn't show elsewhere. Inline rename fields
+editing ends. The result says so with an `editing` notice (send `key tab` or
+`key return`) only when it may matter: the field holds the new text and
+nothing outside it changed. A label, a button or a list that reacted means
+the app took the value, and the notice is left out; a focus that moved isn't
+a reaction. A live action decides it at its early reply, and again when the
+window has settled. Inline rename fields
 (Notes, Finder) select their text when editing starts, so typing replaces
 it; don't send ⌘A first, which can end the edit.
 
@@ -714,10 +795,27 @@ running as the user can edit the helper's settings.)
 
 # Out-of-process file panels
 
-Sandboxed apps' Open and Save panels run in "Open and Save Panel Service
-(<app>)". AX reaches them through the app's own tree, but keys sent to the
-app don't. `key` notices an open sheet and posts to the panel's process
-instead, so ⇧⌘G (Go to Folder) and Return work.[^acceptance]
+Open and Save panels run in "Open and Save Panel Service (<app>)". AX
+reaches them through the app's own tree, but keys sent to the app don't.
+`key` notices an open sheet and posts to the panel's process instead, so ⇧⌘G
+(Go to Folder) and Return work.[^acceptance] The process is found by the app
+it is responsible to, since two copies of a browser have services of the
+same name.
+
+`choose-file` answers an open panel, a sheet or a window of its own, without
+the real keyboard and with the user's app left in front
+([how, and what was tried](/research/file-panels-in-the-background.md)): it
+makes the panel's window its app's key window, sends ⇧⌘G to the service, puts
+the path in the Go to Folder field through accessibility, focuses that field
+and sends Return, waits until the Open button can be pressed and the panel
+shows the file's folder, presses it, and is done when the panel has closed.
+If the field doesn't come up after two tries the real keyboard sends ⇧⌘G and
+Return, the app comes to the front and the front goes back. The path must be
+whole (`~` is fine) and exist. No panel, and a save panel, are refused. A
+panel that doesn't take the file stays open and the error says so. A panel
+with a type filter may take a file it shows dimmed, and the app then decides.
+The panel's own elements are left out of the changes, since they are the
+user's files.
 
 # On screen
 

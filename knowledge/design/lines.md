@@ -52,7 +52,8 @@ can say. Whether that takes scrolling is decided here, not by the caller.
    that, since the helper pages through its rows.
 2. It goes on to `collect` only when the helper says that part is
    missing: a table with fewer rows read than it holds, or a list or
-   scroll area with the `partialList` notice. When the scrolling is
+   scroll area with the `partialList` notice, which comes with the list
+   itself as well as with something that holds one. When the scrolling is
    refused, as in a read-only app or a window another session holds, the
    text already read is given with a note.
 3. With `until <text>` or `max <n>`, any list or table is collected.
@@ -61,15 +62,18 @@ can say. Whether that takes scrolling is decided here, not by the caller.
    collects the page's articles or its rows, whichever the page itself
    has more of, then the other, then its fullest list.
 
-The `partialList` notice comes only from the Mac, and only for an element
-that has a scroll area in it. So a plain read of a list that came without
-one, and of a scroll area on a device, says that it may be only what is
-in view and which line reads on.
+The helper says `partialList` only when it knows that items are missing: a
+Mac scroll area gives the height of all it scrolls over (`AXContentSize`),
+which is compared with what was read; a simulator's list has it while it can
+page up or down, and Android marks what can scroll. So a short list comes
+without a note, and a long one is scrolled by a plain read. The Linux helper
+doesn't say yet.
 
-Only a Mac table is read from its top and tells rows with the same text
-apart. Any other list is read from where it stands, and items with the
-same text count once; the reply says both. The columns tell which it was,
-since only a Mac table gives them.
+Reading by scrolling starts at the top of any list and tells items with the
+same text apart ([collect](/design/collect.md)). A list out of view is
+scrolled to first, since a listing of it is empty. The reply says so when the
+list couldn't be scrolled to its top, and for a helper that doesn't say where
+it started, unless the columns show that it was a Mac table.
 
 A list on a web page read plainly isn't scrolled: its tree usually
 holds every item, in view or not, and nothing tells a page that loads
@@ -162,15 +166,21 @@ parse every example. The description of `do` has to stay under 4,096
 characters, where Claude Code cuts one; a test checks that. A line's
 detail goes in what `help` adds, not in the list.
 
+# Choosing, and answering a file dialog
+
+- **`select <el> <option>`** and `set` on any control are the helper's work
+  ([actions](/design/actions.md)). What follows the element is the option, to
+  the end of the line; an unquoted label can't be told from an option, so
+  `select My notes` is still one label.
+- **`choose-file <path>`** sends the path as it is written, so a path that
+  isn't whole is refused by the helper and not read against the folder the
+  MCP server runs in.
+- **`find`** gives a match inside a table row with the row's text, cut to 120
+  characters.
+
 # What has no line
 
-Waiting for the helper: `select` with an option, `choose-file`, `set` on
-a switch or a pop-up, `find` giving a match's row, `scroll-to` in a
-scroll area that takes only the wheel, reading any list from its top,
-telling items with the same text apart, and saying on every platform when
-a read shows only part of a list. Waiting for Apple Events: `open` and
-`go`. A `look` or a `read` with `max` inside an area some of whose frames
-are infinite fails in the helper's encoding.
+Waiting for Apple Events: `open` and `go`.
 
 Parameters of the tools that no line has: `ocr` for `wait` and the
 pointer, `exact`, `links`, `role` alone, a snapshot's `since` and limits,

@@ -2,6 +2,10 @@
 
 ## 2026-12-26
 
+* **New**: [Answering a file panel in the background](/research/file-panels-in-the-background.md): what brings up Go to Folder without the real keyboard, how the panel's service is told from another copy's, and which ways didn't work.
+* **Update**: [Actions](/design/actions.md): step 2b of 3.0 on the Mac: `set-value` on any control, `select` with an option, `choose-file`, `scroll-to` with the wheel, what is as asked already counts as done, and the `editing` notice only when nothing else took the value.
+* **Update**: [Collecting the items of a long list](/design/collect.md): every list is read from its top, items with the same text are told apart, and `started` and `notFromTop` say where reading began. [The lines](/design/lines.md), [Snapshot format](/design/snapshot-format.md) and [Interface contract](/design/interface-contract.md) follow, with a match's row in `find` and `partialList` only when items are missing.
+* **Update**: [How Mac tables and SwiftUI lists look to accessibility](/research/table-accessibility.md): `AXContentSize` has the height of a lazy list. [Platform quirks](/research/implementation-notes.md): the infinite origin of an empty intersection. [S6](/research/s6-out-of-process-panels.md): panels in windows of their own.
 * **Update**: [The lines cover what the tools do](/design/lines.md): lines that reported success when it wasn't so are fixed, text is taken as written, points stay with their window's picture, and a list's reply says where its reading began; `find ocr`, `key real` and a drag into another window are added, and what is left for the helper is listed.
 * **New**: [The lines cover what the tools do](/design/lines.md): step 2a of 3.0, a line in `otto live` and the slim profile's `do` for what the 24 MCP tools do, with no change in the helper: elements named by role and label or by identifier, when `read` scrolls a list, `help` and the descriptions made from one table, and what has no line yet.
 * **Update**: [The API map](/design/api-map.md) and [Otto live](/design/live.md): how the script reads and classifies the lines now, and where the newer lines are described.

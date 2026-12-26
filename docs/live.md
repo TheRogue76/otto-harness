@@ -186,9 +186,9 @@ all apply as they do to any agent (see [Staying in control](security-model.md)).
   app that repaints late can still be caught before it has; `see` again, or `wait` first.
 - **A label names the element that holds those words**, which for `read` and `see` may be
   a caption and not the control beside it. Use the ref from `look` when it matters.
-- **A field on a Mac may keep its text only when editing ends.** `set` then answers
-  with `…; not kept until editing ends: key tab or key return`, and the model has to send
-  that key.
+- **A field on a Mac may keep its text only when editing ends.** When nothing else in the
+  window took the text, `set` says `nothing else in the window took it: if it should show
+  elsewhere, key tab or key return ends the editing`.
 - **The first `look` at a Chromium or Electron app** takes four or five seconds, while the
   app turns its accessibility on. Later ones don't.
 - **The real mouse** is used only when a click can't be made in the background, as with
