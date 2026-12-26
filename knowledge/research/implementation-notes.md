@@ -957,6 +957,17 @@ the API facts behind it, checked on macOS 27 with the installed layouts
   likely what two rare traps on a connection's thread were in December 2026.
   It reads them with `read(2)` now; the same reads gave nothing wrong 20
   million times.
+- **Browsers' places are off by an invisible border, not corrected yet.** On
+  Wayland, Chrome counts 10 points and Firefox 20, right and down, for a
+  window border that isn't drawn when the window is tiled. AT-SPI's window
+  coordinates have it, the picture doesn't. Measured in December 2026 in
+  Sway, with a page that says where a click landed: a real click aimed at
+  130,115 landed at 140,125 in Chrome and 150,135 in Firefox. So a real click
+  on something small misses. Firefox's window element gives the border as its
+  own origin, 20,20, and Chrome's says 0,0. In KWin, Firefox's places agreed
+  with the picture, Chrome's were off by as much as in Sway, and GTK 4's
+  looked about 12 off in a floating window, by text recognition only. GNOME
+  wasn't measured.
 - **`wsdd` outlives a private desktop.** gvfs starts it to look for Windows
   computers as soon as a file dialog opens, and its AppArmor profile takes no
   signal from a program that is itself confined, root's included, so
