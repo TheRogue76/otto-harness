@@ -2,6 +2,7 @@
 
 ## 2026-12-26
 
+* **New**: [The talking loop, timed](/research/talk-loop-timings.md): a coding agent kept running does a simple request on the fixture in under 2 s by writing lines that run as they arrive; [Otto for people](/plan/otto-for-people.md) and [talking to Otto](/design/talk.md) say so.
 * **New**: [Otto for people](/plan/otto-for-people.md): Otto also serves a person directly, with a model loop of its own that the user powers as they choose, all of it optional; [Freefall and Opensky compared](/research/voice-agents-compared.md): what they have, what makes them fast and how they did their prompt and setup; [talking to Otto](/design/talk.md): the design before it is built. [Otto live](/design/live.md), [Skyfall compared](/research/skyfall-comparison.md) and the [roadmap](/plan/roadmap.md) point to them.
 * **Update**: [The lines](/design/lines.md) and [Linux](/plan/linux.md): what 2.x could ask for and no line does is out of the helper as well: a listing's changes and search with the memory behind them, links in listings and reads, numbered labels and a grid on pictures, a menu's levels, the increment and decrement actions. Found by reading the compiler's index for what nothing refers to and for what no client sends.
 * **New**: [The home page](/design/home-page.md): the one-page site, the films in it and the made-up app of its pictures.
