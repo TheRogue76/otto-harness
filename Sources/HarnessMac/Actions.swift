@@ -341,7 +341,7 @@ extension ActionService {
             if ControlValue.switchRoles.contains(target.raw.role) {
                 done = try await ControlActions.setSwitch(value, on: target, name: name, patience: window.isSimulator ? 3 : 1, notices: &notices)
             } else if ControlValue.numberRoles.contains(target.raw.role) {
-                done = try await ControlActions.setNumber(value, on: target, name: name)
+                done = try await ControlActions.setNumber(value, on: target, name: name, context: context)
             } else {
                 done = try await choose(value, in: target, name: name, window: window, app: app, context: context, turn: &menuTurn, notices: &notices)
             }
@@ -375,11 +375,14 @@ extension ActionService {
                 if !isSecure {
                     asked = value
                     setOutcome = await outcome(ofSetting: value, on: target.element, before: heldBefore)
-                    if case .refused? = setOutcome, target.raw.role == "AXComboBox", !value.isEmpty, let done = try? await choose(
-                        value, in: target, name: name, window: window, app: app, context: context, turn: &menuTurn, notices: &notices
-                    ) {
-                        (asked, setOutcome) = (done.isInValue ? done.asked : nil, done.outcome)
-                        wasChosen = true
+                    if case .refused? = setOutcome, target.raw.role == "AXComboBox", !value.isEmpty {
+                        do {
+                            let done = try await choose(
+                                value, in: target, name: name, window: window, app: app, context: context, turn: &menuTurn, notices: &notices
+                            )
+                            (asked, setOutcome) = (done.isInValue ? done.asked : nil, done.outcome)
+                            wasChosen = true
+                        } catch where !ControlActions.isFinal(error) {}
                     }
                 }
             }
@@ -538,7 +541,7 @@ extension ActionService {
                     notices += session.notices
                     via = "real input"
                 } else {
-                    if window.info.hasSheet, let panel = await FilePanels.service(of: app) {
+                    if let panel = try await FilePanels.keyTarget(in: window, of: app) {
                         post(combo, to: panel)
                     } else {
                         if let notice = try await focusNamedWindow(window, of: app, named: params.target.window != nil) { notices.append(notice) }
@@ -573,7 +576,7 @@ extension ActionService {
             performed = "pressed \(combo.display) in \(name)"
         case .key:
             let combo = try KeyCombo.parse(try required(params.value, "key needs a combination, e.g. cmd+s"), layout: await KeyLayout.current())
-            if window.info.hasSheet, let panel = await FilePanels.service(of: app) {
+            if let panel = try await FilePanels.keyTarget(in: window, of: app) {
                 post(combo, to: panel)
                 notices.append(Notice(kind: "panel", message: "A file panel is open, so the keys went to its process."))
             } else {
@@ -876,14 +879,13 @@ extension ActionService {
     static func select(
         _ target: ResolvedElement, name: String, window: WindowService.Window, notices: inout [Notice]
     ) async throws -> (performed: String, isSelected: Bool) {
-        let wasSelected = isShownSelected(target.element)
-        let already = wasSelected ? ", as it was already" : ""
+        if isShownSelected(target.element) { return ("selected \(name), as it was already", true) }
         var stayedUnselected = false
         if isSettable(target.element, "AXSelected") {
             let outcome = await setSelected(target.element)
             if outcome.selected {
                 try check(outcome.error, doing: "select \(name)", notices: &notices)
-                return ("selected \(name)\(already)", isShownSelected(target.element))
+                return ("selected \(name)", isShownSelected(target.element))
             }
             stayedUnselected = true
         }
@@ -909,7 +911,7 @@ extension ActionService {
         if let action = selectPressActionName(actions: target.raw.actions) {
             try check(AX.perform(target.element, action), doing: "select \(name)", notices: &notices)
             for _ in 0..<10 where !isShownSelected(target.element) { try? await Task.sleep(for: .milliseconds(20)) }
-            return ("selected \(name)\(already)", isShownSelected(target.element))
+            return ("selected \(name)", isShownSelected(target.element))
         }
         if stayedUnselected {
             throw RPCError(code: RPCErrorCode.failed, message: "\(name) says it can be selected, but stayed unselected; `click` it instead.")
@@ -944,7 +946,7 @@ extension ActionService {
         let granted = try await context.takeTurn()
         if let notice = granted.notice { notices.append(notice) }
         do {
-            let done = try await ControlActions.choose(option, in: target, name: name, window: window, app: app)
+            let done = try await ControlActions.choose(option, in: target, name: name, window: window, app: app, context: context)
             turn = granted.token
             return done
         } catch {
