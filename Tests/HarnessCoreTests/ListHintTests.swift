@@ -56,9 +56,12 @@ import Testing
         #expect(ListHint.notice(for: list)?.kind == "partialList")
     }
 
-    @Test func aScrollerThatDoesNotSayItsHeightHasMoreWhenItsItemsEndWithTheView() {
+    @Test func aScrollerThatDoesNotSayItsHeightMayHaveMoreWhenItsItemsEndNearTheView() {
         let scroller: (RawNode) -> ListHint.Scroller? = { $0.role == "AXScrollArea" ? .scrolls(visible: 100) : nil }
-        #expect(ListHint.notice(for: scrolling(rows(6)), scroller: scroller)?.kind == "partialList")
+        for count in [6, 11] {
+            #expect(ListHint.notice(for: scrolling(rows(count)), scroller: scroller)?.message.contains("may have more") == true)
+        }
+        #expect(ListHint.notice(for: scrolling(rows(6)), scroller: content(1200))?.message.contains("may") == false)
         #expect(ListHint.notice(for: scrolling(rows(30)), scroller: scroller) == nil)
         #expect(ListHint.notice(for: scrolling(rows(2)), scroller: scroller) == nil)
         #expect(ListHint.notice(for: scrolling(rows(3, height: 45)), scroller: scroller) == nil)

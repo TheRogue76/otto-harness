@@ -26,10 +26,20 @@ public enum ListHint {
     /// `node` that scrolls, for a read of a list itself.
     public static func notice(for node: RawNode, around: RawNode? = nil, scroller: (RawNode) -> Scroller? = { _ in nil }) -> Notice? {
         guard isPartial(node, scroller: scroller, depth: 0) || isPartial(node, inside: around, scroller: scroller) else { return nil }
+        let isSure = !endsWithAScrollersView(node, scroller: scroller) && !endsWithAScrollersView(around, scroller: scroller)
         return Notice(
             kind: "partialList",
-            message: "This reads a scrolling list, and only part of its items; `collect` scrolls it and returns each item once."
+            message: isSure
+                ? "This reads a scrolling list, and only part of its items; `collect` scrolls it and returns each item once."
+                : "This reads a scrolling list that may have more items; `collect` scrolls it and returns each item once."
         )
+    }
+
+    /// Whether `node`, or something in it, scrolls without saying how high its content is.
+    private static func endsWithAScrollersView(_ node: RawNode?, scroller: (RawNode) -> Scroller?) -> Bool {
+        guard let node else { return false }
+        if case .scrolls? = scroller(node) { return true }
+        return node.children.contains { endsWithAScrollersView($0, scroller: scroller) }
     }
 
     /// Whether something in `node`, itself included, scrolls over items that weren't read.
@@ -66,16 +76,16 @@ public enum ListHint {
         return height - (bottom - top) > max(2 * usual, 48)
     }
 
-    /// Whether the elements read inside `node`, a list of small ones, reach no further than one of
-    /// them past the `visible` points that show: what a list that makes its items as they scroll
-    /// into view holds.
+    /// Whether the elements read inside `node`, a list of small ones, reach no further than one
+    /// more view past the `visible` points that show: what a list that makes its items shortly
+    /// before they scroll into view holds, and a short one that is whole.
     private static func endsWithView(_ node: RawNode, _ visible: CGFloat) -> Bool {
         let frames = items(of: node).compactMap(\.frame).filter { $0.height >= 1 }
         guard frames.count >= 4, let top = frames.map(\.minY).min(), let bottom = frames.map(\.maxY).max() else { return false }
         let usual: CGFloat = frames.map(\.height).sorted()[frames.count / 2]
         guard usual <= visible / 4 else { return false }
         let span: CGFloat = bottom - top
-        return span >= visible / 2 && span <= visible + 1.5 * usual
+        return span >= visible / 2 && span <= 2 * visible + 1.5 * usual
     }
 
     /// The children of `node`, or of the only container in it, without its scroll bars.
