@@ -77,8 +77,8 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
         #expect(command("type  two spaces") == .act(.type, element: nil, text: " two spaces"))
         #expect(command("type trailing ") == .act(.type, element: nil, text: "trailing "))
         #expect(command(#"type " padded ""#) == .act(.type, element: nil, text: " padded "))
-        #expect(command(#"type line\nnext\tcell"#) == .act(.type, element: nil, text: "line\nnext\tcell"))
-        #expect(command(#"type say \"hi\" \\ done"#) == .act(.type, element: nil, text: #"say "hi" \ done"#))
+        #expect(command(#"type "line\nnext\tcell""#) == .act(.type, element: nil, text: "line\nnext\tcell"))
+        #expect(command(#"type "say \"hi\" \\ done""#) == .act(.type, element: nil, text: #"say "hi" \ done"#))
         #expect(command(#"type C:\path\x"#) == .act(.type, element: nil, text: #"C:\path\x"#))
         #expect(command(#"type ""#) == .act(.type, element: nil, text: "\""))
         #expect(command(#"set e3 "a\nb""#) == .act(.setValue, element: .ref("e3"), text: "a\nb"))
@@ -100,9 +100,9 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
         #expect(problem("type") == "type needs the text to type, like type hello")
         #expect(problem("type ") == "type needs the text to type, like type hello")
         #expect(problem("key")?.hasPrefix("key needs a key or shortcut, like return or ") == true)
-        #expect(problem("menu") == "menu needs menu titles separated by >, like menu File > Save")
-        #expect(problem("menu File >") == "menu needs menu titles separated by >, like menu File > Save")
-        #expect(problem("menu > Save") == "menu needs menu titles separated by >, like menu File > Save")
+        #expect(problem("menu") == "menu needs menu titles separated by >, like menu File > Save; a title that holds > goes in double quotes")
+        #expect(problem("menu File >") == "menu needs menu titles separated by >, like menu File > Save; a title that holds > goes in double quotes")
+        #expect(problem("menu > Save") == "menu needs menu titles separated by >, like menu File > Save; a title that holds > goes in double quotes")
         #expect(problem("wait \"\"") == "wait needs the text to wait for, like wait Saved")
     }
 
@@ -121,7 +121,7 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
     @Test func angleBracketsAreForgiven() {
         #expect(command("menu <Format>") == .menu(["Format"]))
         #expect(command("menu <Format > Make Plain Text>") == .menu(["Format", "Make Plain Text"]))
-        #expect(problem("menu <>") == "menu needs menu titles separated by >, like menu File > Save")
+        #expect(problem("menu <>") == "menu needs menu titles separated by >, like menu File > Save; a title that holds > goes in double quotes")
         #expect(command("press <e12>") == .act(.press, element: .ref("e12"), text: nil))
         #expect(command(#"press <"Save">"#) == .act(.press, element: .label("Save"), text: nil))
         #expect(command("press <Back>") == .act(.press, element: .label("<Back>"), text: nil))
@@ -284,15 +284,15 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
     }
 
     @Test func aWholeValueIsCutToo() {
-        let field = UINode(ref: "e4", role: "AXTextArea", value: String(repeating: "z", count: 2_010))
+        let field = UINode(ref: "e4", role: "AXTextArea", value: String(repeating: "z", count: 20_010))
         let result = ReadMethod.Result(app: app, window: window, element: field, text: nil, links: [], notices: [])
-        #expect(LiveLines.read(result) == String(repeating: "z", count: 2_000) + "…(+10 more characters)")
+        #expect(LiveLines.read(result) == String(repeating: "z", count: 20_000) + "…(+10 more characters)")
     }
 
     @Test func readIsCut() {
-        let long = String(repeating: "x", count: 2_050)
+        let long = String(repeating: "x", count: 20_050)
         let result = ReadMethod.Result(app: app, window: window, element: text("e1", "t"), text: long, links: [], notices: [])
-        #expect(LiveLines.read(result) == String(repeating: "x", count: 2_000) + "…(+50 more characters)")
+        #expect(LiveLines.read(result) == String(repeating: "x", count: 20_000) + "…(+50 more characters)")
     }
 
     @Test func waitFoundAndNotFound() {
@@ -341,17 +341,20 @@ private func snapshot(_ root: UINode, notices: [Notice] = []) -> SnapshotMethod.
                 #expect(short.contains("\(form.form): \(form.meaning)"))
                 #expect(whole.contains("\(form.form): \(form.meaning)"))
             }
-            #expect(whole.hasSuffix("example: \(verb.example)"))
+            #expect(whole.hasSuffix("example: " + verb.examples.joined(separator: ", or ")))
             #expect(verb.forms.allSatisfy { $0.form.prefix { $0 != " " } == verb.word })
         }
         #expect(Set(LiveLines.commandWords).count == LiveLines.commandWords.count)
     }
 
     @Test func everyExampleAndEveryWordIsACommand() {
-        for verb in LiveLines.verbs where !verb.example.contains(", or ") {
-            guard case .command = LiveLines.parse(verb.example) else {
-                Issue.record("\(verb.example) isn't a command")
-                continue
+        for verb in LiveLines.verbs {
+            for example in verb.examples {
+                guard case .command = LiveLines.parse(example) else {
+                    Issue.record("\(example) isn't a command")
+                    continue
+                }
+                #expect(example.prefix { $0 != " " } == verb.word)
             }
         }
         for word in LiveLines.commandWords {
@@ -584,7 +587,7 @@ private let targetsTaken = LiveLines.pointerTargets
         #expect(problem("drag") == "drag needs two targets, like drag \"Report\" to \"Trash\"")
         #expect(problem("drag Icon to e2") == "drag takes \(targetsTaken)")
         #expect(problem("drag e1 to Trash") == "drag takes \(targetsTaken)")
-        #expect(problem("drag e1 to e2 now") == "drag takes two targets; nothing goes after the second")
+        #expect(problem("drag e1 to e2 now") == "drag takes two targets; after the second goes only in and the window or app it is in")
     }
 
     @Test func pointerTargetsBecomeSelectorsOrPoints() {
@@ -652,10 +655,11 @@ private let targetsTaken = LiveLines.pointerTargets
         #expect(LiveLines.failure(message: middle) == middle)
     }
 
-    @Test func aDragsDestinationIsntWritten() {
+    @Test func whatADropChangedElsewhereIsWritten() {
         var dropped = action()
         dropped.destination = ActionResult.Destination(window: window, changes: [changed("e2", from: "a", to: "b")])
-        #expect(LiveLines.reply(dropped) == "ok")
+        #expect(LiveLines.reply(dropped) == #"in window 7 "Fixture": e2 text "a" → "b""#)
+        #expect(LiveLines.reports(dropped))
     }
 }
 

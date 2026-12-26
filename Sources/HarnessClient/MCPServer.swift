@@ -107,15 +107,16 @@ final class HelperLink {
         self.open = open
     }
 
-    /// Runs `body` with the connection, reconnecting once if the helper restarted.
-    func with<T>(_ body: (HarnessConnection) throws -> T) throws -> T {
+    /// Runs `body` with the connection, reconnecting and running it again once if the helper
+    /// restarted, while `isRepeatable` says that nothing was sent that shouldn't be twice.
+    func with<T>(isRepeatable: () -> Bool = { true }, _ body: (HarnessConnection) throws -> T) throws -> T {
         let current = try connection ?? open()
         connection = current
         do {
             return try body(current)
         } catch SocketError.timedOut {
             throw RPCError(code: RPCErrorCode.timedOut, message: "Timed out waiting for the helper. The request may still finish; check before repeating it.")
-        } catch where Self.isClosed(error) {
+        } catch where Self.isClosed(error) && isRepeatable() {
             let reopened = try open()
             connection = reopened
             return try body(reopened)

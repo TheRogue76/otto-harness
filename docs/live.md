@@ -128,7 +128,8 @@ A model that can take images can look at the window:
   one element. Attach the file to the model's next message. With `--inline-pictures` the
   reply carries the picture as a data URL in place of the file's name, which is what the
   example uses (`--pictures`).
-- A point in a later line, `click 220,300`, is taken as it is in the last picture. The model
+- A point in a later line, `click 220,300`, is taken as it is in the last picture of the
+  window; before any picture it is refused. The model
   writes the pixel it sees; Otto works out where that is in the window.
 - Pictures are small on purpose, at most 768 pixels on their longest side, because a
   picture's size is what a model's reading time goes by. For small targets raise it:

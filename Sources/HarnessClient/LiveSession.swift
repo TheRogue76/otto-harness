@@ -101,8 +101,10 @@ public final class LiveSession {
     private var refLetters: String?
     /// The command being run; nil between lines.
     private var command: LiveLines.Command?
-    /// How the last picture given lies on the window.
-    private var picture: LiveLines.PictureMeasure?
+    /// How the pictures given lie on their windows.
+    let record: LivePictureRecord
+    /// Whether the caller can be given pictures.
+    let offersPictures: Bool
     /// The request id of the live action whose wait may still be running.
     private(set) var running: Int?
     /// Whether a change or a notice has been written for the running action.
@@ -126,10 +128,12 @@ public final class LiveSession {
 
     /// A session on `connection` for the window `target` names, passing each line it writes to
     /// `write`. A picture from `see` has a longest edge of at most `pictureSize` pixels and goes
-    /// where `pictures` says. A failure the helper gives has what `adding` returns for it after it.
+    /// where `pictures` says; without `offersPictures` there is no `see`. `record` holds how
+    /// pictures lie on their windows, for the points of later lines. A failure the helper gives has what `adding` returns for it after it.
     public init(
         connection: HarnessConnection, target: Target, pictureSize: Int = defaultPictureSize,
-        pictures: LivePictures = .files(in: TemporaryScreenshots.directory), adding: @escaping (RPCError) -> String? = { _ in nil },
+        pictures: LivePictures = .files(in: TemporaryScreenshots.directory), offersPictures: Bool = true,
+        record: LivePictureRecord = LivePictureRecord(), adding: @escaping (RPCError) -> String? = { _ in nil },
         write: @escaping (String) -> Void
     ) {
         self.adding = adding
@@ -137,6 +141,8 @@ public final class LiveSession {
         self.target = target
         self.pictureSize = pictureSize
         self.pictures = pictures
+        self.offersPictures = offersPictures
+        self.record = record
         self.write = write
     }
 
@@ -236,7 +242,7 @@ public final class LiveSession {
 
     private func handle(_ line: String) {
         current = line.trimmingCharacters(in: .whitespacesAndNewlines)
-        switch LiveLines.parse(line) {
+        switch LiveLines.parse(line, pictures: offersPictures) {
         case .blank: return
         case .problem(let message): fail(message)
         case .command(let command):
@@ -263,28 +269,27 @@ public final class LiveSession {
         case .act(let action, let element, let text):
             act(ActMethod.self, .init(target: target, element: element?.selector, action: action, value: text, live: true))
         case .click(let action, let place, let real, let modifiers):
-            point(.init(target: target, action: action, element: place.selector, point: windowPoint(place), modifiers: modifiers, real: real ? true : nil))
+            point(.init(target: target, action: action, element: place.selector, modifiers: modifiers, real: real ? true : nil), at: place)
         case .hold(let action, let place, let seconds):
-            point(.init(target: target, action: action, element: place.selector, point: windowPoint(place), hold: seconds))
+            point(.init(target: target, action: action, element: place.selector, hold: seconds), at: place)
         case .scroll(let place, let dx, let dy, let real):
-            point(.init(target: target, action: .scroll, element: place.selector, point: windowPoint(place), dx: dx, dy: dy, real: real ? true : nil))
+            point(.init(target: target, action: .scroll, element: place.selector, dx: dx, dy: dy, real: real ? true : nil), at: place)
         case .swipe(let place, let dx, let dy):
-            point(.init(target: target, action: .swipe, element: place.selector, point: windowPoint(place), dx: dx, dy: dy, duration: 0.3))
-        case .drag(let from, let to, let modifiers):
-            point(.init(
-                target: target, action: .drag, element: from.selector, point: windowPoint(from), to: to.selector, toPoint: windowPoint(to),
-                modifiers: modifiers
-            ))
-        case .menu(let path):
-            let extras = Self.extras(path)
-            act(MenuSelectMethod.self, .init(app: target.app, path: extras ?? path, extras: extras == nil ? nil : true, live: true))
-        case .menus(let path): menus(path)
+            point(.init(target: target, action: .swipe, element: place.selector, dx: dx, dy: dy, duration: 0.3), at: place)
+        case .drag(let from, let to, let modifiers, let place):
+            drag(from, to: to, modifiers: modifiers, place: place)
+        case .menu(let path, let extras):
+            act(MenuSelectMethod.self, .init(app: target.app, path: path, extras: extras ? true : nil, live: true))
+        case .menus(let path, let extras): menus(path, extras: extras)
+        case .findDrawn(let text): findDrawn(text)
+        case .realKey(let keys): act(ActMethod.self, .init(target: target, element: nil, action: .key, value: keys, real: true, live: true))
         case .find(let wanted): find(wanted)
         case .read(let element, let until, let max):
             read(.init(target: target, element: element.selector), until: until, max: max, named: element.written)
         case .readPage(let until, let max):
             read(.init(target: target, page: true), until: until, max: max, named: "the page")
         case .waitFor(let wanted, let gone, let timeout):
+            if case .ref = wanted { return expect(wanted, Expectation(gone: gone), timeout: timeout) }
             guard let result = send(WaitMethod.self, .init(target: target, element: wanted.selector, gone: gone, timeout: timeout)) else { return }
             remember(result.node?.ref)
             let reply = LiveLines.wait(result, for: wanted, gone: gone)
@@ -296,10 +301,11 @@ public final class LiveSession {
         case .expect(let element, let expectation, let timeout): expect(element, expectation, timeout: timeout)
         case .windows: windows()
         case .window(let action, let first, let second):
-            act(WindowActionMethod.self, .init(
+            guard let result = send(WindowActionMethod.self, .init(
                 target: target, action: action, x: action == .move ? first : nil, y: action == .move ? second : nil,
                 width: action == .resize ? first : nil, height: action == .resize ? second : nil
-            ))
+            )) else { return }
+            succeed(LiveLines.windowReply(result))
         case .tabs: tabs()
         case .tab(let tab):
             guard let ref = tabRef(tab) else { return }
@@ -315,7 +321,7 @@ public final class LiveSession {
         case .buildStatus(let id): buildStatus(id)
         case .recordStart(let path, let seconds): startRecording(path, seconds: seconds)
         case .recordStop(let id): stopRecording(id)
-        case .help(let word): succeed(LiveLines.help(word))
+        case .help(let word): succeed(LiveLines.help(word, pictures: offersPictures))
         case .pressKey(let key):
             pressKey(key)
         case .waitUntilSettled:
@@ -324,11 +330,42 @@ public final class LiveSession {
         }
     }
 
-    /// Sends a pointer action that may answer before its wait ends.
-    private func point(_ params: PointerMethod.Params) {
+    /// Sends a pointer action at `place` that may answer before its wait ends.
+    private func point(_ params: PointerMethod.Params, at place: LiveLines.PointerTarget) {
+        guard let (point, target) = aim(place, in: params.target) else { return }
         var params = params
-        params.live = true
+        (params.point, params.target, params.live) = (point, target, true)
         act(PointerMethod.self, params)
+    }
+
+    /// Drags from one place onto another, the second in the window or app `other` names when it
+    /// isn't in the session's.
+    private func drag(_ from: LiveLines.PointerTarget, to: LiveLines.PointerTarget, modifiers: [String], place other: String?) {
+        var drop: Target?
+        if let other {
+            guard let found = place(named: other) else { return }
+            drop = found
+        }
+        guard let (point, start) = aim(from, in: target), let (toPoint, end) = aim(to, in: drop ?? start) else { return }
+        act(PointerMethod.self, .init(
+            target: drop == nil ? end : start, action: .drag, element: from.selector, point: point, to: to.selector, toPoint: toPoint,
+            toTarget: drop == nil ? nil : end, modifiers: modifiers, live: true
+        ))
+    }
+
+    /// The point a pointer line sends for `place` and the window it is in: a point is a pixel of
+    /// the last picture of the window `target` names, or of its app when it names none, and is sent
+    /// in that window's points. An element has no point. Nil when no picture is on record, after
+    /// refusing the line.
+    private func aim(_ place: LiveLines.PointerTarget, in target: Target) -> (point: Point?, target: Target)? {
+        guard let point = place.point else { return (nil, target) }
+        guard let taken = record.last(of: target) else {
+            let how = offersPictures ? "take one with see, then give the point as it is in the picture" : "find ocr <text> gives points, or name an element"
+            fail("\(point.x.short),\(point.y.short) is a pixel of a picture, and none of this window has been taken: \(how)")
+            return nil
+        }
+        let isDevice = target.simulatorDevice != nil || target.androidDevice != nil
+        return (taken.measure.windowPoint(point), isDevice ? target : Target(app: target.app, window: taken.window.id))
     }
 
     /// The ref of an element, for the requests that take only a ref: found by reading the element
@@ -367,13 +404,13 @@ public final class LiveSession {
                 fail(LiveLines.failure(message: "Couldn't write the picture: \(error.localizedDescription)"))
                 return
             }
-            picture = LiveLines.PictureMeasure(result)
+            record.keep(.init(result), of: result.window, asked: target.app, isWhole: result.crop == nil)
             succeed(LiveLines.picture(result, path: path))
         case .inline:
-            picture = LiveLines.PictureMeasure(result)
+            record.keep(.init(result), of: result.window, asked: target.app, isWhole: result.crop == nil)
             succeed(LiveLines.picture(result, path: nil))
         case .handed(let give):
-            picture = LiveLines.PictureMeasure(result)
+            record.keep(.init(result), of: result.window, asked: target.app, isWhole: result.crop == nil)
             succeed(LiveLines.picture(result)) { give(result, $0) }
         }
     }
@@ -401,14 +438,6 @@ public final class LiveSession {
         } else {
             act(ActMethod.self, .init(target: target, element: ElementSelector(text: key, exact: true), action: .press, value: nil, live: true))
         }
-    }
-
-    /// The point a pointer target sends, in the window's points: as written before any picture,
-    /// else taken as the middle of a pixel of the last picture; nil for an element.
-    private func windowPoint(_ place: LiveLines.PointerTarget) -> Point? {
-        guard let point = place.point else { return nil }
-        guard let picture else { return point }
-        return picture.windowPoint(point)
     }
 
     /// Sends an action that may answer before its wait ends; it is then the running one.

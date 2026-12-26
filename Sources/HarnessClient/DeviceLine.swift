@@ -50,8 +50,9 @@ public struct DeviceLine: Equatable, Sendable {
 
     /// What follows the command word: the action, then what it takes.
     init(_ text: String) throws {
-        let name = text.prefix { !$0.isWhitespace }
-        let rest = text.dropFirst(name.count).trimmingCharacters(in: .whitespaces)
+        let name = text.drop { $0.isWhitespace }.prefix { !$0.isWhitespace }
+        let written = text[name.endIndex...].drop { $0.isWhitespace }
+        let rest = written.trimmingCharacters(in: .whitespaces)
         guard let action = Action(rawValue: name.lowercased()) else {
             let start = name.isEmpty ? "device needs an action" : "device has no action \(name)"
             throw LineProblem("\(start); its actions are \(Action.allCases.map(\.rawValue).joined(separator: ", "))")
@@ -65,11 +66,11 @@ public struct DeviceLine: Equatable, Sendable {
             guard !payload.isEmpty else { throw wanted }
             words = [String(app), payload]
         case .pasteboard:
-            let operation = rest.prefix { !$0.isWhitespace }
-            let text = rest.dropFirst(operation.count).drop { $0.isWhitespace }
+            let operation = written.prefix { !$0.isWhitespace }
+            let text = written.dropFirst(operation.count).dropFirst()
             switch operation.lowercased() {
             case "", "get":
-                guard text.isEmpty else { throw wanted }
+                guard text.allSatisfy(\.isWhitespace) else { throw wanted }
             case "set":
                 guard !text.isEmpty else { throw wanted }
                 words = [LiveLines.unquoted(String(text))]

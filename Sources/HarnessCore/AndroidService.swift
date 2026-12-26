@@ -162,7 +162,7 @@ public enum AndroidService {
         }
         let match = first(in: tree) { ($0.key?.base as? AndroidKey) == key } ?? onlyNode(withID: key, in: tree)
         guard let match else {
-            throw RPCError(code: RPCErrorCode.failed, message: "\(ref) is no longer on \(screen.device.name)'s screen; take a new snapshot.")
+            throw RPCError(code: RPCErrorCode.failed, message: RefAdvice.offScreen(ref, of: screen.device.name))
         }
         return match
     }

@@ -398,7 +398,7 @@ public final class FlowRunner {
         repeat {
             let found = try caller.call(
                 FindMethod.self,
-                .init(target: target, text: selector.text, role: selector.role, identifier: selector.identifier, exact: selector.exact, limit: 20, ocr: selector.ocr),
+                .init(target: target, text: selector.text, role: selector.role, identifier: selector.identifier, exact: selector.exact, limit: Self.searchLimit(for: expectation), ocr: selector.ocr),
                 timeout: 30
             )
             guard let reason = Self.check(found.matches.map(\.node), expectation) else { return }
@@ -409,6 +409,12 @@ public final class FlowRunner {
         throw FlowError("\(problem) (waited \(Self.seconds(timeout)))")
     }
 
+    /// How many elements to search for to tell whether `expectation` is met: one more than the
+    /// count it asks for, and 20 at least.
+    static func searchLimit(for expectation: Expectation) -> Int {
+        max(20, (expectation.count ?? 0) + 1)
+    }
+
     /// Why `nodes` (the elements a selector matched) don't meet `expectation`, or nil when they do,
     /// naming an element as `line` writes it.
     public static func check(_ nodes: [UINode], _ expectation: Expectation, line: (UINode) -> String = Render.node) -> String? {
@@ -417,7 +423,8 @@ public final class FlowRunner {
         }
         guard !nodes.isEmpty else { return "nothing matches" }
         if let count = expectation.count, nodes.count != count {
-            return "found \(nodes.count) matching, expected \(count)"
+            let more = nodes.count >= searchLimit(for: expectation) ? " or more" : ""
+            return "found \(nodes.count)\(more) matching, expected \(count)"
         }
         let failures = nodes.map { mismatch($0, expectation, line: line) }
         if failures.contains(where: { $0 == nil }) { return nil }

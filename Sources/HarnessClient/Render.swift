@@ -143,18 +143,18 @@ public enum Render {
     }
 
     /// An element's line; `lean` leaves out the click point, the actions, the URL, and the
-    /// identifier of an element that has a label, and writes the others' as a line names them.
+    /// identifier of an element that has a label, and writes the rest as a line names it.
     static func node(_ node: UINode, lean: Bool) -> String {
         var parts = [node.ref, shortRole(node.subrole.flatMap { subroleNames[$0] } ?? node.role)]
         let whole = node.subrole == "AXOCRText"
-        if let label = node.label { parts.append(quote(label, limit: whole ? .max : 80)) }
+        if let label = node.label { parts.append(quote(label, limit: whole ? .max : 80, escaped: lean)) }
         if let value = node.value {
             if toggleRoles.contains(node.role) {
-                parts.append(value == "1" ? "on" : value == "0" ? "off" : "value=\(quote(value, limit: 40))")
+                parts.append(value == "1" ? "on" : value == "0" ? "off" : "value=\(quote(value, limit: 40, escaped: lean))")
             } else if node.label == nil {
-                parts.append(quote(value, limit: whole ? .max : 120))
+                parts.append(quote(value, limit: whole ? .max : 120, escaped: lean))
             } else {
-                parts.append("= " + quote(value, limit: whole ? .max : 80))
+                parts.append("= " + quote(value, limit: whole ? .max : 80, escaped: lean))
             }
         }
         if let identifier = node.identifier, !lean || node.label == nil { parts.append(lean ? identifierWord(identifier) : "id=\(identifier)") }
@@ -171,7 +171,7 @@ public enum Render {
 
     /// An identifier as a line names it: `#save-button`, in quotes when it holds a space.
     static func identifierWord(_ identifier: String) -> String {
-        identifier.contains(where: \.isWhitespace) ? "#\"\(identifier)\"" : "#" + identifier
+        identifier.contains(where: { $0.isWhitespace || $0 == "\"" }) ? "#" + quote(identifier, limit: .max, escaped: true) : "#" + identifier
     }
 
     static let toggleRoles: Set<String> = ["AXCheckBox", "AXRadioButton", "AXMenuItemCheckbox"]
@@ -258,10 +258,13 @@ public enum Render {
         "AXRadioGroup": "radiogroup", "AXTabGroup": "tabs", "AXComboBox": "combobox", "AXValueIndicator": "indicator",
     ]
 
-    /// The common roles as a listing prints them, lowercased.
+    /// The roles as a listing prints them, lowercased.
     static let printedRoles = Set((Array(roleNames.values) + Array(subroleNames.values) + [
-        "button", "link", "row", "cell", "image", "heading", "list", "group", "window", "sheet", "slider", "table", "outline", "menuItem",
-        "webArea", "toolbar", "incrementor",
+        "application", "browser", "busyIndicator", "button", "cell", "collectionView", "colorWell", "column", "columnHeader", "dateField",
+        "dateTimeArea", "dialog", "dockItem", "drawer", "grid", "group", "growArea", "handle", "heading", "helpTag", "image", "incrementor",
+        "layoutArea", "layoutItem", "levelIndicator", "link", "list", "listMarker", "matte", "menu", "menuBar", "menuBarItem", "menuItem",
+        "outline", "outlineRow", "page", "popover", "progressIndicator", "relevanceIndicator", "row", "ruler", "rulerMarker", "scrollBar",
+        "segmentedControl", "sheet", "slider", "splitter", "stepper", "tab", "table", "timeField", "toolbar", "unknown", "webArea", "window",
     ]).map { $0.lowercased() })
 
     static func shortRole(_ role: String) -> String {
@@ -276,10 +279,16 @@ public enum Render {
         return String(action.dropFirst(2)).lowercased()
     }
 
-    static func quote(_ text: String, limit: Int) -> String {
+    /// The lengths a listing cuts labels and values to.
+    static let cuts: Set<Int> = [40, 60, 80, 120]
+
+    /// `text` in double quotes on one line, cut to `limit` characters; `escaped` puts a backslash
+    /// before the quotes and backslashes in it, as a line reads them.
+    static func quote(_ text: String, limit: Int, escaped: Bool = false) -> String {
         let flat = text.replacingOccurrences(of: "\n", with: " ⏎ ")
         let clipped = flat.count > limit ? String(flat.prefix(limit)) + "…" : flat
-        return "\"\(clipped)\""
+        guard escaped else { return "\"\(clipped)\"" }
+        return "\"" + clipped.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
     }
 }
 
@@ -414,8 +423,8 @@ extension Render {
         return sentence + (suggestion.map { " " + $0 } ?? "")
     }
 
-    /// `~ k6 text "79" → "797"`, `+ k45 sheet "save"`, `- k12 button "OK"`.
-    public static func change(_ change: UIChange) -> String {
+    /// `~ k6 text "79" → "797"`, `+ k45 sheet "save"`, `- k12 button "OK"`; `escaped` as `quote` takes it.
+    public static func change(_ change: UIChange, escaped: Bool = false) -> String {
         switch change.kind {
         case "added": return "+ " + node(change.node)
         case "removed": return "- " + node(change.node)
@@ -423,14 +432,14 @@ extension Render {
             guard let before = change.before else { return "~ " + node(change.node) }
             var parts: [String] = []
             if before.label != change.node.label {
-                parts.append("\(quote(before.label ?? "", limit: 40)) → \(quote(change.node.label ?? "", limit: 40))")
+                parts.append("\(quote(before.label ?? "", limit: 40, escaped: escaped)) → \(quote(change.node.label ?? "", limit: 40, escaped: escaped))")
             }
             if before.value != change.node.value {
                 if toggleRoles.contains(change.node.role) {
-                    func state(_ value: String?) -> String { value == "1" ? "on" : value == "0" ? "off" : quote(value ?? "", limit: 20) }
+                    func state(_ value: String?) -> String { value == "1" ? "on" : value == "0" ? "off" : quote(value ?? "", limit: 20, escaped: escaped) }
                     parts.append("\(state(before.value)) → \(state(change.node.value))")
                 } else {
-                    parts.append("\(quote(before.value ?? "", limit: 60)) → \(quote(change.node.value ?? "", limit: 60))")
+                    parts.append("\(quote(before.value ?? "", limit: 60, escaped: escaped)) → \(quote(change.node.value ?? "", limit: 60, escaped: escaped))")
                 }
             }
             if before.enabled != change.node.enabled {
@@ -443,7 +452,7 @@ extension Render {
                 parts.append(change.node.selected == true ? "now selected" : "deselected")
             }
             let role = shortRole(change.node.subrole.flatMap { subroleNames[$0] } ?? change.node.role)
-            let name = (change.node.label ?? before.label).map { " \(quote($0, limit: 40))" } ?? ""
+            let name = (change.node.label ?? before.label).map { " \(quote($0, limit: 40, escaped: escaped))" } ?? ""
             let what = parts.contains { $0.contains("→") } ? "" : name
             return "~ \(change.node.ref) \(role)\(what) " + parts.joined(separator: ", ")
         }

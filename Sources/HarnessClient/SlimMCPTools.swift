@@ -10,6 +10,7 @@ public final class SlimMCPTools {
     private let open: () throws -> HarnessConnection
     private let note: (String) -> Void
     private var session: SlimSession?
+    private let record = LivePictureRecord()
 
     init(pictures: Bool, link: HelperLink, open: @escaping () throws -> HarnessConnection, note: @escaping (String) -> Void) {
         self.pictures = pictures
@@ -185,9 +186,9 @@ public final class SlimMCPTools {
                     pieces += current.finish()
                 }
                 do {
-                    pieces.append(.line(LiveLines.line(.reply, try link.with { try launch.run(app: app, window: window, on: $0) })))
+                    pieces.append(.line(LiveLines.line(.reply, try start(launch, app: app, window: window))))
                 } catch {
-                    let message = (error as? RPCError).map(LiveLines.failure) ?? LiveLines.failure(message: String(describing: error))
+                    let message = LiveLines.failure(message: (error as? RPCError)?.message ?? (error as? LineProblem)?.message ?? String(describing: error))
                     pieces.append(.line(LiveLines.line(.failure, message)))
                     return (pieces + Self.notRun(lines.count - index), true)
                 }
@@ -202,6 +203,17 @@ public final class SlimMCPTools {
         return (pieces, false)
     }
 
+    /// Runs a `launch` line on the connection the tools share, once: when the connection closes
+    /// after the request that launches was sent, it may have been carried out.
+    private func start(_ launch: LaunchLine, app: String, window: String?) throws -> String {
+        var sent = false
+        do {
+            return try link.with(isRepeatable: { !sent }) { try launch.run(app: app, window: window, on: $0) { sent = true } }
+        } catch where sent && HelperLink.isClosed(error) {
+            throw LineProblem("Lost the connection to the helper while launching, so it may or may not have launched; look before writing it again.")
+        }
+    }
+
     /// Runs `lines` on the session for `app` and `window`, starting one when there is none. When
     /// the connection closes while a line that only reads runs, a new session runs the lines again
     /// from it, once; when an action was being sent, the session's failure stands, the lines
@@ -211,7 +223,7 @@ public final class SlimMCPTools {
         var remaining = lines
         var retried = false
         while true {
-            let current = try session ?? SlimSession(app: app, window: window, open: open, note: note)
+            let current = try session ?? SlimSession(app: app, window: window, pictures: pictures, record: record, open: open, note: note)
             session = current
             let (performed, written) = current.perform(remaining)
             guard let lost = performed.lost else { return (pieces + written, performed.failed) }
@@ -332,7 +344,8 @@ final class SlimSession {
 
     /// Opens a connection with `open`, says hello, finds the window and asks for live mode as
     /// `otto live` does, giving `note` the lines that say where the user answers.
-    init(app: String, window: String?, open: () throws -> HarnessConnection, note: (String) -> Void) throws {
+    /// `record` holds how pictures lie on their windows, and outlives the session.
+    init(app: String, window: String?, pictures: Bool, record: LivePictureRecord, open: () throws -> HarnessConnection, note: (String) -> Void) throws {
         self.app = app
         self.window = window
         let connection = try open()
@@ -342,7 +355,7 @@ final class SlimSession {
         let written = self.written
         session = LiveSession(
             connection: connection, target: Target(app: app, window: windowID),
-            pictures: .handed { result, line in written.pieces.append(.picture(result, line)) },
+            pictures: .handed { result, line in written.pieces.append(.picture(result, line)) }, offersPictures: pictures, record: record,
             adding: { SlimMCPTools.isNotRunning($0) ? SlimMCPTools.launchAdvice : nil }
         ) { line in
             written.pieces.append(.line(line))

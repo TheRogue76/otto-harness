@@ -2,6 +2,7 @@
 
 ## 2026-12-26
 
+* **Update**: [The lines cover what the tools do](/design/lines.md): lines that reported success when it wasn't so are fixed, text is taken as written, points stay with their window's picture, and a list's reply says where its reading began; `find ocr`, `key real` and a drag into another window are added, and what is left for the helper is listed.
 * **New**: [The lines cover what the tools do](/design/lines.md): step 2a of 3.0, a line in `otto live` and the slim profile's `do` for what the 24 MCP tools do, with no change in the helper: elements named by role and label or by identifier, when `read` scrolls a list, `help` and the descriptions made from one table, and what has no line yet.
 * **Update**: [The API map](/design/api-map.md) and [Otto live](/design/live.md): how the script reads and classifies the lines now, and where the newer lines are described.
 * **Update**: [Actions](/design/actions.md): the Linux half of step 1 of 3.0: the same outcomes and effects from the Linux helper, the three ways a ref outlives its window there, `window activate` against the compositor's focus, text typed at an unknown focus, and numbers from outside that don't fit an integer. [Platform quirks](/research/implementation-notes.md): thread names on Linux.

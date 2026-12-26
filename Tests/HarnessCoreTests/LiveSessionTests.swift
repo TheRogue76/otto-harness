@@ -161,15 +161,25 @@ private func notRunning(_ app: String?, _ requests: Requests) throws {
 
 /// What a read of the stand-in's lists gives: `table` a table read whole, `long` one of whose 3
 /// rows two were read, `feed` a list that shows only part of itself, `plain` one whose items show as text;
-/// `k9` a button its ref still reaches though it left the window; nil for anything else.
-private func longList(_ params: ReadMethod.Params) -> ReadMethod.Result? {
+/// `k9` a button its ref still reaches though it left the window, `k8` a text in
+/// window 8, `k7` one that left, `k6` one gone from a device's screen, `locked` a list that may not be
+/// scrolled; nil for anything else.
+private func longList(_ params: ReadMethod.Params) throws -> ReadMethod.Result? {
     func result(_ ref: String, _ role: String, table: ReadMethod.Table? = nil, notices: [Notice] = []) -> ReadMethod.Result {
         ReadMethod.Result(app: app, window: window, element: UINode(ref: ref, role: role), text: "part", links: [], table: table, notices: notices)
     }
     if params.element?.ref == "k9" {
         return ReadMethod.Result(app: app, window: window, element: UINode(ref: "k9", role: "AXButton", label: "Closed"), text: nil, links: [], notices: [])
     }
+    if params.element?.ref == "k8" || params.element?.ref == "k7" {
+        var place = window
+        if params.element?.ref == "k8" { place = titled(8, "Other") }
+        let node = UINode(ref: params.element?.ref ?? "", role: "AXStaticText", value: "Loose text")
+        return ReadMethod.Result(app: app, window: place, element: node, text: nil, links: [], notices: [])
+    }
+    if params.element?.ref == "k6" { throw RPCError(code: RPCErrorCode.failed, message: RefAdvice.offScreen("k6", of: "Pixel")) }
     switch params.element?.identifier {
+    case "locked": return result("l3", "AXScrollArea", notices: [Notice(kind: "partialList", message: "Partial; `collect` scrolls it.")])
     case "plain": return result("l2", "AXList")
     case "table": return result("t1", "AXTable", table: .init(columns: ["Key"], rows: [["a"], ["b"]], first: 0, total: 2))
     case "long": return result("t2", "AXTable", table: .init(columns: ["Key"], rows: [["a"], ["b"]], first: 0, total: 3))
@@ -178,9 +188,30 @@ private func longList(_ params: ReadMethod.Params) -> ReadMethod.Result? {
     }
 }
 
+/// What the stand-in finds for the newer lines: `k8`, a text in window 8 only; the 3 rows of a
+/// sidebar and the 2 articles of the page in the app `Web`; the text area `e5`; and the text `Drawn` in the pixels. Nil
+/// for anything else.
+private func specialMatches(_ params: FindMethod.Params) -> [FindMethod.Match]? {
+    if params.ocr == true {
+        guard params.text == "Drawn" else { return [] }
+        return [FindMethod.Match(node: UINode(ref: "o1", role: "AXStaticText", label: "Drawn", value: "Drawn here", hit: Point(x: 211, y: 101)), path: [])]
+    }
+    if params.text == "Loose text" {
+        return params.target.window == 8 ? [FindMethod.Match(node: UINode(ref: "k8", role: "AXStaticText", value: "Loose text"), path: [])] : []
+    }
+    if params.role == "AXTextArea" { return [FindMethod.Match(node: UINode(ref: "e5", role: "AXTextArea"), path: [])] }
+    guard params.target.app == "Web", let role = params.role else { return nil }
+    let place = role == "row" ? "outline \"Sidebar\"" : "webarea \"Page\""
+    return (1...(role == "row" ? 3 : 2)).map { FindMethod.Match(node: UINode(ref: "w\($0)", role: "AXGroup"), path: [place]) }
+}
+
 /// What is inside the stand-in's lists `s1` and `l2`, and inside its tabs `t8` and `t9`; nil for anything else.
-private func insides(_ ref: String?) -> UINode? {
+private func insides(_ ref: String?, of app: String) -> UINode? {
     switch ref {
+    case "l3":
+        UINode(ref: "l3", role: "AXScrollArea", children: [UINode(ref: "l4", role: "AXList", children: [UINode(ref: "i1", role: "AXGroup")])])
+    case "e5" where app == "Web":
+        UINode(ref: "e5", role: "AXWebArea", children: [UINode(ref: "a1", role: "AXGroup", subrole: "AXDocumentArticle", label: "One")])
     case "l2":
         UINode(ref: "l2", role: "AXList", children: ["Apple", "Pear"].map { UINode(ref: $0, role: "AXStaticText", label: $0) })
     case "s1":
@@ -190,7 +221,7 @@ private func insides(_ ref: String?) -> UINode? {
     case "t8":
         UINode(ref: "t8", role: "AXRadioButton", subrole: "AXTabButton", label: "Inbox", children: [UINode(ref: "b8", role: "AXButton", label: "Close")])
     case "t9":
-        UINode(ref: "t9", role: "AXRadioButton", subrole: "AXTabButton", label: "Other")
+        UINode(ref: "t9", role: "AXRadioButton", subrole: "AXTabButton", label: "Other", children: [UINode(ref: "b9", role: "AXButton", label: "Mute")])
     default:
         nil
     }
@@ -201,6 +232,7 @@ private func insides(_ ref: String?) -> UINode? {
 private func registerMore(_ router: Router, _ requests: Requests) {
     router.register(CollectMethod.self) { params, _ in
         requests.record(CollectMethod.name, params)
+        if params.within == "l4" { throw RPCError(code: RPCErrorCode.blockedByPolicy, message: "Fixture is read-only.") }
         if params.within == "l2" {
             guard params.item.role == "AXStaticText" else { throw RPCError(code: RPCErrorCode.notFound, message: "Nothing in the list matches.") }
             return CollectMethod.Result(app: app, window: window, items: [.init(ref: "r1", text: "Apple", links: [])], stopped: "end", notices: [])
@@ -225,7 +257,7 @@ private func registerMore(_ router: Router, _ requests: Requests) {
     }
     router.register(QuitMethod.self) { params, _ in
         requests.record(QuitMethod.name, params)
-        return QuitMethod.Result(app: app, quit: params.force, message: params.force ? "Fixture quit." : "Fixture is still running.")
+        return QuitMethod.Result(app: app, quit: params.force, message: params.force ? "Fixture quit." : "Fixture is still running; Take a snapshot to see, or use --force.")
     }
     router.register(ClipboardMethod.self) { params, _ in
         requests.record(ClipboardMethod.name, params)
@@ -286,6 +318,7 @@ private func startServer(
     }
     router.register(LaunchMethod.self) { params, _ in
         requests.record(LaunchMethod.name, params)
+        if params.app == "Sluggish" { try await Task.sleep(for: .seconds(3)) }
         if params.app == "Broken" { throw RPCError(code: RPCErrorCode.failed, message: "Couldn't start Broken.") }
         if params.app == "Closed" { return LaunchMethod.Result(app: app, windows: [], alreadyRunning: true, milliseconds: 5) }
         if params.app == "Windowless" {
@@ -296,7 +329,7 @@ private func startServer(
     router.register(SnapshotMethod.self) { params, _ in
         requests.record(SnapshotMethod.name, params)
         try notRunning(params.target.app, requests)
-        if let inside = insides(params.root) {
+        if let inside = insides(params.root, of: params.target.app) {
             return SnapshotMethod.Result(window: window, root: inside, notices: [], shownCount: 1, readCount: 1, milliseconds: 1)
         }
         if params.target.app == "Closed" {
@@ -338,6 +371,7 @@ private func startServer(
             let node = UINode(ref: "e4", role: "AXCheckBox", subrole: "AXSwitch", label: "Wi-Fi", value: count > 1 ? "1" : "0", hit: Point(x: 1, y: 1))
             return FindMethod.Result(window: window, matches: [FindMethod.Match(node: node, path: [])], notices: [])
         }
+        if let special = specialMatches(params) { return FindMethod.Result(window: window, matches: special, notices: []) }
         let labels = ["Tabs": ["Tab", "New Tab"], "Browser": ["New Tab"]][params.target.app] ?? []
         let matches = labels.filter { label in
             params.exact ? label.lowercased() == params.text?.lowercased() : label.lowercased().contains(params.text?.lowercased() ?? "")
@@ -349,7 +383,7 @@ private func startServer(
     }
     router.register(ReadMethod.self) { params, _ in
         requests.record(ReadMethod.name, params)
-        if let list = longList(params) { return list }
+        if let list = try longList(params) { return list }
         switch params.element?.text {
         case "Many":
             throw RPCError(code: RPCErrorCode.ambiguous, message: "2 elements match “Many”: e3; e9. \(SelectorAdvice.severalMatch)")
@@ -519,28 +553,28 @@ private func failedTimes(_ count: Int) -> String {
 
     @Test func pointerLinesReachTheHelper() async throws {
         let requests = Requests()
-        let run = try await session(["click e5", #"click right "Menu""#, "click real 10,20", "click twice e6", "scroll e7 down", "scroll e8 left 100", "drag e1 to 30,40"], requests)
-        #expect(run.lines == Array(repeating: "= ok", count: 7))
-        #expect(requests.methods == Array(repeating: PointerMethod.name, count: 7))
+        let run = try await session(["see", "click e5", #"click right "Menu""#, "click real 10,20", "click twice e6", "scroll e7 down", "scroll e8 left 100", "drag e1 to 30,40"], requests)
+        #expect(run.lines.dropFirst() == ArraySlice(repeating: "= ok", count: 7))
+        #expect(requests.methods.dropFirst() == ArraySlice(repeating: PointerMethod.name, count: 7))
         let pointer = requests.params(PointerMethod.self)
         #expect(pointer.map(\.action) == [.click, .rightClick, .click, .doubleClick, .scroll, .scroll, .drag])
         #expect(pointer[0].element == ElementSelector(ref: "e5") && pointer[0].point == nil && pointer[0].real == nil)
         #expect(pointer[1].element == ElementSelector(text: "Menu"))
-        #expect(pointer[2].element == nil && pointer[2].point == Point(x: 10, y: 20) && pointer[2].real == true)
+        #expect(pointer[2].element == nil && pointer[2].point == Point(x: 10.5, y: 20.5) && pointer[2].real == true)
         #expect(pointer[3].element == ElementSelector(ref: "e6"))
         #expect(pointer[4].element == ElementSelector(ref: "e7") && pointer[4].dx == 0 && pointer[4].dy == -300)
         #expect(pointer[5].dx == 100 && pointer[5].dy == 0)
-        #expect(pointer[6].element == ElementSelector(ref: "e1") && pointer[6].to == nil && pointer[6].toPoint == Point(x: 30, y: 40))
+        #expect(pointer[6].element == ElementSelector(ref: "e1") && pointer[6].to == nil && pointer[6].toPoint == Point(x: 30.5, y: 40.5))
         #expect(pointer.allSatisfy { $0.live == true && $0.diff && $0.quick == nil && $0.toTarget == nil && $0.modifiers.isEmpty })
-        #expect(pointer.allSatisfy { $0.target == Target(app: "Fixture") })
+        #expect(pointer.map(\.target.window) == [nil, nil, 7, nil, nil, nil, 7])
     }
 
     @Test func aDragToALabelSendsItAsTheDestination() async throws {
         let requests = Requests()
-        let run = try await session([#"drag 5,6 to "Trash""#], requests)
-        #expect(run.lines == ["= ok"])
+        let run = try await session(["see", #"drag 5,6 to "Trash""#], requests)
+        #expect(run.lines.last == "= ok")
         let drag = try #require(requests.params(PointerMethod.self).first)
-        #expect(drag.point == Point(x: 5, y: 6) && drag.element == nil)
+        #expect(drag.point == Point(x: 5.5, y: 6.5) && drag.element == nil)
         #expect(drag.to == ElementSelector(text: "Trash") && drag.toPoint == nil)
     }
 
@@ -774,17 +808,24 @@ private func pictureFiles(_ folder: URL) -> [URL] {
         #expect(pictureFiles(folder).isEmpty)
     }
 
+    @Test func aPointBeforeAnyPictureIsRefused() async throws {
+        let requests = Requests()
+        let run = try await session(["click 100,50"], requests)
+        #expect(run.lines == ["! 100,50 is a pixel of a picture, and none of this window has been taken: take one with see, then give the point as it is in the picture"])
+        #expect(requests.methods.isEmpty)
+    }
+
     @Test func aPointAfterAPictureIsTurnedIntoTheWindowsPoint() async throws {
         let folder = try pictureFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let requests = Requests()
-        let lines = ["click 100,50", "see e9", "click 100,50", "drag 0,0 to 100,50", "scroll 20,40 down", "click e5", "drag e1 to 4,6", "see", "click 100,50"]
+        let lines = ["see", "click 100,50", "see e9", "click 100,50", "drag 0,0 to 100,50", "scroll 20,40 down", "click e5", "drag e1 to 4,6", "see", "click 100,50"]
         let run = try await session(LiveInputQueue(lines, ended: true), requests, inlinePictures: true, pictureDirectory: folder)
         #expect(run.lines.count == lines.count)
         #expect(run.succeeded)
         let pointer = requests.params(PointerMethod.self)
         #expect(pointer.count == 7)
-        #expect(pointer[0].point == Point(x: 100, y: 50))
+        #expect(pointer[0].point == Point(x: 100.5, y: 50.5))
         #expect(pointer[1].point == Point(x: 211, y: 121))
         #expect(pointer[2].point == Point(x: 11, y: 21) && pointer[2].toPoint == Point(x: 211, y: 121))
         #expect(pointer[3].point == Point(x: 51, y: 101) && pointer[3].element == nil)

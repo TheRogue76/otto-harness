@@ -18,18 +18,49 @@ extension LiveLines {
         argument.isEmpty ? .command(command) : .problem("\(word) takes nothing after it")
     }
 
-    /// The titles of a menu path written `File > Save`, in angle brackets or not; empty for no
-    /// text, nil when a title is missing.
-    static func menuPath(_ text: String) -> [String]? {
-        guard !text.isEmpty else { return [] }
-        let bare = text.count >= 2 && text.hasPrefix("<") && text.hasSuffix(">") ? String(text.dropFirst().dropLast()) : text
-        let path = bare.split(separator: ">", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
-        return path.contains(where: \.isEmpty) ? nil : path
+    /// The titles of a menu path written `File > Save`, in angle brackets or not, and whether it
+    /// starts at the app's menu bar extras, which `extras` in small letters and no quotes means. A
+    /// title may sit in double quotes, where it can hold a `>`; empty for no text, nil when a title
+    /// is missing or something follows its closing quote.
+    static func menuPath(_ text: String) -> (path: [String], extras: Bool)? {
+        guard !text.isEmpty else { return ([], false) }
+        var rest = Substring(text.count >= 2 && text.hasPrefix("<") && text.hasSuffix(">") ? String(text.dropFirst().dropLast()) : text)
+        if let whole = wholeQuoted(String(rest)), whole.contains(">") { rest = Substring(whole) }
+        var path: [String] = []
+        var extras = false
+        while true {
+            rest = rest.drop { $0.isWhitespace }
+            var title: String
+            if rest.first == "\"" {
+                guard let (quoted, after) = quotedLabel(rest) else { return nil }
+                title = quoted
+                rest = after.drop { $0.isWhitespace }
+                guard rest.isEmpty || rest.first == ">" else { return nil }
+            } else {
+                let written = rest.prefix { $0 != ">" }
+                title = written.trimmingCharacters(in: .whitespaces)
+                rest = rest.dropFirst(written.count)
+                if path.isEmpty, !extras, title == LiveSession.extrasWord {
+                    extras = true
+                    title = ""
+                    if rest.isEmpty { return ([], true) }
+                    rest = rest.dropFirst()
+                    continue
+                }
+            }
+            guard !title.isEmpty else { return nil }
+            path.append(title)
+            if rest.isEmpty { return (path, extras) }
+            rest = rest.dropFirst()
+        }
     }
 
-    /// `find <text>`, or a role and a label, or an identifier, from what follows the command word.
+    /// `find <text>`, or a role and a label, or an identifier, or `find ocr <text>`, from what follows the command word.
     static func find(_ argument: String) -> Parsed {
         let trimmed = argument.trimmingCharacters(in: .whitespaces)
+        let word = trimmed.prefix { !$0.isWhitespace }
+        let drawn = trimmed.dropFirst(word.count).trimmingCharacters(in: .whitespaces)
+        if word.lowercased() == "ocr", !drawn.isEmpty { return .command(.findDrawn(unquoted(drawn))) }
         if let target = unquotable(trimmed) { return .command(.find(target)) }
         let text = unquoted(trimmed)
         guard !text.isEmpty else { return .problem("find needs the text to find, like find Total") }
@@ -104,23 +135,38 @@ extension LiveLines {
         return (until, max)
     }
 
-    /// `wait`, `wait <text>` or `wait gone <text>`, from what follows the command word. A text in
-    /// double quotes, a role and a label, or an identifier may have `within <seconds>` after it.
+    /// `wait`, `wait <text>` or `wait gone <text>`, each with `within <seconds>` after it, from what
+    /// follows the command word. In place of the text it takes a ref, a role and a label, or an
+    /// identifier. What could be meant as one of these and isn't is refused, since a text no one
+    /// meant is gone at once.
     static func wait(_ argument: String) -> Parsed {
         let trimmed = argument.trimmingCharacters(in: .whitespaces)
-        guard !argument.isEmpty, !isPause(trimmed) else { return .command(.waitUntilSettled) }
-        var wanted = argument
-        let word = trimmed.prefix { !$0.isWhitespace }
-        let gone = word.lowercased() == "gone" && word.count < trimmed.count
-        if gone { wanted = trimmed.dropFirst(word.count).trimmingCharacters(in: .whitespaces) }
-        if let target = unquotable(wanted) { return .command(.waitFor(target, gone: gone)) }
-        if let (target, after) = elementPrefix(Substring(wanted)), after.first?.isWhitespace == true, let seconds = within(after) {
-            if case .ref(let ref) = target { return .command(.waitFor(.label(ref), gone: gone, timeout: seconds)) }
-            return .command(.waitFor(target, gone: gone, timeout: seconds))
+        guard !trimmed.isEmpty, !isPause(trimmed) else { return .command(.waitUntilSettled) }
+        var wanted = Substring(trimmed)
+        let word = wanted.prefix { !$0.isWhitespace }
+        let gone = word.lowercased() == "gone"
+        if gone { wanted = wanted.dropFirst(word.count).drop { $0.isWhitespace } }
+        let example = gone ? "like wait gone \"Loading\" within 60" : "like wait \"Saved\" within 60"
+        guard !wanted.isEmpty else { return .problem("wait gone needs the text that should go, \(example)") }
+        if let (target, after) = elementPrefix(wanted) {
+            let seconds = within(after)
+            guard after.isEmpty || (after.first?.isWhitespace == true && seconds != nil) else {
+                return .problem("wait takes within <seconds> and nothing else after \(target.written), \(example); a text of several words goes in double quotes")
+            }
+            var element = target
+            if case .label = target, wanted.first == "\"" { element = .label(unquoted(String(wanted[..<after.startIndex]))) }
+            guard element != .label("") else { return .problem("wait needs the text to wait for, like wait Saved") }
+            return .command(.waitFor(element, gone: gone, timeout: seconds ?? 10))
         }
-        let text = unquoted(wanted)
-        guard !text.isEmpty else { return .problem("wait needs the text to wait for, like wait Saved") }
-        return .command(.waitFor(.label(text), gone: gone))
+        guard !wanted.contains("\"") else {
+            return .problem("wait takes a text in double quotes from the first word to the last, \(example)")
+        }
+        let words = wanted.split(whereSeparator: \.isWhitespace)
+        if words.count > 2, let seconds = within(wanted[words[words.count - 2].startIndex...]) {
+            let text = wanted[..<words[words.count - 2].startIndex].trimmingCharacters(in: .whitespaces)
+            return .command(.waitFor(.label(text), gone: gone, timeout: seconds))
+        }
+        return .command(.waitFor(.label(String(wanted)), gone: gone))
     }
 
     /// The seconds `text` gives as `within <seconds>` and nothing else; nil for anything else.
@@ -161,8 +207,8 @@ extension LiveLines {
                     let text = rest[..<end.startIndex].trimmingCharacters(in: .whitespaces)
                     return .expect(target, Expectation(value: unquoted(text)), timeout: seconds)
                 }
-                guard rest.count > 1, rest.last == "\"" else { throw LineProblem("expect needs a closing double quote after the text") }
-                return .expect(target, Expectation(value: unquoted(String(rest))))
+                guard let text = wholeQuoted(String(rest)) else { throw LineProblem("expect needs a closing double quote after the text") }
+                return .expect(target, Expectation(value: text))
             }
             var timeout: Double?
             if let range = rest.range(of: " within ", options: [.caseInsensitive, .backwards]) {

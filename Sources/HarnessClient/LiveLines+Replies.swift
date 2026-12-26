@@ -19,6 +19,41 @@ extension LiveLines {
         return (parts + messages(result.notices).map { "(note: \($0))" }).joined(separator: " | ")
     }
 
+    /// The reply to `find ocr`: each place the text is drawn, as a point of the picture `measure`
+    /// describes, with the line it is in.
+    static func drawn(_ result: FindMethod.Result, text: String, measure: PictureMeasure) -> String {
+        var parts = result.matches.compactMap { match in
+            match.node.hit.map { hit in
+                let point = measure.pixel(hit)
+                let line = match.node.value.map { " in \(Render.quote($0, limit: 120, escaped: true))" } ?? ""
+                return "\(Render.quote(match.node.label ?? text, limit: 80, escaped: true)) at \(point.x.short),\(point.y.short)\(line)"
+            }
+        }
+        if parts.isEmpty { parts = ["no text drawn in the window holds \(Render.quote(text, limit: 80, escaped: true))"] }
+        if result.matches.count >= findLimit { parts.append("(the first \(findLimit); a longer text narrows it)") }
+        return (parts + messages(result.notices).map { "(note: \($0))" }).joined(separator: " | ")
+    }
+
+    /// An error's message as a note gives it, on one line and without its closing full stop.
+    static func reason(_ error: any Error) -> String {
+        let message = failure(message: (error as? RPCError)?.message ?? String(describing: error))
+        return message.hasSuffix(".") ? String(message.dropLast()) : message
+    }
+
+    /// Whether a plain read of a list, or on a device of what scrolls, came with nothing to say
+    /// that it is all there: a table says how many rows it holds, and some lists are said to be
+    /// partial.
+    static func mayShowPartOfList(_ result: ReadMethod.Result, onDevice: Bool) -> Bool {
+        guard result.table == nil, !result.notices.contains(where: { $0.kind == "partialList" }) else { return false }
+        return listRoles.contains(result.element.role) || (onDevice && result.element.role == "AXScrollArea")
+    }
+
+    /// How many elements of a role, `article` or `row`, are in a listing.
+    static func count(_ role: String, in root: UINode) -> Int {
+        let isOne = role == "article" ? root.subrole == "AXDocumentArticle" : root.role == "AXRow"
+        return (isOne ? 1 : 0) + root.children.reduce(0) { $0 + count(role, in: $1) }
+    }
+
     /// What a read couldn't show, in the live wording.
     static func partial(_ result: ReadMethod.Result) -> [String] {
         result.notices.filter { ["partialList", "truncated", "incompleteRows"].contains($0.kind) }.map { notice in
@@ -69,11 +104,16 @@ extension LiveLines {
         return ItemList(within: fullest.ref, roles: mayHideGroups ? ["AXGroup", role] : [role])
     }
 
-    /// The reply to `read` for a list read by scrolling: how many items and why it stopped, the
-    /// columns, then each item with its ref on one line, within `listReadLimit` characters: the
-    /// last ones when it read `until` a text, otherwise the first.
-    static func items(_ items: [CollectMethod.Item], stopped: String, columns: [String]?, role: String, until: String?) -> String {
+    /// The reply to `read` for a list read by scrolling: how many items and why it stopped, where
+    /// it started unless that was the top, the columns, then each item with its ref on one line,
+    /// within `readLimit` characters: the last ones when it read `until` a text, otherwise the
+    /// first. Only a table that gives its columns is read from its top, and only its rows are told
+    /// apart when their text is the same.
+    static func items(
+        _ items: [CollectMethod.Item], stopped: String, columns: [String]?, role: String, until: String?, interrupted: String? = nil
+    ) -> String {
         let why = switch stopped {
+        case _ where interrupted != nil: "until it couldn't be read on: \(interrupted ?? "")"
         case "max": "with maybe more below, which a higher max reads"
         case "until": "the last one holding the text"
         case "end": "to the end of the list"
@@ -83,21 +123,22 @@ extension LiveLines {
         }
         let noun = role == "AXGroup" ? "item" : Render.shortRole(role)
         var head = "\(items.count) \(noun)\(items.count == 1 ? "" : "s"), \(why)"
-        if stopped == "end", let until { head += ", and none holds \"\(until)\"" }
+        if stopped == "end", interrupted == nil, let until { head += ", and none holds \(Render.quote(until, limit: 80, escaped: true))" }
+        if columns == nil { head += " (read from where the list stood, so scroll it up first for anything above; items with the same text count once)" }
         let texts = items.map { item in
             item.ref + " " + item.text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
                 .joined(separator: " | ")
-        }
+        }.map { $0.count > readLimit ? String($0.prefix(readLimit)) + "…(+\($0.count - readLimit) more characters)" : $0 }
         var length = 0
         let fromEnd = stopped == "until"
-        let kept = (fromEnd ? texts.reversed() : texts).prefix { text in
+        let kept = (fromEnd ? texts.reversed() : texts).enumerated().prefix { index, text in
             length += text.count + 2
-            return length <= listReadLimit
-        }
+            return index == 0 || length <= readLimit
+        }.map(\.element)
         let left = texts.count - kept.count
         var parts = [columns.flatMap { $0.isEmpty ? nil : $0.joined(separator: " | ") }].compactMap(\.self)
         if fromEnd, left > 0 { parts.append("(\(left) before these)") }
-        parts += fromEnd ? kept.reversed() : Array(kept)
+        parts += fromEnd ? kept.reversed() : kept
         if !fromEnd, left > 0 { parts.append("(+\(left) more; read until <text> or max <n> gives a part)") }
         return "\(head): " + parts.joined(separator: "; ")
     }
@@ -117,13 +158,13 @@ extension LiveLines {
             if window.simulator != nil || window.android != nil { return "\(window.id) " + Render.windowHeader(window) }
             let frame = window.frame
             let place = "\(Int(frame.width))x\(Int(frame.height)) at \(Int(frame.x)),\(Int(frame.y))"
-            return (["\(window.id) \"\(window.title)\" \(place)"] + Render.states(of: window)).joined(separator: " ")
+            return (["\(window.id) \(Render.quote(window.title, limit: .max, escaped: true)) \(place)"] + Render.states(of: window)).joined(separator: " ")
         }.joined(separator: " | ")
     }
 
     /// A tab as `tabs` gives it: `e3 tab "Inbox" selected`.
     static func tab(_ tab: UINode) -> String {
-        "\(tab.ref) tab \(Render.quote(tab.label ?? "untitled", limit: 80))" + (tab.selected == true ? " selected" : "")
+        "\(tab.ref) tab \(Render.quote(tab.label ?? "untitled", limit: 80, escaped: true))" + (tab.selected == true ? " selected" : "")
     }
 
     /// The reply to `tabs`: each tab, then the address of the page showing.
@@ -141,7 +182,16 @@ extension LiveLines {
         throw LineProblem("no tab matches \"\(title)\"; there are \(tabs.map(tab).joined(separator: "; "))")
     }
 
-    /// The Close button inside the tab `root`: the one labelled so, else the only button there.
+    /// The tab of `tabs` with this ref.
+    static func tab(_ ref: String, in tabs: [UINode]) throws -> UINode {
+        guard let found = tabs.first(where: { $0.ref == ref }) else {
+            throw LineProblem("\(ref) isn't a tab of this window; there are \(tabs.map(tab).joined(separator: "; "))")
+        }
+        return found
+    }
+
+    /// The Close button inside the tab `root`, known by its label, subrole or identifier; nil when
+    /// none is, whatever other button the tab has.
     static func closeButton(in root: UINode) -> UINode? {
         var buttons: [UINode] = []
         func visit(_ node: UINode) {
@@ -149,7 +199,9 @@ extension LiveLines {
             node.children.forEach(visit)
         }
         root.children.forEach(visit)
-        return buttons.first { $0.label?.lowercased().hasPrefix("close") == true } ?? (buttons.count == 1 ? buttons[0] : nil)
+        return buttons.first { button in
+            button.subrole == "AXCloseButton" || [button.label, button.identifier].contains { $0?.lowercased().hasPrefix("close") == true }
+        }
     }
 
     /// The reply to `clipboard`: its text, or what it holds instead.
@@ -157,8 +209,8 @@ extension LiveLines {
         if result.items == 0 { return "(empty)" }
         if result.concealed { return "(a password manager marked it concealed, so its text isn't given)" }
         guard let text = result.text else { return "(no text; it holds \(result.types.prefix(8).joined(separator: ", ")))" }
-        guard text.count > listReadLimit else { return text }
-        return String(text.prefix(listReadLimit)) + "…(+\(text.count - listReadLimit) more characters)"
+        guard text.count > readLimit else { return text }
+        return String(text.prefix(readLimit)) + "…(+\(text.count - readLimit) more characters)"
     }
 
     /// A reply made of the lines of one of the longer texts, on one line.

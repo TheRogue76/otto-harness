@@ -46,22 +46,22 @@ public struct LaunchLine: Equatable, Sendable {
 
     /// Starts `app`, or opens the line's files and addresses with it, in the window `window` names
     /// when it is running, and says what came of it. A line that asks for nothing more leaves an
-    /// app with a window alone and asks a running one with none to open one.
-    func run(app: String, window: String?, on connection: HarnessConnection) throws -> String {
+    /// app with a window alone and asks a running one with none to open one. `sending` is called
+    /// before the request that launches, which isn't safe to send twice.
+    func run(app: String, window: String?, on connection: HarnessConnection, sending: () -> Void = {}) throws -> String {
         guard Target.simulatorDevice(in: app) == nil, Target.androidDevice(in: app) == nil else {
             throw RPCError(code: RPCErrorCode.invalidParams, message: "launch starts an app on this computer; on a device, write device launch <app id>.")
         }
         let isPlain = self == LaunchLine()
         var windows: [WindowInfo]?
-        if !newInstance {
-            do {
-                windows = try connection.call(WindowsMethod.self, .init(app: app)).windows
-            } catch let error as RPCError where SlimMCPTools.isNotRunning(error) {}
-        }
+        do {
+            windows = try connection.call(WindowsMethod.self, .init(app: app)).windows
+        } catch let error as RPCError where newInstance || SlimMCPTools.isNotRunning(error) {}
         if isPlain, windows?.isEmpty == false { return "already running" }
-        let opensIn: UInt32? = try open.isEmpty ? nil : windows.flatMap { windows in
+        let opensIn: UInt32? = try open.isEmpty || newInstance ? nil : windows.flatMap { windows in
             try window.map { try UInt32($0) ?? WindowTitles.id(of: $0, in: windows, app: app) }
         }
+        sending()
         let result = try connection.call(LaunchMethod.self, .init(
             app: app, arguments: arguments, environment: environment, open: open.map { LaunchMethod.openItem($0) }, activate: activate,
             timeout: timeout, newInstance: newInstance ? true : nil, appearance: appearance, language: language, locale: locale,

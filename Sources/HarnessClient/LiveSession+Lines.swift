@@ -5,9 +5,44 @@ extension LiveSession {
     /// The word a menu path starts with to mean the app's menu bar extras.
     static let extrasWord = "extras"
 
-    /// `path` below the menu bar extras, when it starts with them; nil for the menu bar.
-    static func extras(_ path: [String]) -> [String]? {
-        path.first?.lowercased() == extrasWord ? Array(path.dropFirst()) : nil
+    /// Finds `text` in the window's pixels and gives where it is, as pixels of the window's last
+    /// picture, or of a picture as large as the window when there is none of the whole of it.
+    func findDrawn(_ text: String) {
+        guard let result = send(FindMethod.self, .init(target: target, text: text, limit: LiveLines.findLimit, ocr: true)) else { return }
+        var measure = LiveLines.PictureMeasure.window
+        if let taken = record.last(of: Target(app: target.app, window: result.window.id)), taken.isWhole {
+            measure = taken.measure
+        }
+        record.keep(measure, of: result.window, asked: target.app, isWhole: true)
+        succeed(LiveLines.drawn(result, text: text, measure: measure))
+    }
+
+    /// The window or app a drag ends in: a window of the session's app by its ID or title, a
+    /// window of any app by its ID, or an app by its name; nil after refusing the line.
+    func place(named name: String) -> Target? {
+        let found = attempt { () throws -> Target in
+            if let id = UInt32(name) {
+                guard let window = try connection.call(WindowsMethod.self, .init()).windows.first(where: { $0.id == id }) else {
+                    throw LineProblem("there is no window \(name); windows lists this app's")
+                }
+                return Target(app: String(window.app.pid), window: id)
+            }
+            let own = try connection.call(WindowsMethod.self, .init(app: target.app)).windows
+            do {
+                return Target(app: target.app, window: try WindowTitles.id(of: name, in: own, app: target.app))
+            } catch let error as RPCError where error.code == RPCErrorCode.notFound {
+                let windows = try? connection.call(WindowsMethod.self, .init(app: name)).windows
+                guard windows?.isEmpty == false else { throw LineProblem("no window here and no running app with a window is called \"\(name)\"") }
+                return Target(app: name)
+            }
+        }
+        switch found {
+        case .success(let target)?: return target
+        case .failure(let error)?:
+            refuse(error)
+            return nil
+        case nil: return nil
+        }
     }
 
     /// Lists the elements `wanted` names.
@@ -21,46 +56,63 @@ extension LiveSession {
     }
 
     /// Reads what `params` name, `name` in a refusal. A list or table some of whose items a plain
-    /// read leaves out is read again by scrolling it to its end; with `until` or `max` any list or
-    /// table is, and what holds none is refused.
+    /// read leaves out is read again by scrolling it to its end, or given as far as it was read
+    /// when it can't be scrolled; with `until` or `max` any list or table is scrolled, and what
+    /// holds none is refused.
     func read(_ params: ReadMethod.Params, until: String?, max: Int?, named name: String) {
         let limited = until != nil || max != nil
         var params = params
         if limited { params.visible = true }
         guard let result = send(ReadMethod.self, params) else { return }
         remember(result.element.ref)
-        let plain = LiveLines.read(result, limit: params.page == true ? LiveLines.listReadLimit : nil)
+        let isDevice = target.simulatorDevice != nil || target.androidDevice != nil
+        let unsure = LiveLines.mayShowPartOfList(result, onDevice: isDevice) ? " (note: a list may give only what is in view; read \(name) max 500 scrolls it for more)" : ""
+        let plain = LiveLines.read(result) + unsure
         guard limited || LiveLines.showsPartOfList(result) else { return succeed(plain) }
         settleRunning()
-        guard !lost else { return }
-        var list: LiveLines.ItemList?
-        if result.table != nil {
-            list = LiveLines.ItemList(within: result.element.ref, roles: ["row"])
-        } else if params.page == true, let role = commonerRole(["article", "row"]) {
-            list = LiveLines.ItemList(within: result.element.ref, roles: [role])
-        } else {
-            guard !lost else { return }
-            guard let tree = send(SnapshotMethod.self, .init(target: target, root: result.element.ref, maxNodes: 250, maxDepth: 40)) else { return }
-            list = LiveLines.list(in: tree.root)
+        guard !lost, let found = attempt({ try items(of: result, isPage: params.page == true, until: until, max: max) }) else { return }
+        switch found {
+        case .success(let read?):
+            succeed(LiveLines.items(
+                read.items, stopped: read.stopped, columns: read.columns, role: read.role, until: until, interrupted: read.interrupted
+            ))
+        case .success(nil) where limited:
+            fail("until and max go with a list or a table, and \(name) holds none; read it without them")
+        case .success(nil): succeed(plain)
+        case .failure(let error) where limited: refuse(error)
+        case .failure(let error):
+            succeed(plain + " (note: this is only part of the list, which couldn't be scrolled: \(LiveLines.reason(error)))")
         }
-        guard let list else {
-            guard limited else { return succeed(plain) }
-            return fail("until and max go with a list or a table, and \(name) holds none; read it without them")
-        }
-        guard let read = collect(list, until: until, max: max) else { return }
-        succeed(LiveLines.items(read.items, stopped: read.stopped, columns: read.columns, role: read.role, until: until))
     }
 
-    /// The one of `roles` that the most elements in the window have, in view or not; nil when none
-    /// has any.
-    private func commonerRole(_ roles: [String]) -> String? {
-        var most: (role: String, count: Int)?
-        for role in roles {
-            guard case .success(let found)? = attempt({ try connection.call(FindMethod.self, .init(target: target, role: role, limit: Self.presenceLimit)) })
-            else { return nil }
-            if found.matches.count > most?.count ?? 0 { most = (role, found.matches.count) }
+    /// The items of the list `result` is or holds, or of the longest on the page, scrolling it;
+    /// nil when it holds none.
+    private func items(of result: ReadMethod.Result, isPage: Bool, until: String?, max: Int?) throws -> CollectedList? {
+        let ref = result.element.ref
+        if result.table != nil { return try collect(.init(within: ref, roles: ["row"]), until: until, max: max) }
+        let tree = try connection.call(SnapshotMethod.self, .init(target: target, root: ref, maxNodes: 1_000, maxDepth: 40)).root
+        var lists = isPage ? try rolesInPage(tree) : []
+        if let list = LiveLines.list(in: tree), !lists.contains(where: { $0.roles == list.roles }) { lists.append(list) }
+        for (index, list) in lists.enumerated() {
+            do {
+                return try collect(list, until: until, max: max)
+            } catch let error as RPCError where error.code == RPCErrorCode.notFound && index < lists.count - 1 {
+                continue
+            }
         }
-        return most?.role
+        return nil
+    }
+
+    /// The articles and the rows of the web page `page`, those it has more of first. They are
+    /// counted in view or not where the search says that they are inside a page, and else in the
+    /// listing of the page, which holds only what is in view.
+    private func rolesInPage(_ page: UINode) throws -> [LiveLines.ItemList] {
+        let counted = try ["article", "row"].map { role in
+            let found = try connection.call(FindMethod.self, .init(target: target, role: role, limit: Self.presenceLimit)).matches
+            let inside = found.filter { match in match.path.contains { $0.hasPrefix("webarea ") } }.count
+            return (role: role, count: inside > 0 ? inside : LiveLines.count(role, in: page))
+        }
+        return counted.filter { $0.count > 0 }.sorted { $0.count > $1.count }.map { .init(within: page.ref, roles: [$0.role]) }
     }
 
     /// The longest a list is scrolled, in seconds.
@@ -68,38 +120,38 @@ extension LiveSession {
 
     /// The items of `list`, scrolling it: through the first that holds `until`, `max` at most, or
     /// all there are in `listPatience` seconds. The helper gives a limited number at a time, so
-    /// it is asked again for the next ones. The items are those of the first role of the list's
-    /// that any element has; nil when it failed, after writing why.
-    private func collect(_ list: LiveLines.ItemList, until: String?, max: Int?) -> CollectedList? {
+    /// it is asked again for the next ones; when it refuses those, the items so far are given with
+    /// why. The items are those of the first role of the list's that any element has.
+    private func collect(_ list: LiveLines.ItemList, until: String?, max: Int?) throws -> CollectedList {
         let deadline = Date().addingTimeInterval(Self.listPatience)
         var roles = list.roles[...]
-        var items: [CollectMethod.Item] = []
-        var columns: [String]?
+        var read = CollectedList(items: [], stopped: "end", columns: nil, role: roles.first ?? "row")
         while let role = roles.first {
-            let wanted = max.map { $0 - items.count } ?? Int(Int32.max)
-            let asked = attempt { try connection.call(CollectMethod.self, .init(
-                target: target, item: ElementSelector(role: role), within: list.within, max: wanted, until: until,
-                maxSeconds: Swift.max(deadline.timeIntervalSinceNow, 1), continue: items.isEmpty ? nil : true
-            )) }
+            read.role = role
+            let wanted = max.map { $0 - read.items.count } ?? Int(Int32.max)
             let result: CollectMethod.Result
-            switch asked {
-            case .success(let given)?: result = given
-            case .failure(let error as RPCError)? where error.code == RPCErrorCode.notFound && items.isEmpty && roles.count > 1:
+            do {
+                result = try connection.call(CollectMethod.self, .init(
+                    target: target, item: ElementSelector(role: role), within: list.within, max: wanted, until: until,
+                    maxSeconds: Swift.max(deadline.timeIntervalSinceNow, 1), continue: read.items.isEmpty ? nil : true
+                ))
+            } catch let error as RPCError where read.items.isEmpty && error.code == RPCErrorCode.notFound && roles.count > 1 {
                 roles = roles.dropFirst()
                 continue
-            case .failure(let error)?:
-                refuse(error)
-                return nil
-            case nil: return nil
+            } catch let error as RPCError where !read.items.isEmpty {
+                read.interrupted = LiveLines.reason(error)
+                return read
             }
-            items += result.items
-            columns = columns ?? result.columns
-            guard result.stopped == "max", result.items.count < wanted, !result.items.isEmpty else {
-                return CollectedList(items: items, stopped: result.stopped, columns: columns, role: role)
+            read.items += result.items
+            read.columns = read.columns ?? result.columns
+            read.stopped = result.stopped
+            guard result.stopped == "max", result.items.count < wanted, !result.items.isEmpty else { return read }
+            guard deadline.timeIntervalSinceNow > 0 else {
+                read.stopped = "time"
+                return read
             }
-            guard deadline.timeIntervalSinceNow > 0 else { return CollectedList(items: items, stopped: "time", columns: columns, role: role) }
         }
-        return nil
+        return read
     }
 
     /// What reading a list by scrolling it gave: its items, why it stopped, a table's columns, and
@@ -109,13 +161,15 @@ extension LiveSession {
         var stopped: String
         var columns: [String]?
         var role: String
+        /// Why the helper refused to read on, when it did.
+        var interrupted: String?
     }
 
     /// Checks an element until it is as expected, failing after `timeout` seconds.
     func expect(_ element: LiveLines.Target, _ expectation: Expectation, timeout: Double) {
         let deadline = Date().addingTimeInterval(timeout)
         while true {
-            guard let checked = attempt({ try matches(element) }) else { return }
+            guard let checked = attempt({ try matches(element, limit: FlowRunner.searchLimit(for: expectation)) }) else { return }
             switch checked {
             case .failure(let error): return refuse(error)
             case .success(let nodes):
@@ -134,38 +188,44 @@ extension LiveSession {
 
     /// The elements in the window that `element` names; none when its ref is of an element that
     /// is gone.
-    private func matches(_ element: LiveLines.Target) throws -> [UINode] {
+    private func matches(_ element: LiveLines.Target, limit: Int) throws -> [UINode] {
         guard case .ref(let ref) = element else {
             let selector = element.selector
             return try connection.call(FindMethod.self, .init(
-                target: target, text: selector.text, role: selector.role, identifier: selector.identifier, limit: LiveLines.findLimit
+                target: target, text: selector.text, role: selector.role, identifier: selector.identifier, limit: limit
             )).matches.map(\.node)
         }
-        let node: UINode
+        let result: ReadMethod.Result
         do {
-            node = try connection.call(ReadMethod.self, .init(target: target, element: ElementSelector(ref: ref), visible: true)).element
-        } catch let error as RPCError where error.message.contains(RefAdvice.goneMiddle) {
+            result = try connection.call(ReadMethod.self, .init(target: target, element: ElementSelector(ref: ref), visible: true))
+        } catch let error as RPCError where RefAdvice.saysGone(error.message) {
             return []
         }
-        return try isInWindow(node) ? [node] : []
+        return try isInWindow(result) ? [result.element] : []
     }
 
     /// Most elements searched for one that a ref still reaches.
     private static let presenceLimit = 500
 
-    /// Whether `node`, which its ref still reaches, is in the window: a search for its label or
-    /// identifier finds the same ref. True when it has neither, or too many elements match.
-    private func isInWindow(_ node: UINode) throws -> Bool {
-        guard let text = node.label ?? node.identifier, !text.isEmpty, text.count <= 100 else { return true }
-        let found = try connection.call(FindMethod.self, .init(target: target, text: text, limit: Self.presenceLimit)).matches
+    /// Whether the element a ref still reaches is in its window, which need not be the focused
+    /// one: a search there for its role and the start of its text finds the same ref. True for a
+    /// window, and when too many elements match to tell.
+    private func isInWindow(_ result: ReadMethod.Result) throws -> Bool {
+        let node = result.element
+        guard node.role != "AXWindow" else { return true }
+        let isDevice = target.simulatorDevice != nil || target.androidDevice != nil
+        let place = isDevice ? target : Target(app: target.app, window: result.window.id)
+        let texts = [node.label, node.value, node.identifier].compactMap { $0?.split(separator: "\n").first.map { String($0.prefix(80)) } }
+        let found = try connection.call(FindMethod.self, .init(
+            target: place, text: texts.first { !$0.isEmpty }, role: node.role, limit: Self.presenceLimit
+        )).matches
         return found.count >= Self.presenceLimit || found.contains { $0.node.ref == node.ref }
     }
 
-    /// Lists the menu bar, or the menu at `path`.
-    func menus(_ path: [String]) {
+    /// Lists the menu bar, or the app's menu bar extras, or the menu at `path`.
+    func menus(_ path: [String], extras: Bool) {
         settleRunning()
-        let extras = Self.extras(path)
-        guard !lost, let result = send(MenuMethod.self, .init(app: target.app, path: extras ?? path, extras: extras == nil ? nil : true)) else { return }
+        guard !lost, let result = send(MenuMethod.self, .init(app: target.app, path: path, extras: extras ? true : nil)) else { return }
         succeed(LiveLines.menus(result))
     }
 
@@ -184,23 +244,25 @@ extension LiveSession {
         succeed(LiveLines.tabs(result))
     }
 
-    /// The ref of a tab, looked up among the window's tabs when it is named by its title; nil when
-    /// that failed, after writing why.
+    /// The ref of a tab, looked up among the window's tabs by its title, or checked to be one of
+    /// them; nil when that failed, after writing why.
     func tabRef(_ tab: LiveLines.Target) -> String? {
+        var ref: String?
         switch tab {
         case .ref, .identifier:
-            return ref(of: tab)
-        case .label(let title), .named(_, let title):
-            settleRunning()
-            guard !lost, let found = send(TabsMethod.self, .init(target: target)) else { return nil }
-            do {
-                let ref = try LiveLines.tab(titled: title, in: found.tabs).ref
-                remember(ref)
-                return ref
-            } catch {
-                refuse(error)
-                return nil
-            }
+            guard let given = self.ref(of: tab) else { return nil }
+            ref = given
+        case .label, .named: break
+        }
+        settleRunning()
+        guard !lost, let found = send(TabsMethod.self, .init(target: target)) else { return nil }
+        do {
+            let chosen = if let ref { try LiveLines.tab(ref, in: found.tabs) } else { try LiveLines.tab(titled: tab.selector.text ?? "", in: found.tabs) }
+            remember(chosen.ref)
+            return chosen.ref
+        } catch {
+            refuse(error)
+            return nil
         }
     }
 
@@ -234,7 +296,7 @@ extension LiveSession {
         if result.quit {
             succeed(result.message)
         } else {
-            fail(LiveLines.failure(message: result.message))
+            fail("\(result.app.name) is still running; it may be asking to save changes. look shows what it asks; quit force kills it, and unsaved work is lost.")
         }
     }
 
