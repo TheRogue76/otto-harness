@@ -1,0 +1,37 @@
+name: Chrome's web controls are read back after a set
+app: test-chrome
+vars:
+  profile: /tmp/macos-harness-chrome-outcomes
+  otto: otto-dev
+setup:
+  - shell: "case '${profile}' in /tmp/macos-harness-*) rm -rf '${profile}' && mkdir -p '${profile}';; *) exit 1;; esac"
+  - launch:
+      app: Google Chrome
+      new_instance: true
+      as: test-chrome
+      arguments:
+        - "--user-data-dir=${profile}"
+        - --no-first-run
+        - --no-default-browser-check
+        - --force-renderer-accessibility
+        - "file://${flow_dir}/pages/outcomes.html"
+  - wait: { role: heading, text: Outcomes, timeout: 20 }
+steps:
+  - set-value: { role: incrementor, text: Price, value: "0.80" }
+  - expect: { role: text, text: "Price is 0.80", exact: true }
+  - set-value: { role: textfield, text: Phone, value: "12345" }
+  - expect: { role: textfield, text: Phone, value: "123-45" }
+  - shell: |
+      pid=$(pgrep -o -f -- '--user-data-dir=${profile}')
+      refuses() { ! ${otto} set-value -a "$pid" --role "$1" --text "$2" --value "$3" > "${profile}/reply" 2>&1 && grep -q "didn't take the value" "${profile}/reply"; }
+      refuses incrementor Fixed 9 && refuses checkbox Agree on && refuses popup Size Medium && refuses combobox Country Japan
+  - expect: { role: incrementor, text: Fixed, value: "7" }
+  - expect: { role: checkbox, text: Agree, checked: false }
+  - shell: |
+      pid=$(pgrep -o -f -- '--user-data-dir=${profile}')
+      ref=$(${otto} find "Row One" -a "$pid" --role button | grep -oE '[a-z][0-9]+ button' | head -1 | cut -d' ' -f1)
+      test -n "$ref" && ${otto} press -a "$pid" --role button --text "New Tab" --exact || exit 1
+      ! ${otto} press "$ref" -a "$pid" > "${profile}/reply" 2>&1 && grep -q "no longer exists" "${profile}/reply"
+teardown:
+  - quit: { app: test-chrome, if_launched: true }
+  - shell: "case '${profile}' in /tmp/macos-harness-*) rm -rf '${profile}';; esac"
