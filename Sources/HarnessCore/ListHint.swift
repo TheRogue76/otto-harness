@@ -23,9 +23,14 @@ public enum ListHint {
     /// The notice that `node` is, or holds, a list some of whose items weren't read; nil when all
     /// of them were, or nothing tells. `scroller` says what is known of an element that may
     /// scroll, nil for one that doesn't or isn't known to; `around` is the nearest element around
-    /// `node` that scrolls, for a read of a list itself.
-    public static func notice(for node: RawNode, around: RawNode? = nil, scroller: (RawNode) -> Scroller? = { _ in nil }) -> Notice? {
-        guard isPartial(node, scroller: scroller, depth: 0) || isPartial(node, inside: around, scroller: scroller) else { return nil }
+    /// `node` that scrolls, for a read of a list itself. `contentHeight` says how high all of a
+    /// list's items are together, the ones not made included: its own frame's height where that is
+    /// what the frame means, and nil where the frame is only the part of the window the list fills.
+    public static func notice(
+        for node: RawNode, around: RawNode? = nil, scroller: (RawNode) -> Scroller? = { _ in nil },
+        contentHeight: (RawNode) -> CGFloat? = { $0.frame?.height }
+    ) -> Notice? {
+        guard isPartial(node, contentHeight: contentHeight, scroller: scroller, depth: 0) || isPartial(node, inside: around, scroller: scroller) else { return nil }
         let isSure = !endsWithAScrollersView(node, scroller: scroller) && !endsWithAScrollersView(around, scroller: scroller)
         return Notice(
             kind: "partialList",
@@ -43,7 +48,9 @@ public enum ListHint {
     }
 
     /// Whether something in `node`, itself included, scrolls over items that weren't read.
-    private static func isPartial(_ node: RawNode, scroller: (RawNode) -> Scroller?, depth: Int) -> Bool {
+    private static func isPartial(
+        _ node: RawNode, contentHeight: (RawNode) -> CGFloat?, scroller: (RawNode) -> Scroller?, depth: Int
+    ) -> Bool {
         guard depth < 40, !wholeRoles.contains(node.role) || depth == 0 else { return false }
         let holdsWhole = node.children.contains { wholeRoles.contains($0.role) }
         switch scroller(node) {
@@ -52,8 +59,8 @@ public enum ListHint {
         case .scrolls(let visible)? where !holdsWhole && endsWithView(node, visible): return true
         default: break
         }
-        if listRoles.contains(node.role), let height = node.frame?.height, lacksItems(node, of: height) { return true }
-        return node.children.contains { isPartial($0, scroller: scroller, depth: depth + 1) }
+        if listRoles.contains(node.role), let height = contentHeight(node), lacksItems(node, of: height) { return true }
+        return node.children.contains { isPartial($0, contentHeight: contentHeight, scroller: scroller, depth: depth + 1) }
     }
 
     /// Whether `node` is a list inside `around`, which scrolls over items of it that weren't read.

@@ -66,4 +66,12 @@ import Testing
         #expect(ListHint.notice(for: scrolling(rows(2)), scroller: scroller) == nil)
         #expect(ListHint.notice(for: scrolling(rows(3, height: 45)), scroller: scroller) == nil)
     }
+
+    @Test func aListsOwnFrameCountsOnlyWhereItIsItsContents() {
+        let list = RawNode(role: "AXList", frame: CGRect(x: 0, y: 0, width: 100, height: 600), children: rows(8))
+        #expect(ListHint.notice(for: list)?.kind == "partialList")
+        #expect(ListHint.notice(for: list, contentHeight: { _ in nil }) == nil)
+        #expect(ListHint.notice(for: list, contentHeight: { _ in 170 }) == nil)
+        #expect(ListHint.notice(for: scrolling([list]), scroller: content(1200), contentHeight: { _ in nil })?.kind == "partialList")
+    }
 }
