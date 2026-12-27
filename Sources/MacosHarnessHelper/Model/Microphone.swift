@@ -200,7 +200,18 @@ final class Microphone: @unchecked Sendable {
             return $0.pieces == 1
         }
         if isFirst { note("first sound") }
-        hear(sound)
+        if let own = Self.first(of: sound) { hear(own) }
+    }
+
+    /// The first channel of a piece, which is the speaker's voice where the system's filter adds channels
+    /// of its own.
+    static func first(of sound: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
+        guard sound.format.channelCount > 1 else { return sound }
+        guard let format = AVAudioFormat(standardFormatWithSampleRate: sound.format.sampleRate, channels: 1), let samples = sound.floatChannelData,
+              let single = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: sound.frameLength), let place = single.floatChannelData?[0] else { return nil }
+        single.frameLength = sound.frameLength
+        for index in 0..<Int(sound.frameLength) { place[index] = samples[0][index * sound.stride] }
+        return single
     }
 
     /// The loudest sample of a piece, from 0 to 1.
