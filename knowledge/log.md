@@ -2,6 +2,7 @@
 
 ## 2026-12-27
 
+* **Creation**: [Talking to Otto on Linux](/design/talk-linux.md), a draft: what is shared, what each part needs there, and the order.
 * **Update**: [Policy and journal](/design/journal-and-policy.md): dry run and passwords in pictures; [actions](/design/actions.md): the line that points something out; [Control Tower](/design/ui-control-tower.md): the update notice.
 * **Update**: [Control Tower](/design/ui-control-tower.md): the app's window on the Mac, where the settings moved, and when it opens; [Talking to Otto](/design/talk.md): the setup and its practice page.
 * **Update**: [Policy and journal](/design/journal-and-policy.md): asking the user before chosen kinds of step: where it is asked, how a kind is known, and what a no does.
