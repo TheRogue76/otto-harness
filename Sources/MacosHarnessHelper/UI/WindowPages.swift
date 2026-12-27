@@ -172,6 +172,10 @@ struct TalkPage: View {
                             detail: voiceProblem ?? "What you say becomes text on this Mac. The microphone is on only while you hold the keys.", isOn: $settings.talkVoice
                         )
                     }
+                    if SpeechInput.isOffered, settings.talkVoice {
+                        RowDivider()
+                        MicrophoneRow(settings: settings).padding(12)
+                    }
                     RowDivider()
                     ShortcutRow(settings: settings, talk: models.talk).padding(12)
                 }

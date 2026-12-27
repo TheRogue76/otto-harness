@@ -77,6 +77,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             title: variant.appName, actions: actions
         ))
         self.mainWindow = mainWindow
+        onboarding.next = { [settings] in mainWindow.show(.home, setup: settings.talkBar ? nil : .voice) }
         let view = ControlTowerView(
             activity: activity, pairing: pairing, permissions: permissions, thumbnails: thumbnails, title: variant.appName, actions: actions
         )
