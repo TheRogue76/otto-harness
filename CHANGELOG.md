@@ -1,6 +1,19 @@
 # Changelog
 
-## Unreleased
+## 3.1.0-alpha.5
+
+The fifth early version of 3.1. **On Linux, Otto can ask you first, do dry runs and hide passwords**,
+as on the Mac. **If you have an earlier alpha**, update on the Mac with:
+
+```bash
+brew update
+brew upgrade --cask otto-harness@rc
+```
+
+On Linux, install the package below over the one you have, or run `install.sh` from the tarball again,
+then `systemctl --user restart otto.service`. New to Otto's talking? Start with [the first alpha's
+notes](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-alpha.1), and on Linux with [the
+fourth's](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-alpha.4).
 
 - **Otto can ask you first on Linux too.** Pick what it asks about under **Ask me before** in the
   settings of the panel: sending, deleting, paying and signing in, or every step. It holds for agents,
@@ -10,7 +23,8 @@
   panel's settings for everyone. Each step says what it would do, and does nothing.
 - **Passwords are blacked out in pictures on Linux**, from the start: password fields, and all of a
   password manager, which isn't filmed either. Turn it off with **Hide passwords in pictures** in the
-  panel's settings.
+  panel's settings. On GNOME and KDE, a film can still show a password manager for about a tenth of a
+  second before it ends.
 - **On Linux, Otto says when its shortcuts can't work.** On GNOME, when another app has the same keys,
   the panel's settings name it for the bar, and `otto doctor` and the panel for the stop shortcut. Turn
   **Ask Otto** off and on, or run `otto permissions grant`, to pick other keys.
