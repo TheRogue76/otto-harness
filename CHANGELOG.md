@@ -12,9 +12,10 @@
   before you have said it, and “scroll down two pages” goes all the way when the scroll has begun by then.
 - **On Linux, a short setup shows you the bar**: a page to practise on, your AI, the keys, and a request
   to try. Press **Set up** beside **Talk to Otto**.
-- **Pressing something by voice waits when its name may go on.** “Press save” used to press **Save** at
-  once, even when you were about to say “as”. Now, when the window also has a longer name that starts with
-  the same words, Otto waits for your next word, or for you to let go. Otherwise it still acts at once.
+- **Pressing something by voice waits until you have said the whole name.** “Press save” used to press
+  **Save** at once, even when you were about to say “as”, and half a word could be enough. Now Otto acts
+  at once only on the whole name of something in the window that no longer name there starts with.
+  Otherwise it waits for your next word, or for you to let go.
 - **“Scroll down a bit” no longer scrolls further than “scroll down”.**
 
 ## 3.1.0-alpha.6

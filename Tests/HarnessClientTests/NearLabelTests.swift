@@ -29,11 +29,10 @@ import Testing
         #expect(NearLabel.corrected("press w2", by: listing) == nil)
     }
 
-    @Test func aNameGoesOnOnlyWithAnotherWord() {
-        let listing = #"= w1 button "Save" | w2 button "Save As…" | w3 button "Sender" | w4 menuitem "send later""#
-        #expect(NearLabel.goesOn("save", in: listing))
-        #expect(NearLabel.goesOn("Send", in: listing))
-        for said in ["Save As…", "Sen", "later", "Sender"] { #expect(!NearLabel.goesOn(said, in: listing), "\(said)") }
-        #expect(!NearLabel.goesOn("Save", in: "! nothing matches"))
+    @Test func aNameIsWholeWhenNothingGoesOnWithIt() {
+        let listing = #"= w1 button "Save" | w2 button "Save As…" | w3 button "Export…" | w4 button "Sender" | w5 button "Send" | w6 menuitem "send later""#
+        for said in ["save as", "Export", "sender", "send later"] { #expect(NearLabel.isWhole(said, in: listing), "\(said)") }
+        for said in ["save", "Send", "Sen", "expo", "save a", "later"] { #expect(!NearLabel.isWhole(said, in: listing), "\(said)") }
+        #expect(!NearLabel.isWhole("Save", in: "! nothing matches"))
     }
 }

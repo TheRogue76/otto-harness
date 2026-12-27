@@ -11,7 +11,7 @@ public final class TalkSession: @unchecked Sendable {
         public var reply: String
         /// Whether nothing was done because nothing in the window has the name that was given.
         public var foundNothing = false
-        /// Whether nothing was done yet because the name that was given may be the start of a longer one.
+        /// Whether nothing was done yet because the name that was given may not be all of it.
         public var mayMeanMore = false
         /// Whether the user was asked first and didn't agree, so nothing else is tried.
         public var wasDeclined = false
@@ -149,12 +149,12 @@ public final class TalkSession: @unchecked Sendable {
 
     /// Runs a request's lines in `app`, bringing one it opens to the front unless it is to be done in
     /// the background, no more of them once `isCancelled` says so. While the user may still be saying a
-    /// name that a longer one in the window begins with, it does nothing and says so.
+    /// name, it only acts when what was said is a whole one in the window that no longer one begins with.
     public func run(_ request: SpokenRequest, app: String, isCancelled: @escaping @Sendable () -> Bool) -> Outcome {
         lock.lock()
         defer { lock.unlock() }
         let target = request.app ?? app
-        if request.mayGoOn, let label = request.label, NearLabel.goesOn(label, in: answers(["find \"\(label)\""], in: target).first?.text ?? "") {
+        if request.mayGoOn, let label = request.label, !NearLabel.isWhole(label, in: answers(["find \"\(label)\""], in: target).first?.text ?? "") {
             var outcome = Outcome(succeeded: false, reply: "")
             outcome.mayMeanMore = true
             return outcome

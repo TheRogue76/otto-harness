@@ -237,13 +237,15 @@ sequenceDiagram
   said, a value (“set the name to…”) for the end of its part, and a name that
   finds nothing for more words. A name is never matched by a slip of a letter
   while the user is speaking.
-- **A name that a longer one begins with waits too.** “Press save” would press
-  Save before “as” is said, and “press send” would send what was to be sent
-  later. So while the user speaks and nothing follows yet, `TalkSession` looks
-  for the name first (`find`), and does nothing when a label there is that name
-  and another word. The part is done once something follows it or the user has
-  finished. It costs one listing, and only then. A longer name that is only in
-  the menu bar isn't seen.
+- **A name waits until it is whole.** “Press save” would press Save before
+  “as” is said, and “press send” would send what was to be sent later. The
+  words also come in pieces: “incre” pressed Increment, and the whole word
+  after it then counted as a change of mind and went to the thinker, seconds
+  slower. So while the user speaks and nothing follows yet, `TalkSession`
+  looks for the name first (`find`), and does nothing unless a label there is
+  just that and none goes on with another word. The part is done once
+  something follows it or the user has finished. It costs one listing of 50 to
+  75 ms, and only then. A longer name that is only in the menu bar isn't seen.
 - **How far to scroll may come after the scroll has begun**, as in “scroll down
   two pages”: then only the rest of the way is left to go. A distance the
   scroll has gone already, as in “a bit”, adds nothing; scrolling back to it

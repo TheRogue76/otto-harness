@@ -39,11 +39,12 @@ public enum NearLabel {
         }
     }
 
-    /// Whether a label in `listing` begins with all of `said` and goes on with another word, as “Save as”
-    /// does after “Save”.
-    static func goesOn(_ said: String, in listing: String) -> Bool {
-        let start = said.lowercased() + " "
-        return labels(in: listing).contains { $0.lowercased().hasPrefix(start) }
+    /// Whether `said` is all of a label in `listing`, and no other label there goes on with another word,
+    /// as “Save as” does after “Save”.
+    static func isWhole(_ said: String, in listing: String) -> Bool {
+        let whole = said.lowercased()
+        let labels = labels(in: listing).map { $0.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "….:")) }
+        return labels.contains(whole) && !labels.contains { $0.hasPrefix(whole + " ") }
     }
 
     /// The line `line` with the label it names in double quotes changed to the closest one in
