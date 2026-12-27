@@ -18,6 +18,10 @@
   gave them to another app, and the new ones as soon as you change them in the desktop's settings.
 - **What you ask for yourself starts sooner.** Otto waits for a pause in your typing before it brings an
   app forward or uses the keyboard, up to 1.5 s. For your own requests in the bar it's 0.2 s now.
+- **On the Mac, Otto looks again after you say yes.** If the button isn't the same one by then, nothing
+  is done. A click in the first half second after the question shows doesn't count, so you can't answer
+  by accident. Keys that send or delete are recognised however an agent writes them.
+- **Keys can be written with their signs**, as Otto shows them: `key ⇧↩`, `key ⌘⌫`.
 
 ## 3.1.0-alpha.4
 

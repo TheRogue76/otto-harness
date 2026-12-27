@@ -20,6 +20,8 @@ final class AskCenter {
     }
 
     private(set) var questions: [Question] = []
+    /// When the question that waits first came up.
+    @ObservationIgnored private var shownSince: (id: Question.ID, at: ContinuousClock.Instant)?
     @ObservationIgnored private let settings: HelperSettings
     @ObservationIgnored private var panel: NSPanel?
     @ObservationIgnored private var hosting: NSHostingView<AskCard>?
@@ -49,6 +51,15 @@ final class AskCenter {
         }
     }
 
+    /// Takes the user's click on the card, unless the card has only just come up under their mouse.
+    func click(_ id: Question.ID, _ answer: AskAnswer) {
+        guard let shownSince, shownSince.id == id, ContinuousClock.now - shownSince.at > Self.deaf else { return }
+        self.answer(id, answer)
+    }
+
+    /// How long after a question comes up the clicks on it count for nothing.
+    private static let deaf: Duration = .milliseconds(500)
+
     func answer(_ id: Question.ID, _ answer: AskAnswer) {
         guard let index = questions.firstIndex(where: { $0.id == id }) else { return }
         questions.remove(at: index).answer.resume(returning: answer)
@@ -75,6 +86,7 @@ final class AskCenter {
             panel?.orderOut(nil)
             return
         }
+        if let first = questions.first, shownSince?.id != first.id { shownSince = (first.id, .now) }
         let hosting = hosting ?? NSHostingView(rootView: AskCard(center: self))
         let panel = panel ?? OverlayController.makePanel(clickThrough: false)
         if self.panel == nil {
@@ -103,8 +115,8 @@ struct AskCard: View {
                     Text("“\(detail)”").font(.system(size: 13)).foregroundStyle(Theme.textSecondary).lineLimit(5).fixedSize(horizontal: false, vertical: true)
                 }
                 HStack(spacing: 8) {
-                    Button { center.answer(question.id, .no) } label: { Text("Don't").frame(maxWidth: .infinity) }.buttonStyle(.tower(.outline, height: 34))
-                    Button { center.answer(question.id, .yes) } label: { Text("Go ahead").frame(maxWidth: .infinity) }.buttonStyle(.tower(.primary, height: 34))
+                    Button { center.click(question.id, .no) } label: { Text("Don't").frame(maxWidth: .infinity) }.buttonStyle(.tower(.outline, height: 34))
+                    Button { center.click(question.id, .yes) } label: { Text("Go ahead").frame(maxWidth: .infinity) }.buttonStyle(.tower(.primary, height: 34))
                 }
             }
             .padding(16)
