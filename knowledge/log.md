@@ -2,6 +2,7 @@
 
 ## 2026-12-27
 
+* **Update**: [Talking to Otto on Linux](/design/talk-linux.md): the bar as built: secrets that let in one connection each, one session for all shortcuts, why the main queue's descriptor has to be read, how Claude Code is found, and how fast it is.
 * **Update**: [Talking to Otto on Linux](/design/talk-linux.md): the portal's shortcut pressed and held on GNOME and KDE, the main actor in GTK's loop, how the focus goes and comes back, and how agents are kept out of Otto's own windows.
 * **Creation**: [Talking to Otto on Linux](/design/talk-linux.md), a draft: what is shared, what each part needs there, and the order.
 * **Update**: [Talking to Otto](/design/talk.md): AI providers in place of tools, OpenCode, and why Codex and Gemini CLI are left out.

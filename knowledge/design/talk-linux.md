@@ -4,7 +4,7 @@ title: Talking to Otto on Linux
 description: How the Mac's talk bar, speech, question card and window come to Linux, and in what order.
 tags: [design, linux, voice, talk]
 status: draft
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-27T02:20:00Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-27T04:10:00Z }
 stale_after: 2027-06-27T00:00:00Z
 sources:
   - id: portal
@@ -27,6 +27,17 @@ sources:
     resource: "A test program with Swift 6.4.1 that serves the main queue from GLib's loop, linked to the shared and to the static Swift libraries, 27 December 2026"
     title: The main actor in GLib's loop
     author: claude-code/claude-opus-5-6
+  - id: binds
+    resource: "Binding one and two shortcuts in one and two portal sessions, before and after a restart, in private desktops with GNOME Shell 50.1 and KWin 6.6.7, 27 December 2026"
+    title: Two shortcuts of one app
+    author: claude-code/claude-opus-5-6
+  - id: bar
+    resource: "The bar used with real keys in private desktops with Sway, KWin 6.6.7 and GNOME Shell 50.1, debug build, 27 December 2026"
+    title: The bar, tried and timed
+    author: claude-code/claude-opus-5-6
+  - id: claude
+    resource: https://code.claude.com/docs/en/setup
+    title: How Claude Code is installed
 ---
 
 The behaviour is the Mac's, as [talking to Otto](/design/talk.md) has it: one
@@ -45,19 +56,44 @@ Mac takes from the system.
   descriptor (`_dispatch_get_main_queue_handle_4CF`) and drains it
   (`_dispatch_main_queue_callback_4CF`), as CoreFoundation's own loop does;
   2,000 hops to the main actor took 7 ms, with the static libraries too.[^loop]
+  The descriptor's counter has to be read before each drain. Otherwise it stays
+  readable, the loop spins, and GTK never gets to draw: the bar's window
+  didn't show at all.
 - **Its requests are the user's.** The Mac's bar is in the helper, so its own
   connection counts as the person's. On Linux a connection becomes the
-  person's by asking for it with the token the helper gave the bar, and only
-  when it comes from the process the helper started for the bar.
+  person's by asking for it (`tower.bar.join`), and only when it comes from the
+  process the helper started for the bar.
+- **Each secret lets in one connection.** The token in the bar's environment is
+  used up by its first connection, since others of the same user can read an
+  environment. Over that connection the bar gets a ticket for each further one:
+  the one that waits for what to do, and those of `TalkSession`. A bar that is
+  started again gets a new token, and the tickets of the old one end with it.
+  Who is asking is checked before the secret is looked at, so a wrong process
+  can't use one up.
 - **The bar gives the focus back before the lines run.** Wayland has no panel
   that takes keys without focus. So the helper notes the window in front
   before the bar opens and activates it again before the first line; the bar
   stays in sight without the focus while it works, and gets it again only when
-  there is something to put right or to pick.
+  there is something to put right or to pick. If the user has gone to another
+  window by then, it isn't taken from them.
+- **The bar stays when the user goes to another window**, as the Mac's panel
+  does; the shortcut brings it back, over the window they are in then. When the
+  window that was in front is gone, the bar keeps the focus until something
+  else has it.
 - **The apps come from the helper**, which knows the desktop entries and what
   runs. An app's ID is its desktop entry's, and the lines have to find a
   running app by it: “switch to Text Editor” started a second copy, since
-  accessibility calls that app gnome-text-editor.
+  accessibility calls that app gnome-text-editor. The policy asks about every
+  name an app has, so a rule on one of them holds whichever is used.
+- **The AI is Claude, through Claude Code, or none**, stored as the Mac stores
+  it. A provider with a key, or OpenCode, stays in the settings and works as
+  none until the window can offer it.
+- **Claude Code is looked for in `PATH` and then where installers put it**:
+  its own, npm's prefixes, the version managers for Node, bun, Homebrew, Nix and
+  the packages.[^claude] A helper that the desktop starts doesn't have the
+  shell's `PATH`, and no shell is started to ask for it. The npm package holds a
+  program and not a script any more, but older ones and OpenCode's may need
+  Node, so the folder it is in is added when no other has it.
 - **It needs the compositor's help** (the Shell extension on GNOME). Without
   it neither the app in front nor the focus can be had, so the bar can't be
   turned on, and its setting says why.
@@ -84,14 +120,39 @@ is pressed and when it is let go,[^portal] so holding it to speak works as on
 the Mac. The user picks the keys in the desktop's own dialog; Ctrl+Alt+Space is
 what Otto suggests, since Ctrl+Space completes code in many editors.
 
+- **One session binds all of Otto's shortcuts**, made anew when one is added or
+  dropped. GNOME keeps only what the last session bound, so binding one alone
+  loses the other, and asks again for it. KDE asks when a shortcut is new to the
+  app and not otherwise, also after a restart; but a session that is closed
+  takes its keys from a later one that has them too. So the old one is closed
+  first and the last one bound after it. Neither desktop asked again after a
+  restart of the helper.[^binds]
+
 - **GNOME says “pressed” again and again while the keys are held**, about 0.5 s
   after the first and then every 30 ms. All but the first count for nothing
   until the shortcut is let go.[^held]
 - **KDE says each once**, and the time between them was right to 1 ms. The bug
-  with shortcuts that are held[^kdehold] didn't show.[^held]
+  with shortcuts that are held[^kdehold] didn't show, with KWin 6.6.7.[^held]
 - **Sway has no such portal**; there it is a binding in its configuration that
   runs `otto ask` without a request, which opens the bar. It is refused to
   agents. The panel has a button for it too, on every desktop.
+
+# How fast it is
+
+From the shortcut's command to a bar that has the keyboard, and from Return to
+the user's window having it back.[^bar]
+
+| Desktop | First time | After that | Focus back |
+|---|---|---|---|
+| Sway | 370 ms | 30 ms | 10 ms |
+| KWin 6.6.7 | 370 ms | 30 ms | not timed |
+| GNOME Shell 50.1 | 410 ms | 30 ms | not timed |
+
+The first time is GTK making its first window. A bar whose process was killed
+while it was open is started again at once, and its next opening took 210 ms
+(350 ms on Sway). What takes longer is a request that brings another window to the front:
+it waits until the user has stopped typing, 1.7 s after Return, as it does for
+an agent.
 
 # Speech
 
@@ -124,3 +185,6 @@ large, and Otto's packages stay as small as they are.
 [^vosk]: Vosk
 [^held]: The shortcut, pressed and held
 [^loop]: The main actor in GLib's loop
+[^binds]: Two shortcuts of one app
+[^bar]: The bar, tried and timed
+[^claude]: How Claude Code is installed
