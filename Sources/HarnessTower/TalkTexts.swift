@@ -25,7 +25,10 @@ enum TalkTexts {
 
     /// What is wrong with the bar or its keys, and what to do about it.
     static func problem(of talk: TowerState.Talk) -> String? {
-        talk.unavailable ?? talk.shortcutProblem.map { "\($0) The Ask \(HarnessProduct.displayName) button in the panel opens the bar too." }
+        if talk.unavailable == nil, talk.isOn, talk.canAskForKeys == false {
+            return "This desktop gives apps no shortcuts, so a key has to be set in its own settings. Go through the setup again to see how. The Ask \(HarnessProduct.displayName) button in the panel opens the bar too."
+        }
+        return talk.unavailable ?? talk.shortcutProblem.map { "\($0) The Ask \(HarnessProduct.displayName) button in the panel opens the bar too." }
     }
 
     /// The provider that was picked; nil for none.

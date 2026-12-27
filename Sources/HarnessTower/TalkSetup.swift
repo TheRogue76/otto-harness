@@ -78,7 +78,9 @@ final class TalkSetup {
         unsafe gtk_widget_set_vexpand(made.widget.pointer, 1)
         Gtk.append(body, made.widget)
         update(talk)
-        made.appear()
+        Gtk.after(80) { [weak self, weak made] in
+            if let made, self?.shown === made { made.appear() }
+        }
     }
 
     func update(_ talk: TowerState.Talk) {
@@ -104,6 +106,8 @@ final class TalkSetup {
 /// What a step of the setup shows.
 protocol SetupStepView: AnyObject {
     var widget: Widget { get }
+    /// The button to the next step.
+    var on: Widget { get }
     func update(_ talk: TowerState.Talk)
     func appear()
     func end()
@@ -111,7 +115,7 @@ protocol SetupStepView: AnyObject {
 }
 
 extension SetupStepView {
-    func appear() {}
+    func appear() { _ = unsafe gtk_widget_grab_focus(on.pointer) }
     func end() {}
     func key(_ key: TalkOpenMethod.Key) -> Bool { false }
 }
@@ -128,15 +132,20 @@ enum SetupParts {
     static func heading(_ text: String = "") -> Widget { Gtk.label(text, classes: ["otto-setup-heading"], wrap: true) }
     static func detail(_ text: String = "") -> Widget { Gtk.label(text, classes: ["otto-setup-detail"], wrap: true) }
 
+    /// The button that goes on from a step, after `before`.
+    static func on(_ step: TalkSetupStep, _ text: String, _ go: @escaping (TalkSetupStep?) -> Void, before: @escaping () -> Void = {}) -> Widget {
+        Gtk.button(text, classes: ["suggested-action", "pill"]) {
+            before()
+            go(step.next)
+        }
+    }
+
     /// Back and on, at the bottom of a step.
-    static func buttons(_ step: TalkSetupStep, on: String, _ go: @escaping (TalkSetupStep?) -> Void, before: @escaping () -> Void = {}) -> Widget {
+    static func buttons(_ step: TalkSetupStep, _ on: Widget, _ go: @escaping (TalkSetupStep?) -> Void) -> Widget {
         let line = Gtk.box(vertical: false, spacing: 18)
         Gtk.append(line, Gtk.spacer())
         if let previous = step.previous { Gtk.append(line, Gtk.button("Back", classes: ["flat"]) { go(previous) }) }
-        Gtk.append(line, Gtk.button(on, classes: ["suggested-action", "pill"]) {
-            before()
-            go(step.next)
-        })
+        Gtk.append(line, on)
         return line
     }
 
@@ -172,6 +181,7 @@ private final class VoiceStep: SetupStepView {
     private let files: SpeechFiles
     private let scroll: Widget
     private let panel: PracticePanel
+    let on: Widget
     private var talk: TowerState.Talk?
     private var hasMoved = false
 
@@ -189,7 +199,8 @@ private final class VoiceStep: SetupStepView {
         scroll = Gtk.scrolled(middle, maxHeight: 2_000)
         unsafe gtk_widget_set_vexpand(scroll.pointer, 1)
         var before: () -> Void = {}
-        Gtk.append(side, scroll, SetupParts.buttons(.voice, on: "Continue", go) { before() })
+        on = SetupParts.on(.voice, "Continue", go) { before() }
+        Gtk.append(side, scroll, SetupParts.buttons(.voice, on, go))
         let practice = onPanel { UncheckedWidget($0.widget) }.widget
         Gtk.append(widget, side, practice)
         before = { [weak self] in self?.turnOn() }
@@ -256,16 +267,18 @@ private final class ThinkerStep: SetupStepView {
     private let find: (AIProvider.Tool) -> URL?
     private let note = PageParts.note("")
     private var hasStarted = false
+    let on: Widget
 
     init(_ actions: WindowActions, _ find: @escaping (AIProvider.Tool) -> URL?, _ go: @escaping (TalkSetupStep?) -> Void) {
         (self.actions, self.find) = (actions, find)
+        on = SetupParts.on(.thinker, "Continue", go)
         picker = ProviderPicker(ProviderActions(window: actions, find: find))
         let list = Gtk.scrolled(picker.widget, maxHeight: 2_000)
         Gtk.margins(picker.widget, 2)
         unsafe gtk_widget_set_vexpand(list.pointer, 1)
         let line = Gtk.box(vertical: false, spacing: 24)
         Gtk.widen(note)
-        Gtk.append(line, note, SetupParts.buttons(.thinker, on: "Continue", go))
+        Gtk.append(line, note, SetupParts.buttons(.thinker, on, go))
         Gtk.append(widget, SetupParts.title(SetupParts.heading("Who does the thinking?"), SetupParts.detail("Only for requests that aren’t a simple command. You can switch any time.")), list, line)
     }
 
@@ -278,7 +291,10 @@ private final class ThinkerStep: SetupStepView {
         actions.talk(pick: .init(thinker: "claudeCode", provider: AIProvider.claude.rawValue)) { _ in }
     }
 
-    func appear() { picker.appear() }
+    func appear() {
+        picker.appear()
+        _ = unsafe gtk_widget_grab_focus(on.pointer)
+    }
     func end() { picker.clear() }
 }
 
@@ -294,10 +310,12 @@ private final class ShortcutStep: SetupStepView {
     private let problem = Gtk.label("", classes: ["tower-warning"], wrap: true)
     private var talk: TowerState.Talk?
     private var isAsking = false
+    let on: Widget
 
     init(_ actions: WindowActions, _ go: @escaping (TalkSetupStep?) -> Void) {
         self.actions = actions
         var press: () -> Void = {}
+        on = SetupParts.on(.shortcut, "Continue", go)
         ask = Gtk.button("Set the shortcut", classes: ["suggested-action", "pill"]) { press() }
         unsafe gtk_widget_set_halign(ask.pointer, GTK_ALIGN_CENTER)
         unsafe gtk_label_set_selectable(lines.opaque, 1)
@@ -309,8 +327,13 @@ private final class ShortcutStep: SetupStepView {
         let inset = Gtk.box(vertical: true, classes: ["otto-inset", "otto-even"])
         unsafe gtk_widget_set_vexpand(inset.pointer, 1)
         Gtk.append(inset, middle)
-        Gtk.append(widget, SetupParts.title(SetupParts.heading("Which keys?"), detail), inset, problem, SetupParts.buttons(.shortcut, on: "Continue", go))
+        Gtk.append(widget, SetupParts.title(SetupParts.heading("Which keys?"), detail), inset, problem, SetupParts.buttons(.shortcut, on, go))
         press = { [weak self] in self?.askDesktop() }
+    }
+
+    func appear() {
+        _ = unsafe gtk_widget_grab_focus(on.pointer)
+        unsafe gtk_label_select_region(lines.opaque, 0, 0)
     }
 
     private func askDesktop() {
@@ -365,15 +388,17 @@ private final class TryStep: SetupStepView {
     private let list = Gtk.box(vertical: true, spacing: 12)
     private let problem = Gtk.label("", classes: ["tower-warning"], wrap: true)
     private var thinks: Bool?
+    let on: Widget
 
     init(_ actions: WindowActions, _ go: @escaping (TalkSetupStep?) -> Void) {
         self.actions = actions
+        on = SetupParts.on(.tryIt, "Done", go)
         let filler = Gtk.box(vertical: true)
         unsafe gtk_widget_set_vexpand(filler.pointer, 1)
         let line = Gtk.box(vertical: false, spacing: 24)
         let note = PageParts.note("\(HarnessProduct.displayName) asks nothing before it acts unless you turn that on under Rules.")
         Gtk.widen(note)
-        Gtk.append(line, note, SetupParts.buttons(.tryIt, on: "Done", go))
+        Gtk.append(line, note, SetupParts.buttons(.tryIt, on, go))
         Gtk.append(widget, SetupParts.title(SetupParts.heading("Try one"), detail), list, problem, filler, line)
         Gtk.show(problem, false)
     }
