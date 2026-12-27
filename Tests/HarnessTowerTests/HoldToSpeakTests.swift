@@ -1,0 +1,178 @@
+import Foundation
+import HarnessClient
+import Testing
+@testable import HarnessTower
+
+/// Speech that a test makes up.
+@MainActor
+private final class MadeUpSpeech: Listening {
+    var state = Microphone.State(device: "Desk Microphone", pieces: 1)
+    var last: Result<String, any Error> = .success("")
+    private(set) var (startedFrom, isCancelled, isFinished): (String?, Bool, Bool) = (nil, false, false)
+    private var heard: (String) -> Void = { _ in }
+    private var failed: (any Error) -> Void = { _ in }
+
+    func start(from microphone: String, heard: @escaping @MainActor (String) -> Void, failed: @escaping @MainActor (any Error) -> Void) {
+        (startedFrom, self.heard, self.failed) = (microphone, heard, failed)
+    }
+
+    func finish() async throws -> String {
+        isFinished = true
+        return try last.get()
+    }
+
+    func cancel() { isCancelled = true }
+
+    func say(_ words: String) { heard(words) }
+    func fail(_ error: any Error) { failed(error) }
+}
+
+@MainActor
+struct HoldToSpeakTests {
+    /// The lines that were run, and in which app.
+    private final class Ran: @unchecked Sendable {
+        private let lock = NSLock()
+        private var all: [String] = []
+        var lines: [String] { lock.withLock { all } }
+        func add(_ request: SpokenRequest) { lock.withLock { all += request.lines } }
+    }
+
+    private let ran = Ran()
+    private let model: TalkModel
+    private let hold: HoldToSpeak
+    private let speech = MadeUpSpeech()
+
+    init() {
+        let ran = ran
+        model = TalkModel { request, _, _ in
+            ran.add(request)
+            return TalkSession.Outcome(succeeded: true, reply: "ok")
+        }
+        model.open(app: "1", named: "Trail Maps")
+        hold = HoldToSpeak(model, times: .init(hold: .milliseconds(40), settles: .milliseconds(10), silence: .milliseconds(200), longest: .seconds(2)))
+    }
+
+    private func until(_ isTrue: () -> Bool) async {
+        let end = ContinuousClock.now + .seconds(4)
+        while !isTrue(), ContinuousClock.now < end { try? await Task.sleep(for: .milliseconds(5)) }
+    }
+
+    @Test func aShortPressListensToNothing() async throws {
+        hold.press(speech, from: "desk")
+        #expect(speech.startedFrom == "desk")
+        speech.say("open notes")
+        #expect(hold.letGo())
+        #expect(speech.isCancelled && !speech.isFinished)
+        try await Task.sleep(for: .milliseconds(80))
+        #expect(model.phase == .waiting)
+        #expect(ran.lines.isEmpty)
+    }
+
+    @Test func partsAreDoneWhileTheKeysAreStillDown() async {
+        hold.press(speech, from: "")
+        await until { model.phase == .listening("") }
+        speech.say("scroll down and then")
+        await until { !ran.lines.isEmpty }
+        #expect(ran.lines == ["scroll down"])
+        #expect(hold.isDown)
+        #expect(model.phase == .listening("scroll down and then"))
+        speech.last = .success("scroll down and then go back")
+        #expect(!hold.letGo())
+        await until { if case .done = model.phase { true } else { false } }
+        #expect(ran.lines.count == 2)
+        #expect(speech.isFinished && !speech.isCancelled)
+    }
+
+    @Test func wordsFromBeforeItWasSpeakingCount() async {
+        hold.press(speech, from: "")
+        speech.say("scroll down")
+        #expect(model.phase == .waiting)
+        await until { model.phase == .listening("scroll down") }
+        #expect(model.phase == .listening("scroll down"))
+        hold.cancel()
+    }
+
+    @Test func theTimeTheBarTookToShowCountsAsHeld() async {
+        hold.press(speech, from: "", already: .seconds(1))
+        await until { model.phase == .listening("") }
+        #expect(!hold.letGo())
+        await until { model.phase == .failed("Nothing was heard.") }
+        #expect(model.phase == .failed("Nothing was heard."))
+    }
+
+    @Test func aMicrophoneWithNoSoundIsNamedWhileTheKeysAreDown() async {
+        speech.state = Microphone.State(device: "Desk Microphone")
+        speech.last = .failure(SpeechProblem.noSound(from: "Desk Microphone"))
+        hold.press(speech, from: "")
+        await until { if case .failed = model.phase { true } else { false } }
+        #expect(model.phase == .failed("No sound came from Desk Microphone. Pick another microphone under Talk in Otto."))
+        #expect(!hold.isDown)
+        #expect(!hold.letGo())
+    }
+
+    @Test func whyNothingCanRecordIsSaidAtOnce() async {
+        speech.state = Microphone.State(failure: SoundInputs.missing)
+        speech.last = .failure(SpeechProblem.noRecorder(SoundInputs.missing))
+        let started = ContinuousClock.now
+        hold.press(speech, from: "")
+        await until { model.phase == .failed(SoundInputs.missing) }
+        #expect(model.phase == .failed(SoundInputs.missing))
+        #expect(ContinuousClock.now - started < .milliseconds(190))
+    }
+
+    @Test func aProcessThatStopsIsSaid() async {
+        hold.press(speech, from: "")
+        await until { model.phase == .listening("") }
+        speech.fail(SpeechProblem.ended(nil))
+        #expect(model.phase == .failed("What turns speech into text stopped working. Try again."))
+        #expect(!hold.isDown)
+    }
+
+    @Test func aProcessThatStopsDuringAShortPressIsntSaid() async throws {
+        hold.press(speech, from: "")
+        speech.fail(SpeechProblem.ended(nil))
+        #expect(model.phase == .waiting)
+        #expect(hold.letGo())
+        try await Task.sleep(for: .milliseconds(80))
+        #expect(model.phase == .waiting)
+    }
+
+    @Test func closingTheBarDropsWhatWasSaid() async throws {
+        hold.press(speech, from: "")
+        await until { model.phase == .listening("") }
+        speech.say("scroll down")
+        hold.cancel()
+        #expect(speech.isCancelled)
+        #expect(model.phase == .waiting)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(ran.lines.isEmpty)
+    }
+
+    @Test func keysTheDesktopDoesntTellOfAreSeenToBeUp() async throws {
+        var held: Bool? = nil
+        hold.isModifierHeld = { held }
+        speech.last = .success("scroll down")
+        hold.press(speech, from: "")
+        try await Task.sleep(for: .milliseconds(250))
+        held = false
+        try await Task.sleep(for: .milliseconds(250))
+        #expect(hold.isDown)
+        held = true
+        try await Task.sleep(for: .milliseconds(120))
+        held = nil
+        try await Task.sleep(for: .milliseconds(250))
+        #expect(hold.isDown)
+        held = false
+        await until { !ran.lines.isEmpty }
+        #expect(ran.lines == ["scroll down"])
+    }
+
+    @Test func keysThatNeverComeUpEndByThemselves() async {
+        let hold = HoldToSpeak(model, times: .init(hold: .milliseconds(10), settles: .zero, silence: .seconds(5), longest: .milliseconds(120)))
+        speech.last = .success("scroll down")
+        hold.press(speech, from: "")
+        await until { !ran.lines.isEmpty }
+        #expect(ran.lines == ["scroll down"])
+        #expect(!hold.isDown)
+    }
+}

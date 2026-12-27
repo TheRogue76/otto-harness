@@ -49,6 +49,10 @@ final class Bar {
     private var opening = 0
     private var isShown = false
     private var isHiding = false
+    private let keeper = SpeechKeeper()
+    private let hold: HoldToSpeak
+    /// The press of the shortcut that is or was listened to.
+    private var press: TowerBarMethod.Press?
     private var closing: Task<Void, Never>?
 
     /// How long the bar stays once a request is done.
@@ -91,9 +95,11 @@ final class Bar {
             }
         }
         model.apps = { apps.all }
+        hold = HoldToSpeak(model)
         view = unsafe BarView(app: app, model: model)
         view.onEscape = { [weak self] in self?.close() }
         view.onActive = { [weak self] in self?.activeChanged() }
+        hold.isModifierHeld = { [weak view] in view?.isModifierHeld }
         view.onHidden = { [weak self] in self?.hidden() }
         watch()
         client.listen({ [weak self] in self?.take($0) }, ended: { exit(0) })
@@ -114,9 +120,12 @@ final class Bar {
     private func take(_ result: TowerBarMethod.Result) {
         if let known = result.apps { apps.all = known.map { KnownApp(name: $0.name, id: $0.id, isRunning: $0.isRunning) } }
         if let thinker = result.thinker { choose(thinker) }
+        if result.released != nil, result.released == press?.number { letGo() }
         if result.stops { model.stop() }
         if result.closes { close() }
-        if let opening = result.opening { open(opening) }
+        if let opening = result.opening { open(opening, isPressed: result.press != nil) }
+        if let press = result.press { listen(press) }
+        if result.press != nil, result.released == press?.number { letGo() }
         if result.placed == opening, isShown { view.reveal() }
     }
 
@@ -151,11 +160,32 @@ final class Bar {
         }
     }
 
-    private func open(_ opening: TowerBarMethod.Opening) {
+    /// Listens while the keys are down. Another press while a request is being done closes the bar, as ever.
+    private func listen(_ press: TowerBarMethod.Press) {
+        guard isShown, !isHiding else { return }
+        self.press = press
+        guard !model.isWorking else { return press.wasOpen ? close() : () }
+        closing?.cancel()
+        view.canListen = true
+        hold.press(SpeechListener(keeper, folder: press.folder), from: press.microphone, already: .milliseconds(press.ago))
+    }
+
+    /// The keys came up. A short press leaves the bar for typing, or closes it when it was open.
+    private func letGo() {
+        if hold.letGo(), press?.wasOpen == true { close() }
+        press = nil
+    }
+
+    /// Comes up for the window the helper found. A question that is still open stays when the user is about
+    /// to answer it by speaking.
+    private func open(_ opening: TowerBarMethod.Opening, isPressed: Bool) {
         closing?.cancel()
         self.opening = opening.id
         current.id = opening.id
-        model.open(app: opening.app, named: opening.name)
+        var isAnswering = false
+        if isPressed, isShown, case .choosing = model.phase { isAnswering = true }
+        if !isAnswering { model.open(app: opening.app, named: opening.name) }
+        view.canListen = isPressed
         view.isDryRun = opening.isDryRun == true
         view.render(model)
         view.takesKeys = true
@@ -171,6 +201,7 @@ final class Bar {
 
     private func close() {
         closing?.cancel()
+        hold.cancel()
         model.stop()
         hide()
     }
@@ -186,6 +217,7 @@ final class Bar {
         guard isShown else { return }
         isShown = false
         closing?.cancel()
+        hold.cancel()
         model.stop()
         say(.closed)
     }

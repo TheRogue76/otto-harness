@@ -17,6 +17,7 @@ public final class InputGate: Sendable {
         /// How many parts of steps are being sent.
         var underWay = 0
         var lastSent: ContinuousClock.Instant?
+        var lastKeys: ContinuousClock.Instant?
         var waiting: [CheckedContinuation<Void, Never>] = []
         /// What makes each step that has the devices let go of them.
         var steps: [ObjectIdentifier: @Sendable () async -> Void] = [:]
@@ -61,6 +62,12 @@ public final class InputGate: Sendable {
     public var isClosed: Bool {
         state.withLock { isHeld($0.hold) }
     }
+
+    /// Notes that an agent sends keys now.
+    func noteKeys() { state.withLock { $0.lastKeys = .now } }
+
+    /// Whether an agent sent keys at most `time` ago, which may have been a shortcut's.
+    public func hasTyped(within time: Duration) -> Bool { state.withLock { $0.lastKeys.map { .now - $0 <= time } ?? false } }
 
     /// Runs `part`, which sends one part of a step, or throws `refusal` when the gate is closed.
     func pass(orThrow refusal: @autoclosure () -> RPCError = InputGate.nothingDone, _ part: () async throws -> Void) async throws {

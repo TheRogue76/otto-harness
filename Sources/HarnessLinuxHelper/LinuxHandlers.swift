@@ -162,9 +162,13 @@ enum LinuxHandlers {
         router.register(TowerBarSayMethod.self) { params, context in
             TowerBarSayMethod.Result(isGuarded: try await helper.talk.say(params, context: context))
         }
-        router.register(TalkOpenMethod.self) { _, context in
+        router.register(TalkOpenMethod.self) { params, context in
             try AgentClassifier.checkOpensTalkBar(caller: context.caller)
-            try await helper.talk.toggle()
+            switch params.key {
+            case nil: try await helper.talk.toggle()
+            case .pressed: try await helper.talk.pressed(at: params.at)
+            case .released: await helper.talk.released(at: params.at)
+            }
             return TalkOpenMethod.Result()
         }
 

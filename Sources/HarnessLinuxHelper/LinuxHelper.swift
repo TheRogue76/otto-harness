@@ -104,14 +104,15 @@ final class LinuxHelper {
         switch (shortcut, press) {
         case (.stop, .pressed): Task { await stopFromShortcut() }
         case (.ask, .pressed): Task { await askFromShortcut() }
-        case (_, .released): break
+        case (.ask, .released): talk.released()
+        case (.stop, .released): break
         }
     }
 
     /// Opens the bar, or closes it, and says why when it can't.
     func askFromShortcut() async {
         do {
-            try await talk.toggle()
+            try await talk.pressed()
         } catch {
             await prompt.tell("\(HarnessProduct.displayName) couldn't open its bar", (error as? RPCError)?.message ?? "\(error)")
         }

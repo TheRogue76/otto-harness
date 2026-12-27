@@ -107,6 +107,10 @@ struct Ask: ParsableCommand {
     var app: String?
     @Option(name: .shortAndLong, help: windowHelp)
     var window: String?
+    @Flag(help: .hidden)
+    var pressed = false
+    @Flag(help: .hidden)
+    var released = false
     @OptionGroup var output: OutputOptions
 
     func validate() throws {
@@ -133,8 +137,10 @@ struct Ask: ParsableCommand {
     /// Opens the talk bar, or closes it when it has the keyboard.
     private func openBar() throws {
         guard app == nil, window == nil else { throw ValidationError("Say what to do in the app, like \(HarnessProduct.commandName) ask -a Safari scroll down.") }
+        let now = Double(DispatchTime.now().uptimeNanoseconds) / 1_000_000
+        let key: TalkOpenMethod.Key? = pressed ? .pressed : released ? .released : nil
         try reportingErrors(json: output.json) {
-            _ = try HarnessConnection.open().call(TalkOpenMethod.self, .init(), timeout: 15)
+            _ = try HarnessConnection.open().call(TalkOpenMethod.self, .init(key: key, at: key == nil ? nil : now), timeout: 15)
         }
     }
 }

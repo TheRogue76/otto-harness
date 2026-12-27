@@ -49,6 +49,7 @@ final class BarView {
     private let entry: Widget
     private let status = Gtk.box(vertical: false, spacing: 10, classes: ["bar-row"])
     private let spinner: Widget
+    private let microphone = unsafe Widget(gtk_image_new_from_icon_name("audio-input-microphone-symbolic")!)
     private let dot = Gtk.box(vertical: false, classes: ["bar-dot"])
     private let check = Gtk.label("✓", classes: ["bar-good"])
     private let line = Gtk.label("")
@@ -63,6 +64,8 @@ final class BarView {
         didSet { if takesKeys != oldValue { unsafe gtk_editable_set_editable(entry.opaque, takesKeys ? 1 : 0) } }
     }
     private var shownSteps: [String] = []
+    /// Whether the user speaks to the bar.
+    var canListen = false
     /// Whether requests are only told, and nothing is done.
     var isDryRun = false
 
@@ -93,7 +96,7 @@ final class BarView {
         unsafe gtk_editable_set_width_chars(entry.opaque, 1)
         unsafe gtk_editable_set_max_width_chars(entry.opaque, 1)
         Gtk.append(field, mark, entry)
-        for widget in [spinner, dot, check, seconds, stop] { unsafe gtk_widget_set_valign(widget.pointer, GTK_ALIGN_CENTER) }
+        for widget in [spinner, microphone, dot, check, seconds, stop] { unsafe gtk_widget_set_valign(widget.pointer, GTK_ALIGN_CENTER) }
         let square = Gtk.box(vertical: false, classes: ["bar-square"])
         unsafe gtk_widget_set_halign(square.pointer, GTK_ALIGN_CENTER)
         unsafe gtk_widget_set_valign(square.pointer, GTK_ALIGN_CENTER)
@@ -102,7 +105,7 @@ final class BarView {
         Gtk.style(stop, ["bar-stop"])
         Self.keepNarrow(line)
         Self.keepNarrow(note)
-        Gtk.append(status, spinner, dot, check, line, seconds, stop)
+        Gtk.append(status, spinner, microphone, dot, check, line, seconds, stop)
         Gtk.append(pill, heading, choices, field, status, steps, note)
         unsafe gtk_window_set_child(window.cast(), pill.pointer)
     }
@@ -131,13 +134,16 @@ final class BarView {
         unsafe Gtk.connect(stop.raw, "clicked") { [weak self] in MainActor.assumeIsolated { self?.model.stop() } }
         unsafe Gtk.onChange(of: "is-active", on: window.raw) { [weak self] in MainActor.assumeIsolated { self?.onActive() } }
         unsafe Gtk.connect(window.raw, "unmap") { [weak self] in MainActor.assumeIsolated { self?.onHidden() } }
-        Gtk.onEscape(in: window) { [weak self] in MainActor.assumeIsolated { self?.onEscape() } }
+        Gtk.onEscape(in: window, anyModifiers: true) { [weak self] in MainActor.assumeIsolated { self?.onEscape() } }
     }
 
     private var typed: String {
         guard let text = unsafe gtk_editable_get_text(entry.opaque) else { return "" }
         return unsafe String(cString: text)
     }
+
+    /// Whether a key such as Control is held; nil while the bar hasn't the keyboard, and can't tell.
+    var isModifierHeld: Bool? { isActive ? Gtk.isModifierHeld : nil }
 
     /// Whether the bar has the keyboard.
     var isActive: Bool { unsafe gtk_window_is_active(window.cast()) != 0 }
@@ -175,6 +181,7 @@ final class BarView {
                 unsafe gtk_label_set_ellipsize(label.opaque, PANGO_ELLIPSIZE_MIDDLE)
                 Gtk.append(steps, label)
             }
+            showSteps()
         }
         guard phase != model.phase else { return false }
         phase = model.phase
@@ -182,24 +189,30 @@ final class BarView {
         return true
     }
 
+    /// Whether the phase is one that shows what was done so far.
+    private var hasSteps = false
+
+    private func showSteps() { unsafe gtk_widget_set_visible(steps.pointer, hasSteps && !shownSteps.isEmpty ? 1 : 0) }
+
     private var prompt: String {
-        if case .choosing = model.phase { return "Type which one" }
+        if case .choosing = model.phase { return canListen ? "Say or type which one" : "Type which one" }
         return model.appName.map { "Ask \(HarnessProduct.displayName), in \($0)" } ?? "Ask \(HarnessProduct.displayName)"
     }
 
     /// The parts of the bar.
-    private enum Part: CaseIterable { case choices, field, status, spinner, dot, check, seconds, stop, steps, note }
+    private enum Part: CaseIterable { case choices, field, status, spinner, microphone, dot, check, seconds, stop, steps, note }
 
     private func show(_ phase: TalkModel.Phase) {
         var parts: Set<Part> = [.field]
-        var isWrapped = false
+        var (isWrapped, isHeard) = (false, false)
         unsafe gtk_widget_remove_css_class(pill.pointer, "thinking")
         unsafe gtk_widget_remove_css_class(line.pointer, "bar-name")
         switch phase {
         case .waiting: break
         case .listening(let heard):
-            parts = [.status, .spinner, .steps]
-            set(line, heard)
+            parts = [.status, .microphone, .steps]
+            isHeard = true
+            set(line, heard.isEmpty ? "Listening…" : heard)
         case .choosing(let apps):
             parts = [.choices, .field]
             list(apps)
@@ -227,12 +240,14 @@ final class BarView {
             set(note, "\(HarnessProduct.displayName) doesn't know that one. It knows ones like \(SpokenRequest.examples.prefix(4).joined(separator: ", ")).")
         }
         unsafe gtk_label_set_wrap(line.opaque, isWrapped ? 1 : 0)
-        unsafe gtk_label_set_ellipsize(line.opaque, isWrapped ? PANGO_ELLIPSIZE_NONE : PANGO_ELLIPSIZE_MIDDLE)
+        unsafe gtk_label_set_ellipsize(line.opaque, isWrapped ? PANGO_ELLIPSIZE_NONE : isHeard ? PANGO_ELLIPSIZE_START : PANGO_ELLIPSIZE_MIDDLE)
         let widgets: [(Widget, Part)] = [
-            (heading, .choices), (choices, .choices), (field, .field), (status, .status), (spinner, .spinner), (dot, .dot), (check, .check), (seconds, .seconds),
-            (stop, .stop), (steps, .steps), (note, .note),
+            (heading, .choices), (choices, .choices), (field, .field), (status, .status), (spinner, .spinner), (microphone, .microphone), (dot, .dot), (check, .check), (seconds, .seconds),
+            (stop, .stop), (note, .note),
         ]
         for (widget, part) in widgets { unsafe gtk_widget_set_visible(widget.pointer, parts.contains(part) ? 1 : 0) }
+        hasSteps = parts.contains(.steps)
+        showSteps()
         if parts.contains(.spinner) { unsafe gtk_spinner_start(spinner.opaque) } else { unsafe gtk_spinner_stop(spinner.opaque) }
         if parts.contains(.field) { unsafe gtk_widget_grab_focus(entry.pointer) }
     }

@@ -257,6 +257,28 @@ public enum TowerBarMethod: RPCMethod {
         }
     }
 
+    /// The shortcut has gone down for a user who speaks to the bar.
+    public struct Press: Codable, Sendable, Equatable {
+        /// Counts the presses.
+        public var number: Int
+        /// How many milliseconds ago that was.
+        public var ago: Double
+        /// Whether the bar was up and had the keyboard, so that a short press closes it.
+        public var wasOpen: Bool
+        /// The microphone the user picked; empty for the desktop's own.
+        public var microphone: String
+        /// Where the files are that turn speech into text.
+        public var folder: String
+
+        public init(number: Int, ago: Double, wasOpen: Bool, microphone: String, folder: String) {
+            self.number = number
+            self.ago = ago
+            self.wasOpen = wasOpen
+            self.microphone = microphone
+            self.folder = folder
+        }
+    }
+
     public struct Result: Codable, Sendable, Equatable {
         /// Get ready and come up, still clear while the helper puts the window in place.
         public var opening: Opening?
@@ -267,14 +289,23 @@ public enum TowerBarMethod: RPCMethod {
         public var stops: Bool
         public var thinker: Thinker?
         public var apps: [App]?
+        /// Listen, once the bar shows.
+        public var press: Press?
+        /// The press whose keys have come up again.
+        public var released: Int?
 
-        public init(opening: Opening? = nil, placed: Int? = nil, closes: Bool = false, stops: Bool = false, thinker: Thinker? = nil, apps: [App]? = nil) {
+        public init(
+            opening: Opening? = nil, placed: Int? = nil, closes: Bool = false, stops: Bool = false, thinker: Thinker? = nil, apps: [App]? = nil,
+            press: Press? = nil, released: Int? = nil
+        ) {
             self.opening = opening
             self.placed = placed
             self.closes = closes
             self.stops = stops
             self.thinker = thinker
             self.apps = apps
+            self.press = press
+            self.released = released
         }
     }
 }
@@ -376,7 +407,20 @@ public enum TalkOpenMethod: RPCMethod {
     public static let name = "talk.open"
     public static let requiresPairing = false
 
-    public typealias Params = EmptyParams
+    /// What has happened to the key, for a compositor that tells both.
+    public enum Key: String, Codable, Sendable { case pressed, released }
+
+    public struct Params: Codable, Sendable {
+        /// Nil for a key that is only pressed.
+        public var key: Key?
+        /// When that was, in milliseconds of the computer's clock that only goes on.
+        public var at: Double?
+
+        public init(key: Key? = nil, at: Double? = nil) {
+            self.key = key
+            self.at = at
+        }
+    }
 
     public struct Result: Codable, Sendable {
         public init() {}

@@ -94,8 +94,18 @@ enum Gtk {
         )
     }
 
-    /// Calls `handler` when Escape is pressed anywhere in `widget`.
-    static func onEscape(in widget: Widget, _ handler: @escaping () -> Void) {
+    /// Whether Shift, Control, Alt or Super is held, as far as a window of this app that has the focus can
+    /// tell.
+    static var isModifierHeld: Bool {
+        guard let display = unsafe gdk_display_get_default(), let seat = unsafe gdk_display_get_default_seat(display),
+              let keyboard = unsafe gdk_seat_get_keyboard(seat) else { return false }
+        let modifiers = [GDK_SHIFT_MASK, GDK_CONTROL_MASK, GDK_ALT_MASK, GDK_SUPER_MASK].reduce(0) { $0 | $1.rawValue }
+        return unsafe gdk_device_get_modifier_state(keyboard).rawValue & modifiers != 0
+    }
+
+    /// Calls `handler` when Escape is pressed anywhere in `widget`, also with a shortcut's keys held when
+    /// `anyModifiers` says so.
+    static func onEscape(in widget: Widget, anyModifiers: Bool = false, _ handler: @escaping () -> Void) {
         let box = unsafe Unmanaged.passRetained(Handler(handler)).toOpaque()
         let action = unsafe gtk_callback_action_new({ _, _, data in
             guard let data = unsafe data else { return 0 }
@@ -108,7 +118,8 @@ enum Gtk {
         let controller = unsafe gtk_shortcut_controller_new()!
         unsafe gtk_event_controller_set_propagation_phase(controller, GTK_PHASE_CAPTURE)
         let shortcuts: OpaquePointer = unsafe OpaquePointer(UnsafeMutableRawPointer(controller))
-        unsafe gtk_shortcut_controller_add_shortcut(shortcuts, gtk_shortcut_new(gtk_shortcut_trigger_parse_string("Escape"), action))
+        let keys = unsafe gtk_shortcut_trigger_parse_string(anyModifiers ? "Escape|<Control>Escape|<Alt>Escape|<Control><Alt>Escape|<Super>Escape" : "Escape")
+        unsafe gtk_shortcut_controller_add_shortcut(shortcuts, gtk_shortcut_new(keys, action))
         unsafe gtk_widget_add_controller(widget.pointer, controller)
     }
 

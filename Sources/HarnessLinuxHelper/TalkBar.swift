@@ -63,6 +63,10 @@ final class TalkBar {
     private var turn: Task<Void, Never>?
     private var isPrepared = false
 
+    private var presses = BarPresses()
+    /// The press the bar was told of last.
+    private var toldPress: Int?
+
     private var unavailable: (reason: String?, asked: Date)?
 
     init(helper: LinuxHelper, executable: String) {
@@ -178,9 +182,39 @@ final class TalkBar {
         }
     }
 
-    /// Opens the bar over the window the user is in, or closes it when it has the focus, as its shortcut
-    /// does. Says why when it can't.
-    func toggle(fromPanel: Bool = false) async throws {
+    /// Where the files are that turn speech into text; nil while the bar can't be spoken to.
+    private var speechFolder: String? {
+        #if DEBUG
+        if HarnessProduct.environmentValue("SPEECH_SCRIPT") != nil { return "" }
+        #endif
+        return nil
+    }
+
+    /// Takes in that the keys of the shortcut went down: opens the bar, or closes it when it has the focus,
+    /// and has it listen while they are held if the user speaks to it. Keys an agent sent just now don't turn
+    /// on the microphone.
+    func pressed(at time: Double? = nil) async throws {
+        let press = presses.press(at: time ?? BarPresses.now)
+        let listens = settings.talkVoice && speechFolder != nil && !OwnUI.keyboard.hasTyped(within: .milliseconds(500))
+        try await toggle(press: listens ? press : nil)
+    }
+
+    /// Takes in that they came up again.
+    func released(at time: Double? = nil) {
+        guard let press = presses.release(at: time ?? BarPresses.now), press == toldPress else { return }
+        tell { $0.released = press }
+    }
+
+    /// What the bar is told of a press; nil once its keys are up.
+    private func told(of press: Int?, wasOpen: Bool) -> TowerBarMethod.Press? {
+        guard let press, let ago = presses.held(press), let folder = speechFolder else { return nil }
+        toldPress = press
+        return .init(number: press, ago: ago, wasOpen: wasOpen, microphone: settings.talkMicrophone, folder: folder)
+    }
+
+    /// Opens the bar over the window the user is in, or closes it when it has the focus, as a short press of
+    /// its shortcut does. Says why when it can't.
+    func toggle(fromPanel: Bool = false, press: Int? = nil) async throws {
         guard settings.talkBar else {
             throw RPCError(code: RPCErrorCode.failed, message: "The bar is turned off. Turn it on in \(HarnessProduct.displayName)'s window, on the page Talk.")
         }
@@ -191,22 +225,27 @@ final class TalkBar {
             await refreshThinker(asks: !isLeftLocked)
             isUnlocking = false
         }
-        try await inTurn { try await self.open(fromPanel: fromPanel) }
+        try await inTurn { try await self.open(fromPanel: fromPanel, press: press) }
     }
 
-    private func open(fromPanel: Bool) async throws {
+    private func open(fromPanel: Bool, press: Int?) async throws {
         guard let window = await BarWindow(appID: appID) else {
             throw RPCError(code: RPCErrorCode.failed, message: await BarWindow.problem() ?? "The windows on this desktop can't be told.")
         }
-        if isUp, try await window.holder() == .bar { return tell { $0.closes = true } }
+        if isUp, try await window.holder() == .bar {
+            let press = told(of: press, wasOpen: true)
+            return tell { press == nil ? ($0.closes = true) : ($0.press = press) }
+        }
         guard await isReady() else { throw RPCError(code: RPCErrorCode.failed, message: "The bar didn't start.") }
         if !isPrepared {
             await window.prepare()
             isPrepared = true
         }
         let id = try await prepareOpening(window, fromPanel: fromPanel)
+        let told = told(of: press, wasOpen: false)
         tell {
             $0.closes = false
+            $0.press = told
             $0.opening = TowerBarMethod.Opening(id: id, app: front?.pid.map(String.init), name: front?.name, isDryRun: settings.dryRun)
         }
         refreshApps()
@@ -296,9 +335,11 @@ final class TalkBar {
 
     /// Puts the user's window in front again before a request runs in it, unless the focus has moved on by
     /// itself. When the window is gone the bar keeps the focus, and real input is let through all the same,
-    /// since the request may need it and the bar takes no keys now.
+    /// since the request may need it and the bar takes no keys now. A later part of the same request leaves
+    /// the focus where the first ones put it.
     private func giveFocusBack() async {
         guard let window = await BarWindow(appID: appID) else { return }
+        if !isShut, let holder = try? await window.holder(), holder != .bar { return }
         if let taker = try? await window.taker(since: listed), !takesBack(from: taker) { return letInputThrough() }
         if let front { _ = await window.giveFocus(to: front) }
         letInputThrough()
