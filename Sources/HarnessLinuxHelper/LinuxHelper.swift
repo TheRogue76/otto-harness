@@ -11,7 +11,7 @@ final class LinuxHelper {
     let variant: HarnessVariant
     let activity: ActivityCenter
     let pairing: PairingCoordinator
-    let policy = PolicyStore()
+    let policy = PolicyStore { await AppLookup.names(for: $0) }
     let journal: Journal
     let prompt: NotificationPrompt
     let server: SocketServer

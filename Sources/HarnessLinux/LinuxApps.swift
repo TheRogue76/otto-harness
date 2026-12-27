@@ -164,6 +164,24 @@ public enum LinuxApps {
         var name: String?
         var exec: String?
         var hidden = false
+        /// Whether menus leave it out.
+        var noDisplay = false
+        /// The program that has to be there for it to be shown.
+        var tryExec: String?
+        /// The desktops it is shown on alone, and those it isn't shown on.
+        var onlyShownIn: [String] = []
+        var notShownIn: [String] = []
+        /// What its windows are called.
+        var windowClass: String?
+        /// The snap it belongs to.
+        var snap: String?
+
+        /// Whether the menus of a desktop that goes by `desktops` show it.
+        func isShown(on desktops: [String]) -> Bool {
+            guard !hidden, !noDisplay else { return false }
+            if !onlyShownIn.isEmpty { return onlyShownIn.contains(where: desktops.contains) }
+            return !notShownIn.contains(where: desktops.contains)
+        }
 
         init?(_ text: String) {
             var inMain = false
@@ -181,6 +199,12 @@ public enum LinuxApps {
                 case "Exec": exec = value
                 case "Type": if value != "Application" { hidden = true }
                 case "Hidden": if value == "true" { hidden = true }
+                case "NoDisplay": noDisplay = value == "true"
+                case "TryExec": tryExec = value
+                case "OnlyShowIn": onlyShownIn = value.split(separator: ";").map(String.init)
+                case "NotShowIn": notShownIn = value.split(separator: ";").map(String.init)
+                case "StartupWMClass": windowClass = value
+                case "X-SnapInstanceName": snap = value
                 default: break
                 }
             }

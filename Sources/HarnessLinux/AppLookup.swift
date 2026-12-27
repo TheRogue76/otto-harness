@@ -19,6 +19,42 @@ public enum AppLookup {
         return pid(running: program, among: apps.compactMap(\.pid)) { LinuxProcesses().snapshot(of: $0)?.path }
     }
 
+    /// Every name a policy may know the app by that `query` means, the one to show first: what
+    /// accessibility, its program and its desktop entry call it, whether it runs or is only installed.
+    public static func names(for query: String) async -> [String?] {
+        let query = query.trimmingCharacters(in: .whitespaces)
+        let apps = await (try? ATSPI.apps(on: ATSPIBus.shared.connection())) ?? []
+        return names(for: query, among: apps)
+    }
+
+    static func names(
+        for query: String, among apps: [ATSPIApp], installed: InstalledApps = .shared, processes: LinuxProcesses = LinuxProcesses(),
+        command: (String) -> LinuxApps.Command? = { LinuxApps.command(for: $0) }
+    ) -> [String?] {
+        var names: [String] = []
+        var entries: [InstalledApp] = []
+        var programs: [String] = []
+        let running = try? LaunchTarget.pick(query, from: apps, processes: processes, installed: installed)
+        if let running {
+            names = [LinuxDesktop.displayName(running)] + LinuxDesktop.names(of: running)
+        } else if let pid = Int32(query), let past = LinuxDepartures.shared.past(pid) {
+            names = [past.app.name, past.app.bundleIdentifier].compactMap(\.self)
+            programs = [past.command?.executable].compactMap(\.self)
+        }
+        if let pid = running?.pid ?? Int32(query) {
+            entries = installed.identities(of: pid)
+            programs += [processes.program(of: pid)].compactMap(\.self)
+        }
+        if Int32(query) == nil {
+            entries += installed.called(query)
+            programs += [command((query as NSString).expandingTildeInPath)?.executable].compactMap(\.self)
+        }
+        entries += programs.flatMap(installed.starting)
+        names += entries.flatMap(\.names) + programs.map { ($0 as NSString).lastPathComponent } + programs + [query]
+        var seen: Set<String> = []
+        return names.filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
+    }
+
     /// The only one of `pids` whose program is the one at `path`, through links too.
     static func pid(running path: String, among pids: [Int32], program: (Int32) -> String?) -> Int32? {
         let wanted = resolved(path)

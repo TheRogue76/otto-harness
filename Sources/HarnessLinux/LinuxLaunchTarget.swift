@@ -43,7 +43,7 @@ struct LaunchTarget {
     /// The running app of `apps` that `query` means: a process ID, a name, or the path of the program
     /// it runs or was started by.
     static func pick(
-        _ query: String, from apps: [ATSPIApp], processes: LinuxProcesses = LinuxProcesses()
+        _ query: String, from apps: [ATSPIApp], processes: LinuxProcesses = LinuxProcesses(), installed: InstalledApps = .shared
     ) throws -> ATSPIApp {
         let query = query.trimmingCharacters(in: .whitespaces)
         if let pid = pid_t(query) {
@@ -52,7 +52,7 @@ struct LaunchTarget {
             }
             return app
         }
-        guard query.contains("/") else { return try LinuxDesktop.pick(query, from: apps) }
+        guard query.contains("/") else { return try LinuxDesktop.pick(query, from: apps, installed: installed) }
         let path = (query as NSString).expandingTildeInPath
         if let app = apps.first(where: { app in app.pid.map { runs(path, as: $0, processes: processes) } ?? false }) { return app }
         throw RPCError(code: RPCErrorCode.notFound, message: "No app with an accessibility tree runs from \(path).")
@@ -65,7 +65,12 @@ struct LaunchTarget {
         let asked = resolved(path)
         if asked == program { return true }
         if isInterpreter(program) { return processes.arguments(of: pid).dropFirst().first { !$0.hasPrefix("-") }.map(resolved) == asked }
-        guard (asked as NSString).deletingLastPathComponent == (program as NSString).deletingLastPathComponent, let script = script(at: asked) else { return false }
+        return leads(asked, to: program)
+    }
+
+    /// Whether a script at `path` starts the `program` beside it.
+    static func leads(_ path: String, to program: String) -> Bool {
+        guard (path as NSString).deletingLastPathComponent == (program as NSString).deletingLastPathComponent, let script = script(at: path) else { return false }
         return script.contains("/" + (program as NSString).lastPathComponent)
     }
 
