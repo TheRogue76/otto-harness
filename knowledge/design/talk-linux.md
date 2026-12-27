@@ -561,7 +561,8 @@ starts and ends it, and `AlwaysListener` in the bar's process owns the pause.
   give it to the user's next window.
 - **An extension of GNOME's before version 9 does neither**, which is what runs
   after an update until the next login. The shortcut stops the listening then,
-  and is what the bar names.
+  and is what the bar names. `otto doctor` and the page Talk ask to log out and
+  in. With version 8 windows are still listed, moved, minimized and pictured.
 - **A microphone that goes away ends it.** Another one isn't taken in its place,
   since the user may not know that it hears them.
 - **The practice page of the setup is held either way**, and says so: always
