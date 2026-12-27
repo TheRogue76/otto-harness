@@ -1,6 +1,19 @@
 # Changelog
 
-## Unreleased
+## 3.1.0-alpha.7
+
+The seventh early version of 3.1. **On Linux, you can speak to Otto now.** **If you have an earlier alpha**, update on the Mac with:
+
+```bash
+brew update
+brew upgrade --cask otto-harness@rc
+```
+
+On Linux, install the package below over the one you have, or run `install.sh` from the tarball again,
+then `systemctl --user restart otto.service`. To speak, choose **Open Otto**, then **Talk**, and press
+**Download** under **Speaking**. New to Otto's talking? Start with [the first alpha's
+notes](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-alpha.1), and on Linux with [the
+fourth's](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-alpha.4).
 
 - **On Linux, you can speak to Otto**: hold Ctrl+Alt+Space, say what you want, and it acts while you
   speak. It's off until you turn it on, in the setup or under **Talk** in the window. Otto then downloads
