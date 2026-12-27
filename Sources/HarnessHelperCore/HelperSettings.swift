@@ -73,11 +73,6 @@ package final class HelperSettings {
         didSet { store.talkMicrophone = talkMicrophone }
     }
 
-    /// The microphone goes through the system's filter for voices.
-    package var talkFiltersNoise: Bool {
-        didSet { store.talkFiltersNoise = talkFiltersNoise }
-    }
-
     /// The AI provider the user picked.
     package var talkProvider: String? {
         didSet { store.talkProvider = talkProvider }
@@ -106,7 +101,6 @@ package final class HelperSettings {
         askRules = store.askRules
         talkProvider = store.talkProvider
         talkMicrophone = store.talkMicrophone
-        talkFiltersNoise = store.talkFiltersNoise
         talkToolModel = store.talkToolModel
         dryRun = store.dryRun
         looksForUpdates = store.looksForUpdates

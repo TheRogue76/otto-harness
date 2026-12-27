@@ -175,8 +175,6 @@ struct TalkPage: View {
                     if SpeechInput.isOffered, settings.talkVoice {
                         RowDivider()
                         MicrophoneRow(settings: settings).padding(12)
-                        RowDivider()
-                        SettingRow(title: "Leave out other voices and noise", detail: "Uses the Mac's own filter for calls.", isOn: $settings.talkFiltersNoise)
                     }
                     RowDivider()
                     ShortcutRow(settings: settings, talk: models.talk).padding(12)
