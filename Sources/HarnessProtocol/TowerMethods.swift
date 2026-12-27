@@ -422,7 +422,7 @@ public struct TowerState: Codable, Sendable, Equatable {
     /// The talk bar as the panel's settings show it.
     public struct Talk: Codable, Sendable, Equatable {
         public var isOn: Bool
-        /// The shortcut's keys as the desktop writes them, when it is bound.
+        /// The shortcut's keys as people write them, when it is bound and has any.
         public var keys: String?
         /// The keys the shortcut is asked for with.
         public var suggestedKeys: String
@@ -434,7 +434,7 @@ public struct TowerState: Codable, Sendable, Equatable {
         public var provider: String?
         /// Where the model is, for one that was picked by its address.
         public var address: String
-        /// Why the bar has no shortcut though it is on.
+        /// What is wrong with the shortcut of a bar that is on, and what to do about it.
         public var shortcutProblem: String?
 
         public init(

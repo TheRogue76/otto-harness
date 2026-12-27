@@ -39,11 +39,47 @@ struct LinuxShortcutsTests {
             .structure([.string("stop-agents"), .properties(["trigger_description": .string("Meta+Ctrl+Alt+.")])]),
             .structure([.string("ask"), .properties(["trigger_description": .string("Press <Control><Alt>space")])]),
         ])
-        #expect(LinuxShortcuts.triggers(in: list) == [.stop: "Super+Ctrl+Alt+.", .ask: "Ctrl+Alt+Space"])
+        #expect(LinuxShortcuts.keys(in: list) == [.stop: [ShortcutKeys("Ctrl+Alt+Super+.")], .ask: [ShortcutKeys("Ctrl+Alt+Space")]])
+        #expect(LinuxShortcuts.keys(in: .array(element: "(sa{sv})", [])).isEmpty)
+        #expect(LinuxShortcuts.keys(in: nil).isEmpty)
+    }
+
+    @Test func aShortcutWithoutKeysHasNone() {
+        let list = DBusValue.array(element: "(sa{sv})", [
+            .structure([.string("stop-agents"), .properties(["trigger_description": .string("")])]),
+        ])
+        #expect(LinuxShortcuts.keys(in: list, of: [.stop, .ask]) == [.stop: [], .ask: []])
         let undescribed = DBusValue.array(element: "(sa{sv})", [.structure([.string("stop-agents"), .properties([:])])])
-        #expect(LinuxShortcuts.triggers(in: undescribed) == [.stop: "Ctrl+Alt+Super+."])
-        #expect(LinuxShortcuts.triggers(in: .array(element: "(sa{sv})", [])).isEmpty)
-        #expect(LinuxShortcuts.triggers(in: nil).isEmpty)
+        #expect(LinuxShortcuts.keys(in: undescribed) == [.stop: []])
+        #expect(LinuxShortcuts.text(of: []) == nil)
+    }
+
+    @Test func readsKeysFromAPhraseInAnyLanguage() {
+        #expect(LinuxShortcuts.text(of: LinuxShortcuts.keys(described: "Press <Control><Alt>o")) == "Ctrl+Alt+O")
+        #expect(LinuxShortcuts.text(of: LinuxShortcuts.keys(described: "Press <Super>o or <Control><Alt>space")) == "Ctrl+Alt+Space or Super+O")
+        #expect(LinuxShortcuts.text(of: LinuxShortcuts.keys(described: "<Control><Alt>space drücken")) == "Ctrl+Alt+Space")
+        #expect(LinuxShortcuts.text(of: LinuxShortcuts.keys(described: "Ctrl+Alt+Space")) == "Ctrl+Alt+Space")
+    }
+
+    @Test func tellsWhatIsWrongWithAShortcut() {
+        let notes = GnomeShortcuts.Owner(name: "Notes Quick", keys: [ShortcutKeys("<Alt><Primary>SPACE")])
+        #expect(LinuxShortcuts.trouble(with: nil, among: [notes]) == .unbound)
+        #expect(LinuxShortcuts.trouble(with: [], among: [notes]) == .keyless)
+        #expect(LinuxShortcuts.trouble(with: [ShortcutKeys("<Control><Alt>o")], among: [notes]) == nil)
+        #expect(LinuxShortcuts.trouble(with: [ShortcutKeys("<Control><Alt>space")], among: [notes]) == .shared("Notes Quick"))
+    }
+
+    @Test func saysHowToPutAShortcutRight() {
+        func text(_ trouble: ShortcutTrouble, _ shortcut: LinuxShortcut, _ desktop: LinuxPermissions.Desktop, keys: String? = nil) -> String {
+            trouble.text(for: shortcut, keys: keys, on: desktop, command: "otto")
+        }
+        #expect(text(.shared("Notes Quick"), .ask, .gnome, keys: "Ctrl+Alt+Space")
+            == "Notes Quick has Ctrl+Alt+Space too, so the bar may not open. Turn this off and on, then pick other keys in GNOME's dialog.")
+        #expect(text(.shared("Notes Quick"), .stop, .gnome, keys: "Ctrl+Alt+Super+.")
+            == "Notes Quick has Ctrl+Alt+Super+. too, so they may not stop agents. Add it again, then pick other keys in GNOME's dialog.")
+        #expect(text(.keyless, .ask, .gnome) == "GNOME has no keys for it. Turn this off and on, then pick some in GNOME's dialog.")
+        #expect(text(.keyless, .ask, .kde) == "KDE has no keys for it, maybe since another app has Ctrl+Alt+Space already. Pick some in System Settings, under Shortcuts.")
+        #expect(text(.unavailable, .ask, .sway) == "This desktop hands out no shortcuts; bind a key to otto ask in its settings.")
     }
 
     @Test func keysHeldDownArePressedOnce() {
@@ -66,11 +102,18 @@ struct LinuxShortcutsTests {
     }
 
     @Test func writesShortcutsAsPeopleDo() {
-        #expect(LinuxShortcuts.readable("Press <Control><Alt><Super>period") == "Ctrl+Alt+Super+.")
-        #expect(LinuxShortcuts.readable("CTRL+ALT+LOGO+period") == "Ctrl+Alt+Super+.")
-        #expect(LinuxShortcuts.readable("Meta+Ctrl+Alt+.") == "Super+Ctrl+Alt+.")
+        #expect(ShortcutKeys("<Control><Alt><Super>period").text == "Ctrl+Alt+Super+.")
+        #expect(ShortcutKeys("CTRL+ALT+LOGO+period").text == "Ctrl+Alt+Super+.")
+        #expect(ShortcutKeys("Meta+Ctrl+Alt+.").text == "Super+Ctrl+Alt+.")
+        #expect(ShortcutKeys("Ctrl++").text == "Ctrl++")
+        #expect(ShortcutKeys("F9").text == "F9")
         #expect(LinuxShortcut.ask.suggestedKeys == "Ctrl+Alt+Space")
-        #expect(LinuxShortcuts.readable("Press <Control><Alt>space") == "Ctrl+Alt+Space")
+    }
+
+    @Test func keysAreTheSameHoweverTheyAreWritten() {
+        let keys = ShortcutKeys("<Control><Alt>o")
+        for other in ["<Alt><Control>o", "<Primary><Alt>o", "<Ctrl><Alt>O", "CTRL+ALT+o", "Alt+Ctrl+O"] { #expect(ShortcutKeys(other) == keys, "\(other)") }
+        for other in ["<Control>o", "<Control><Alt><Shift>o", "<Control><Alt>p", "<Super><Alt>o"] { #expect(ShortcutKeys(other) != keys, "\(other)") }
     }
 
     @Test func writesAHiddenDesktopEntryOnlyWhereNoneIsInstalled() async throws {
@@ -85,5 +128,37 @@ struct LinuxShortcutsTests {
         #expect(written.contains("Exec=/opt/example/macos-harness doctor"))
         #expect(written.contains("NoDisplay=true"))
         #expect(try await !shortcuts.installDesktopEntry(environment: environment))
+    }
+}
+
+struct GnomeShortcutsTests {
+    @Test func readsTheKeysGnomeKeepsForAnApp() {
+        let stored = """
+        [('quick', {'description': <'Quick note'>, 'shortcuts': <['<Control><Alt>space']>}), ('list', {'shortcuts': <['<Super>l', '<Control>F9']>, \
+        'description': <"Today's list">})]
+        """
+        #expect(GnomeShortcuts.keys(in: stored) == [ShortcutKeys("<Control><Alt>space"), ShortcutKeys("<Super>l"), ShortcutKeys("<Control>F9")])
+    }
+
+    @Test func shortcutsWithoutKeysHaveNone() {
+        #expect(GnomeShortcuts.keys(in: "@a(sa{sv}) []").isEmpty)
+        #expect(GnomeShortcuts.keys(in: "[('a', {'description': <'A'>}), ('b', {'shortcuts': <@as []>}), ('c', {'shortcuts': <['']>})]").isEmpty)
+    }
+
+    @Test func textsThatLookLikeKeysAreNotTakenForThem() {
+        let stored = #"[('shortcuts', {'description': <'Say \'shortcuts\': <[\'<Super>x\']>'>, 'shortcuts': <['<Super>y']>})]"#
+        #expect(GnomeShortcuts.keys(in: stored) == [ShortcutKeys("<Super>y")])
+    }
+
+    @Test func namesOnlyAppsThatAreStillInstalled() {
+        let installed = [
+            InstalledApp(id: "org.example.NotesQuick", name: "Notes Quick", program: "/usr/bin/notes-quick"),
+            InstalledApp(id: "org.example.Gone", name: "Gone", program: ""),
+            InstalledApp(id: "sketch_sketch", name: "Sketch", program: "/usr/bin/snap", snap: "sketch"),
+        ]
+        let ids = GnomeShortcuts.strings(in: "['org.example.NotesQuick', 'org.example.Gone', 'org.example.Removed', 'snap.sketch']")
+        #expect(ids.count == 4)
+        #expect(GnomeShortcuts.names(of: ids, among: installed).map(\.name) == ["Notes Quick", "Sketch"])
+        #expect(GnomeShortcuts.strings(in: "@as []").isEmpty)
     }
 }

@@ -154,7 +154,6 @@ final class SetupWindow {
         "screenshots": "Lets agents capture the one window they work in.",
         "input": "Lets agents click and type for you, with the guard rails on.",
         "recording": "Lets agents record the one window they work in.",
-        "stop-shortcut": "Ctrl+Alt+Super+. stops every agent, from any app.",
     ]
 
     static let button = [

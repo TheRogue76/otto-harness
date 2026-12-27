@@ -90,6 +90,10 @@ request and press Return. Your app has the keyboard again while the request runs
 by itself. Press the keys again or Esc to close it before; the stop shortcut stops a request. **Ask
 Otto** in the panel opens the bar too.
 
+If another app has the same keys, GNOME doesn't say so, and the bar may never open. The panel's
+settings then name that app: turn **Ask Otto** off and on, and pick other keys in the dialog. `otto
+doctor` says the same of the stop shortcut, and `otto permissions grant` lets you pick others for it.
+
 **On Sway** there are no such shortcuts, so bind the keys yourself, in `~/.config/sway/config`:
 
 ```text

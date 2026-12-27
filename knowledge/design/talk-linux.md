@@ -4,7 +4,7 @@ title: Talking to Otto on Linux
 description: How the Mac's talk bar, speech, question card and window come to Linux, and in what order.
 tags: [design, linux, voice, talk]
 status: draft
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-27T04:02:00Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-27T04:57:00Z }
 stale_after: 2027-06-27T00:00:00Z
 sources:
   - id: portal
@@ -38,6 +38,10 @@ sources:
   - id: robbed
     resource: "3,000 letters typed by an agent (400 slow ones on Sway) while the bar opened, 12 to 14 times on each desktop, and 150 letters typed in the bar while markers, the driving panel and new windows of an agent's came up, in private desktops with Sway, KWin 6.6.7 and GNOME Shell 50.1, 27 December 2026"
     title: Where the letters went
+    author: claude-code/claude-opus-5-6
+  - id: keys
+    resource: "Shortcuts of two apps with the same keys, and with keys taken away or changed in the desktop's dialog and settings, before and after a restart, in private desktops with GNOME Shell 50.1, GNOME Settings 50.3 and Plasma 6.6.7, 27 December 2026"
+    title: Whose keys they are
     author: claude-code/claude-opus-5-6
   - id: claude
     resource: https://code.claude.com/docs/en/setup
@@ -155,7 +159,9 @@ what Otto suggests, since Ctrl+Space completes code in many editors.
   takes its keys from a later one that has them too. So the old one is closed
   first and the last one bound after it. Neither desktop asked again after a
   restart of the helper.[^binds]
-
+- **A shortcut that is left out is forgotten**, with its keys, also when none is
+  left to bind. So letting go of one and binding it again brings the desktop's
+  dialog back, where other keys can be picked.[^keys]
 - **GNOME says “pressed” again and again while the keys are held**, about 0.5 s
   after the first and then every 30 ms. All but the first count for nothing
   until the shortcut is let go.[^held]
@@ -164,6 +170,41 @@ what Otto suggests, since Ctrl+Space completes code in many editors.
 - **Sway has no such portal**; there it is a binding in its configuration that
   runs `otto ask` without a request, which opens the bar. It is refused to
   agents. The panel has a button for it too, on every desktop.
+
+What Otto says of a shortcut's keys is what the desktop has, never what was
+suggested. A shortcut can be bound and have no keys, and can have keys that go to
+another app:[^keys]
+
+| | GNOME Shell 50.1 | KDE Plasma 6.6.7 |
+|---|---|---|
+| Keys, as the portal tells them | “Press `<Control><Alt>space`”, in the user's language | “Ctrl+Alt+Space” |
+| A shortcut without keys | Left out of the list | In the list, with an empty description |
+| The dialog when another app has the keys | Offers them and says nothing, unless they are typed in there | Shows a warning sign beside them |
+| Accepted all the same | Both apps keep them stored, the first one gets the presses, and the portal tells both that they have them | The first answer says that Otto has them; from the next session on it has none |
+| Keys changed in the settings | `ShortcutsChanged`, at once | The same |
+| Where the user finds Otto's keys | Nowhere: Settings lists only apps that menus show, and Otto's desktop entry is hidden | System Settings, under Shortcuts |
+
+- **The answer of the last session counts**, not that of the one that asked,
+  which is what makes KDE's right. An entry changed with `dconf` alone is told by
+  nobody, so Otto shows it once the helper starts again.
+- **On GNOME Otto looks up who else has the keys**, in the settings where GNOME
+  stores every app's shortcuts. Entries of apps that were removed stay there and
+  hold nothing, so only installed apps count. Whether the app runs, and so has
+  the keys now, can't be told: the portal doesn't say whose sessions there are.
+  So the words are that the bar *may* not open.
+- **It is read with the permissions**, every 30 s and for `doctor`, and at most
+  every 10 s while the panel is open. The panel shows what was read last, and
+  opening the bar waits for none of it.
+- **The way out on GNOME is to be asked again**, by turning the bar off and on,
+  or with `otto permissions grant` for the stop shortcut, since GNOME's own
+  words, that keys can be changed in Settings, aren't true for a hidden app.
+  Being asked again starts with letting go of the keys, so an agent that runs
+  `grant` is refused while the stop shortcut has any.
+- **At the start both shortcuts are bound twice over** before the stop shortcut
+  is bound alone, since that makes the desktop forget the bar's keys.
+- **A stop shortcut that may not work counts as missing**, so that `doctor`, the
+  icon and the panel say so. The buttons that stop agents name its keys only
+  when nothing is wrong with them.
 
 # How fast it is
 
@@ -220,4 +261,5 @@ large, and Otto's packages stay as small as they are.
 [^binds]: Two shortcuts of one app
 [^bar]: The bar, tried and timed
 [^claude]: How Claude Code is installed
+[^keys]: Whose keys they are
 [^robbed]: Where the letters went
