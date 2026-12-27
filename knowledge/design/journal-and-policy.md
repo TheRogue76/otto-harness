@@ -79,8 +79,8 @@ of step (`send`, `delete`, `pay`, `signIn`), or every step. `AskRules` and
   the names can't tell, so those apps are listed. A picture with no name
   can't be known; it isn't guessed at.
 - **Only a click on the card says yes.** The card belongs to the helper, which
-  refuses to act on itself, and a real click on a covered place is refused, so
-  an agent can't answer through Otto.
+  refuses to act on itself and to click where one of its own windows is, so an
+  agent can't answer through Otto.
 - **No, or no answer in 60 s, is error 1012**, which tells the agent not to do
   the same another way. In the talk bar a no ends the whole request and the
   model isn't asked for another way. The stop hotkey says no to all.

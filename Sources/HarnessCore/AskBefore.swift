@@ -48,12 +48,17 @@ public struct AskedStep: Equatable, Sendable {
     public var action: Action
     /// The name of the control, the field or the menu item.
     public var label: String
+    /// What to call the element when it has no label, such as its role and identifier.
+    public var name: String
     public var isSecure: Bool
     public var app: AppRef
 
-    public init(_ action: Action, label: String = "", isSecure: Bool = false, app: AppRef) {
-        (self.action, self.label, self.isSecure, self.app) = (action, label, isSecure, app)
+    public init(_ action: Action, label: String = "", name: String = "", isSecure: Bool = false, app: AppRef) {
+        (self.action, self.label, self.name, self.isSecure, self.app) = (action, label, name, isSecure, app)
     }
+
+    /// The element as the user is told of it; nil when there is nothing to call it.
+    private var element: String? { label.isEmpty ? (name.isEmpty ? nil : name) : "“\(label)”" }
 
     public var changesSomething: Bool { action != .look }
 
@@ -108,10 +113,10 @@ public struct AskedStep: Equatable, Sendable {
     public var question: String {
         let name = app.name
         switch action {
-        case .press: return label.isEmpty ? "Click in \(name)?" : "Press “\(label)” in \(name)?"
+        case .press: return element.map { "Press \($0) in \(name)?" } ?? "Click in \(name)?"
         case .menu: return "Choose “\(label)” in \(name)'s menus?"
         case .quitForced: return "Quit \(name) without saving?"
-        case .text: return isSecure ? "Fill in the password in \(name)?" : "Type into \(label.isEmpty ? name : "“\(label)” in \(name)")?"
+        case .text: return isSecure ? "Fill in the password in \(name)?" : "Type into \(element.map { "\($0) in \(name)" } ?? name)?"
         case .key(let keys): return "Press \(keys) in \(name)?"
         case .other(let question): return question
         case .look: return "Go on in \(name)?"
@@ -121,8 +126,8 @@ public struct AskedStep: Equatable, Sendable {
     /// What it would do, for a dry run: “press “Save” in Notes”.
     public var intent: String {
         switch action {
-        case .look: return label.isEmpty ? "move what shows in \(app.name)" : "go to “\(label)” in \(app.name)"
-        case .text(let text) where !isSecure: return "type “\(text.prefix(60))” into \(label.isEmpty ? app.name : "“\(label)” in \(app.name)")"
+        case .look: return element.map { "go to \($0) in \(app.name)" } ?? "move what shows in \(app.name)"
+        case .text(let text) where !isSecure: return "type “\(text.prefix(60))” into \(element.map { "\($0) in \(app.name)" } ?? app.name)"
         default:
             let asked = question.hasSuffix("?") ? String(question.dropLast()) : question
             return asked.prefix(1).lowercased() + asked.dropFirst()

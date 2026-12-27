@@ -479,10 +479,17 @@ final class RealInputSession {
             throw RPCError(code: RPCErrorCode.failed, message: "(\(Int(bounded: point.x)), \(Int(bounded: point.y))) isn't on any screen.")
         }
         if let info = window?.info { try Self.checkShown(point, in: info, doing: verb) }
+        let own = OwnWindows.cover(at: point)
+        if own == .window {
+            throw RPCError(
+                code: RPCErrorCode.failed,
+                message: "(\(Int(bounded: point.x)), \(Int(bounded: point.y))) is covered by a window of \(HarnessProduct.displayName)'s own, which is for the user, so nothing was \(verb)."
+            )
+        }
         if menuExtra, Self.inMenuBar(point) { return }
         var hit: AXUIElement?
         var pid: pid_t = 0
-        if AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &hit) == .success,
+        if own == .none, AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &hit) == .success,
            let hit, AXUIElementGetPid(hit, &pid) == .success, pid != getpid() {
             if pid == app.pid { return }
             let name = NSRunningApplication(processIdentifier: pid)?.localizedName ?? "another app"
@@ -561,9 +568,11 @@ final class RealInputSession {
 
     /// The app window under a global point, ignoring the harness's own overlays; nil when there's none.
     static func windowHit(at point: CGPoint) -> WindowHit? {
+        let own = OwnWindows.cover(at: point)
+        if own == .window { return WindowHit(pid: getpid(), appName: HarnessProduct.displayName, windowID: 0) }
         var hit: AXUIElement?
         var pid: pid_t = 0
-        if AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &hit) == .success,
+        if own == .none, AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &hit) == .success,
            let hit, AXUIElementGetPid(hit, &pid) == .success, pid != getpid(),
            let window = topLevelWindow(of: hit), let id = WindowService.windowID(of: window) {
             let name = NSRunningApplication(processIdentifier: pid)?.localizedName ?? "another app"

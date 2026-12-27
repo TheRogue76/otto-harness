@@ -10,7 +10,7 @@ public enum AX {
 
     public static func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
         var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success else { return nil }
+        guard OwnWindows.reaching(element, { AXUIElementCopyAttributeValue(element, name as CFString, &value) }) == .success else { return nil }
         return value
     }
 
@@ -71,7 +71,7 @@ public enum AX {
 
     public static func actions(_ element: AXUIElement) -> [String] {
         var names: CFArray?
-        guard AXUIElementCopyActionNames(element, &names) == .success else { return [] }
+        guard OwnWindows.reaching(element, { AXUIElementCopyActionNames(element, &names) }) == .success else { return [] }
         return (names as? [String]) ?? []
     }
 
@@ -122,12 +122,12 @@ public enum AX {
 
     @discardableResult
     public static func perform(_ element: AXUIElement, _ action: String) -> AXError {
-        AXUIElementPerformAction(element, action as CFString)
+        OwnWindows.reaching(element) { AXUIElementPerformAction(element, action as CFString) }
     }
 
     @discardableResult
     public static func set(_ element: AXUIElement, _ name: String, _ value: CFTypeRef) -> AXError {
-        AXUIElementSetAttributeValue(element, name as CFString, value)
+        OwnWindows.reaching(element) { AXUIElementSetAttributeValue(element, name as CFString, value) }
     }
 
     /// Caps how long one AX call may block on an unresponsive app.

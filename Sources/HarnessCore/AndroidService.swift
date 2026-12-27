@@ -394,7 +394,7 @@ public enum AndroidService {
         case .key: .key(params.value ?? "")
         default: .look
         }
-        try await context.ask(before: AskedStep(step, label: node.label ?? "", isSecure: target.subrole == "AXSecureTextField", app: screen.app))
+        try await context.ask(before: AskedStep(step, label: node.label ?? "", name: name, isSecure: target.subrole == "AXSecureTextField", app: screen.app))
         if params.action != .scrollTo, params.action != .key {
             (tree, target) = try await bringIntoView(target, tree: tree, screen: screen)
         }

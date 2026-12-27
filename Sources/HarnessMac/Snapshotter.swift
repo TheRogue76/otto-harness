@@ -124,7 +124,7 @@ public enum Snapshotter {
             throw RPCError(code: RPCErrorCode.failed, message: RefAdvice.unknown(ref, for: app.name))
         }
         var role: CFTypeRef?
-        if AXUIElementCopyAttributeValue(element, "AXRole" as CFString, &role) == .invalidUIElement {
+        if OwnWindows.reaching(element, { AXUIElementCopyAttributeValue(element, "AXRole" as CFString, &role) }) == .invalidUIElement {
             throw RPCError(code: RPCErrorCode.failed, message: RefAdvice.gone(ref, in: app.name))
         }
         return element

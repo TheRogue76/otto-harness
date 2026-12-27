@@ -81,6 +81,8 @@ import Testing
             try await DryRunStop.refusal { try await still.ask(before: AskedStep(.other("Open Notes?"), app: Self.notes)) }
         }
         #expect(error?.message.hasPrefix("Dry run: this would open Notes.") == true)
+        #expect(AskedStep(.press, name: "button #save", app: Self.notes).question == "Press button #save in Notes?")
+        #expect(AskedStep(.press, app: Self.notes).question == "Click in Notes?")
         #expect(AskedStep(.look, label: "List", app: Self.notes).intent == "go to “List” in Notes")
         #expect(AskedStep(.text("secret"), isSecure: true, app: Self.notes).intent == "fill in the password in Notes")
     }

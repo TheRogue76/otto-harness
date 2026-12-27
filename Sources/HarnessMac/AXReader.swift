@@ -119,7 +119,7 @@ public struct AXReader {
         let started = Date()
         budget.nodes += 1
         var values: CFArray?
-        AXUIElementCopyMultipleAttributeValues(element, Self.attributeNames as CFArray, AXCopyMultipleAttributeOptions(), &values)
+        _ = OwnWindows.reaching(element) { AXUIElementCopyMultipleAttributeValues(element, Self.attributeNames as CFArray, AXCopyMultipleAttributeOptions(), &values) }
         let list = (values as? [AnyObject]) ?? []
         func at(_ index: Int) -> AnyObject? {
             guard index < list.count else { return nil }
@@ -200,7 +200,7 @@ public struct AXReader {
     /// The window's close, minimize, zoom and full screen buttons among `children`, in their order.
     static func windowButtons(of window: AXUIElement, among children: [AXUIElement]) -> [AXUIElement] {
         var values: CFArray?
-        AXUIElementCopyMultipleAttributeValues(window, windowButtonAttributes as CFArray, AXCopyMultipleAttributeOptions(), &values)
+        _ = OwnWindows.reaching(window) { AXUIElementCopyMultipleAttributeValues(window, windowButtonAttributes as CFArray, AXCopyMultipleAttributeOptions(), &values) }
         let buttons = ((values as? [AnyObject]) ?? []).filter { CFGetTypeID($0) == AXUIElementGetTypeID() }
         return children.filter { child in buttons.contains { CFEqual($0, child) } }
     }

@@ -419,10 +419,16 @@ private struct PointerNote: View {
         .fixedSize()
     }
 
+    /// As wide as the note in one line, and no wider than 300 points.
+    private var textWidth: CGFloat {
+        let font = NSFont.systemFont(ofSize: 14, weight: .semibold)
+        return min(300, ceil((note as NSString).size(withAttributes: [.font: font]).width) + 2)
+    }
+
     @ViewBuilder private var label: some View {
         if !note.isEmpty {
             Text(note).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white).multilineTextAlignment(.center)
-                .frame(maxWidth: 300).fixedSize()
+                .frame(width: textWidth).fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 12).padding(.vertical, 8)
                 .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.accentStrong))
         }

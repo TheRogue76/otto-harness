@@ -711,7 +711,7 @@ extension ActionService {
         case .scrollTo, .focus, .point: .look
         default: .other("Choose \(params.value.map { "“\($0)”" } ?? "“\(label)”") in \(app.name)?")
         }
-        return AskedStep(action, label: label, isSecure: isSecure, app: app)
+        return AskedStep(action, label: label, name: describe(node), isSecure: isSecure, app: app)
     }
 
     /// An element as a result names it.
