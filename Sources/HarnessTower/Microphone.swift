@@ -111,7 +111,8 @@ final class Microphone: @unchecked Sendable {
         }
         guard !goesOn else { return }
         child.terminate()
-        while wait(for: child.output, .milliseconds(200), untilStopped: false), case let sound = child.read(most: 8_192), !sound.isEmpty { take(sound, &odd) }
+        let deadline = ContinuousClock.now + .milliseconds(200)
+        while ContinuousClock.now < deadline, wait(for: child.output, .milliseconds(200), untilStopped: false), case let sound = child.read(most: 8_192), !sound.isEmpty { take(sound, &odd) }
     }
 
     /// Hands on whole samples and keeps half of one for the next time.

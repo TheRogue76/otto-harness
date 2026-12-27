@@ -6,7 +6,7 @@ import HarnessProtocol
 /// second start brings the open panel forward; it closes when it loses focus, as the Mac's does.
 /// Started for setup, it shows only the setup window, as the Mac's helper does when a permission
 /// is missing; started as the bar, it is the one the user asks Otto things in; started for a page, it
-/// is the app's window.
+/// is the app's window; started by either of these to listen, it turns sound into words.
 enum TowerApp {
     /// The open windows, kept by GTK's thread.
     final class Open {
@@ -16,6 +16,7 @@ enum TowerApp {
     }
 
     static func main() {
+        if HarnessProduct.environmentValue(SpeechProcess.variable) == "1" { SpeechProcess.main() }
         if HarnessProduct.environmentValue("TOWER_BAR") == "1" {
             Bar.main()
             return

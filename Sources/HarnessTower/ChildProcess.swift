@@ -7,7 +7,7 @@ final class ChildProcess: @unchecked Sendable {
     let pid: Int32
     /// Where its output is read, and where its input is written.
     let output: Int32
-    private var input: Int32?
+    private let input: Int32?
     private let lock = NSLock()
     private var hasEnded = false
 
@@ -53,6 +53,7 @@ final class ChildProcess: @unchecked Sendable {
     deinit {
         end()
         Glibc.close(output)
+        if let input { Glibc.close(input) }
     }
 
     /// Makes two ends that read what is written to the other, which other programs don't get.
@@ -60,9 +61,9 @@ final class ChildProcess: @unchecked Sendable {
 
     /// Writes all of `data` to its input; false once it reads no more.
     func write(_ data: Data) -> Bool {
+        guard let input else { return false }
         var rest = data[...]
         while !rest.isEmpty {
-            guard let input = lock.withLock({ input }) else { return false }
             let written = unsafe rest.withUnsafeBytes { unsafe send(input, $0.baseAddress, $0.count, Int32(MSG_NOSIGNAL)) }
             if written < 0, errno == EINTR { continue }
             guard written > 0 else { return false }
@@ -83,10 +84,7 @@ final class ChildProcess: @unchecked Sendable {
 
     /// Lets it know that there is no more for it to read.
     func closeInput() {
-        lock.withLock {
-            if let input { Glibc.close(input) }
-            input = nil
-        }
+        if let input { shutdown(input, Int32(SHUT_WR)) }
     }
 
     /// Asks it to end.
