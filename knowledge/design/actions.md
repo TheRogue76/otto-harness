@@ -905,6 +905,11 @@ Every real-input action runs in a session that:
   sessions never move it). A drag stopped partway is cancelled rather than
   dropped where it stopped: Escape, then the button is released back at its
   start point.
+- **Every event has flags of its own.** A mouse or wheel event made without
+  takes on the keys the user holds. Otto acts while the user still holds the
+  shortcut they speak with, so with ⌃ down a scroll reached Chrome as a zoom.
+  Modifiers that are down since then don't count as stale either.
+  `otto spike hold-control <seconds>` holds ⌃ down for trying this.
 - **Presses modifiers like a keyboard.** Modifier key-down, the key or
   click, modifier key-up. Flags set only on the key event can leave ⌘
   latched in the system's state, after which every typed character became
