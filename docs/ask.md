@@ -89,7 +89,7 @@ If Otto hears nothing, **Try it** there shows whether any sound comes.
 The same bar. It needs GNOME with the Otto extension, KDE Plasma or Sway, since Otto has to know which
 window you're in and give it the keyboard back.
 
-Open Otto's window (from its tray icon, **Open Otto**) and press **Set up** beside **Talk to Otto**, on
+Open Otto's window (**Otto** in your app menu, or **Open Otto** from its tray icon) and press **Set up** beside **Talk to Otto**, on
 **Home** or under **Talk**. It has four short steps: you send “scroll down” to a practice page, pick your
 AI or none, pick the keys, and try a request. GNOME and KDE show their own dialog for the keys, where
 you can pick others than Ctrl+Alt+Space. You can leave at any step, and change everything later under

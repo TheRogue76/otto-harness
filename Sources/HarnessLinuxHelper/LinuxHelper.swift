@@ -194,6 +194,7 @@ final class LinuxHelper {
         let command = FileManager.default.isExecutableFile(atPath: besideHelper) ? besideHelper : variant.commandName
         Task { [weak self] in
             await LinuxShortcuts.shared.configure(appID: appID, appName: appName, command: command)
+            await LinuxShortcuts.shared.removeDesktopEntry()
             await LinuxShortcuts.shared.start(asks: asks) { shortcut, press in
                 Task { @MainActor in self?.took(shortcut, press) }
             } onChange: {

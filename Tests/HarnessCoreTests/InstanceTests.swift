@@ -114,6 +114,17 @@ import Testing
         try AgentClassifier.checkOpensTalkBar(caller: typed)
     }
 
+    @Test func onlyTheUserOpensTheWindow() throws {
+        func caller(_ parents: String...) -> CallerIdentity {
+            let names = ["otto-helper"] + parents
+            return AgentClassifier.identify(chain: names.enumerated().map { process(90 + Int32($0), $1, parent: 91 + Int32($0)) })
+        }
+        for asker in [caller("bash", "claude"), caller("otto-helper", "systemd"), caller("sh", "otto-helper", "systemd")] {
+            #expect(throws: RPCError.self) { try AgentClassifier.checkOpensWindow(caller: asker) }
+        }
+        for asker in [caller(), caller("systemd"), caller("gnome-shell", "systemd"), caller("bash", "kitty")] { try AgentClassifier.checkOpensWindow(caller: asker) }
+    }
+
     @Test func theCLIIsItsOwnProcessUnderBothNames() {
         for name in ["otto", "otto-dev"] {
             #expect(AgentClassifier.isOwnProcess(process(80, name)))

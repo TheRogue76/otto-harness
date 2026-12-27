@@ -68,6 +68,7 @@ extension LinuxApps {
                 message: "Can't find an app called “\(target.query)”. Give the name its desktop entry shows, its desktop file ID, a command on PATH, or a path to the program."
             )
         }
+        try OwnUI.refuse(starting: command, arguments: params.arguments)
         let (extra, treeNotice) = HiddenTrees.launchArguments(for: command.executable, given: command.arguments + params.arguments)
         let named = InstalledApps.shared.called(target.query).first?.name ?? (target.query as NSString).lastPathComponent
         try await context.ask(before: AskedStep(.other(LinuxOpening.question(opening: items, with: named)), in: AppRef(name: named, bundleIdentifier: nil, pid: 0)))

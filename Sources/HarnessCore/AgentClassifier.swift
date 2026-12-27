@@ -182,6 +182,18 @@ public enum AgentClassifier {
         )
     }
 
+    /// What an agent is told that wants the app's window opened.
+    public static let windowRefusal = RPCError(
+        code: RPCErrorCode.failed,
+        message: "Only the user can open \(HarnessProduct.displayName)'s window. Ask them to choose \(HarnessProduct.displayName) in their app menu, or Open \(HarnessProduct.displayName) from its icon."
+    )
+
+    /// Refuses to open the app's window for agents, also when a helper started for one what asks.
+    public static func checkOpensWindow(caller: CallerIdentity) throws {
+        guard isAgent(caller) || caller.chain.dropFirst().contains(where: { $0.name == HarnessProduct.helperName }) else { return }
+        throw windowRefusal
+    }
+
     /// Whether the identity names an agent or terminal, rather than an unknown process.
     public static func recognized(_ identity: CallerIdentity) -> Bool {
         !identity.displayName.hasPrefix("Unknown process")

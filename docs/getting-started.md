@@ -65,7 +65,7 @@ It says before each step what the desktop will ask:
 
 The **Otto** icon in your panel's tray opens the same Control Tower panel as on
 the Mac: what agents are doing, Stop all and pairing requests. **Open Otto** there opens
-the window with the rest, settings included. GNOME shows tray
+the window with the rest, settings included, as **Otto** in your app menu does. GNOME shows tray
 icons with the AppIndicator extension, which Ubuntu turns on; elsewhere, install it.
 
 `grant` also binds the stop shortcut, **Ctrl+Alt+Super+.**, on GNOME and KDE (on Sway,
@@ -101,7 +101,7 @@ are recognized by their code signature, so updates don't ask again. **Allow** co
 session of that agent; **This session only** covers just the one asking, and the agent's
 next session asks again with its folder on the card. An unanswered prompt is refused after
 2 minutes. See and revoke paired agents any time under **Agents** in Otto's window
-(gear menu › **Open Otto**; on Linux, **Open Otto** in the panel).
+(gear menu › **Open Otto**; on Linux, **Otto** in your app menu).
 
 ## A first look
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **On Linux, Otto is in your app menu**, and choosing it opens its window, or brings the open one forward. That
+  works too when Otto isn't running yet. It needs an installed Otto: a package, or `install.sh`. Your shortcuts
+  and their keys stay as they are.
+- **On GNOME, you can change Otto's keys in Settings** now, under **Apps › Otto › Global Shortcuts**.
+- On Linux, an agent that uses `launch` to open Otto's window, or chooses it in GNOME's or KDE's menu, is refused.
+- Starting Otto twice at the same moment no longer leaves two of it running.
+
 ## 3.1.0-alpha.8
 
 The eighth early version of 3.1, with fixes for Linux. **If you use an earlier alpha there, please

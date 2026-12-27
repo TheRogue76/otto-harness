@@ -72,7 +72,9 @@ phones work as on the Mac (see [Android](android.md)).
 You can [ask Otto yourself](ask.md#the-bar-on-linux) too, in a bar you type into or speak to.
 
 Otto's window has the rest: agents at work and paired, the bar and its AI, your rules, the last steps
-and the settings. Open it with **Open Otto**, in the panel or in the tray icon's menu.
+and the settings. Open it by choosing **Otto** in your app menu, or with **Open Otto**, in the panel or in
+the tray icon's menu. The app menu has Otto when you installed a package or ran `install.sh`, and it starts
+Otto when it isn't running. `launch` won't open the window for an agent.
 
 Some things differ from the Mac:
 
@@ -108,7 +110,9 @@ Some things differ from the Mac:
   above it; the error says how to type a path. GTK 3's and KDE's take any file.
 - **Lists in GTK 3 apps** may be read only in part once their window is scrolled far down.
 - **Dragging into another window** isn't supported yet.
-- **The stop shortcut** is bound through the desktop on GNOME and KDE. On Sway, bind
+- **The stop shortcut** is bound through the desktop on GNOME and KDE. To change its keys or the bar's
+  later, go to **Apps › Otto › Global Shortcuts** in GNOME's Settings (with a package or `install.sh`), or
+  to **Shortcuts** in KDE's System Settings. On Sway, bind
   `otto stop` yourself: `bindsym Ctrl+Alt+Mod4+period exec otto stop`.
 
 ## Where things are

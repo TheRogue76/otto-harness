@@ -149,7 +149,8 @@ enum LinuxHandlers {
             return await helper.talk.models(params)
         }
         router.register(TowerOpenMethod.self) { _, context in
-            try AgentClassifier.checkOpensTalkBar(caller: context.caller)
+            try AgentClassifier.checkOpensWindow(caller: context.caller)
+            try OwnUI.refuseWindowAfterShellStep()
             await helper.window.open()
             return TowerOpenMethod.Result()
         }

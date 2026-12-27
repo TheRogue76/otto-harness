@@ -4,7 +4,7 @@ title: "Helper UI: Control Tower"
 description: The chosen menu bar design (direction B, refined in October 2026) in light and dark, what each surface shows, the settings page, and the rules behind sessions, stopping, pairing, settings and the on-screen window marker.
 tags: [design, ui, menu-bar, pairing, overlay, safety, settings]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-27T07:15:00Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-27T20:57:43Z }
 sources:
   - id: canvas
     resource: a private design canvas
@@ -225,17 +225,41 @@ helper down and servers and CI need no GTK.
   helper running. It reads one state (`tower.window`) every second while open.
   A state asked for before the user's last change is dropped, or a switch
   would jump back. It opens from the panel, from the tray icon's menu, and
-  with `otto-helper --window`, which asks the helper that already runs
-  (`tower.open`). That is refused to agents, as opening the bar is.
+  with `otto-helper --window`, which the desktop's app menu runs and which asks
+  the helper that already runs (`tower.open`). That is refused to agents, as
+  opening the bar is.
 - **What differs from the Mac's window.** Settings has only what Linux honours:
   start at login, the outline, the outline for reads, and the driving panel.
   It also has Quit, since the top-bar icon on GNOME has no menu. There is no
   notice of a newer version; packages update themselves. Switches and buttons
   are libadwaita's, in the user's accent colour.
-- **The desktop entry stays hidden** (`NoDisplay`), so menus don't list Otto.
-  Its `Exec` is the helper, which KWin also checks before it lets Otto use the
-  interfaces it restricts. To list it, `NoDisplay` would go and `Exec` would get
-  `--window`; the check for `Exec` in the packages' workflow would change too.
+- **App menus list Otto** through the desktop entry the packages and
+  `install.sh` install. Its `Exec` is `otto-helper --window`. KWin compares only
+  the program with the one that asks for a picture, so the argument doesn't
+  matter to it. Choosing Otto again brings the open window forward. GNOME does
+  that itself, since the window has the entry's ID; on KDE and Sway the helper
+  does. `StartupNotify` is off, since the window is another process's and
+  nothing would end the busy pointer. Otto isn't in `Development`, which would
+  put it in a second submenu on KDE.
+- **Where no helper runs yet**, `--window` finds systemd's socket listening and
+  asks through it. systemd then starts `otto.service`, which opens the window,
+  and the first process ends. Without systemd the process becomes the helper.
+  Of several helpers started at once one gets the socket: they look for another
+  and bind under a lock on the socket's folder. Without it two could both run
+  after a double click. As at every start of the helper, the setup window opens
+  too while something is missing.
+- **The entry for a user without a package stays hidden.** `grant` writes it, so
+  that the portal knows the app ID, and its `Exec` is a command for a terminal.
+  The user's data folder comes before the system's, so it would hide a package's
+  entry of the same name. The helper removes it at its start when another one is
+  installed and it is, but for the path in `Exec`, exactly what Otto writes. One
+  that somebody changed stays.
+- **Replacing the entry keeps the shortcuts**, on GNOME 50 and Plasma 6.6: both
+  desktops keep them under the app ID. The keys worked right after the swap,
+  after a restart of the helper, of the portal and of both, and no dialog came.
+- **GNOME's Autostart switch** for Otto, in Settings under Apps, writes the same
+  file as Otto's Start at login, with the entry's `Exec`. So the window opens at
+  every login when it is turned on there, and doesn't with Otto's own switch.
 - **Placing the panel.** Wayland doesn't let an app place its own window,
   so the helper does, as on the Mac the panel hangs under the icon: the
   tray's `Activate(x, y)` says where the icon was clicked, the helper waits

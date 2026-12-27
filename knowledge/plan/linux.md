@@ -490,7 +490,7 @@ with step 8 of [Otto](/plan/otto.md). `scripts/package-linux.sh` builds the
 programs with the static Swift standard library and packs `otto-harness`:
 `/usr/bin/otto` (and a `macos-harness` link until 3.0), `otto-helper` and
 `otto-tower` in `/usr/libexec/otto-harness`, the systemd user units, a
-hidden desktop entry with `X-KDE-DBUS-Restricted-Interfaces`, the GNOME
+desktop entry with `X-KDE-DBUS-Restricted-Interfaces` (hidden from menus until 3.1), the GNOME
 extension, the icons and the skill. The tarball's `install.sh` puts the
 same under `~/.local` or another prefix. Since 3.0.1 it removes 2.x's
 `macos-harness` link when that points to `otto`; with a package, the package
