@@ -53,7 +53,8 @@ if [ -z "${HEADLESS_DESKTOP_INNER:-}" ]; then
         export GVFS_MOUNTABLE_DIR="$runtime/mounts"
     fi
     status=0
-    XDG_RUNTIME_DIR="$runtime" HEADLESS_DESKTOP_INNER=1 dbus-run-session -- "$0" "$@" 2> >(grep -v '^dbus-daemon\[' >&2) || status=$?
+    env -u DISPLAY -u XAUTHORITY -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u SWAYSOCK \
+        XDG_RUNTIME_DIR="$runtime" HEADLESS_DESKTOP_INNER=1 dbus-run-session -- "$0" "$@" 2> >(grep -v '^dbus-daemon\[' >&2) || status=$?
     for pid in $(pgrep -u "$(id -u)"); do
         if { tr '\0' '\n' < "/proc/$pid/environ"; } 2>/dev/null | grep -qx "XDG_RUNTIME_DIR=$runtime"; then kill "$pid" 2>/dev/null || true; fi
     done
