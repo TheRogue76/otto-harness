@@ -148,7 +148,7 @@ final class KeyFields {
         var pressConnect: () -> Void = {}
         var pressForget: () -> Void = {}
         connectButton = Gtk.button("Connect") { pressConnect() }
-        forget = Gtk.button("Forget the key") { pressForget() }
+        forget = Gtk.button("Forget the key", classes: ["tower-small"]) { pressForget() }
         let chooser = ModelChooser { [weak self] in self?.take($0) }
         self.chooser = chooser
         if provider == .local { Gtk.append(widget, servers(), addressField) }
@@ -158,8 +158,9 @@ final class KeyFields {
         if let address = provider.address { Gtk.setText(addressField, address) }
         let line = Gtk.box(vertical: false, spacing: 8)
         Gtk.widen(keyField)
-        Gtk.append(line, keyField, connectButton, forget)
-        Gtk.append(widget, line, withoutKeyring, problem, chooser.widget)
+        Gtk.append(line, keyField, connectButton)
+        unsafe gtk_widget_set_halign(forget.pointer, GTK_ALIGN_START)
+        Gtk.append(widget, line, forget, withoutKeyring, problem, chooser.widget)
         Gtk.show(problem, false)
         pressConnect = { [weak self] in self?.connect(isAsked: true) }
         pressForget = { [weak self] in self?.pressedForget() }

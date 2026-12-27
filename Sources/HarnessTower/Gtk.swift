@@ -247,11 +247,13 @@ enum Gtk {
         for name in classes { unsafe gtk_widget_add_css_class(widget.pointer, name) }
     }
 
-    static func margins(_ widget: Widget, _ all: Int32) {
-        unsafe gtk_widget_set_margin_top(widget.pointer, all)
-        unsafe gtk_widget_set_margin_bottom(widget.pointer, all)
-        unsafe gtk_widget_set_margin_start(widget.pointer, all)
-        unsafe gtk_widget_set_margin_end(widget.pointer, all)
+    static func margins(_ widget: Widget, _ all: Int32) { margins(widget, top: all, bottom: all, start: all, end: all) }
+
+    static func margins(_ widget: Widget, top: Int32, bottom: Int32, start: Int32, end: Int32) {
+        unsafe gtk_widget_set_margin_top(widget.pointer, top)
+        unsafe gtk_widget_set_margin_bottom(widget.pointer, bottom)
+        unsafe gtk_widget_set_margin_start(widget.pointer, start)
+        unsafe gtk_widget_set_margin_end(widget.pointer, end)
     }
 
     /// A vertically scrolling area as tall as `child` up to `maxHeight`.

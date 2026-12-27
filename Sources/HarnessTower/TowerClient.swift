@@ -19,6 +19,12 @@ final class TowerClient: @unchecked Sendable {
         variant = HarnessVariant(rawValue: HarnessProduct.environmentValue("VARIANT", in: environment) ?? "") ?? .release
     }
 
+    /// Takes what the helper gave this process out of its environment, which the user's tools get when it
+    /// starts one.
+    static func forgetSecrets() {
+        for name in ["TOWER_TOKEN", "TOWER_SOCKET", "TOWER_WINDOW"] { unsafe unsetenv(HarnessProduct.environmentVariable(name)) }
+    }
+
     private func call<M: RPCMethod>(_ method: M.Type, _ params: M.Params, timeout: TimeInterval = 10) throws -> M.Result {
         do {
             let open = try connection ?? HarnessConnection.connect(socketPath: socket, variant: variant)

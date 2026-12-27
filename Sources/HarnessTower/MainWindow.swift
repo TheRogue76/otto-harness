@@ -31,6 +31,7 @@ final class MainWindow {
 
     /// Runs the window's app until it is closed or the helper is gone.
     static func main(client: TowerClient, page: TowerPage) {
+        TowerClient.forgetSecrets()
         let app = unsafe adw_application_new(client.variant.linuxAppID, GApplicationFlags(rawValue: 1 << 5))!
         unsafe Gtk.connect(UnsafeMutableRawPointer(app), "activate") {
             guard unsafe shown == nil else { return }
@@ -133,7 +134,7 @@ final class MainWindow {
             unsafe adw_clamp_set_maximum_size(clamp.opaque, 780)
             unsafe adw_clamp_set_tightening_threshold(clamp.opaque, 780)
             unsafe adw_clamp_set_child(clamp.opaque, made.widget.pointer)
-            Gtk.style(made.widget, ["otto-page"])
+            Gtk.margins(made.widget, top: 6, bottom: 30, start: 34, end: 34)
             let scroll = unsafe Widget(gtk_scrolled_window_new()!)
             unsafe gtk_scrolled_window_set_policy(scroll.opaque, GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC)
             unsafe gtk_scrolled_window_set_child(scroll.opaque, clamp.pointer)
@@ -225,7 +226,6 @@ final class MainWindow {
     }
 
     static let css = """
-        .otto-page { padding: 6px 34px 30px 34px; }
         .otto-heading { font-size: 1.75em; font-weight: 700; }
         .otto-detail { opacity: 0.8; }
         .otto-number { font-size: 1.5em; font-weight: 700; font-feature-settings: "tnum"; }
@@ -238,7 +238,6 @@ final class MainWindow {
         .otto-provider { border-radius: 12px; }
         .otto-provider.in-use { box-shadow: inset 0 0 0 2px currentColor; }
         button.otto-head { padding: 8px 14px; border-radius: 12px; font-weight: 400; }
-        .otto-provider-body { padding: 4px 14px 14px 62px; }
         button.otto-model { padding: 2px 10px; min-height: 26px; font-weight: 400; }
         .otto-dark .otto-ink { -gtk-icon-filter: invert(1); }
         .otto-dark .otto-good { color: #81C784; }

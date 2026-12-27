@@ -415,9 +415,11 @@ final class TalkBar {
         let address = Self.trimmed(params.address)
         let typed = Self.trimmed(params.key ?? "")
         do {
-            if !typed.isEmpty, let problem = await secrets.problem() { return .init(problem: problem) }
+            let problem = await secrets.problem()
+            if !typed.isEmpty, let problem { return .init(problem: problem) }
             if typed.isEmpty, !params.isAsked, await secrets.standing(of: address) == .locked { return .init(problem: "The keyring is locked. Press Connect to unlock it.") }
-            let key = typed.isEmpty ? try await secrets.key(for: address) ?? "" : typed
+            let kept = typed.isEmpty && problem == nil ? try await secrets.key(for: address) : nil
+            let key = kept ?? typed
             guard !key.isEmpty || AIProvider.at(address) == .local else { return .init(problem: "There is no key for this in the keyring. Type it first.") }
             let models = try await ModelThinker.models(address: address, key: key)
             if !typed.isEmpty { try await secrets.keep(typed, for: address) }
@@ -431,7 +433,7 @@ final class TalkBar {
 
     private static func trimmed(_ text: String) -> String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    private static func words(for error: any Error) -> String { (error as? RPCError)?.message ?? error.localizedDescription }
+    private static func words(for error: any Error) -> String { (error as? RPCError)?.message ?? (error as? any LocalizedError)?.errorDescription ?? "\(error)" }
 
     /// Changes the bar's settings, and says what went wrong when something did.
     func change(_ params: TowerTalkMethod.Params) async -> String? {

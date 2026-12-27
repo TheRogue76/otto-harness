@@ -93,7 +93,7 @@ final class ProviderCard {
     let widget = Gtk.box(vertical: true, classes: ["card", "otto-provider"])
     private let actions: ProviderActions
     private let head: ProviderHead
-    private let body = Gtk.box(vertical: true, spacing: 10, classes: ["otto-provider-body"])
+    private let body = Gtk.box(vertical: true, spacing: 10)
     private var tool: ToolFields?
     private var key: KeyFields?
     private var way = TalkTexts.Way.key
@@ -111,6 +111,7 @@ final class ProviderCard {
         self.provider = provider
         self.actions = actions
         head = ProviderHead(ProviderLogo.widget(provider), provider.name, provider.detail, press: toggle)
+        Gtk.margins(body, top: 4, bottom: 14, start: 62, end: 14)
         Gtk.append(widget, head.widget, body)
         Gtk.show(body, false)
     }
