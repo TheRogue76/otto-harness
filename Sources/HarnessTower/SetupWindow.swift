@@ -47,7 +47,7 @@ final class SetupWindow {
         let layout = Gtk.box(vertical: true)
         Gtk.append(layout, header, root)
         unsafe adw_application_window_set_content(window.cast(), layout.pointer)
-        unsafe Gtk.connect(window.raw, "close-request") { [weak self] in self?.closed = true }
+        unsafe Gtk.connect(window.raw, "destroy") { [weak self] in self?.closed = true }
         refresh()
     }
 
