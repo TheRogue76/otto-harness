@@ -44,7 +44,8 @@ sequenceDiagram
     Note over Otto: Known. Your rules allow it.
     Otto->>Apps: scrolls, while you still hold the keys
     Apps-->>Otto: what changed
-    You->>Speech: let go: finished
+    You->>Speech: let go
+    Speech->>Otto: finished
     Otto-->>You: done
 ```
 
@@ -62,18 +63,25 @@ sequenceDiagram
     You->>Speech: “open Chrome,”
     Speech->>Otto: that part
     Otto->>Apps: opens Chrome at once
+    Apps-->>Otto: opened
     You->>Speech: “go to YouTube and …”
     Speech->>Otto: that part
     Note over Otto: Not one it knows
     Otto->>AI: first round: all you said, what was done, the window
+    AI-->>Otto: go to YouTube, then listen for the rest
+    Otto->>Apps: goes there
+    Apps-->>Otto: what changed
     You->>Speech: “… find a cat video”
     Speech->>Otto: more words
+    You->>Speech: let go
+    Speech->>Otto: finished
     loop Until it says done
+        Otto->>AI: next round: the answers, the window now, more words
         AI-->>Otto: steps, one by one
         Otto->>Apps: runs each, if your rules allow it
         Apps-->>Otto: what changed
-        Otto->>AI: next round: the answers, the window now, more words
     end
+    AI-->>Otto: the answer, done
     Otto-->>You: the answer
 ```
 
@@ -85,16 +93,23 @@ right.
 ```mermaid
 sequenceDiagram
     actor You
+    participant Speech
     participant Otto
     participant AI as Your AI
     participant Apps
-    You->>Otto: “open Chrome”
+    You->>Speech: “open Chrome”
+    Speech->>Otto: that part
     Otto->>Apps: opens Chrome at once
-    You->>Otto: “no, Safari”
-    Otto->>AI: all you said, and that Chrome was opened
+    Apps-->>Otto: opened, or that it was open already
+    You->>Speech: “no, Safari”
+    Speech->>Otto: that part
+    Note over Otto: Not one it knows
+    Otto->>AI: first round: all you said, and what came of Chrome
     Note over AI: You meant Safari
-    AI-->>Otto: close the one, open the other
+    AI-->>Otto: close the one, open the other, done
     Otto->>Apps: runs each step
+    Apps-->>Otto: what changed
+    Otto-->>You: done
 ```
 
 ## A question about a page
@@ -104,16 +119,19 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     actor You
+    participant Speech
     participant Otto
     participant AI as Your AI
     participant Apps
-    You->>Otto: the question
+    You->>Speech: “what do the comments say?”
+    Speech->>Otto: the question
+    Note over Otto: Not one it knows
     Otto->>AI: first round
     AI-->>Otto: read page
     Otto->>Apps: reads all of it
     Apps-->>Otto: the text
     Otto->>AI: next round: the whole page
-    AI-->>Otto: a sentence, and the points of a longer answer
+    AI-->>Otto: a sentence, and the points of a longer answer, done
     Otto-->>You: in the bar, or on a card that stays until you close it
 ```
 
@@ -124,48 +142,77 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     actor You
+    participant Speech
     participant Otto
     participant AI as Your AI
     participant Apps
-    You->>Otto: “click on the dog”
-    Note over Otto: Nothing there has that name
+    You->>Speech: “click on the dog”
+    Speech->>Otto: the request
+    Otto->>Apps: presses “the dog”
+    Apps-->>Otto: nothing has that name
     Otto->>AI: first round, with a picture if the window lists next to nothing
     opt It has no picture yet
         AI-->>Otto: see
         Otto->>Apps: takes a picture of the window
+        Apps-->>Otto: the picture
         Otto->>AI: next round, with the picture
     end
-    AI-->>Otto: click at a point of the picture
+    AI-->>Otto: click at a point of the picture, done
     Otto->>Apps: clicks there
+    Apps-->>Otto: what changed
+    Otto-->>You: done
 ```
 
 ## Names
 
-A name may go on, as in “press save … as”, or be misheard, or belong to two apps.
+A name may go on, as in “press save … as”, or be misheard.
 
 ```mermaid
 sequenceDiagram
     actor You
+    participant Speech
     participant Otto
     participant AI as Your AI
     participant Apps
-    You->>Otto: “press save”
+    You->>Speech: “press save”
+    Speech->>Otto: that part
     Otto->>Apps: what is there by that name?
+    Apps-->>Otto: what was found
     alt Only Save
         Otto->>Apps: presses Save at once
     else Save and Save As
         Note over Otto: Waits for more, or for you to let go
-        You->>Otto: “as”
+        You->>Speech: “as”
+        Speech->>Otto: more words
         Otto->>Apps: presses Save As
     else Only something that sounds alike, once you have finished
         Otto->>Apps: presses that
-    else Nothing
+    else Nothing, once you have finished
         Otto->>AI: first round
+        AI-->>Otto: steps, done
+        Otto->>Apps: runs each step
     end
-    You->>Otto: “open Trails”, and there are two
+    Apps-->>Otto: what changed
+    Otto-->>You: done
+```
+
+Or it belongs to two apps. You can answer in the same breath.
+
+```mermaid
+sequenceDiagram
+    actor You
+    participant Speech
+    participant Otto
+    participant Apps
+    You->>Speech: “open Trails”
+    Speech->>Otto: that part
+    Note over Otto: Two are called that
     Otto-->>You: Which one?
-    You->>Otto: “the dev one”
+    You->>Speech: “the dev one”
+    Speech->>Otto: the answer
     Otto->>Apps: opens Trails Dev
+    Apps-->>Otto: opened
+    Otto-->>You: done
 ```
 
 ## Going on from the last request
@@ -173,18 +220,29 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     actor You
+    participant Speech
     participant Otto
     participant AI as Your AI
     participant Apps
-    You->>Otto: “open the second one”, after a search
+    You->>Speech: “open the second one”, after a search
+    Speech->>Otto: the request
+    Note over Otto: Not one it knows
     Otto->>AI: first round, with your last three requests
-    AI-->>Otto: steps
+    AI-->>Otto: steps, done
     Otto->>Apps: opens it
-    You->>Otto: “scroll down”
+    Apps-->>Otto: what changed
+    Otto-->>You: done
+    You->>Speech: “scroll down”
+    Speech->>Otto: the request
     Otto->>Apps: scrolls
-    You->>Otto: “some more”
+    Apps-->>Otto: what changed
+    Otto-->>You: done
+    You->>Speech: “some more”
+    Speech->>Otto: the request
     Note over Otto: Known, after a scroll
     Otto->>Apps: scrolls on
+    Apps-->>Otto: what changed
+    Otto-->>You: done
 ```
 
 ## Always listening
@@ -192,22 +250,31 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     actor You
+    participant Speech
     participant Otto
     participant AI as Your AI
     participant Apps
     You->>Otto: press the keys once
-    You->>Otto: “scroll down”
+    Otto->>Speech: turns the microphone on
+    You->>Speech: “scroll down”
+    Speech->>Otto: that part
     Otto->>Apps: scrolls at once
-    Note over You,Otto: A short pause ends a request
-    You->>Otto: a question
+    Apps-->>Otto: what changed
+    Speech->>Otto: a short pause: the request has ended
+    Otto-->>You: done, still listening
+    You->>Speech: a question
+    Speech->>Otto: the question, then the pause
     Otto->>AI: first round
-    You->>Otto: “next tab”, meanwhile
+    You->>Speech: “next tab”, meanwhile
+    Speech->>Otto: the next request
     Note over Otto: Waits its turn
-    AI-->>Otto: the answer
+    AI-->>Otto: the answer, done
     Otto-->>You: the answer
     Otto->>Apps: next tab
+    Apps-->>Otto: what changed
+    Otto-->>You: done, still listening
     You->>Otto: press the keys again, or Escape
-    Note over Otto: The microphone is off
+    Otto->>Speech: turns the microphone off
 ```
 
 “Stop”, said by itself, ends what is being done and drops what waits. The listening goes on.
@@ -219,15 +286,22 @@ Its microphone is off while it plays sound.
 ```mermaid
 sequenceDiagram
     actor You
+    participant Speech
     participant Otto
     participant Headset
+    participant Apps
     You->>Otto: hold the keys
     Otto->>Headset: turns its microphone on
     Otto-->>You: Getting your headset ready…
     alt You wait
         Headset-->>Otto: the first real sound
         Otto-->>You: Speak now
-        You->>Otto: “scroll up”
+        You->>Headset: “scroll up”
+        Headset->>Speech: the sound
+        Speech->>Otto: the words
+        Otto->>Apps: scrolls
+        Apps-->>Otto: what changed
+        Otto-->>You: done
     else You let go before that
         Otto-->>You: That was too early
     end
@@ -240,14 +314,20 @@ Only when you turned on **Ask me before**.
 ```mermaid
 sequenceDiagram
     actor You
+    participant Speech
     participant Otto
     participant Apps
-    You->>Otto: “send it”
+    You->>Speech: “press send”
+    Speech->>Otto: the request
     Note over Otto: Your rules: ask
     Otto-->>You: what it is about to do
     alt Yes
+        You->>Otto: Go ahead
         Otto->>Apps: does it
+        Apps-->>Otto: what changed
+        Otto-->>You: done
     else No, or no answer
-        Otto-->>You: stops there
+        You->>Otto: Don't
+        Otto-->>You: it stopped there
     end
 ```
