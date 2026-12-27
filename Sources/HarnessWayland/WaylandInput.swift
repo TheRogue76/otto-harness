@@ -98,15 +98,21 @@ public struct WaylandPointer: Sendable {
         try frame()
     }
 
-    /// Scrolls by pixels: positive `dy` moves content up, as on a trackpad, which is the wheel
-    /// turned down.
+    /// Scrolls as two fingers on a touchpad do: positive `dy` moves content up. End it with `endScroll`.
     public func scroll(dx: Double, dy: Double) throws {
-        try input.connection.send(object, 5, [.uint(0)])
-        if dy != 0 {
-            try input.connection.send(object, 7, [.uint(input.time), .uint(0), .fixed(-dy), .int(Int32(bounded: (-dy / 15).rounded()))])
+        try input.connection.send(object, 5, [.uint(1)])
+        for (axis, distance) in [(UInt32(0), dy), (1, dx)] where distance != 0 {
+            try input.connection.send(object, 3, [.uint(input.time), .uint(axis), .fixed(-distance)])
         }
-        if dx != 0 {
-            try input.connection.send(object, 7, [.uint(input.time), .uint(1), .fixed(-dx), .int(Int32(bounded: (-dx / 15).rounded()))])
+        try frame()
+    }
+
+    /// Lifts the fingers after a `scroll` in the same directions. Sway crashes when a direction ends that
+    /// this pointer never scrolled in.
+    public func endScroll(dx: Double, dy: Double) throws {
+        try input.connection.send(object, 5, [.uint(1)])
+        for (axis, distance) in [(UInt32(0), dy), (1, dx)] where distance != 0 {
+            try input.connection.send(object, 6, [.uint(input.time), .uint(axis)])
         }
         try frame()
     }

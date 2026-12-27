@@ -138,11 +138,10 @@ final class PortalInput: RealInput, @unchecked Sendable {
 
     func scroll(dx: Double, dy: Double, send: Send) async throws {
         guard LinuxPermissions.Desktop.current() == .kde else {
-            let pieces = min(max(Int(bounded: (max(abs(dx), abs(dy)) / 8).rounded(.up)), 1), 1000)
-            let step = (x: -dx / Self.gnomeScrollScale / Double(pieces), y: -dy / Self.gnomeScrollScale / Double(pieces))
+            let parts = ScrollScale.parts(dx: -dx, dy: -dy)
             let outcome = await Result {
-                for _ in 0..<pieces {
-                    try await send(0) { try await notify("NotifyPointerAxis", [.double(step.x), .double(step.y)]) }
+                for _ in 0..<parts.count {
+                    try await send(0) { try await notify("NotifyPointerAxis", [.double(parts.dx), .double(parts.dy)]) }
                     try await Task.sleep(for: .milliseconds(8))
                 }
                 try await Task.sleep(for: .milliseconds(200))
@@ -150,20 +149,13 @@ final class PortalInput: RealInput, @unchecked Sendable {
             try await notify("NotifyPointerAxis", [.double(0), .double(0)], options: ["finish": .boolean(true)])
             return try outcome.get()
         }
-        for (axis, distance) in [(UInt32(0), dy), (1, dx)] where distance != 0 {
-            let steps = Int32(bounded: (-distance / Self.pointsPerWheelStep).rounded())
-            try await send(0) {
-                try await notify("NotifyPointerAxisDiscrete", [.uint32(axis), .int32(steps == 0 ? (distance < 0 ? 1 : -1) : steps)])
+        for (axis, distance) in [(UInt32(0), -dy), (1, -dx)] where distance != 0 {
+            for steps in ScrollScale.steps(distance) {
+                try await send(0) { try await notify("NotifyPointerAxisDiscrete", [.uint32(axis), .int32(steps)]) }
+                try await Task.sleep(for: .milliseconds(8))
             }
         }
     }
-
-    /// How many points GNOME scrolls a GTK 4 view for each point of smooth scrolling sent through
-    /// the portal (measured on GNOME 50).
-    static let gnomeScrollScale = 2.5
-
-    /// How far one wheel step scrolls, in points, for desktops that take scrolling only as steps.
-    static let pointsPerWheelStep = 2.4
 
     func hold(_ modifiers: UInt32) async throws {
         let wanted = Self.modifierKeysyms(modifiers)

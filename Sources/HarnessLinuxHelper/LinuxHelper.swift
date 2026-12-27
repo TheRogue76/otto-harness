@@ -108,9 +108,13 @@ final class LinuxHelper {
         case (.stop, .pressed): Task { await stopFromShortcut() }
         case (.ask, .pressed): Task { await askFromShortcut() }
         case (.ask, .released): talk.released()
-        case (.stop, .released): break
+        case (.ask, .lost): talk.lostKeys()
+        case (.stop, .released), (.stop, .lost): break
         }
     }
+
+    /// Moves on to the user's new session when the one the helper knew has ended.
+    func followSession() async { await tray?.followSession() }
 
     /// Opens the bar, or closes it, and says why when it can't.
     func askFromShortcut() async {

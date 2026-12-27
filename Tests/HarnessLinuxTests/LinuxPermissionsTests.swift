@@ -1,4 +1,5 @@
 import Foundation
+import HarnessProtocol
 import HarnessDBus
 @testable import HarnessLinux
 import Testing
@@ -99,6 +100,48 @@ struct LinuxShortcutsTests {
         let start = ContinuousClock.now
         #expect(held.activated(.ask, at: start) == [.pressed])
         #expect(held.activated(.ask, at: start + .seconds(5)) == [.released, .pressed])
+    }
+
+    @Test func keysHeldWhenTheDesktopLetsGoAreToldOnce() {
+        var held = HeldShortcuts()
+        #expect(held.lost() == [])
+        #expect(held.activated(.ask) == [.pressed])
+        #expect(held.lost() == [.ask])
+        #expect(held.lost() == [])
+        #expect(held.deactivated(.ask) == [])
+        #expect(held.activated(.ask) == [.pressed])
+    }
+
+    @Test func saysThatShortcutsAreGoneForNow() {
+        let stop = ShortcutTrouble.gone.text(for: .stop, keys: nil, on: .gnome, command: "otto")
+        #expect(stop == "GNOME has let go of Otto's shortcuts, so no keys stop agents just now. Otto is adding them again; the button in its panel works all the while.")
+        let ask = ShortcutTrouble.gone.text(for: .ask, keys: nil, on: .kde, command: "otto")
+        #expect(ask == "KDE has let go of Otto's shortcuts, so the bar's keys do nothing just now. Otto is adding them again.")
+    }
+
+    @Test func aDesktopThatTakesTooLongMayStillHaveShortcuts() {
+        #expect(LinuxShortcuts.offer(after: DBusError.timedOut) == .silent)
+        #expect(LinuxShortcuts.offer(after: DBusError.failed(name: "org.freedesktop.DBus.Error.ServiceUnknown", message: "")) == .no)
+        let stop = ShortcutTrouble.silent.text(for: .stop, keys: nil, on: .gnome, command: "otto")
+        #expect(stop == "GNOME isn't answering yet, so the stop shortcut may not work. Try again shortly.")
+        let ask = ShortcutTrouble.silent.text(for: .ask, keys: nil, on: .kde, command: "otto")
+        #expect(ask == "KDE isn't answering yet, so the bar's shortcut may not work. Try again shortly.")
+    }
+
+    @Test func aDesktopThatIsSlowOrGoneHasTurnedNothingDown() {
+        #expect(LinuxShortcuts.isAnswer(RPCError(code: RPCErrorCode.failed, message: "")))
+        #expect(LinuxShortcuts.isAnswer(DBusError.failed(name: "org.freedesktop.DBus.Error.AccessDenied", message: "")))
+        for error in [DBusError.timedOut, .closed, .failed(name: "org.freedesktop.DBus.Error.NoReply", message: "")] {
+            #expect(!LinuxShortcuts.isAnswer(error))
+        }
+    }
+
+    @Test func onlyAnAnswerOfTheUserIsARefusal() {
+        #expect(LinuxShortcuts.isRefusal(RPCError(code: RPCErrorCode.permissionMissing, message: "")))
+        #expect(LinuxShortcuts.isRefusal(DBusError.timedOut))
+        #expect(!LinuxShortcuts.isRefusal(DBusError.closed))
+        #expect(!LinuxShortcuts.isRefusal(LinuxShortcuts.unready(DBusError.timedOut)))
+        #expect(!LinuxShortcuts.isRefusal(RPCError(code: RPCErrorCode.failed, message: "")))
     }
 
     @Test func writesShortcutsAsPeopleDo() {

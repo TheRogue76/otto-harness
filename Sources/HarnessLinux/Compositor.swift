@@ -348,6 +348,7 @@ protocol RealInput: Sendable {
     typealias Send = (_ characters: Int, _ part: () async throws -> Void) async throws -> Void
     func move(to point: CGPoint) async throws
     func button(_ button: UInt32, pressed: Bool) async throws
+    /// Scrolls by the units of a touchpad, which `ScrollScale` works out for each app.
     func scroll(dx: Double, dy: Double, send: Send) async throws
     /// Holds modifiers (XKB's masks) until set to 0.
     func hold(_ modifiers: UInt32) async throws
@@ -692,7 +693,18 @@ final class WlrootsInput: RealInput, @unchecked Sendable {
 
     func scroll(dx: Double, dy: Double, send: Send) async throws {
         guard let current else { throw RPCError(code: RPCErrorCode.failed, message: "The pointer hasn't moved anywhere yet.") }
-        try await send(0) { try current.scroll(dx: dx, dy: dy) }
+        let parts = ScrollScale.parts(dx: dx, dy: dy)
+        var hasBegun = false
+        let outcome = await Result {
+            for _ in 0..<parts.count {
+                try await send(0) { try current.scroll(dx: parts.dx, dy: parts.dy) }
+                hasBegun = true
+                try await Task.sleep(for: .milliseconds(8))
+            }
+            try await Task.sleep(for: .milliseconds(200))
+        }
+        if hasBegun { try current.endScroll(dx: parts.dx, dy: parts.dy) }
+        return try outcome.get()
     }
 
     func hold(_ modifiers: UInt32) async throws {

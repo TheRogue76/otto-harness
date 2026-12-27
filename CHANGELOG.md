@@ -1,5 +1,31 @@
 # Changelog
 
+## 3.1.0-alpha.8
+
+The eighth early version of 3.1, with fixes for Linux. **If you use an earlier alpha there, please
+update: the shortcut that stops every agent could stop working without a word.** Nothing changes on the
+Mac.
+
+Install the package below over the one you have, or run `install.sh` from the tarball again, then
+`systemctl --user restart otto.service`. New to Otto's talking? Start with [the first alpha's
+notes](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-alpha.1), on Linux with [the
+fourth's](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-alpha.4), and for speaking there
+with [the seventh's](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-alpha.7).
+
+- **On Linux, Otto's icon comes back by itself** when you log out and in, when GNOME Shell, Plasma or Sway's
+  bar restarts, and when you turn Otto's GNOME extension off and on. It used to be gone until Otto restarted.
+  A panel that starts after Otto gets the icon too.
+- **On GNOME and KDE, Ctrl+Alt+Space and the stop shortcut work again by themselves** a few seconds after
+  the desktop, or the part of it that hands out shortcuts, restarts. They used to do nothing until Otto
+  restarted, while `otto doctor` said the stop shortcut worked. While they are gone, `otto doctor` and the
+  window say so now, and **Stop all agents** in the panel and the window works all the while. On GNOME,
+  they could also be dead from the start when Otto was started by `otto doctor`, or stay dead after Otto
+  and that part ended together.
+- On Sway, the key for the bar works at once when you log out and in. It could take half a minute.
+- The Linux packages recommend the one with `pw-record`, which speaking to Otto needs.
+- **On Linux, a scroll goes as far as it says**, in GTK, Chrome, Electron, Firefox and Qt apps. “Scroll
+  down” went five times too far in some apps on Sway, and too far in browsers on GNOME and KDE.
+
 ## 3.1.0-alpha.7
 
 The seventh early version of 3.1. **On Linux, you can speak to Otto now.** **If you have an earlier alpha**, update on the Mac with:

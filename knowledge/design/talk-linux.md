@@ -13,6 +13,10 @@ sources:
   - id: kdehold
     resource: https://bugs.kde.org/show_bug.cgi?id=484525
     title: KDE bug on shortcuts that are held down
+  - id: gone
+    resource: "Both shortcuts pressed with virtual keys before and after the portal, the desktop's part of it, and GNOME Shell or KWin were ended, in private desktops with GNOME Shell 50.1 and KWin 6.6.7, and after a new Sway session, debug build, 27 December 2026"
+    title: The shortcuts, after a restart of what holds them
+    author: claude-code/claude-opus-5-6
   - id: held
     resource: "A shortcut bound through the portal and held for 0.1 and 1.5 s with virtual keys, in private desktops with GNOME Shell 50.1 (portal version 1) and KWin 6.6.7 (portal version 2), 27 December 2026"
     title: The shortcut, pressed and held
@@ -273,11 +277,70 @@ another app:[^keys]
   words, that keys can be changed in Settings, aren't true for a hidden app.
   Being asked again starts with letting go of the keys, so an agent that runs
   `grant` is refused while the stop shortcut has any.
-- **At the start both shortcuts are bound twice over** before the stop shortcut
-  is bound alone, since that makes the desktop forget the bar's keys.
+- **At the start both shortcuts are tried five times over** before the stop
+  shortcut is bound alone, since that makes the desktop forget the bar's keys, and
+  then only when the desktop turned both down. A portal that was frozen for half
+  a minute lost the bar's keys before that. After a loss it is never bound
+  alone: Otto goes on trying both.
 - **A stop shortcut that may not work counts as missing**, so that `doctor`, the
   icon and the panel say so. The buttons that stop agents name its keys only
   when nothing is wrong with them.
+
+## When the desktop lets go of them
+
+A binding lives in the portal, in the desktop's own part of it, and in what holds
+the keys. When any of them starts again the binding is gone, and nobody tells the
+app: its session goes on looking whole and no press arrives.[^gone]
+
+| What starts again | GNOME | KDE |
+|---|---|---|
+| `xdg-desktop-portal` | Gone | Gone |
+| The desktop's part of the portal | Gone | Gone |
+| The shell, or KWin | Gone: its part of the portal ends with it | Gone |
+
+- **Otto watches the names on the bus**: the portal, the desktop's part of it,
+  and `org.gnome.Shell` or `org.kde.kglobalaccel`, which hold the keys. The last
+  one is needed on KDE, whose part of the portal can be back before KWin is.
+  `ShortcutStanding` decides from them when the shortcuts are lost and when to
+  try, apart from D-Bus, and `Session.Closed` counts too.
+- **It binds again with the icon's patience**: after 300 ms, then after 0.5, 1, 2
+  and 4 s more, and afresh when one of the names arrives, with the check of the
+  permissions every 30 s, and when `doctor` asks. Neither desktop asked the user
+  again. If one does and the user says no, Otto doesn't ask again until it
+  restarts.
+- **The portal gets 5 s to come back by itself**, since a call from Otto starts
+  it. Otto never calls it while the session's display is gone: a portal that
+  starts as the user logs out would have the old session's variables.
+- **GNOME's part of the portal keeps the sessions of a portal that is gone**, with
+  their keys. A new session is then bound, listed with its keys, and gets no
+  press, also once the old one is closed. So Otto closes its old session there
+  itself, before it binds the new one.
+- **The next helper closes those of the last one.** When the portal and the
+  helper end together, nobody closes the session, and the shortcuts would stay
+  dead, also after more restarts of the helper, while `doctor` says ✓. So the
+  handles are in a file in the state folder from before a session binds until it
+  has ended for certain (`ShortcutSessions`). Only handles of the form the portal
+  gives Otto's own count, so the file can't have Otto close anything else. The
+  release and dev builds share the folder, not the file: its name begins with the
+  app ID. KDE needs none of this; its part gives a new session the keys.
+- **A desktop that doesn't answer in 5 s isn't one without shortcuts.** `doctor`
+  then says that it isn't answering yet, and Otto goes on trying. The Talk page
+  has the same words, which weren't seen in use: a window of GTK's waits for
+  the portal itself as it opens.
+- **A key that is held as they go closes the bar**, which stops listening and
+  drops what it heard, since the user may not have finished. On GNOME, which
+  repeats “pressed”, the bar opens again if the keys are still down once the
+  shortcuts are back, and stops listening when they come up.
+- **Until they are back nothing names the keys**: `doctor` counts the stop shortcut
+  as missing and says that the desktop let go of it, the window's Talk page says
+  so of the bar's, and the buttons that stop agents, which work all the while,
+  show no keys.
+- **Only one binding is made at the start.** When something asked about the stop
+  shortcut while the helper was starting, as `doctor` does when it starts it, two
+  connections were made, and Otto listened to the one without the keys.
+- **On Sway a new session has the keys at once**, from its configuration. A press
+  makes the helper move on to that session then and there, not only at its next
+  look, up to 30 s later.
 
 # How fast it is
 
@@ -413,6 +476,7 @@ begins to open the calculator a second before the keys are let go.
 
 [^portal]: The GlobalShortcuts portal
 [^kdehold]: KDE bug on shortcuts that are held down
+[^gone]: The shortcuts, after a restart of what holds them
 [^held]: The shortcut, pressed and held
 [^loop]: The main actor in GLib's loop
 [^binds]: Two shortcuts of one app

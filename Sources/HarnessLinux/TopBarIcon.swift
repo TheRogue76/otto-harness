@@ -6,18 +6,25 @@ import HarnessProtocol
 /// icon is: a click opens the Control Tower panel under it. GNOME shows tray icons only through
 /// an extension, and Ubuntu's opens their menu on a click, so the harness's own extension draws it.
 public final class TopBarIcon: Sendable {
+    /// The bus name of the extension.
+    public static let hostName = GnomeCompositor.busName
+
     let connection: DBusConnection
 
     private init(connection: DBusConnection) {
         self.connection = connection
     }
 
-    /// Shows the icon when the extension can (version 3 and later); nil otherwise. `onClick`
-    /// gets where the icon is, its bottom middle.
+    /// Whether the extension can show the icon, which version 3 and later can; nil when it doesn't answer.
+    public static func isOffered() async -> Bool? {
+        guard let connection = try? await SessionBus.shared.connection(),
+              let version = try? await connection.property(hostName, GnomeCompositor.objectPath, GnomeCompositor.interface, "Version").int else { return nil }
+        return version >= 3
+    }
+
+    /// Shows the icon; nil when the extension doesn't. `onClick` gets where the icon is, its bottom middle.
     public static func show(title: String, attention: Bool, onClick: @escaping @Sendable (Int32, Int32) -> Void) async -> TopBarIcon? {
-        guard let connection = try? await DBusConnection.session(),
-              let version = try? await connection.property(GnomeCompositor.busName, GnomeCompositor.objectPath, GnomeCompositor.interface, "Version").int,
-              version >= 3 else { return nil }
+        guard let connection = try? await DBusConnection.session() else { return nil }
         let rule = "type='signal',interface='\(GnomeCompositor.interface)',member='IconClicked'"
         guard (try? await connection.addMatch(rule)) != nil else {
             connection.close()

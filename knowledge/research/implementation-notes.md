@@ -449,13 +449,10 @@ the API facts behind it, checked on macOS 27 with the installed layouts
   doesn't accelerate them). Scrolling is smooth (`NotifyPointerAxis`), but
   GNOME hands it to GTK 4 as touchpad scrolling: one event that carries the
   distance and `finish` together moves nothing, and `finish` right after the
-  distance starts GTK's kinetic coasting. So the distance goes in 8-point
+  distance starts GTK's kinetic coasting. So the distance goes in small
   pieces 8 ms apart, then `finish` alone 200 ms later, when the speed has
-  fallen to nothing; and GTK moves 2.5 points for each point sent, whatever
-  the list's height (90 and 300 pt measured on GNOME 50), so the distance is
-  divided by 2.5. Wheel steps (`NotifyPointerAxisDiscrete`, as on KDE) do
-  scroll but by GTK's step, the list's height to the power ⅔, not by the
-  distance asked for. Found on a real session (2026-11-05); a headless one
+  fallen to nothing. How far an app moves for each unit sent is the
+  toolkit's affair; see the next point. Found on a real session (2026-11-05); a headless one
   can't approve input. Keys go as keysyms (`NotifyKeyboardKeysym`),
   and Mutter picks the key and Shift level from the user's layout. The
   portal answers `Start` only once the user has, so the call gets the
@@ -463,6 +460,25 @@ the API facts behind it, checked on macOS 27 with the installed layouts
   until turned on, and Share stays disabled until it is. In a headless
   GNOME Shell the session starts but its input reaches no app, and the
   screencast part needs PipeWire running in the session.
+- **Every toolkit scrolls its own distance for the same event.** Points
+  moved for each unit of a Wayland touchpad scroll, measured on Sway, KWin
+  and GNOME (2026-12-27): GTK 4 2.5, Chrome 12, Firefox 4, Qt 6 widgets
+  about 6 (a `QScrollArea` 6, a list by pixel 5.4), and GTK 3 the height of
+  the view to the power ⅔, divided by 10 (8.4 at 773 points, 5.2 at 373).
+  `ScrollScale` divides by these, by the toolkit name an app gives
+  accessibility; an unknown one gets 5. A distance then lands within 5% in
+  the first three and GTK 3. Qt Quick wasn't measured.
+  - **A big wheel turn in one event is something else again**: GTK takes
+    each step as the view's height to the power ⅔ (1,684 points for a
+    `scroll down 300` once), and Chrome moves at most one page for each event.
+    So on Sway the virtual pointer scrolls as two fingers do.
+  - **KDE's portal gets wheel steps.** KWin sends each on as one unit, which
+    the same factors fit, except that Firefox reads them as lines, 13.8
+    points each. Its smooth scrolling (`NotifyPointerAxis`) goes the other
+    way round than GNOME's.
+  - **Sway crashes, and every app in it with it**, when a virtual pointer ends
+    a scroll (`axis_stop`) in a direction it never scrolled in (Sway with
+    wlroots, seen 2026-12-27). So only what was begun is ended.
 - **KWin gives ordinary clients no window list, capture or input.** Its
   Wayland globals have no wlr-screencopy, virtual pointer, virtual keyboard
   or plasma window management for a client without an authorised desktop
@@ -587,7 +603,9 @@ the API facts behind it, checked on macOS 27 with the installed layouts
   is empty, so the shortcut has to be bound again; the desktop remembers
   the user's approval and doesn't ask. The helper keeps a marker in its
   state folder once the user has allowed it, binds again at start only
-  then, and `permissions reset` removes the marker.
+  then, and `permissions reset` removes the marker. A binding is also gone,
+  without a word, when the portal, the desktop's part of it or the shell
+  restarts ([what Otto does then](/design/talk-linux.md)).
 - **Tray icons on Linux are StatusNotifierItem.** The helper owns
   `org.kde.StatusNotifierItem-<pid>-1`, answers `Properties.Get/GetAll`
   and `Introspect` itself, and registers with

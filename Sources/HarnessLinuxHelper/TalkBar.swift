@@ -291,6 +291,14 @@ final class TalkBar {
         tell { $0.released = press }
     }
 
+    /// Takes in that nobody will say when the keys come up: a bar that listens to them closes and drops what it
+    /// heard, since the user may not have finished.
+    func lostKeys() {
+        if practises(.released) { return }
+        guard let press = presses.release(), press == toldPress else { return }
+        tell { $0.closes = true }
+    }
+
     /// What the bar is told of a press; nil once its keys are up.
     private func told(of press: Int?, wasOpen: Bool) -> TowerBarMethod.Press? {
         guard let press, let ago = presses.held(press), let folder = speechFolder else { return nil }
@@ -661,7 +669,7 @@ final class TalkBar {
             unavailable: isInstalled ? unavailable?.reason : "The panel app isn't installed.", thinker: settings.talkThinker.rawValue,
             provider: settings.talkProvider, address: settings.talkModel.address, model: settings.talkThinker == .model ? settings.talkModel.name : settings.talkToolModel,
             keptKeys: withKeys ? keys?.kept ?? [] : [], keyProblem: withKeys ? keys?.problem : nil, shortcutProblem: problem, speech: speechState,
-            canAskForKeys: await LinuxShortcuts.canBind()
+            canAskForKeys: await LinuxShortcuts.shared.canAsk()
         )
     }
 }

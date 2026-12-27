@@ -14,7 +14,9 @@ final class TrayController {
     let helper: LinuxHelper
     private var icon: TrayIcon?
     private var topBar: TopBarIcon?
-    private var shown: Bool { icon != nil || topBar != nil }
+    /// Which of the two is shown, as what shows them comes and goes.
+    private lazy var keeper = IconKeeper(preference: helper.tower.isInstalled ? [.topBar, .tray] : [.tray], stage: self)
+    private var watch: BusNameWatch?
     /// The permissions as last checked, every 30 s and after setting up.
     private(set) var permissions: [PermissionsMethod.Item] = []
     /// The keys that stop every agent, as last checked with the permissions.
@@ -25,32 +27,52 @@ final class TrayController {
         self.helper = helper
     }
 
-    /// Shows the icon and keeps it current; does nothing where no panel shows tray icons.
+    /// Shows the icon wherever something shows icons, now or later, and keeps it and the permissions current.
     func start() async {
-        let variant = helper.variant
-        let current = look()
-        if helper.tower.isInstalled {
-            topBar = await TopBarIcon.show(title: current.tooltip, attention: current.attention) { [weak self] x, y in
-                Task { @MainActor in self?.helper.tower.open(near: x, y) }
-            }
-        }
-        if topBar == nil {
-            icon = try? await TrayIcon.show(
-                id: "\(HarnessProduct.linuxNameStem)\(variant == .dev ? "-dev" : "")", title: variant.appName, isMenu: !helper.tower.isInstalled, look: current,
-                onAction: { [weak self] action in Task { @MainActor in self?.perform(action) } },
-                onActivate: { [weak self] x, y in Task { @MainActor in self?.helper.tower.open(near: x, y) } }
-            )
-        }
+        await watchHosts()
         await checkPermissions()
         if permissionsMissing { helper.tower.openSetup() }
-        guard shown else { return }
         observe()
         Task { [weak self] in
-            while let self, self.shown {
+            while let self {
                 try? await Task.sleep(for: .seconds(30))
+                await self.followSession()
+                await self.watchHosts()
                 await self.checkPermissions()
             }
         }
+    }
+
+    /// Follows what can show the icon, unless that is being done.
+    private func watchHosts() async {
+        if let watch, !watch.hasEnded { return }
+        if watch != nil {
+            watch = nil
+            await keeper.lostAll()
+        }
+        guard let watch = try? await BusNameWatch.start([TopBarIcon.hostName, TrayIcon.hostName]) else { return }
+        self.watch = watch
+        Task { [weak self] in
+            for await news in watch.news {
+                guard let self else { return }
+                let host = news.name == TrayIcon.hostName ? IconHost.tray : .topBar
+                Task { await self.keeper.heard(host, isThere: news.isOwned) }
+            }
+        }
+    }
+
+    /// Opens the panel by the icon that was clicked, in the session the user is in now.
+    private func clicked(_ x: Int32, _ y: Int32) async {
+        await followSession()
+        helper.tower.open(near: x, y)
+    }
+
+    /// Moves on to the user's new session when the one the helper knew has ended, and starts the bar and binds
+    /// the shortcuts there.
+    func followSession() async {
+        guard await SessionEnvironment.renew() else { return }
+        helper.talk.update()
+        await LinuxShortcuts.shared.tend()
     }
 
     private func observe() {
@@ -123,17 +145,20 @@ final class TrayController {
         return TrayIcon.Look(tooltip: "\(name) — \(state)", attention: attention, items: items)
     }
 
-    func perform(_ action: String) {
+    private func perform(_ action: String) async {
         switch action {
         case "open":
+            await followSession()
             helper.window.open()
         case "stop":
             helper.stopAll()
         case "resume":
             helper.activity.resumeAll()
         case "setup":
-            if helper.tower.isInstalled { helper.tower.openSetup() } else { Task { await setUp() } }
+            await followSession()
+            if helper.tower.isInstalled { helper.tower.openSetup() } else { await setUp() }
         case "journal":
+            await followSession()
             _ = try? Process.run(URL(fileURLWithPath: "/usr/bin/xdg-open"), arguments: [helper.journal.directory])
         case "quit":
             icon?.close()
@@ -141,5 +166,40 @@ final class TrayController {
         default:
             break
         }
+    }
+}
+
+extension TrayController: IconStage {
+    func ask(_ host: IconHost) async -> IconAnswer {
+        await followSession()
+        switch host {
+        case .tray: return .ready
+        case .topBar: return await TopBarIcon.isOffered().map { $0 ? .ready : .refused } ?? .silent
+        }
+    }
+
+    func show(on host: IconHost) async -> Bool {
+        let current = look()
+        switch host {
+        case .topBar:
+            topBar = await TopBarIcon.show(title: current.tooltip, attention: current.attention) { [weak self] x, y in
+                Task { await self?.clicked(x, y) }
+            }
+        case .tray:
+            icon = try? await TrayIcon.show(
+                id: "\(HarnessProduct.linuxNameStem)\(helper.variant == .dev ? "-dev" : "")", title: helper.variant.appName,
+                isMenu: !helper.tower.isInstalled, look: current,
+                onAction: { [weak self] action in Task { await self?.perform(action) } },
+                onActivate: { [weak self] x, y in Task { await self?.clicked(x, y) } }
+            )
+        }
+        refresh()
+        return icon != nil || topBar != nil
+    }
+
+    func takeAway() {
+        icon?.close()
+        topBar?.close()
+        (icon, topBar) = (nil, nil)
     }
 }

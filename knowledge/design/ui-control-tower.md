@@ -168,6 +168,29 @@ helper down and servers and CI need no GTK.
   panel is placed. It works on any GNOME, with or without AppIndicator
   support. KDE and Sway keep the StatusNotifierItem, where a left click
   calls `Activate`.
+- **The icon follows what shows it.** The helper outlives a login, GNOME
+  Shell, Plasma and Sway's bars, so it watches the owners of two bus names,
+  the extension's and `org.kde.StatusNotifierWatcher`, and shows the icon
+  anew at each arrival (`IconPlan` decides, `IconKeeper` carries out). The
+  same owner counts as a new arrival when it let go of the name in between:
+  GNOME Shell keeps its connection while the extension is turned off and
+  on, and the icon is gone all the same. The extension comes before the
+  tray, and the old icon goes before the new one is shown, so there is
+  never a second one. Hosts get 300 ms to settle, and one that doesn't
+  answer is tried four more times over 7.5 s. Each tray icon has a bus name
+  of its own (`…-<pid>-<n>`), since the last one's may not be free yet.
+  Restarting `plasmashell` alone needs nothing: `kded6` keeps the watcher.
+- **A new login may be another session.** The helper's variables are from
+  its start, and a new session can have another display, always has another
+  `SWAYSOCK`, and on GNOME another `XAUTHORITY`. When the display or Sway no
+  longer answers or that file is gone, `SessionEnvironment` takes those
+  variables from systemd's user manager into the helper's own environment,
+  which the compositor connections and the windows' processes read each
+  time. It looks before the icon is shown or opens something, and every
+  30 s. A session that still answers is never left, so a helper in a nested
+  desktop stays there. Sway users have to import `SWAYSOCK` into systemd,
+  as for the first start. The windows' processes end with their display; a
+  click starts a new panel, and the bar starts again by itself.
 - **Start at login.** A switch in Settings on both platforms: an XDG
   autostart entry that runs the helper on Linux
   (`~/.config/autostart/io.github.therogue76.Otto.desktop`), and

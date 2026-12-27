@@ -2,6 +2,7 @@ import Foundation
 import HarnessCore
 import HarnessDBus
 import HarnessProtocol
+import HarnessWayland
 import Synchronization
 
 /// What the desktop lets the harness do on Linux, and asking for it or taking it back. Sway lets
@@ -33,9 +34,11 @@ public enum LinuxPermissions {
             }
         }
 
+        /// The desktop of the session there is, and none once its display has gone.
         static func current(_ environment: [String: String] = ProcessInfo.processInfo.environment) -> Desktop {
             if let socket = environment["SWAYSOCK"], FileManager.default.fileExists(atPath: socket) { return .sway }
             guard environment["WAYLAND_DISPLAY"].map({ !$0.isEmpty }) == true else { return .none }
+            if let display = WaylandConnection.socketPath(environment: environment), !FileManager.default.fileExists(atPath: display) { return .none }
             let names = (environment["XDG_CURRENT_DESKTOP"] ?? "").split(separator: ":").map { $0.uppercased() }
             if names.contains("GNOME") { return .gnome }
             if names.contains("KDE") { return .kde }
@@ -170,7 +173,14 @@ public enum LinuxPermissions {
                 detail: "Sway has no shortcuts portal; add `bindsym Ctrl+Alt+Mod4+period exec \(HarnessProduct.commandName) stop` to its config."
             )
         default:
-            guard let connection = try? await SessionBus.shared.connection(), await LinuxShortcuts.available(on: connection) else {
+            let isGone = await LinuxShortcuts.shared.trouble(with: .stop) == .gone
+            var offer = LinuxShortcuts.Offer.yes
+            if !isGone { offer = if let connection = try? await SessionBus.shared.connection() { await LinuxShortcuts.offer(on: connection) } else { .no } }
+            guard offer != .silent else {
+                let detail = ShortcutTrouble.silent.text(for: .stop, keys: nil, on: desktop, command: HarnessProduct.commandName)
+                return Item(id: "stop-shortcut", name: name, state: .missing, detail: detail)
+            }
+            guard offer == .yes else {
                 return Item(
                     id: "stop-shortcut", name: name, state: .unsupported,
                     detail: "\(desktop.label) has no shortcuts portal; bind `\(HarnessProduct.commandName) stop` to a key in its keyboard settings."
