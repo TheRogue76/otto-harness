@@ -2,8 +2,14 @@
 
 ## Unreleased
 
+- **On Linux, Otto has a window like the Mac's**, with Home, Agents, Talk, Rules, Journal and Settings.
+  Open it with **Open Otto** in the panel or the tray icon's menu. The panel's settings have moved there,
+  and its gear opens them.
+- **On Linux, the bar works with every AI provider**: Claude, OpenAI, Gemini, OpenRouter, DeepSeek and a
+  model on your own computer or network, through Claude Code, OpenCode or an API key. Keys are kept in
+  your desktop's keyring only. Pick one under **Talk** in the window.
 - **On Linux, Otto says when its shortcuts can't work.** On GNOME, when another app has the same keys,
-  the panel's settings name it for the bar, and `otto doctor` and the panel for the stop shortcut. Turn
+  the page **Talk** names it for the bar, and `otto doctor` and the panel for the stop shortcut. Turn
   **Ask Otto** off and on, or run `otto permissions grant`, to pick other keys.
 - **On Linux, Otto shows only the keys its shortcuts really have**: none when you took them away or KDE
   gave them to another app, and the new ones as soon as you change them in the desktop's settings.

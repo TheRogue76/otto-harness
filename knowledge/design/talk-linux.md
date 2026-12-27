@@ -4,7 +4,7 @@ title: Talking to Otto on Linux
 description: How the Mac's talk bar, speech, question card and window come to Linux, and in what order.
 tags: [design, linux, voice, talk]
 status: draft
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-27T04:57:00Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-27T05:50:00Z }
 stale_after: 2027-06-27T00:00:00Z
 sources:
   - id: portal
@@ -42,6 +42,10 @@ sources:
   - id: keys
     resource: "Shortcuts of two apps with the same keys, and with keys taken away or changed in the desktop's dialog and settings, before and after a restart, in private desktops with GNOME Shell 50.1, GNOME Settings 50.3 and Plasma 6.6.7, 27 December 2026"
     title: Whose keys they are
+    author: claude-code/claude-opus-5-6
+  - id: window
+    resource: "Every provider's fields used with real clicks and keys against a server on 127.0.0.1 and stand-ins for the tools, with gnome-keyring unlocked, locked and missing, in private desktops with Sway, KWin 6.6.7 and GNOME Shell 50.1, debug build, 27 December 2026"
+    title: The providers, tried
     author: claude-code/claude-opus-5-6
   - id: claude
     resource: https://code.claude.com/docs/en/setup
@@ -105,9 +109,9 @@ Mac takes from the system.
   running app by it: “switch to Text Editor” started a second copy, since
   accessibility calls that app gnome-text-editor. The policy asks about every
   name an app has, so a rule on one of them holds whichever is used.
-- **The AI is Claude, through Claude Code, or none**, stored as the Mac stores
-  it. A provider with a key, or OpenCode, stays in the settings and works as
-  none until the window can offer it.
+- **The AI is any of the Mac's providers, or none**, stored as the Mac stores
+  it. The user picks it on the page Talk of [the app's
+  window](/design/ui-control-tower.md).
 - **Claude Code is looked for in `PATH` and then where installers put it**:
   its own, npm's prefixes, the version managers for Node, bun, Homebrew, Nix and
   the packages.[^claude] A helper that the desktop starts doesn't have the
@@ -144,6 +148,33 @@ Mac takes from the system.
   helper say beforehand that a new window may not take the focus.[^robbed]
 - What Otto can't prevent is a program with input of its own, such as one that
   uses Sway's virtual keyboard. That needs no Otto.
+
+# A key for a provider
+
+- **Kept in the Secret Service and nowhere else** (GNOME Keyring, KWallet or
+  another), under the address it was typed for. Without one the field is
+  disabled, and the page offers the tools and a server that needs no key.
+- **The window hands a key over and never gets one back.** What it reads of the
+  helper lists the addresses that have a key. So the helper asks an address for
+  its models, with the key that was typed or the one that is kept.
+- **It is stored once the address has taken it**, that is, has answered with its
+  models. A key that was refused isn't stored.
+- **It goes only to the address it was typed for.** Changing the address clears
+  the field, also through the quick buttons for local servers, and no redirect
+  is followed. An address without https is taken only on this computer or the
+  local network, as on the Mac.
+- **What a server says is shown without the key**, since some repeat it in
+  their error.
+- **The bar gets the key over its own socket**, not in its environment, and
+  the window drops its token from its environment before it starts a tool.
+- **A locked keyring asks when the bar opens**, once: the user has just asked for
+  something. Dismissed, the bar says so for requests that need the AI, and
+  Connect on the page Talk asks again. Reading the state never asks.
+- **Lists are fetched when the user presses for them**, or opens the provider
+  in use. OpenCode takes a moment to list its models, so its button says so.
+- **An agent sees that there is a key field and nothing in it.** Its text isn't
+  in `look`, pictures show dots, and GTK doesn't copy out of it. Afterwards the
+  key was in no file, log, journal, environment or command line.[^window]
 
 # The shortcut
 
@@ -260,6 +291,7 @@ large, and Otto's packages stay as small as they are.
 [^loop]: The main actor in GLib's loop
 [^binds]: Two shortcuts of one app
 [^bar]: The bar, tried and timed
+[^window]: The providers, tried
 [^claude]: How Claude Code is installed
 [^keys]: Whose keys they are
 [^robbed]: Where the letters went
