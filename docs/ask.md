@@ -47,18 +47,24 @@ Safari”. What you say becomes text on your Mac, with the system's own speech r
 never sent anywhere. The microphone is on only while you hold the keys.
 
 - It's off until you turn it on. Requests it knows never leave your Mac.
-- **For other requests**, pick what works them out, in the setup or under **Talk**. It starts as nothing.
-  - **Claude Code**: your own, installed and signed in as you have it. Otto starts it and keeps it
-    running, with none of its tools, settings or servers.
-  - **A model**: an address, a model's name and your key, which stays in your keychain. Anthropic's
-    address works, and any that speaks OpenAI's form, such as a server on your own Mac. An address
-    outside your network has to be https.
+- **For other requests**, pick an AI provider, in the setup or under **Talk**. It starts as none.
 
-  Either gets your request, what was already done for it, the names of the apps that are open and the
-  text of the window in front, and writes lines that Otto runs as
-  they come. The bar turns orange and shows them, with a stop button. It asks nothing before it acts
-  unless you turn on [Ask me before](security-model.md#asking-you-first), so mind what you ask in apps
-  where a step can't be undone.
+  | Provider | With your own tool | With an API key |
+  |---|---|---|
+  | Claude | Claude Code | yes |
+  | OpenAI, Gemini | | yes |
+  | OpenRouter, DeepSeek | OpenCode | yes |
+  | Local model | | Ollama, LM Studio or any server that speaks OpenAI's form |
+
+  With a tool, Otto starts the one you have, signed in as you are, with none of its own tools, so it
+  can only write steps. With a key, Otto shows the provider's own list of models; the key stays in
+  your keychain. A server outside your network has to be https.
+
+  Whoever you pick gets your request, what was already done for it, the names of the apps that are
+  open and the text of the window in front, and writes lines that Otto runs as they come. The bar
+  turns orange and shows them, with a stop button. It asks nothing before it acts unless you turn on
+  [Ask me before](security-model.md#asking-you-first), so mind what you ask in apps where a step
+  can't be undone.
 - **Apps go by what you call them**: “open Chrome” is Google Chrome, “VS Code” is Visual Studio
   Code. When several match, the bar asks which one, and you say it, type it or click it: “the second
   one”, “the beta one”, or its name. “Never mind” drops it.

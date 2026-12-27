@@ -4,6 +4,7 @@
 
 * **Update**: [Talking to Otto on Linux](/design/talk-linux.md): the portal's shortcut pressed and held on GNOME and KDE, the main actor in GTK's loop, how the focus goes and comes back, and how agents are kept out of Otto's own windows.
 * **Creation**: [Talking to Otto on Linux](/design/talk-linux.md), a draft: what is shared, what each part needs there, and the order.
+* **Update**: [Talking to Otto](/design/talk.md): AI providers in place of tools, OpenCode, and why Codex and Gemini CLI are left out.
 * **Update**: [Policy and journal](/design/journal-and-policy.md): dry run and passwords in pictures; [actions](/design/actions.md): the line that points something out; [Control Tower](/design/ui-control-tower.md): the update notice.
 * **Update**: [Control Tower](/design/ui-control-tower.md): the app's window on the Mac, where the settings moved, and when it opens; [Talking to Otto](/design/talk.md): the setup and its practice page.
 * **Update**: [Policy and journal](/design/journal-and-policy.md): asking the user before chosen kinds of step: where it is asked, how a kind is known, and what a no does.

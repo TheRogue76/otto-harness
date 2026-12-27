@@ -42,6 +42,8 @@ enum WindowPage: String, CaseIterable {
 final class WindowNavigation {
     var page = WindowPage.home
     var setup: TalkSetupStep?
+    /// The AI provider shown open, by its name, for looking at the design; nil for the one in use.
+    var provider: String?
 }
 
 /// The steps of the setup for talking.
