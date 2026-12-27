@@ -53,11 +53,13 @@ final class BarClient: @unchecked Sendable {
     /// Tells the helper something about an opening, and returns once it has dealt with it; says whether
     /// agents' keys are kept out for the bar then.
     @discardableResult
-    func say(_ event: TowerBarSayMethod.Event, opening: Int) async -> Bool {
+    func say(_ event: TowerBarSayMethod.Event, opening: Int) async -> Bool { await ask(event, opening: opening)?.isGuarded ?? false }
+
+    /// Tells the helper something as `say` does, and returns all that it answers; nil when it doesn't.
+    func ask(_ event: TowerBarSayMethod.Event, opening: Int) async -> TowerBarSayMethod.Result? {
         await withCheckedContinuation { continuation in
             queue.async { [self] in
-                let result = try? control.call(TowerBarSayMethod.self, .init(event: event, opening: opening), timeout: 10)
-                continuation.resume(returning: result?.isGuarded ?? false)
+                continuation.resume(returning: try? control.call(TowerBarSayMethod.self, .init(event: event, opening: opening), timeout: 10))
             }
         }
     }

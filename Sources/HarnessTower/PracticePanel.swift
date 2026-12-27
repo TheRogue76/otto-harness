@@ -44,7 +44,6 @@ final class PracticePanel {
 
     private func build() {
         unsafe gtk_widget_set_halign(pill.widget.pointer, GTK_ALIGN_CENTER)
-        Gtk.style(pill.widget, ["shown"])
         let rows = Gtk.box(vertical: true, spacing: 8)
         for trail in Practice.trails {
             let row = Gtk.box(vertical: false, classes: ["otto-trail"])

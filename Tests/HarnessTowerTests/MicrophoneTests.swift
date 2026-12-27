@@ -177,6 +177,30 @@ struct MicrophoneTests {
         #expect(microphone.now.starts == 2)
     }
 
+    @Test func oneThatStaysOnEndsWhenItsInputIsGoneThoughThereIsAnother() async throws {
+        let tools = try ToolFolder()
+        let heard = HeardSound()
+        let program = try tools.add("parec", "head -c 640 /dev/urandom")
+        let (desk, camp) = (MicrophoneDevice(id: "desk", name: "Desk Microphone"), MicrophoneDevice(id: "camp", name: "Camp Headset"))
+        let microphone = Microphone("desk", stays: true, patience: .milliseconds(100), read: {
+            SoundInputs(devices: heard.all.isEmpty ? [desk, camp] : [camp], usual: camp, recorder: .pulseAudio(program))
+        }, hear: { heard.add($0) })
+        await Self.until { microphone.now.isGone }
+        #expect(microphone.now.isGone)
+        #expect(microphone.now.device == "Desk Microphone")
+        microphone.stop()
+    }
+
+    @Test func oneThatNoLongerGivesSoundIsGivenUp() async throws {
+        let tools = try ToolFolder()
+        let program = try tools.add("parec", "exit 1")
+        let microphone = Microphone("", stays: true, patience: .milliseconds(20), read: Self.inputs(program), hear: { _ in })
+        await Self.until { microphone.now.hasEnded }
+        #expect(microphone.now.hasEnded)
+        #expect(microphone.now.starts == Microphone.mostStarts)
+        microphone.stop()
+    }
+
     @Test func quietIsSoundAllTheSame() async throws {
         let tools = try ToolFolder()
         let program = try tools.add("parec", "head -c 640 /dev/zero\nexec sleep 60")

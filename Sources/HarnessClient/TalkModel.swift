@@ -55,8 +55,13 @@ public struct LongAnswer: Equatable, Sendable {
         (self.headline, self.points) = (headline, points)
     }
 
-    /// The whole of it as text, for the clipboard.
-    public var text: String { ([headline] + points.map { "- \($0)" }).filter { !$0.isEmpty }.joined(separator: "\n") }
+    /// The whole of it as plain text, for the clipboard and for a bar without cards.
+    public var text: String { ([headline] + points.map { "- \($0)" }).filter { !$0.isEmpty }.map(Self.plain).joined(separator: "\n") }
+
+    /// A line without the marks for bold text and code.
+    private static func plain(_ line: String) -> String {
+        line.replacing(/\*\*(?<bold>[^*]+)\*\*/) { String($0.output.bold) }.replacing(/`(?<code>[^`]+)`/) { String($0.output.code) }
+    }
 }
 
 /// What the talk bar shows and does: it takes a request, typed or as it is being said, does each part
@@ -160,7 +165,7 @@ public final class TalkModel {
         /// Set once the rest is being worked out, which then gets every word that follows.
         var live: LiveWords?
         var isBusy = false
-        let started = ContinuousClock.now
+        var started = ContinuousClock.now
         let cancellation = Cancellation()
 
         var whole: String { words.joined(separator: " ") }
@@ -309,8 +314,9 @@ public final class TalkModel {
 
     /// Takes what was said up to a pause while it is always listening.
     private func takeUpToPause(_ all: String) {
-        defer { (following, isUsedUp) = ("", false) }
-        guard !all.isEmpty, !isUsedUp else { return }
+        let isNew = !all.isEmpty && !isUsedUp
+        (following, isUsedUp) = ("", false)
+        guard isNew else { return }
         guard isTaken else {
             beginNext()
             return take(all, isFinished: true)
@@ -398,6 +404,7 @@ public final class TalkModel {
             answer(said, isFinished: isFinished)
             return
         }
+        if isAlwaysListening, talk.words.isEmpty { talk.started = .now }
         talk.words = words
         talk.isFinished = isFinished
         self.talk = talk

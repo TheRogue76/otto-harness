@@ -120,6 +120,11 @@ protocol Compositor: Sendable {
     /// Puts the talk bar at the top of the screen `front` is on, in the middle of the work area, above
     /// other windows, and gives it the focus.
     func placeBar(_ window: CompositorWindow, over front: CompositorWindow?) async throws
+    /// Puts the talk bar where `placeBar` does, and leaves the focus with `front`, or gives it back.
+    func placeBarAside(_ window: CompositorWindow, over front: CompositorWindow?) async throws
+    /// Has Escape, pressed without other keys, tell Otto and nobody else until it is let go of; nil where the
+    /// compositor can't.
+    func catchEscape(_ pressed: @escaping @Sendable () -> Void) async throws -> (any EscapeHold)?
     /// Puts the card with a question at the top of the screen `front` is on, clear of `bar`, above other
     /// windows and without the focus, unless it is there already. The card has `space` above it in its
     /// window; returns the room it is to have.
@@ -145,6 +150,8 @@ extension Compositor {
     func placeInCorner(_ window: CompositorWindow, focused: CompositorWindow?) async throws {}
     func covering(_ window: CompositorWindow) async -> [CompositorWindow] { [] }
     func prepareBar(appID: String) async throws {}
+    func catchEscape(_ pressed: @escaping @Sendable () -> Void) async throws -> (any EscapeHold)? { nil }
+    func placeBarAside(_ window: CompositorWindow, over front: CompositorWindow?) async throws { try await refocus(front, from: window) }
     func placeCard(_ window: CompositorWindow, space: Double, over front: CompositorWindow?, clearOf bar: CGRect?) async throws -> Double { 0 }
 
     /// Gives focus back to `focused` when the harness's `window` took it on appearing, unless
@@ -512,18 +519,28 @@ struct SwayCompositor: Compositor {
 
     func prepareBar(appID: String) async throws {
         let pattern = "^" + appID.replacingOccurrences(of: ".", with: "\\.") + "$"
+        _ = try SwayIPC.request(SwayIPC.command, "no_focus [app_id=\"\(pattern)\"]", socket: socket)
         for command in ["floating enable", "border none", "sticky enable"] {
             _ = try SwayIPC.request(SwayIPC.command, "for_window [app_id=\"\(pattern)\"] \(command)", socket: socket)
         }
     }
 
     func placeBar(_ window: CompositorWindow, over front: CompositorWindow?) async throws {
+        try putBar(window, over: front, then: ", focus")
+    }
+
+    func placeBarAside(_ window: CompositorWindow, over front: CompositorWindow?) async throws {
+        try putBar(window, over: front, then: "")
+        try await refocus(front, from: window)
+    }
+
+    private func putBar(_ window: CompositorWindow, over front: CompositorWindow?, then command: String) throws {
         let areas = try SwayIPC.workAreas(socket: socket)
         guard let area = areas.first(where: { $0.output == front?.output }) ?? areas.first(where: \.isFocused) ?? areas.first else { return }
         let x = area.x + (area.width - window.frame.width) / 2, y = area.y + BarWindow.gap
         _ = try SwayIPC.request(
             SwayIPC.command,
-            "[con_id=\(window.id)] floating enable, border none, sticky enable, move absolute position \(Int(bounded: x.rounded())) \(Int(bounded: y.rounded())), focus",
+            "[con_id=\(window.id)] floating enable, border none, sticky enable, move absolute position \(Int(bounded: x.rounded())) \(Int(bounded: y.rounded()))\(command)",
             socket: socket
         )
     }

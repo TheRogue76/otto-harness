@@ -170,13 +170,13 @@ enum LinuxHandlers {
         router.register(TowerBarTicketMethod.self) { _, context in TowerBarTicketMethod.Result(ticket: try await helper.talk.ticket(context: context)) }
         router.register(TowerBarMethod.self) { _, context in try await helper.talk.next(context: context) }
         router.register(TowerBarSayMethod.self) { params, context in
-            TowerBarSayMethod.Result(isGuarded: try await helper.talk.say(params, context: context))
+            try await helper.talk.say(params, context: context)
         }
         router.register(TalkOpenMethod.self) { params, context in
             try AgentClassifier.checkOpensTalkBar(caller: context.caller)
             if params.key != .released { await helper.followSession() }
             switch params.key {
-            case nil: try await helper.talk.toggle()
+            case nil: try await helper.talk.pressedOnce()
             case .pressed: try await helper.talk.pressed(at: params.at)
             case .released: await helper.talk.released(at: params.at)
             }

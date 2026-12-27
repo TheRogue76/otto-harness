@@ -62,7 +62,7 @@ final class TalkPage: Page {
         guard let talk = state.tower.talk else { return }
         self.talk = talk
         show()
-        speech.update(talk.speech)
+        speech.update(talk.speech, keys: talk.keys)
         picker?.update(talk)
     }
 

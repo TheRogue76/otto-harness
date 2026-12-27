@@ -59,8 +59,18 @@ final class Bar {
     /// What the window in front shows to be pressed, as far as the helper has told.
     private var labels: [String] = []
 
+    /// What always listens, while it does.
+    private var listener: AlwaysListener?
+    private let front: FrontApp
+    /// The shortcut's keys, as people write them.
+    private var keys: String?
+    /// Whether only the longer answer is left to be seen.
+    private var isAlone = false
+    /// The phase as last taken in.
+    private var seen: TalkModel.Phase?
+
     /// The names that may come up in what is said now.
-    private var names: [String] { ExpectedNames.picked(apps: apps.all, front: model.appName, labels: labels) }
+    private var names: [String] { ExpectedNames.picked(apps: apps.all, front: listener == nil ? model.appName : front.now.name, labels: labels) }
 
     /// How long the bar stays once a request is done.
     private static let lingers: Duration = .seconds(1.6)
@@ -95,16 +105,27 @@ final class Bar {
         self.session = session
         let current = CurrentOpening()
         self.current = current
+        let front = FrontApp(client, current)
+        self.front = front
         model = TalkModel { request, app, isCancelled in
             await client.say(.working, opening: current.id)
-            return await withCheckedContinuation { continuation in
+            let outcome = await withCheckedContinuation { continuation in
                 queue.async { continuation.resume(returning: session.run(request, app: app, isCancelled: isCancelled)) }
             }
+            await front.lookAgain()
+            return outcome
         }
         model.apps = { apps.all }
+        model.hasCards = true
         hold = HoldToSpeak(model)
-        view = unsafe BarView(app: app, model: model)
-        view.onEscape = { [weak self] in self?.close() }
+        var closeCard: () -> Void = {}
+        view = unsafe BarView(app: app, model: model) { closeCard() }
+        closeCard = { [weak self] in self?.closeCard() }
+        view.onEscape = { [weak self] in self?.escape() }
+        view.onClick = { [weak self] in self?.handBack() }
+        view.pill.onClose = { [weak self] in self?.close() }
+        view.pill.onPress = { [weak self] in self?.handBack() }
+        view.card.onPress = { [weak self] in self?.handBack() }
         view.onActive = { [weak self] in self?.activeChanged() }
         hold.isModifierHeld = { [weak view] in view?.isModifierHeld }
         view.onHidden = { [weak self] in self?.hidden() }
@@ -113,7 +134,7 @@ final class Bar {
     }
 
     /// The opening requests are run for, read off the main actor.
-    private final class CurrentOpening: @unchecked Sendable {
+    fileprivate final class CurrentOpening: @unchecked Sendable {
         private let lock = NSLock()
         private var number = 0
         var id: Int {
@@ -129,13 +150,16 @@ final class Bar {
         if result.opening != nil { labels = [] }
         if let labels = result.labels {
             self.labels = labels
+            front.hasLabels = true
             speech?.expect(names)
         }
         if let thinker = result.thinker { choose(thinker) }
         if result.released != nil, result.released == press?.number { letGo() }
         if result.stops { model.stop() }
         if result.closes { close() }
-        if let opening = result.opening { open(opening, isPressed: result.press != nil) }
+        if result.stopsListening { stopListening() }
+        if let opening = result.opening { open(opening, isPressed: result.press != nil, isAside: result.listens != nil) }
+        if let listens = result.listens { listen(always: listens) }
         if let press = result.press { listen(press) }
         if result.press != nil, result.released == press?.number { letGo() }
         if result.placed == opening, isShown { view.reveal() }
@@ -152,11 +176,14 @@ final class Bar {
         }
         session.use(made)
         let (client, session, queue, current) = (client, session, queue, current)
+        let front = front
         model.thinking = (made.name, { task, step, isCancelled in
             await client.say(.working, opening: current.id)
-            return await withCheckedContinuation { continuation in
+            let outcome = await withCheckedContinuation { continuation in
                 queue.async { continuation.resume(returning: session.think(task, step: step, isCancelled: isCancelled)) }
             }
+            await front.lookAgain()
+            return outcome
         }, { session.cancelThinking() })
     }
 
@@ -191,10 +218,96 @@ final class Bar {
         press = nil
     }
 
-    /// Comes up for the window the helper found. A question that is still open stays when the user is about
-    /// to answer it by speaking.
-    private func open(_ opening: TowerBarMethod.Opening, isPressed: Bool) {
+    /// Listens to one request after another until `stopListening`.
+    private func listen(always wanted: TowerBarMethod.Listening) {
+        guard isShown, !isHiding, listener == nil else { return }
+        hold.cancel()
+        model.front = { [front] in front.now }
+        model.listenAlways()
+        guard model.isAlwaysListening else {
+            model.front = nil
+            return say(.stoppedListening)
+        }
+        front.isFollowed = true
+        view.pill.stopHint = SpeechTexts.stops(wanted.keys)
+        view.pill.canListen = true
+        let listener = AlwaysListener(keeper, folder: wanted.folder, outlets: .init(
+            names: { [weak self] in await self?.namesNow() ?? [] },
+            heard: { [weak self] in self?.model.hear($0) },
+            paused: { [weak self] in self?.model.submit(heard: $0) },
+            stands: { [weak self] in self?.take($0) },
+            ended: { [weak self] in self?.stopListening(because: $0.localizedDescription) }
+        ))
+        self.listener = listener
+        listener.start(from: wanted.microphone)
+        draw()
+    }
+
+    /// Takes in how the microphone that always listens stands.
+    private func take(_ sound: TalkSound) {
+        if case .awaited(let source) = sound { model.awaitSound(from: source) } else { model.soundCame() }
+    }
+
+    /// The names that may come up in what the user begins to say, in the app that is in front now.
+    private func namesNow() async -> [String] {
+        labels = []
+        await front.look(.speaks, waits: .milliseconds(200))
+        return names
+    }
+
+    /// Ends the listening to one request after another, with a reason when it wasn't the user who did. Only a
+    /// longer answer stays then, or the reason, neither with the keyboard.
+    private func stopListening(because reason: String? = nil) {
+        guard let listener else { return }
+        self.listener = nil
+        listener.stop()
+        front.isFollowed = false
+        view.pill.isAside = reason != nil
+        isAlone = reason == nil
+        model.stopAlwaysListening(because: reason)
+        model.front = nil
+        say(.stoppedListening)
+        if reason == nil, model.card == nil { hide() }
+    }
+
+    /// What Escape does while the bar has the keyboard.
+    private func escape() { listener == nil ? close() : stopListening() }
+
+    private func closeCard() {
+        model.closeCard()
+        if !isPillShown { hide() }
+    }
+
+    /// Whether the card says all that the bar would.
+    private var isPillShown: Bool {
+        guard listener == nil else { return true }
+        if case .answered(let said) = model.phase, said == model.card?.headline { return false }
+        return !isAlone
+    }
+
+    /// Gives the user's app the keyboard back after a click in a bar that is only beside it. What was copied has
+    /// to be on its way before, which only the window with the keyboard may do.
+    private func handBack() {
+        guard listener != nil || !isPillShown || view.pill.isAside else { return }
+        Task {
+            try? await Task.sleep(for: .milliseconds(150))
+            if self.isShown, !self.isHiding { self.say(.handsBack) }
+        }
+    }
+
+    /// Shows what the model says.
+    private func draw() {
+        view.pill.render(model)
+        view.show(model.card, isAlone: !isPillShown, hint: SpeechTexts.asksMore(isAlways: listener != nil, keys: keys))
+    }
+
+    /// Comes up for the window the helper found, without the keyboard when it `isAside`. A question that is still
+    /// open stays when the user is about to answer it by speaking.
+    private func open(_ opening: TowerBarMethod.Opening, isPressed: Bool, isAside: Bool) {
         closing?.cancel()
+        (keys, isAlone, seen) = (opening.keys, false, nil)
+        front.now = (opening.app, opening.name)
+        view.pill.isAside = false
         self.opening = opening.id
         current.id = opening.id
         var isAnswering = false
@@ -202,10 +315,10 @@ final class Bar {
         if !isAnswering { model.open(app: opening.app, named: opening.name) }
         view.pill.canListen = isPressed
         view.pill.isDryRun = opening.isDryRun == true
-        view.pill.render(model)
+        draw()
         view.pill.takesKeys = true
         (isShown, isHiding) = (true, false)
-        view.show()
+        view.show(isAside: isAside)
         if let request = opening.request {
             model.text = request
             model.submit()
@@ -219,10 +332,17 @@ final class Bar {
     }
 
     private func close() {
+        letGoOfAll()
+        hide()
+    }
+
+    /// Ends all that is said and done, and takes the longer answer away.
+    private func letGoOfAll() {
         closing?.cancel()
+        stopListening()
         hold.cancel()
         model.stop()
-        hide()
+        model.closeCard()
     }
 
     /// Takes the window away. That it loses the focus as it goes isn't told apart from its closing.
@@ -235,9 +355,7 @@ final class Bar {
     private func hidden() {
         guard isShown else { return }
         isShown = false
-        closing?.cancel()
-        hold.cancel()
-        model.stop()
+        letGoOfAll()
         say(.closed)
     }
 
@@ -256,7 +374,7 @@ final class Bar {
 
     private func watch() {
         withObservationTracking {
-            _ = (model.phase, model.sound, model.tooEarly, model.steps, model.appName, model.text)
+            _ = (model.phase, model.sound, model.tooEarly, model.steps, model.appName, model.text, model.card, model.isAlwaysListening)
         } onChange: { [weak self] in
             Task { @MainActor in
                 self?.changed()
@@ -268,19 +386,69 @@ final class Bar {
     /// Shows what the model says, asks for the keyboard when there is something to put right, and closes
     /// the bar once a request is done.
     private func changed() {
-        let isNew = view.pill.render(model)
-        guard isShown, isNew else { return }
+        draw()
+        guard isShown, model.phase != seen else { return }
+        seen = model.phase
+        if listener != nil { return goOnListening() }
         switch model.phase {
         case .waiting, .listening, .working, .thinking: break
-        case .failed, .unknown, .choosing: say(.needsFocus)
-        case .done, .answered:
-            var lingers = Self.lingers
-            if case .answered(let said) = model.phase { lingers += .milliseconds(60 * said.count) }
-            closing?.cancel()
-            closing = Task { [weak self] in
-                try? await Task.sleep(for: lingers)
-                if !Task.isCancelled { self?.hide() }
-            }
+        case .failed, .unknown, .choosing: if !view.pill.isAside { say(.needsFocus) }
+        case .done: linger("") { $0.leave() }
+        case .answered(let said): linger(said) { $0.leave() }
         }
+    }
+
+    /// Shows that it listens again, a while after a request.
+    private func goOnListening() {
+        closing?.cancel()
+        switch model.phase {
+        case .waiting, .listening, .working, .thinking, .choosing: break
+        case .done: linger("") { $0.model.rest() }
+        case .answered(let said), .failed(let said), .unknown(let said): linger(said) { $0.model.rest() }
+        }
+    }
+
+    /// Does what follows once what was `said` has been there for long enough to be read.
+    private func linger(_ said: String, _ then: @escaping @MainActor (Bar) -> Void) {
+        closing?.cancel()
+        closing = Task { [weak self] in
+            try? await Task.sleep(for: Self.lingers + .milliseconds(60 * said.count))
+            if !Task.isCancelled, let self { then(self) }
+        }
+    }
+
+    /// Goes, now that a request is done, but for a longer answer.
+    private func leave() {
+        guard model.card != nil else { return hide() }
+        isAlone = true
+        draw()
+    }
+}
+
+/// The app the user is in, as the helper last told, for what is said while the bar always listens.
+@MainActor
+private final class FrontApp {
+    var now: (app: String?, name: String?) = (nil, nil)
+    /// Whether requests go on being done in whatever app is in front.
+    var isFollowed = false
+    /// Whether the helper has told what the window shows since it was last asked.
+    var hasLabels = false
+    private let client: BarClient
+    private let opening: Bar.CurrentOpening
+
+    init(_ client: BarClient, _ opening: Bar.CurrentOpening) { (self.client, self.opening) = (client, opening) }
+
+    /// Asks the helper, and with `waits` for what the window shows too, but not for longer.
+    func look(_ event: TowerBarSayMethod.Event, waits: Duration = .zero) async {
+        hasLabels = false
+        let deadline = ContinuousClock.now + waits
+        guard let told = await client.ask(event, opening: opening.id) else { return }
+        now = (told.app, told.name)
+        while !hasLabels, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(10)) }
+    }
+
+    /// Asks once something has been done, which may have brought another app to the front.
+    func lookAgain() async {
+        if isFollowed { await look(.looks) }
     }
 }

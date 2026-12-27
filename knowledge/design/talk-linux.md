@@ -4,7 +4,7 @@ title: Talking to Otto on Linux
 description: How the Mac's talk bar, speech, question card and window come to Linux, and in what order.
 tags: [design, linux, voice, talk]
 status: draft
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-27T21:01:44Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-27T22:26:35Z }
 stale_after: 2027-06-27T00:00:00Z
 sources:
   - id: portal
@@ -64,6 +64,14 @@ sources:
   - id: autoswitch
     resource: https://gitlab.freedesktop.org/pipewire/wireplumber/-/blob/0.5.13/src/scripts/device/autoswitch-bluetooth-profile.lua
     title: WirePlumber 0.5.13, how a headset's microphone is turned on
+  - id: always
+    resource: "Requests spoken one after another into a virtual microphone fed with recordings, letters typed in another app with a virtual keyboard meanwhile, a stand-in for the AI, and 15 minutes with a request now and then, in private desktops with Sway, KWin 6.6.7 and GNOME Shell 50.1, debug build, 27 December 2026"
+    title: Always listening, tried
+    author: claude-code/claude-opus-5-6
+  - id: gate
+    resource: "40 spoken requests with quiet between them, as they are and with white, pink and humming noise and the clicks of a keyboard mixed in, through the level check alone, 27 December 2026"
+    title: The level check, measured
+    author: claude-code/claude-opus-5-6
   - id: claude
     resource: https://code.claude.com/docs/en/setup
     title: How Claude Code is installed
@@ -511,6 +519,65 @@ the microphone on: the helper knows which it sent in the last half second.
   them at the helper as the bar does. Before the desktop has given Otto the
   shortcut, the window takes them itself, as long as it has the keyboard.
 
+## Always listening
+
+What it does is in [talking to Otto](/design/talk.md#always-listening). A press
+starts and ends it, and `AlwaysListener` in the bar's process owns the pause.
+
+- **How loud it is decides, against the room** (`SoundGate`). The room is the
+  quietest moment of the last 5 s, and speech is 8 dB above it, in at least 3
+  of the last 10 pieces of 20 ms. 0.8 s without that is a pause. With a room
+  that is never quiet, 1.8 s without a change in the words is.
+- **The engine works only between those.** It gets the 0.5 s from before the first
+  loud moment too. In silence it used no processor time in 30 s, the bar 0.7%
+  of a core and the recorder 0.1%.[^always] The check itself takes 0.04 s for
+  10 minutes of sound in a release build. The engine's process doesn't end
+  after 3 minutes while the bar listens.
+- **40 of 40 requests were told apart** in quiet, with white noise 20 and 12 dB
+  below the voice and with pink noise 12 and 7 dB below it. With white noise at
+  7 dB it missed 2. Clicks of a keyboard in a silent room began 17 needless
+  pieces, which the engine hears nothing in.[^gate]
+- **What is missed in noise the engine misses**, not the check: with a fan 12 dB
+  below the voice 8 of 10 requests were done, and both others were “save”, for
+  which the engine gives nothing when it is handed the same sound alone.[^always]
+- **Ten requests in a row**, with 1 to 6 s between them, were done once each and in
+  order on Sway and GNOME. On KDE it was 9: the engine heard “select all” as
+  something else, which it also did with the keys held, 3 times of 3. How much
+  sound it gets from before the speech, 0.05 to 0.4 s, makes no difference:
+  about one short command in seven is misheard, most by its first
+  consonant.[^always]
+- **Escape is taken from the desktop while Otto listens, and no other key.** The
+  Mac watches it; no Wayland desktop lets an app do that, so the app in front
+  doesn't get that press. GNOME's extension grabs it, a script of KWin's
+  registers it, and Sway gets a binding for its mode `default`. All three are given back when
+  listening ends, and also when the helper is killed while it listens, which was
+  tried on each. While Otto itself presses Escape for a request, the key is let
+  through.
+- **The bar never gets the keyboard**: 540 letters typed without a break while it
+  opened, did three requests, showed a card and closed, and 1,332 while it was
+  opened and closed 12 times, all reached the app, on each desktop.[^always]
+  KWin gives a new window the keyboard for some milliseconds, and KWin and GNOME
+  give it the bar when the app in front closes; the script and the extension
+  give it to the user's next window.
+- **An extension of GNOME's before version 9 does neither**, which is what runs
+  after an update until the next login. The shortcut stops the listening then,
+  and is what the bar names.
+- **A microphone that goes away ends it.** Another one isn't taken in its place,
+  since the user may not know that it hears them.
+- **The practice page of the setup is held either way**, and says so: always
+  listening is for real apps.
+- **15 minutes of it**, with a request every half minute, did 30 of 30 and left
+  memory, open files and processes as they were. The engine needed 63 s of
+  processor time for all of it.[^always]
+
+## The card for longer answers
+
+It is in the bar's window, under the pill, so what keeps agents off the bar keeps
+them off the card. It never takes the keyboard by itself, since an answer may come
+while the user types elsewhere: the shortcut opens the bar above it with the
+keyboard, and Tab goes on to the card. A click on it gives the keyboard back to
+the app. An agent can't click or point at what the card covers, and is told so.
+
 ## Getting the files
 
 The helper fetches two archives from the project's releases on GitHub, 450 MB,
@@ -571,6 +638,8 @@ begins to open the calculator a second before the keys are let go.
 [^speech]: Speaking, tried and timed
 [^headset]: The stand-in for a headset
 [^autoswitch]: WirePlumber 0.5.13, how a headset's microphone is turned on
+[^always]: Always listening, tried
+[^gate]: The level check, measured
 [^claude]: How Claude Code is installed
 [^card]: The question card, tried
 [^keys]: Whose keys they are
