@@ -1,6 +1,17 @@
 # Changelog
 
-## Unreleased
+## 3.1.0-alpha.2
+
+The second early version of 3.1. **If you have the first**, update with:
+
+```bash
+brew update
+brew upgrade --cask otto-harness@rc
+```
+
+Or download `Otto-3.1.0-alpha.2.zip` below and put Otto in your Applications folder in place of the
+old one. New to Otto's talking? Start with [the first alpha's
+notes](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-alpha.1).
 
 ### New
 
