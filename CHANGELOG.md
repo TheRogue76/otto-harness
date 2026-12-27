@@ -7,6 +7,8 @@
   **Ask Otto** off and on, or run `otto permissions grant`, to pick other keys.
 - **On Linux, Otto shows only the keys its shortcuts really have**: none when you took them away or KDE
   gave them to another app, and the new ones as soon as you change them in the desktop's settings.
+- **What you ask for yourself starts sooner.** Otto waits for a pause in your typing before it brings an
+  app forward or uses the keyboard, up to 1.5 s. For your own requests in the bar it's 0.2 s now.
 
 ## 3.1.0-alpha.4
 
