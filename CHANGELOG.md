@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **On the Mac, a key you typed for one server is no longer sent to another** when you change the address
+  of a local model before you connect.
+
 ## 3.1.0-alpha.5
 
 The fifth early version of 3.1. **On Linux, Otto can ask you first, do dry runs and hide passwords**,

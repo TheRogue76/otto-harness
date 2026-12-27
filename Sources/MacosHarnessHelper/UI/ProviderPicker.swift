@@ -197,6 +197,8 @@ private struct KeyFields: View {
     @Bindable var settings: HelperSettings
     var provider: AIProvider
     @State private var address = ""
+    /// The address that the key and the models are for.
+    @State private var current = ""
     @State private var key = ""
     @State private var hasKey = false
     @State private var models: [String] = []
@@ -211,7 +213,7 @@ private struct KeyFields: View {
                 HStack(spacing: 6) {
                     ForEach(AIProvider.servers, id: \.name) { server in
                         Button(server.name) {
-                            address = server.address
+                            go(to: server.address)
                             connect()
                         }
                         .buttonStyle(.tower(address == server.address ? .primary : .outline))
@@ -236,11 +238,19 @@ private struct KeyFields: View {
             if !models.isEmpty || isInUse { ModelChooser(models: models, chosen: isInUse ? settings.talkModel.name : nil, usual: nil, choose: use) }
         }
         .textFieldStyle(.roundedBorder).font(.system(size: 13))
+        .onChange(of: address) { go(to: address) }
         .onAppear {
-            address = provider.address ?? (AIProvider.at(settings.talkModel.address) == .local ? settings.talkModel.address : "")
-            hasKey = !address.isEmpty && !KeyStore.key(for: address).isEmpty
+            go(to: provider.address ?? (AIProvider.at(settings.talkModel.address) == .local ? settings.talkModel.address : ""))
             if hasKey || (isInUse && provider == .local) { connect() }
         }
+    }
+
+    /// Turns to another address, without what was typed or found for the one before: a key is only for the
+    /// address it was typed for.
+    private func go(to new: String) {
+        guard new != current else { return }
+        (address, current, key, models, problem) = (new, new, "", [], nil)
+        hasKey = !new.isEmpty && !KeyStore.key(for: new).isEmpty
     }
 
     /// Asks for the models at the address, which says whether the key is right, and keeps the key.
@@ -262,7 +272,7 @@ private struct KeyFields: View {
                 (models, key, hasKey) = (found, "", !used.isEmpty)
                 if isInUse, !typed.isEmpty { settings.talkModel = settings.talkModel }
             } catch {
-                (models, problem) = ([], error.localizedDescription)
+                if asked == address { (models, problem) = ([], error.localizedDescription) }
             }
         }
     }
