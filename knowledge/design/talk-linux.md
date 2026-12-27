@@ -177,7 +177,9 @@ Mac takes from the system.
 - **Lists are fetched when the user presses for them**, or opens the provider
   in use. OpenCode takes a moment to list its models, so its button says so.
 - **An agent sees that there is a key field and nothing in it.** Its text isn't
-  in `look`, pictures show dots, and GTK doesn't copy out of it. Afterwards the
+  in `look`, and GTK doesn't copy out of it. Pictures black it out unless the
+  user turned that off, and then show dots; on GNOME there are none of Otto's
+  own windows, since the extension doesn't give them. Afterwards the
   key was in no file, log, journal, environment or command line.[^window]
 
 # The question card
