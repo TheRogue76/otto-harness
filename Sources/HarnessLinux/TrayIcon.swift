@@ -45,10 +45,13 @@ public final class TrayIcon: Sendable {
         }
     }
 
+    /// The bus name of what shows tray icons.
+    public static let hostName = "org.kde.StatusNotifierWatcher"
     static let itemPath = "/StatusNotifierItem"
     static let menuPath = "/MenuBar"
     static let itemInterface = "org.kde.StatusNotifierItem"
     static let menuInterface = "com.canonical.dbusmenu"
+    private static let made = Atomic(0)
 
     let connection: DBusConnection
     let busName: String
@@ -85,7 +88,7 @@ public final class TrayIcon: Sendable {
         onActivate: @escaping @Sendable (Int32, Int32) -> Void
     ) async throws -> TrayIcon {
         let connection = try await DBusConnection.session()
-        let busName = "org.kde.StatusNotifierItem-\(getpid())-1"
+        let busName = "org.kde.StatusNotifierItem-\(getpid())-\(made.add(1, ordering: .relaxed).newValue)"
         let folder = try Self.writeIcons()
         let icon = TrayIcon(
             connection: connection, busName: busName, id: id, title: title, iconFolder: folder, isMenu: isMenu, look: look,
@@ -98,7 +101,7 @@ public final class TrayIcon: Sendable {
                 "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "RequestName", [.string(busName), .uint32(4)]
             )
             _ = try await connection.call(
-                "org.kde.StatusNotifierWatcher", "/StatusNotifierWatcher", "org.kde.StatusNotifierWatcher",
+                hostName, "/StatusNotifierWatcher", "org.kde.StatusNotifierWatcher",
                 "RegisterStatusNotifierItem", [.string(busName)]
             )
         } catch {
