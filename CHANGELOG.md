@@ -9,6 +9,8 @@
 - **On Linux, the bar works with every AI provider**: Claude, OpenAI, Gemini, OpenRouter, DeepSeek and a
   model on your own computer or network, through Claude Code, OpenCode or an API key. Keys are kept in
   your desktop's keyring only. Pick one under **Talk** in the window.
+- **On the Mac, a key you typed for one server is no longer sent to another** when you change the address
+  of a local model before you connect.
 
 ## 3.1.0-alpha.5
 
