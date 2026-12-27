@@ -14,6 +14,7 @@ final class BarView {
         .bar-pill.shown { opacity: 1; }
         .bar-pill.thinking { border-color: #FF450F; }
         .bar-field entry { background: none; color: #F4F4F4; border: none; box-shadow: none; outline: none; padding: 0; min-height: 26px; caret-color: #F4F4F4; }
+        .bar-field entry > text > selection { background-color: rgba(255, 255, 255, 0.25); color: #F4F4F4; }
         .bar-field entry > text > placeholder { color: #A3A3A3; opacity: 1; }
         .bar-row { min-height: 26px; }
         .bar-heading { font-weight: 600; margin-top: 4px; }

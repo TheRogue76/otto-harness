@@ -140,6 +140,12 @@ final class TalkBar {
         deliver(ready)
     }
 
+    /// Stops the request the bar is running, if there is one.
+    func stopRequest() {
+        guard pass != nil, isUp else { return }
+        tell { $0.stops = true }
+    }
+
     /// Notes which window the user is in before the panel comes up.
     func noteFront() {
         Task {

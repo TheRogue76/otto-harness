@@ -111,6 +111,7 @@ final class LinuxHelper {
     /// Stops every agent when the user presses the stop shortcut, and says how to resume.
     func stopFromShortcut() async {
         activity.stopAll()
+        talk.stopRequest()
         await prompt.tell("Stopped every agent", "Run `\(variant.commandName) resume` to let them act again.")
     }
 

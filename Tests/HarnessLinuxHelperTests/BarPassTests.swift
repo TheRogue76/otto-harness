@@ -97,6 +97,12 @@ struct BarPassTests {
         #expect(throws: RPCError.self) { try pass.checkControl(bar, listening) }
     }
 
+    @Test func whatCarriesASecretIsNeverJournaled() {
+        let carrying = [TowerTalkMethod.name, TowerBarJoinMethod.name, TowerBarTicketMethod.name, TowerBarMethod.name, TowerBarSayMethod.name]
+        #expect(Journal.skipped.isSuperset(of: carrying))
+        #expect(!Journal.skipped.contains(TalkOpenMethod.name))
+    }
+
     @Test func secretsDifferAndRefusalsDontNameThem() {
         #expect(BarPass.secret() != BarPass.secret())
         #expect(!BarPass.refusal.message.contains("token"))

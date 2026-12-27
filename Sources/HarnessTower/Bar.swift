@@ -94,6 +94,7 @@ final class Bar {
     private func take(_ result: TowerBarMethod.Result) {
         if let known = result.apps { apps.all = known.map { KnownApp(name: $0.name, id: $0.id, isRunning: $0.isRunning) } }
         if let thinker = result.thinker { choose(thinker) }
+        if result.stops { model.stop() }
         if result.closes { close() }
         if let opening = result.opening { open(opening) }
         if result.placed == opening, isShown { view.reveal() }

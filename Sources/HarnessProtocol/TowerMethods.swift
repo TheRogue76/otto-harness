@@ -234,14 +234,17 @@ public enum TowerBarMethod: RPCMethod {
         /// The opening whose window is in place, so it can be seen.
         public var placed: Int?
         public var closes: Bool
+        /// Stop the request that is running, as the stop shortcut does.
+        public var stops: Bool
         /// What works out the requests Otto doesn't know, by its name in the settings.
         public var thinker: String?
         public var apps: [App]?
 
-        public init(opening: Opening? = nil, placed: Int? = nil, closes: Bool = false, thinker: String? = nil, apps: [App]? = nil) {
+        public init(opening: Opening? = nil, placed: Int? = nil, closes: Bool = false, stops: Bool = false, thinker: String? = nil, apps: [App]? = nil) {
             self.opening = opening
             self.placed = placed
             self.closes = closes
+            self.stops = stops
             self.thinker = thinker
             self.apps = apps
         }
