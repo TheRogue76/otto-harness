@@ -43,12 +43,6 @@ extension LinuxDesktop {
         /// How long what is scrolled gets to begin to move.
         static let patience: Duration = .milliseconds(400)
 
-        /// Where things are, to compare with where they are later.
-        struct Standing {
-            var position: Double?
-            var frames: [String: CGRect] = [:]
-        }
-
         /// The parts looked at, from all over the area.
         var probed: [Part] {
             guard bar == nil, area.isInPage else { return [] }
@@ -56,29 +50,16 @@ extension LinuxDesktop {
             return Array(stride(from: 0, to: parts.count, by: step).map { parts[$0] }.prefix(Self.probes))
         }
 
-        func standing() async -> Standing {
-            if let bar, way.isUpright { return Standing(position: await reading(bar, in: place)?.position) }
-            return Standing(frames: await frames(of: probed.map(\.path), in: place))
-        }
-
-        /// Whether what is there `now` has moved the way that was asked since `start`; nil when something else changed or
-        /// nothing says.
-        func hasMoved(from start: Standing, to now: Standing) -> Bool? {
-            if bar != nil {
-                guard way.isUpright, let before = start.position, let after = now.position else { return nil }
-                return (before - after).magnitude < 0.5 ? false : (before - after > 0) == (way.distance > 0) ? true : nil
-            }
-            guard !start.frames.isEmpty, now.frames.count == start.frames.count else { return nil }
-            let shifts = start.frames.compactMap { path, frame in now.frames[path].map { way.limits($0).low - way.limits(frame).low } }
-            if shifts.contains(where: { $0.magnitude >= 1 && ($0 > 0) == (way.distance > 0) }) { return true }
-            return shifts.allSatisfy { $0.magnitude < 1 } ? false : nil
+        func standing() async -> ScrollArea.Standing {
+            if let bar { return .init(position: way.isUpright ? await reading(bar, in: place)?.position : nil) }
+            return .init(frames: await frames(of: probed.map(\.path), in: place))
         }
 
         /// What came of a scroll that was sent when things stood as in `start`.
-        func outcome(from start: Standing) async -> Outcome {
+        func outcome(from start: ScrollArea.Standing) async -> Outcome {
             let deadline = ContinuousClock.now + Self.patience
             while true {
-                let moved = hasMoved(from: start, to: await standing())
+                let moved = await standing().hasMoved(since: start, along: way)
                 if moved == true { return .moved }
                 guard ContinuousClock.now < deadline else {
                     guard moved == false, await isAsItWas() else { return .unknown }
@@ -128,9 +109,9 @@ extension LinuxDesktop {
         }
 
         /// Whether the app can do it without the mouse.
-        var needsNoMouse: Bool { bar != nil ? way.isUpright : !probed.isEmpty }
+        var needsNoMouse: Bool { bar != nil ? way.isUpright : !area.movers(way).isEmpty && !probed.isEmpty }
 
-        /// Has the app do it itself: a pane through its scroll bar, a page by where one of its elements is to be. Nil when it
+        /// Has the app do it itself: a pane through its scroll bar, a page by where its longest part is to be. Nil when it
         /// didn't.
         func sendWithoutMouse() async -> Outcome? {
             let start = await standing()
@@ -138,11 +119,11 @@ extension LinuxDesktop {
                 guard let now = await reading(bar, in: place),
                       await set(bar, to: min(now.high, max(now.low, now.position - way.dy)), in: place) else { return nil }
             } else {
-                guard let part = probed.min(by: { distanceToMiddle($0) < distanceToMiddle($1) }),
-                      let box = await box(of: part.path, bus: place.app.bus, coordinates: WindowPlaces.window, on: place.connection) else { return nil }
+                guard let mover = await mover(),
+                      let box = await box(of: mover, bus: place.app.bus, coordinates: WindowPlaces.window, on: place.connection) else { return nil }
                 let to = [DBusValue.uint32(WindowPlaces.window), .int32(Int32(bounded: box.minX + way.dx)), .int32(Int32(bounded: box.minY + way.dy))]
                 let done = try? await place.connection.call(
-                    place.app.bus, part.path, "org.a11y.atspi.Component", "ScrollToPoint", to, timeout: ATSPI.timeout
+                    place.app.bus, mover, "org.a11y.atspi.Component", "ScrollToPoint", to, timeout: ATSPI.timeout
                 ).first?.bool
                 guard done == true else { return nil }
             }
@@ -150,7 +131,17 @@ extension LinuxDesktop {
             return outcome == .taken ? nil : outcome
         }
 
-        private func distanceToMiddle(_ part: Part) -> Double { hypot(part.frame.midX - area.visible.midX, part.frame.midY - area.visible.midY) }
+        /// The child to move a page by: not a box that scrolls by itself, which an app takes for the thing to scroll.
+        private func mover() async -> String? {
+            let children = ATSPI.children(of: place.items), items = Dictionary(place.items.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
+            for mover in area.movers(way) {
+                if mover.isWhole { return mover.path }
+                guard let outer = await extents(of: mover.path, in: place) else { continue }
+                let inner = await frames(of: ScrollArea.ends(of: (children[mover.path] ?? []).compactMap { items[$0] }), in: place)
+                if ScrollArea(path: mover.path, isInPage: true, frame: outer, visible: outer, content: inner.values.reduce(outer) { $0.union($1) }).scrolls(way) != true { return mover.path }
+            }
+            return nil
+        }
 
         /// What the user is told when nothing moved; nil otherwise.
         func notice(_ outcome: Outcome) -> Notice? {

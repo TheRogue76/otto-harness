@@ -582,6 +582,21 @@ private let window = WindowInfo(
         #expect(Lines.windowReply(result).hasSuffix("sent; nothing has shown yet"))
     }
 
+    @Test func aScrollThatMovedNothingSaysSoAndNoMore() {
+        var result = ActionResult(app: app, window: window, element: nil, performed: "scrolled", via: "AX", notices: [Notice(kind: ScrollNotice.atEnd, message: "Nothing moved: it is at the end already.")])
+        (result.effect, result.following) = ("noChange", true)
+        #expect(Lines.reply(result) == "Nothing moved: it is at the end already.")
+        #expect(TalkSession.Outcome(unmoved: result) == {
+            var outcome = TalkSession.Outcome(succeeded: false, reply: "Nothing moved: it is at the end already.")
+            outcome.wasDeclined = true
+            return outcome
+        }())
+        result.notices[0].kind = ScrollNotice.nothingMoved
+        #expect(TalkSession.Outcome(unmoved: result)?.wasDeclined == false)
+        result.notices = []
+        #expect(TalkSession.Outcome(unmoved: result) == nil)
+    }
+
     @Test func findSaysWhereEachIs() {
         let hidden = FindMethod.Match(node: UINode(ref: "e1", role: "AXButton", label: "Delete"), path: ["row \"eggs\""])
         let shown = FindMethod.Match(node: UINode(ref: "e2", role: "AXButton", label: "Delete", hit: Point(x: 1, y: 1)), path: [])

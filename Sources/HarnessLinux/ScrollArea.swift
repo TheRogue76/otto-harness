@@ -27,21 +27,55 @@ struct ScrollArea: Equatable {
     var frame: CGRect
     /// The part of it that shows.
     var visible: CGRect
-    /// What it scrolls over, as far as its first and last children reach; nil when that isn't told.
+    /// What it scrolls over, as far as its first and last children or its scroll bar tell; nil when they don't.
     var content: CGRect?
+    /// The children in a page that tell, each with its place.
+    var ends: [String: CGRect] = [:]
+
+    /// The children to move the content of a page by, the longest along `way` first: those that reach out of the area,
+    /// which nothing that stays put as the page scrolls does. One that `isWhole` is longer than the area.
+    func movers(_ way: Way) -> [(path: String, isWhole: Bool)] {
+        func length(_ frame: CGRect) -> Double { way.limits(frame).high - way.limits(frame).low }
+        let outer = way.limits(frame)
+        return ends.filter { way.limits($0.value).low < outer.low - 2 || way.limits($0.value).high > outer.high + 2 }
+            .sorted { (length($0.value), $1.key) > (length($1.value), $0.key) }.map { ($0.key, length($0.value) > length(frame)) }
+    }
 
     /// Whether there is more than fits along `way`; nil when that isn't told.
     func scrolls(_ way: Way) -> Bool? {
-        guard let content else { return nil }
+        guard let content, isInPage || way.isUpright else { return nil }
         let (inner, outer) = (way.limits(content), way.limits(frame))
         return inner.low < outer.low - 2 || inner.high > outer.high + 2
     }
 
     /// Whether nothing more comes along `way`; nil when that isn't told.
     func isAtEnd(_ way: Way) -> Bool? {
-        guard let content else { return nil }
+        guard let content, isInPage || way.isUpright else { return nil }
         let (inner, outer) = (way.limits(content), way.limits(frame))
         return way.distance > 0 ? inner.low >= outer.low - 1 : inner.high <= outer.high + 1
+    }
+
+    /// Where a scroll bar and elements of an area stand at a moment.
+    struct Standing: Equatable {
+        var position: Double?
+        var frames: [String: CGRect] = [:]
+
+        /// Whether it has moved along `way` since `start`; nil when something else changed or nothing says.
+        func hasMoved(since start: Standing, along way: Way) -> Bool? {
+            if let before = start.position, let position {
+                return (before - position).magnitude < 0.5 ? false : (before - position > 0) == (way.distance > 0) ? true : nil
+            }
+            guard !start.frames.isEmpty, frames.count == start.frames.count else { return nil }
+            let shifts = start.frames.compactMap { path, frame in frames[path].map { way.limits($0).low - way.limits(frame).low } }
+            if shifts.contains(where: { $0.magnitude >= 1 && ($0 > 0) == (way.distance > 0) }) { return true }
+            return shifts.allSatisfy { $0.magnitude < 1 } ? false : nil
+        }
+    }
+
+    /// Whether it is a smaller one that leaves less than a quarter of `outer` free.
+    private func fills(_ outer: ScrollArea) -> Bool {
+        let (own, all) = (visible.area, outer.visible.area)
+        return own < all && own > all * 0.75 && outer.visible.contains(visible.insetBy(dx: 1, dy: 1))
     }
 
     /// The areas of a window, the outer before the ones in them, and what else takes the wheel for itself.
@@ -56,9 +90,7 @@ struct ScrollArea: Equatable {
             let known = areas.filter { $0.scrolls(way) == true }
             let open = known.isEmpty ? areas.filter { $0.scrolls(way) == nil } : known
             var main = (open.isEmpty ? areas : open).reduce(nil as ScrollArea?) { $1.visible.area > $0?.visible.area ?? 0 ? $1 : $0 }
-            while let outer = main, let inner = known.first(where: { $0.path != outer.path && $0.visible.area > outer.visible.area * 0.75 && outer.visible.contains($0.visible.insetBy(dx: 1, dy: 1)) && $0.visible.area < outer.visible.area }) {
-                main = inner
-            }
+            while let outer = main, let inner = known.first(where: { $0.fills(outer) }) { main = inner }
             return main
         }
 
@@ -150,7 +182,8 @@ struct ScrollArea: Equatable {
             if let bar {
                 area.content = CGRect(x: frame.minX, y: frame.minY - (bar.position - bar.low), width: frame.width, height: frame.height + bar.high - bar.low)
             } else if isInPage {
-                let parts = ends.compactMap { frames[$0] }.filter { !$0.isEmpty && !LinuxLists.isUntold($0) }
+                area.ends = frames.filter { ends.contains($0.key) && $0.value.width > 2 && $0.value.height > 2 && !LinuxLists.isUntold($0.value) }
+                let parts = area.ends.values
                 area.content = parts.dropFirst().reduce(parts.first ?? frame) { $0.union($1) }
                 if !isPage, area.scrolls(.init(dx: 0, dy: 1)) == false, area.scrolls(.init(dx: 1, dy: 0)) == false { return nil }
             }

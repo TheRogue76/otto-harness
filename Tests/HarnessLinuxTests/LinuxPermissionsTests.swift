@@ -102,6 +102,19 @@ struct LinuxShortcutsTests {
         #expect(held.activated(.ask, at: start + .seconds(5)) == [.released, .pressed])
     }
 
+    @Test func modifiersMayBeDownForAMomentAfterAShortcut() {
+        var held = HeldShortcuts()
+        let start = ContinuousClock.now
+        #expect(!held.mayHoldModifiers(at: start, repeats: true))
+        _ = held.activated(.ask, at: start)
+        #expect(held.mayHoldModifiers(at: start + .seconds(2), repeats: true))
+        #expect(!held.mayHoldModifiers(at: start + .seconds(3), repeats: true))
+        #expect(held.mayHoldModifiers(at: start + .seconds(60), repeats: false))
+        _ = held.deactivated(.ask, at: start + .seconds(4))
+        #expect(held.mayHoldModifiers(at: start + .seconds(4.2), repeats: false))
+        #expect(!held.mayHoldModifiers(at: start + .seconds(4.5), repeats: false))
+    }
+
     @Test func keysHeldWhenTheDesktopLetsGoAreToldOnce() {
         var held = HeldShortcuts()
         #expect(held.lost() == [])
