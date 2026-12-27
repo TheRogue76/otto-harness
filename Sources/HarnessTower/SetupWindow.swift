@@ -14,6 +14,7 @@ final class SetupWindow {
     let footer: Widget
     private var state: TowerState?
     private var closed = false
+    private var failures = 0
     private var asking: String?
 
     init(app: UnsafeMutablePointer<AdwApplication>, client: TowerClient) {
@@ -57,6 +58,11 @@ final class SetupWindow {
         guard !closed else { return }
         client.state { [weak self] state in
             guard let self, !self.closed else { return }
+            self.failures = state == nil ? self.failures + 1 : 0
+            if self.failures > 3 {
+                unsafe gtk_window_destroy(self.window.cast())
+                return
+            }
             if let state, state != self.state {
                 let first = self.state == nil
                 self.state = state
