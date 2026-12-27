@@ -1,3 +1,4 @@
+import HarnessProtocol
 @testable import HarnessClient
 import Synchronization
 import Testing
@@ -185,6 +186,15 @@ import Testing
     @Test func theLinesThatMayComeForwardAreKnown() {
         for line in ["menu File > Save", "drag \"A\" to \"B\"", "key real cmd+s", "paste hello"] { #expect(TalkSession.mayComeForward(line), "\(line)") }
         for line in ["press \"Save\"", "scroll down", "set \"Name\" real", "launch", "look"] { #expect(!TalkSession.mayComeForward(line), "\(line)") }
+    }
+
+    @Test func aNameThatFindsNothingIsToldFromAChangeThatLandedBeforeIt() {
+        let missing = AnswerPiece.failure("Nothing matches “on”.", of: "press \"on\"", error: RPCError(code: RPCErrorCode.notFound, message: ""))
+        let late = AnswerPiece(text: "~ the list changed", status: .later)
+        #expect(TalkSession.foundNothing([missing]))
+        #expect(TalkSession.foundNothing([late, missing]))
+        #expect(!TalkSession.foundNothing([late, .reply("pressed", to: "press \"on\""), missing]))
+        #expect(!TalkSession.foundNothing([late]))
     }
 
     @Test func stoppingEndsTheThinking() async {

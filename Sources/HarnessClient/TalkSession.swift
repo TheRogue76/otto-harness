@@ -139,6 +139,12 @@ public final class TalkSession: @unchecked Sendable {
         }
     }
 
+    /// Whether the first line's reply is that nothing has the name it gives.
+    static func foundNothing(_ pieces: [AnswerPiece]) -> Bool {
+        let first = pieces.first { $0.status != .later }
+        return first?.status == .failed && first?.error?.code == RPCErrorCode.notFound
+    }
+
     /// Runs a request's lines in `app`, bringing one it opens to the front unless it is to be done in
     /// the background, no more of them once `isCancelled` says so.
     public func run(_ request: SpokenRequest, app: String, isCancelled: @escaping @Sendable () -> Bool) -> Outcome {
@@ -147,17 +153,16 @@ public final class TalkSession: @unchecked Sendable {
         let target = request.app ?? app
         var pieces = request.inBackground
             ? answersBehind(request.lines, in: target, user: front(), isCancelled: isCancelled) : answers(request.lines, in: target, isCancelled: isCancelled)
-        if let line = request.lines.first, pieces.first?.error?.code == RPCErrorCode.notFound,
+        if let line = request.lines.first, Self.foundNothing(pieces),
            let meant = NearLabel.corrected(line, by: answers(["look"], in: target).first?.text ?? "") {
             pieces = answers([meant] + request.lines.dropFirst(), in: target, isCancelled: isCancelled)
         }
         if request.opensApp, !request.inBackground, !pieces.contains(where: { $0.status == .failed }) { bringForward(target) }
         let told = pieces.first { $0.status == .failed } ?? pieces.last { $0.status == .ran }
-        let first = pieces.first
         if let declined = Outcome(declined: told?.error) { return declined }
         return Outcome(
             succeeded: told.map { $0.status == .ran } ?? false, reply: told.map { String($0.text.dropFirst(2)) } ?? "",
-            foundNothing: first?.status == .failed && first?.error?.code == RPCErrorCode.notFound
+            foundNothing: Self.foundNothing(pieces)
         )
     }
 }
