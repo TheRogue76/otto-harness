@@ -10,7 +10,7 @@ enum SpeechTexts {
     /// What is fetched, from where, and what it takes, before the user says yes.
     static func question(_ speech: TowerState.Talk.Speech) -> String {
         "To hear you, \(HarnessProduct.displayName) needs a speech engine and NVIDIA's Nemotron speech model, which hears English. Both come from the sherpa-onnx project on GitHub: "
-            + "\(size(speech.download)) to download and \(size(speech.room, up: true)) on the disk. It uses about 1 GB of memory while it listens. Nothing you say leaves this computer."
+            + "\(size(speech.download)) to download and \(size(speech.room, up: true)) on the disk. It uses about 1 GB of memory while it listens. Your voice never leaves this computer."
     }
 
     /// What the user agrees to by downloading.

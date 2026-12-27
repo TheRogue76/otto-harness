@@ -81,14 +81,40 @@ If Otto hears nothing, **Try it** there shows whether any sound comes.
 
 ## The bar, on Linux
 
-The same bar, for typing. Speaking comes later. It needs GNOME with the Otto extension, KDE Plasma or
-Sway, since Otto has to know which window you're in and give it the keyboard back.
+The same bar. It needs GNOME with the Otto extension, KDE Plasma or Sway, since Otto has to know which
+window you're in and give it the keyboard back.
 
-Open Otto's window (from its tray icon, **Open Otto**), go to **Talk** and turn on **Ask Otto with
-Ctrl+Alt+Space**. GNOME and KDE show their own dialog, where you can pick other keys. Then press them in any app, type the
-request and press Return. Your app has the keyboard again while the request runs, and the bar closes
-by itself. Press the keys again or Esc to close it before; the stop shortcut stops a request. **Ask
-Otto** in the panel opens the bar too.
+Open Otto's window (from its tray icon, **Open Otto**) and press **Set up** beside **Talk to Otto**, on
+**Home** or under **Talk**. It has four short steps: you send “scroll down” to a practice page, pick your
+AI or none, pick the keys, and try a request. GNOME and KDE show their own dialog for the keys, where
+you can pick others than Ctrl+Alt+Space. You can leave at any step, and change everything later under
+**Talk**.
+
+**To type**, press the keys in any app, type the request and press Return. Your app has the keyboard
+again while the request runs, and the bar closes by itself. Press the keys again or Esc to close it
+before; the stop shortcut stops a request. **Ask Otto** in the panel opens the bar too.
+
+**To speak**, hold the keys and say it. As on the Mac, Otto acts while you speak, and letting go says
+that you have finished. It is off until you download what hears you, in the first step of the setup or
+under **Speaking** on the page **Talk**:
+
+- **What is downloaded**: a speech engine (sherpa-onnx) and NVIDIA's Nemotron speech model, about 450 MB
+  from the sherpa-onnx project on GitHub. They take about 670 MB on the disk, and about 1 GB of memory
+  while Otto listens and for 3 minutes after. Otto checks them before it uses them, and you can cancel
+  at any time.
+- **What it needs**: `pw-record` (package `pipewire-bin` on Debian and Ubuntu, `pipewire-utils` on
+  Fedora) or `parec` (`pulseaudio-utils`), and `bzip2`. The page **Talk** says when they're missing.
+- **Your voice stays on your computer**, where it becomes text. If you picked an AI, it gets that text
+  for requests Otto doesn't know, as when you type. The microphone is on only while you hold the keys;
+  pick which one under **Speaking**.
+- **It hears English**, one voice at a time: when somebody else talks beside you, it often mishears.
+- **To remove it**, press **Remove…** beside **Speech files**. That deletes the engine and the model and
+  turns speaking off.
+- Speech model: Nemotron, licensed by NVIDIA Corporation under the [NVIDIA Open Model
+  License](https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/), which
+  you agree to by downloading it. Speech engine:
+  [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), under the [Apache License
+  2.0](https://github.com/k2-fsa/sherpa-onnx/blob/v2.0.4/LICENSE).
 
 If another app has the same keys, GNOME doesn't say so, and the bar may never open. The page **Talk**
 then names that app: turn **Ask Otto** off and on, and pick other keys in the dialog. `otto
@@ -98,6 +124,13 @@ doctor` says the same of the stop shortcut, and `otto permissions grant` lets yo
 
 ```text
 bindsym Ctrl+Alt+space exec otto ask
+```
+
+To speak as well, Otto has to know when you let go. Use these two lines in place of that one:
+
+```text
+bindsym --no-repeat Ctrl+Alt+space exec otto ask --pressed
+bindsym --release Ctrl+Alt+space exec otto ask --released
 ```
 
 `otto ask` with no request opens the bar on GNOME and KDE as well. Only you can open it that way: an

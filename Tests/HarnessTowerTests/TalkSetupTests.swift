@@ -47,7 +47,7 @@ struct SpeechTextsTests {
 
     @Test func theQuestionSaysWhatItTakes() {
         let question = SpeechTexts.question(speech)
-        for part in ["GitHub", "sherpa-onnx", "about 450 MB", "about 670 MB", "about 1 GB of memory", "Nothing you say leaves"] { #expect(question.contains(part), "\(part)") }
+        for part in ["GitHub", "sherpa-onnx", "about 450 MB", "about 670 MB", "about 1 GB of memory", "Your voice never leaves"] { #expect(question.contains(part), "\(part)") }
         #expect(SpeechTexts.agreement == "By downloading you agree to the NVIDIA Open Model License.")
         #expect(SpeechTexts.credit.contains("licensed by NVIDIA Corporation under the NVIDIA Open Model License"))
     }

@@ -181,8 +181,11 @@ Otto makes one network connection of its own, on the Mac: when you open its wind
 most, it asks GitHub for the list of Otto's releases, to tell you about a newer one. Nothing about
 you or your Mac is in that request. Turn it off with **Look for a newer version** in the settings.
 Another is yours to turn on: when you pick a model for [the talk bar](ask.md), your request, the names of your open apps and the text of the window in front go to the
-address you gave, or to Claude Code or OpenCode on your computer, which send them to the company behind the model you use there. Agents can't
-use the bar or change its settings. (On GNOME, `permissions grant` asks GNOME
+address you gave, or to Claude Code or OpenCode on your computer, which send them to the company behind the model you use there. On Linux there is a third: when you
+press **Download** under **Speaking**, Otto fetches a speech engine and model from GitHub, and checks
+them against the checksums it has before it opens them. Your voice never leaves your
+computer, only the text of a request does when it goes to a model you picked, and the microphone is on only while you hold the keys. Agents can't
+use the bar, turn on the microphone or change its settings. (On GNOME, `permissions grant` asks GNOME
 Shell to install the extension, and GNOME downloads it from extensions.gnome.org.) Background clicks and scrolls use private
 macOS functions (SkyLight's event posting); if a future macOS removes them, those actions
 fall back to the real mouse and nothing else changes. You can make that choice yourself

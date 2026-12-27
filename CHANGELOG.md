@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **On Linux, you can speak to Otto**: hold Ctrl+Alt+Space, say what you want, and it acts while you
+  speak. It's off until you turn it on, in the setup or under **Talk** in the window. Otto then downloads
+  a speech engine and NVIDIA's Nemotron speech model, about 450 MB from GitHub; they take about 670 MB on
+  the disk and about 1 GB of memory while Otto listens. It hears English, and your voice never leaves your
+  computer. **Remove…** in the same place takes it all away again. It needs `pw-record` or `parec`. Sway needs
+  [two lines in its settings](docs/ask.md#the-bar-on-linux) for it.
+- **On Linux, a short setup shows you the bar**: a page to practise on, your AI, the keys, and a request
+  to try. Press **Set up** beside **Talk to Otto**.
 - **On Linux, Otto has a window like the Mac's**, with Home, Agents, Talk, Rules, Journal and Settings.
   Open it with **Open Otto** in the panel or the tray icon's menu. The panel's settings have moved there,
   and its gear opens them: **Ask Otto** is under **Talk**, and **Ask me before**, dry run and
