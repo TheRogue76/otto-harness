@@ -11,6 +11,8 @@ steps:
   - expect #click-result holds "Clicked at"
   - click real #click-canvas
   - expect #click-result holds "Clicked at"
+  - do: point #click-canvas "The canvas takes clicks"
+    platform: linux
   - drag #drag-source to #drop-target
   - expect #drop-target holds "Dropped: token"
   - hover #hover-target
