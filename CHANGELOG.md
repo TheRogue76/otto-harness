@@ -1,6 +1,26 @@
 # Changelog
 
-## Unreleased
+## 3.1.0-alpha.1
+
+**Otto now works for you too, not only for your agents.** Hold ⌃Space, say what you want, and it's
+done while you're still talking. This is an early version to try on the Mac; everything 3.0 does for
+agents works as before.
+
+**Install it** with Homebrew. If you have Otto already, remove it first with
+`brew uninstall --cask otto-harness`; your settings and permissions stay.
+
+```bash
+brew trust therogue76/tap
+brew install --cask therogue76/tap/otto-harness@rc
+```
+
+Or download `Otto-3.1.0-alpha.1.zip` below and drag Otto to your Applications folder.
+
+**Start**: open Otto, turn on the two permissions it asks for, then press **Set up** beside **Talk to
+Otto**. Speaking needs macOS 26; typing works from macOS 15.
+
+**Good to know**: it understands English only, and it asks nothing before it acts unless you turn on
+**Ask me before** under **Rules**. On Linux, only `otto ask` is new.
 
 ### New
 
