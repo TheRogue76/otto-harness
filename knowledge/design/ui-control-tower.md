@@ -192,7 +192,8 @@ helper down and servers and CI need no GTK.
   agents`, or what's missing with Set up…); the last five activities; and
   the orange Stop all agents with the bound shortcut, or Resume all
   agents. `Open Otto` opens the app's window and the gear opens it at
-  Settings; the panel has no settings of its own. It closes when it loses focus or
+  Settings; the panel has no settings of its own and closes itself then, since a session
+  without a keyboard never tells it that the focus went. It closes when it loses focus or
   on Escape, and a second click brings the open one forward.
 - **The app's window.** The same pages, order and words as the Mac's, in a
   process of `otto-tower` of its own (app ID `io.github.therogue76.Otto`, the
