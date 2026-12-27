@@ -109,10 +109,11 @@ public enum RealInput {
 
     private static func waitForUserIdle(quiet: Double, timeout: Double, unless isStopped: () async -> Bool) async -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
+        let quiet = UserActivity.pause(quiet)
         while secondsSinceUserInput() < quiet {
             if Date() > deadline { return false }
             if await isStopped() { return false }
-            try? await Task.sleep(for: .milliseconds(150))
+            try? await Task.sleep(for: .seconds(min(0.15, quiet / 4)))
         }
         return true
     }
