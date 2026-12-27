@@ -4,7 +4,7 @@ title: Talking to Otto on Linux
 description: How the Mac's talk bar, speech, question card and window come to Linux, and in what order.
 tags: [design, linux, voice, talk]
 status: draft
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-27T04:57:00Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-27T06:00:00Z }
 stale_after: 2027-06-27T00:00:00Z
 sources:
   - id: portal
@@ -42,6 +42,10 @@ sources:
   - id: keys
     resource: "Shortcuts of two apps with the same keys, and with keys taken away or changed in the desktop's dialog and settings, before and after a restart, in private desktops with GNOME Shell 50.1, GNOME Settings 50.3 and Plasma 6.6.7, 27 December 2026"
     title: Whose keys they are
+    author: claude-code/claude-opus-5-6
+  - id: card
+    resource: "The question card with real clicks and keys, and clicks and keys of an agent's, in private desktops with Sway, KWin 6.6.7 and GNOME Shell 50.1, debug build, 27 December 2026"
+    title: The question card, tried
     author: claude-code/claude-opus-5-6
   - id: claude
     resource: https://code.claude.com/docs/en/setup
@@ -145,6 +149,44 @@ Mac takes from the system.
 - What Otto can't prevent is a program with input of its own, such as one that
   uses Sway's virtual keyboard. That needs no Otto.
 
+# The question card
+
+[Asking first](/design/journal-and-policy.md) works as on the Mac, and asks at
+the same places. The card is a window of the marker app, which runs all the
+time and which accessibility can't see.
+
+- **Only a click says yes.** The answers are no buttons to GTK, nothing in the card
+  can have the focus, and clicks count for nothing in its first 0.5 s, since the
+  user may be about to click what was there. The focus goes back to the window that
+  had it, as for the markers. Letters, Return and Space typed while the card came up
+  all went to the app, on each of the three desktops.[^card]
+- **No agent can answer it.** Real and background clicks, long presses and drags at
+  its place are refused, since the card is a window of Otto's own, and so are the
+  helper's methods for it to any process but the one it started for the markers,
+  even with that one's token.[^card] A real click of an agent's that was found to be
+  clear is only sent within 0.25 s of that, half the time the card is deaf, so none
+  can land on a card that came up in between.
+- **It is shown clear until it is in place**, then looked for among the compositor's
+  windows. If it isn't there, or goes away, or its app ends, the step is refused with
+  the reason; the next question starts the app again. Without `otto-tower` nothing the
+  rules name is done.
+- **It takes clicks only where it can be seen.** An input region counts from the next
+  frame, so one is asked for; without it the card took no clicks at all on GNOME.
+- **One question at a time**, 60 s from when it can be seen. Stopping agents says no to
+  all of them. The bar closing, or needing the user, says no to those of the user's own
+  request.
+- **It comes below the bar**, 12 points under it, on the monitor of the window in
+  front. A window in full screen is taken out of it for the question and put back.
+- **A yes that took more than 0.3 s has the step done from the start again**: its element
+  is found anew and has to be the same step, or it is refused as changed. Neither the
+  turn for real input nor the user's focus is held while the card waits.
+- **The settings are in the panel** until the window comes: what is asked about, the dry
+  run and hidden passwords. Only the panel's process can change them, and agents
+  can't press anything in it. The panel says so while a dry run is on.
+- What Otto can't prevent: on Sway a floating window the user raises can cover the
+  card, which then goes unanswered, and a program with a virtual pointer of its own
+  can click it, as it can click everything.
+
 # The shortcut
 
 The GlobalShortcuts portal, which the stop shortcut uses, says when a shortcut
@@ -247,7 +289,7 @@ large, and Otto's packages stay as small as they are.
 
 1. The bar for typing, with the shortcut, the front app and the thinkers.
 2. The question card, dry run and hidden passwords: the rules hold for
-   everyone or for no one.
+   everyone or for no one. Built.
 3. The window: home, agents, talk, rules, journal and settings.
 4. Speech, and the setup that begins with it.
 5. Pointing something out, through what draws the window markers.
@@ -261,5 +303,6 @@ large, and Otto's packages stay as small as they are.
 [^binds]: Two shortcuts of one app
 [^bar]: The bar, tried and timed
 [^claude]: How Claude Code is installed
+[^card]: The question card, tried
 [^keys]: Whose keys they are
 [^robbed]: Where the letters went

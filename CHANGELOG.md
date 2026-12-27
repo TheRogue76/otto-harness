@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Otto can ask you first on Linux too.** Pick what it asks about under **Ask me before** in the
+  settings of the panel: sending, deleting, paying and signing in, or every step. It holds for agents,
+  your AI and your own requests, and only your click on the card answers. See [asking you
+  first](https://github.com/TheRogue76/otto-harness/blob/main/docs/security-model.md#asking-you-first).
+- **Dry runs work on Linux**: `--dry-run`, `OTTO_DRY_RUN=1`, or **Only say what would be done** in the
+  panel's settings for everyone. Each step says what it would do, and does nothing.
+- **Passwords are blacked out in pictures on Linux**, from the start: password fields, and all of a
+  password manager, which isn't filmed either. Turn it off with **Hide passwords in pictures** in the
+  panel's settings.
 - **On Linux, Otto says when its shortcuts can't work.** On GNOME, when another app has the same keys,
   the panel's settings name it for the bar, and `otto doctor` and the panel for the stop shortcut. Turn
   **Ask Otto** off and on, or run `otto permissions grant`, to pick other keys.
