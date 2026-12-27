@@ -119,6 +119,12 @@ struct LinuxShortcutsTests {
         #expect(ask == "KDE has let go of Otto's shortcuts, so the bar's keys do nothing just now. Otto is adding them again.")
     }
 
+    @Test func aPortalWithoutShortcutsSaysWhatTheUserCanDo() {
+        let gnome = LinuxPermissions.noPortal(on: .gnome)
+        #expect(gnome == "GNOME's portal runs without its shortcuts, so no keys stop agents. Log out and in, or run systemctl --user restart xdg-desktop-portal.")
+        #expect(LinuxPermissions.noPortal(on: .other("Cosmic")).hasPrefix("Cosmic has no shortcuts portal; bind"))
+    }
+
     @Test func aDesktopThatTakesTooLongMayStillHaveShortcuts() {
         #expect(LinuxShortcuts.offer(after: DBusError.timedOut) == .silent)
         #expect(LinuxShortcuts.offer(after: DBusError.failed(name: "org.freedesktop.DBus.Error.ServiceUnknown", message: "")) == .no)

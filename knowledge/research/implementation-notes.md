@@ -479,6 +479,12 @@ the API facts behind it, checked on macOS 27 with the installed layouts
   - **Sway crashes, and every app in it with it**, when a virtual pointer ends
     a scroll (`axis_stop`) in a direction it never scrolled in (Sway with
     wlroots, seen 2026-12-27). So only what was begun is ended.
+- **A private headless desktop has to forget the real one before its bus starts.**
+  Programs the bus starts get the bus's own environment. With the real
+  session's `DISPLAY` and `XAUTHORITY` in it, KDE's part of the portal opened
+  its questions on the user's screen once the private KWin had been killed.
+  `scripts/headless-desktop.sh` therefore takes the display variables away
+  before `dbus-run-session`, not after.
 - **KWin gives ordinary clients no window list, capture or input.** Its
   Wayland globals have no wlr-screencopy, virtual pointer, virtual keyboard
   or plasma window management for a client without an authorised desktop

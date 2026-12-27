@@ -184,7 +184,7 @@ final class LinuxHelper {
         Task { await journal.prune() }
         let tray = TrayController(helper: self)
         self.tray = tray
-        if tower.isInstalled, ProcessInfo.processInfo.environment["WAYLAND_DISPLAY"].map({ !$0.isEmpty }) == true { tower.startMarker() }
+        if tower.isInstalled { Task { if await DesktopPresence.check() { tower.startMarker() } } }
         talk.update()
         let asks = settings.talkBar
         let appID = variant.linuxAppID

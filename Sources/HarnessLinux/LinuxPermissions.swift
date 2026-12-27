@@ -137,7 +137,7 @@ public enum LinuxPermissions {
     }
 
     static func desktopItems() async -> [Item] {
-        let desktop = Desktop.current()
+        let desktop = await DesktopPresence.check() ? Desktop.current() : .none
         let accessibility = await accessibilityItem(desktop)
         switch desktop {
         case .none:
@@ -181,12 +181,12 @@ public enum LinuxPermissions {
                 return Item(id: "stop-shortcut", name: name, state: .missing, detail: detail)
             }
             guard offer == .yes else {
-                return Item(
-                    id: "stop-shortcut", name: name, state: .unsupported,
-                    detail: "\(desktop.label) has no shortcuts portal; bind `\(HarnessProduct.commandName) stop` to a key in its keyboard settings."
-                )
+                return Item(id: "stop-shortcut", name: name, state: .unsupported, detail: noPortal(on: desktop))
             }
             let (keys, trouble) = await LinuxShortcuts.shared.stopState()
+            if trouble == .gone, let connection = try? await SessionBus.shared.connection(), await LinuxShortcuts.offer(on: connection) == .no {
+                return Item(id: "stop-shortcut", name: name, state: .missing, detail: noPortal(on: desktop))
+            }
             let isElsewhere = trouble == .keyless && ![.gnome, .kde].contains(desktop)
             return Item(
                 id: "stop-shortcut", name: name, state: trouble == nil || isElsewhere ? .granted : .missing,
@@ -194,6 +194,14 @@ public enum LinuxPermissions {
                 prompt: "\(desktop.label) will ask to allow a global shortcut. Allow it; Ctrl+Alt+Super+., or the keys you pick, then stops every agent, and `\(HarnessProduct.commandName) resume` lets them act again."
             )
         }
+    }
+
+    /// What doctor says when the portal has no shortcuts to hand out.
+    static func noPortal(on desktop: Desktop) -> String {
+        guard [.gnome, .kde].contains(desktop) else {
+            return "\(desktop.label) has no shortcuts portal; bind `\(HarnessProduct.commandName) stop` to a key in its keyboard settings."
+        }
+        return ShortcutTrouble.unavailable.text(for: .stop, keys: nil, on: desktop, command: HarnessProduct.commandName)
     }
 
     static let gnomeNames = [

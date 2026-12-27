@@ -39,6 +39,8 @@ final class TalkBar {
 
     private var pass: BarPass?
     private var isWanted = false
+    /// Waits for a desktop to start the bar in.
+    private var arrival: Task<Void, Never>?
     private var startedAt = Date.distantPast
     /// How long to wait before the bar is started again after it ended by itself.
     private var patience: Duration = TalkBar.shortestPatience
@@ -87,7 +89,18 @@ final class TalkBar {
         start()
     }
 
+    /// Starts the bar's app as soon as a desktop is there. One started without would end at once, and starts the
+    /// portal before it does.
     private func start() {
+        guard arrival == nil else { return }
+        arrival = Task {
+            while self.isWanted, !(await DesktopPresence.check()) { try? await Task.sleep(for: .seconds(1)) }
+            self.arrival = nil
+            if self.isWanted, self.pass == nil { self.launch() }
+        }
+    }
+
+    private func launch() {
         let token = BarPass.secret()
         let environment = [
             HarnessProduct.environmentVariable("TOWER_BAR"): "1", HarnessProduct.environmentVariable("TOWER_TOKEN"): token,
