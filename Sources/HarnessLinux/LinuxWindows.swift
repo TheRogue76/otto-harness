@@ -13,9 +13,6 @@ extension LinuxDesktop {
     public static func window(_ params: WindowActionMethod.Params, context: ActionContext) async throws -> ActionResult {
         let (compositor, place) = try await placedWindow(params.target, needs: "window \(params.action.rawValue)")
         let placed = place.placed!
-        if (placed.appID ?? "").hasPrefix(HarnessProduct.linuxAppID) {
-            throw RPCError(code: RPCErrorCode.failed, message: "That's one of the harness's own windows, which agents can't rearrange.")
-        }
         try await claim(place, context: context)
         let name = "window \(place.info.id) “\(place.info.title)”"
         var notices = place.notices

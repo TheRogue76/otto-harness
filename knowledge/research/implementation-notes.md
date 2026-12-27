@@ -1048,6 +1048,17 @@ the API facts behind it, checked on macOS 27 with the installed layouts
   corner, and the compositors' lists don't have them, so places in them say
   nothing about the screen. A `<select>`'s options are in the page's window
   and are right.
+- **A pointer sent off the screen stops at its edge.** Compositors don't
+  refuse the point, so the click lands on whatever is at the nearest edge.
+  Checks of what a click would hit have to use the place it stops at.
+- **A new window can lack its app ID.** For a moment after a window opens,
+  the harness may not find it in the compositor's list, and accessibility
+  gives GTK apps no ID, so all that says whose it is is the process. In a
+  checkout both builds run the same `otto-tower`; `OTTO_VARIANT` in its
+  environment tells them apart.
+- **The marker app's windows pass through the middle of the screen.** They
+  are mapped there, sometimes with the focus, before they are put in their
+  place, so the check for Otto's own windows gives them up to 500 ms to go.
 - **`wsdd` outlives a private desktop.** gvfs starts it to look for Windows
   computers as soon as a file dialog opens, and its AppArmor profile takes no
   signal from a program that is itself confined, root's included, so

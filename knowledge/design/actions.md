@@ -915,6 +915,38 @@ first event. Coordinates are window-relative like everywhere else; Chess's
 board reports AX frames mirrored vertically (it's drawn with OpenGL), so use
 AX presses or screenshot coordinates there.[^m3]
 
+## Otto's own windows on Linux
+
+The panel allows, resumes and sets up agents, so no agent may operate it. The
+Mac refuses in its window service; Linux does the same in `OwnUI`:
+
+- **Every line that does something in Otto's own app is refused**, with the
+  Mac's words: presses, keys, text, pointer steps, window changes, menus, its
+  tray icon, quitting it, launching it while it runs and scrolling through it
+  to collect. Looking, reading, waiting and pictures stay allowed.
+- **Real input is kept out of its windows whatever app a step is for**
+  (`AgentInput`, which every compositor's devices are wrapped in). Before the
+  first press or scroll at a point the topmost window there must not be
+  Otto's, nor where a drag ends, and before the first key of a step the
+  focused window must not be. Both are looked at after the step's window came
+  forward. Window markers let clicks through and don't count; the driving
+  panel does, since its buttons stop agents. A step cut short lets go of the
+  buttons and modifiers it holds.
+- **Each Otto guards only its own windows.** The dev build may operate the
+  release build's panel and the other way round, which is how the panel is
+  tested. An Otto is known by its variant's app ID, alone or followed by a
+  dot (the release's ID begins the dev build's), whichever helper started it.
+  Without an app ID it is known by its program, the helper or the `otto-tower`
+  beside it, and by the variant it was started as.
+
+What it doesn't see: a window of Otto's that takes the focus in the middle of
+one long text, pop-ups that reach outside the window they belong to, and on
+GNOME, whose list doesn't say which workspace a window is on, a window kept
+above that is on another workspace and hides one of Otto's from the check.
+
+The desktop's own notification that asks whether to allow a new agent isn't one
+of Otto's windows, so its buttons aren't covered.
+
 # Drags into another window
 
 A drag ends in the window it starts in unless `in <place>` at its end names
