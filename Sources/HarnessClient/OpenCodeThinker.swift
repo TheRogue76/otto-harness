@@ -65,11 +65,18 @@ public final class OpenCodeThinker: Thinker, @unchecked Sendable {
         stopped?.process.terminate()
     }
 
-    public func ask(_ message: String, startsAnew: Bool, hear: (String) throws -> Void) throws {
+    /// Whether the program said that it passes pictures on, taken to be so until it is asked.
+    public var takesPictures: Bool { lock.withLock { passesPictures } }
+    private var passesPictures = true
+
+    public func ask(_ message: String, picture: String?, startsAnew: Bool, hear: (String) throws -> Void) throws {
         let agent = try started()
         if startsAnew || agent.session == nil { try openSession(agent) }
         guard let session = lock.withLock({ running?.session }) else { throw stopped }
-        let prompt: JSONValue = .array([.object(["type": .string("text"), "text": .string(message)])])
+        let shown = takesPictures ? picture : nil
+        let text = picture != nil && shown == nil ? message + Self.unseen : message
+        let image: [JSONValue] = shown.map { [.object(["type": .string("image"), "mimeType": .string("image/png"), "data": .string($0)])] } ?? []
+        let prompt: JSONValue = .array([.object(["type": .string("text"), "text": .string(text)])] + image)
         let result = try call("session/prompt", ["sessionId": .string(session), "prompt": prompt], on: agent) { event in
             if let text = Self.text(in: event) { try hear(text) }
         }
@@ -156,7 +163,9 @@ public final class OpenCodeThinker: Thinker, @unchecked Sendable {
         let new = Running(process: process, input: input.fileHandleForWriting, output: LineReader(output.fileHandleForReading))
         lock.withLock { running = new }
         let client: JSONValue = .object(["name": .string("otto"), "version": .string(HarnessVersion.string)])
-        _ = try call("initialize", ["protocolVersion": .number(1), "clientCapabilities": .object([:]), "clientInfo": client], on: new)
+        let able = try call("initialize", ["protocolVersion": .number(1), "clientCapabilities": .object([:]), "clientInfo": client], on: new)
+        let takes = able["agentCapabilities"]?["promptCapabilities"]?["image"]
+        lock.withLock { if case .bool(true)? = takes { passesPictures = true } else { passesPictures = false } }
         deleteLeftovers(on: new)
         return new
     }

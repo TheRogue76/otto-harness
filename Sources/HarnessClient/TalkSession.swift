@@ -50,8 +50,13 @@ public final class TalkSession: @unchecked Sendable {
     public init(connect: @escaping @Sendable () throws -> HarnessConnection, apps: @escaping @Sendable () -> [KnownApp]) {
         self.apps = apps
         self.connect = connect
-        tools = MCPTools(pictures: false, kind: "talk", open: connect, note: { _ in })
+        var options = LineSession.Options()
+        options.pictureSize = Self.pictureSize
+        tools = MCPTools(pictures: true, kind: "talk", options: options, open: connect, note: { _ in })
     }
+
+    /// The longest edge of a picture a thinker is shown, in pixels: enough to read a page's text by.
+    private static let pictureSize = 1_200
 
     /// The one app a thinker means by `name`: the only match, or of several the one called just that;
     /// says which there are when that isn't clear.
@@ -133,7 +138,7 @@ public final class TalkSession: @unchecked Sendable {
         guard let thinker = thinking.withLock({ self.thinker }) else { return Outcome(succeeded: false, reply: "Nothing is set up to work that out.") }
         let user = inBackground ? front() : nil
         let loop = ThinkingLoop(
-            openApps: apps().filter(\.isRunning).map(\.name), earlier: task.earlier, startingName: task.appName, find: { try Self.find($0, in: self.apps()) }, run: { inBackground ? self.answersBehind($0, in: $1, user: user, isCancelled: isCancelled) : self.answers($0, in: $1, isCancelled: isCancelled) },
+            openApps: apps().filter(\.isRunning).map(\.name), earlier: Self.untold(task.earlier, to: thinker), startingName: task.appName, find: { try Self.find($0, in: self.apps()) }, run: { inBackground ? self.answersBehind($0, in: $1, user: user, isCancelled: isCancelled) : self.answers($0, in: $1, isCancelled: isCancelled) },
             bringForward: inBackground ? nil : { self.bringForward($0) }, isCancelled: isCancelled, step: step
         )
         do {
@@ -141,6 +146,16 @@ public final class TalkSession: @unchecked Sendable {
         } catch {
             return Outcome(succeeded: false, reply: isCancelled() ? "Stopped." : error.localizedDescription)
         }
+    }
+
+    /// The earlier requests that `thinker` doesn't have in its own conversation.
+    static func untold(_ earlier: [EarlierRequest], to thinker: any Thinker) -> [EarlierRequest] {
+        var known = thinker.remembers
+        return earlier.reversed().filter { request in
+            guard request.wasThought, known > 0 else { return true }
+            known -= 1
+            return false
+        }.reversed()
     }
 
     /// Whether the first line's reply is that nothing has the name it gives.

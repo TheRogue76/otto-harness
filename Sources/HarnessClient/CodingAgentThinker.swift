@@ -59,11 +59,17 @@ public final class CodingAgentThinker: Thinker, @unchecked Sendable {
         stopped?.process.terminate()
     }
 
-    public func ask(_ message: String, startsAnew: Bool, hear: (String) throws -> Void) throws {
+    public let takesPictures = true
+
+    public var remembers: Int {
+        lock.withLock { running.map { $0.process.isRunning && $0.requests < Self.requestsKept ? $0.requests : 0 } ?? 0 }
+    }
+
+    public func ask(_ message: String, picture: String?, startsAnew: Bool, hear: (String) throws -> Void) throws {
         if startsAnew, lock.withLock({ (running?.requests ?? 0) >= Self.requestsKept }) { cancel() }
         let agent = try started()
         if startsAnew { lock.withLock { running?.requests += 1 } }
-        let content: JSONValue = .array([.object(["type": .string("text"), "text": .string(message)])])
+        let content: JSONValue = .array([.object(["type": .string("text"), "text": .string(message)])] + (picture.map { [ModelThinker.image($0, isAnthropic: true)] } ?? []))
         let sent: JSONValue = .object(["type": .string("user"), "message": .object(["role": .string("user"), "content": content])])
         try agent.input.write(contentsOf: try JSONEncoder().encode(sent) + Data("\n".utf8))
         while let line = agent.output.next() {

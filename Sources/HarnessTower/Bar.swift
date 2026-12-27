@@ -23,6 +23,7 @@ final class UnreadyThinker: Thinker {
     }
 
     let name: String
+    let takesPictures = false
     private let problem: Problem
 
     init(name: String, problem: String) {
@@ -30,7 +31,7 @@ final class UnreadyThinker: Thinker {
     }
 
     func prepare() {}
-    func ask(_ message: String, startsAnew: Bool, hear: (String) throws -> Void) throws { throw problem }
+    func ask(_ message: String, picture: String?, startsAnew: Bool, hear: (String) throws -> Void) throws { throw problem }
     func cancel() {}
 }
 

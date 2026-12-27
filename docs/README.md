@@ -6,6 +6,8 @@
   2.x, and what to do once after updating.
 - [Asking in plain words](ask.md): `otto ask`, which requests it knows, and what it does with one it
   doesn't.
+- [How talking to Otto works](how-talking-works.md): each way a request can go, drawn step by step,
+  and what your AI is given.
 - [Flows](flows.md): repeatable UI checks in YAML, turning an agent's session into one,
   and running them in CI.
 - [Linux](linux.md): installing on GNOME, KDE Plasma and Sway, what works there, and

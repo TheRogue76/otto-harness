@@ -88,15 +88,41 @@ public final class ModelThinker: Thinker, @unchecked Sendable {
 
     public func cancel() { lock.withLock { answer }?.cancel() }
 
-    public func ask(_ message: String, startsAnew: Bool, hear: (String) throws -> Void) throws {
+    /// Whether the model takes pictures, which it is taken to do until it has turned one down.
+    public var takesPictures: Bool { lock.withLock { !refusesPictures } }
+    private var refusesPictures = false
+
+    public func ask(_ message: String, picture: String?, startsAnew: Bool, hear: (String) throws -> Void) throws {
         if startsAnew { turns = [] }
-        turns.append(Self.turn("user", message))
         var whole = ""
-        try stream(turns) { text in
+        func take(_ text: String) throws {
             whole += text
             try hear(text)
         }
-        turns.append(Self.turn("assistant", whole.isEmpty ? "done" : whole))
+        let shown = takesPictures ? picture : nil
+        let plain = Self.turn("user", picture != nil && shown == nil ? message + Self.unseen : message)
+        if let shown {
+            do {
+                try stream(turns + [Self.turn("user", message, picture: shown, isAnthropic: isAnthropic)], hear: take)
+            } catch let problem as ThinkerProblem where whole.isEmpty && problem.mayBePicture {
+                lock.withLock { refusesPictures = true }
+                try stream(turns + [Self.turn("user", message + Self.unseen)], hear: take)
+            }
+        } else {
+            try stream(turns + [plain], hear: take)
+        }
+        turns += [plain, Self.turn("assistant", whole.isEmpty ? "done" : whole)]
+    }
+
+    /// A message with a picture, in the form of the server it goes to.
+    static func turn(_ role: String, _ text: String, picture: String, isAnthropic: Bool) -> JSONValue {
+        .object(["role": .string(role), "content": .array([.object(["type": .string("text"), "text": .string(text)]), image(picture, isAnthropic: isAnthropic)])])
+    }
+
+    /// A picture as a part of a message, in Anthropic's form or OpenAI's.
+    static func image(_ png: String, isAnthropic: Bool) -> JSONValue {
+        guard isAnthropic else { return .object(["type": .string("image_url"), "image_url": .object(["url": .string("data:image/png;base64,\(png)")])]) }
+        return .object(["type": .string("image"), "source": .object(["type": .string("base64"), "media_type": .string("image/png"), "data": .string(png)])])
     }
 
     private static func turn(_ role: String, _ text: String) -> JSONValue {
@@ -140,9 +166,9 @@ public final class ModelThinker: Thinker, @unchecked Sendable {
         let why = (said?["message"]?.stringValue ?? said?.stringValue).map { hiding(key, in: $0) }
         switch status {
         case 401, 403: return ThinkerProblem("\(name): the key wasn't accepted.")
-        case 404: return ThinkerProblem("\(name): there is no such model, or nothing answers at that address.")
+        case 404: return ThinkerProblem("\(name): there is no such model, or nothing answers at that address.", mayBePicture: true)
         case 429: return ThinkerProblem("\(name): the limit of your account is reached for now.")
-        default: return ThinkerProblem("\(name): \(why.map { String($0.prefix(200)) } ?? "the server answered \(status)").")
+        default: return ThinkerProblem("\(name): \(why.map { String($0.prefix(200)) } ?? "the server answered \(status)").", mayBePicture: [400, 415, 422, 500].contains(status))
         }
     }
 
