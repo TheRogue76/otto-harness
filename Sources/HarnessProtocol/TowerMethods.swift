@@ -590,6 +590,13 @@ public struct TowerState: Codable, Sendable, Equatable {
             /// Why the last try to fetch or remove them came to nothing.
             public var problem: String?
 
+            /// A size as it is said to the user, to the nearest ten megabytes, or with `up` the next ones.
+            public static func about(_ bytes: Int, up: Bool = false) -> String {
+                let rule: FloatingPointRoundingRule = up ? .up : .toNearestOrAwayFromZero
+                let megabytes = (Double(bytes) / 10_485_760).rounded(rule) * 10
+                return megabytes < 1_000 ? "about \(Int(megabytes)) MB" : "about \((megabytes / 102.4).rounded(rule) / 10) GB"
+            }
+
             public init(
                 isOn: Bool = false, microphone: String = "", standing: Standing = .absent, progress: Double = 0, download: Int = 0, room: Int = 0,
                 folder: String = "", problem: String? = nil
@@ -628,12 +635,15 @@ public struct TowerState: Codable, Sendable, Equatable {
         public var shortcutProblem: String?
         /// Speaking to the bar; nil where that isn't offered.
         public var speech: Speech?
+        /// Whether the desktop gives apps shortcuts, once it has asked the user.
+        public var canAskForKeys: Bool?
 
         public init(
             isOn: Bool, keys: String? = nil, suggestedKeys: String, unavailable: String? = nil, thinker: String = "none", provider: String? = nil,
             address: String = "", model: String = "", keptKeys: [String] = [], keyProblem: String? = nil, shortcutProblem: String? = nil,
-            speech: Speech? = nil
+            speech: Speech? = nil, canAskForKeys: Bool? = nil
         ) {
+            self.canAskForKeys = canAskForKeys
             self.speech = speech
             self.isOn = isOn
             self.keys = keys

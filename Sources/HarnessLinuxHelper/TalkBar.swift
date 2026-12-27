@@ -660,7 +660,8 @@ final class TalkBar {
             isOn: settings.talkBar, keys: await LinuxShortcuts.shared.keys(of: .ask), suggestedKeys: LinuxShortcut.ask.suggestedKeys,
             unavailable: isInstalled ? unavailable?.reason : "The panel app isn't installed.", thinker: settings.talkThinker.rawValue,
             provider: settings.talkProvider, address: settings.talkModel.address, model: settings.talkThinker == .model ? settings.talkModel.name : settings.talkToolModel,
-            keptKeys: withKeys ? keys?.kept ?? [] : [], keyProblem: withKeys ? keys?.problem : nil, shortcutProblem: problem, speech: speechState
+            keptKeys: withKeys ? keys?.kept ?? [] : [], keyProblem: withKeys ? keys?.problem : nil, shortcutProblem: problem, speech: speechState,
+            canAskForKeys: await LinuxShortcuts.canBind()
         )
     }
 }

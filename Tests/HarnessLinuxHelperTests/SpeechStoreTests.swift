@@ -2,6 +2,7 @@
 import Foundation
 import Glibc
 import HarnessLinux
+import HarnessProtocol
 import Synchronization
 import Testing
 @testable import HarnessLinuxHelper
@@ -320,8 +321,8 @@ struct SpeechUnpackerTests {
         let kit = try #require(SpeechKit.own)
         #expect(kit.archives.allSatisfy { $0.sha256.count == 64 && SpeechKit.isAllowed($0.address) && $0.address.scheme == "https" })
         #expect(kit.archives.flatMap(\.files.values).sorted() == ["decoder.int8.onnx", "encoder.int8.onnx", "joiner.int8.onnx", "libonnxruntime.so", "libsherpa-onnx-c-api.so", "tokens.txt"])
-        #expect(SpeechSizes.about(kit.download) == "about 450 MB")
-        #expect(SpeechSizes.about(kit.room, up: true) == "about 670 MB")
+        #expect(TowerState.Talk.Speech.about(kit.download) == "about 450 MB")
+        #expect(TowerState.Talk.Speech.about(kit.room, up: true) == "about 670 MB")
     }
 }
 #endif

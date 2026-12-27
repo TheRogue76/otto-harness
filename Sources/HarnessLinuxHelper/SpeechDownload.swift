@@ -2,6 +2,7 @@ import Foundation
 import FoundationNetworking
 import Glibc
 import HarnessLinux
+import HarnessProtocol
 
 /// Why an archive didn't get here.
 enum SpeechDownloadError: LocalizedError, Equatable {
@@ -22,21 +23,10 @@ enum SpeechDownloadError: LocalizedError, Equatable {
         case .answered(let code): "The server answered with \(code), so nothing was downloaded. Try again later."
         case .tooLong, .different: "What was downloaded isn't what was expected, so it was thrown away unopened. Try again."
         case .stopped(let why): "The download stopped: \(why) What is here so far is kept, so trying again goes on from there."
-        case .noRoom(let needed, let free): "There isn't enough room on the disk: it takes \(SpeechSizes.about(needed, up: true)) while it is set up, and \(SpeechSizes.about(free)) is free."
+        case .noRoom(let needed, let free): "There isn't enough room on the disk: it takes \(TowerState.Talk.Speech.about(needed, up: true)) while it is set up, and \(TowerState.Talk.Speech.about(free)) is free."
         case .damaged(let name): "\(name) couldn't be unpacked, so nothing was kept. Try again."
         case .missingTool(let name): "\(name) is needed to unpack what was downloaded. Install the package \(name) and try again."
         }
-    }
-}
-
-/// Sizes as they are said to the user.
-enum SpeechSizes {
-    static func megabytes(_ bytes: Int) -> Int { Int((Double(bytes) / 1_048_576).rounded()) }
-
-    /// To the nearest ten megabytes, or the next one.
-    static func about(_ bytes: Int, up: Bool = false) -> String {
-        let tens = (Double(bytes) / 10_485_760).rounded(up ? .up : .toNearestOrAwayFromZero) * 10
-        return tens < 1_000 ? "about \(Int(tens)) MB" : String(format: "about %.1f GB", (tens / 1_024 * 10).rounded(up ? .up : .toNearestOrAwayFromZero) / 10)
     }
 }
 

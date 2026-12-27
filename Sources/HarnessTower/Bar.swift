@@ -177,7 +177,7 @@ final class Bar {
         self.press = press
         guard !model.isWorking else { return press.wasOpen ? close() : () }
         closing?.cancel()
-        view.canListen = true
+        view.pill.canListen = true
         let speech = SpeechListener(keeper, folder: press.folder)
         self.speech = speech
         hold.press(speech, from: press.microphone, already: .milliseconds(press.ago))
@@ -199,10 +199,10 @@ final class Bar {
         var isAnswering = false
         if isPressed, isShown, case .choosing = model.phase { isAnswering = true }
         if !isAnswering { model.open(app: opening.app, named: opening.name) }
-        view.canListen = isPressed
-        view.isDryRun = opening.isDryRun == true
-        view.render(model)
-        view.takesKeys = true
+        view.pill.canListen = isPressed
+        view.pill.isDryRun = opening.isDryRun == true
+        view.pill.render(model)
+        view.pill.takesKeys = true
         (isShown, isHiding) = (true, false)
         view.show()
         if let request = opening.request {
@@ -249,7 +249,7 @@ final class Bar {
         let (client, opening) = (client, opening)
         Task {
             let isGuarded = await client.say(event, opening: opening)
-            if self.opening == opening { self.view.takesKeys = isGuarded }
+            if self.opening == opening { self.view.pill.takesKeys = isGuarded }
         }
     }
 
@@ -267,7 +267,7 @@ final class Bar {
     /// Shows what the model says, asks for the keyboard when there is something to put right, and closes
     /// the bar once a request is done.
     private func changed() {
-        let isNew = view.render(model)
+        let isNew = view.pill.render(model)
         guard isShown, isNew else { return }
         switch model.phase {
         case .waiting, .listening, .working, .thinking: break
