@@ -144,14 +144,15 @@ extension AppLookup {
     }
 
     static func known(installed: InstalledApps, running: [ATSPIApp], windows: [CompositorWindow]) -> [(name: String, id: String, isRunning: Bool)] {
-        let inWindows = Set(windows.compactMap(\.pid))
+        let ours = Set(windows.filter { $0.appID?.hasPrefix(HarnessProduct.linuxAppID) ?? false }.compactMap(\.pid))
+        let inWindows = Set(windows.compactMap(\.pid)).subtracting(ours)
         var open = Set(windows.compactMap(\.appID))
         var others: [(name: String, id: String, isRunning: Bool)] = []
         for app in running {
             guard let pid = app.pid else { continue }
             let entries = installed.identities(of: pid)
             open.formUnion(entries.map(\.id))
-            if entries.isEmpty, inWindows.contains(pid), !(LinuxDesktop.appID(app)?.hasPrefix(HarnessProduct.linuxAppID) ?? false), LinuxDesktop.displayName(app) != app.bus {
+            if entries.isEmpty, inWindows.contains(pid), LinuxDesktop.displayName(app) != app.bus {
                 others.append((LinuxDesktop.displayName(app), app.name, true))
             }
         }
