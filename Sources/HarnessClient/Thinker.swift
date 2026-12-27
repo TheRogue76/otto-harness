@@ -26,6 +26,8 @@ public struct ThinkerProblem: Error, Equatable, LocalizedError {
 struct ThinkingLoop {
     /// The names of the apps that are open.
     var openApps: [String] = []
+    /// The requests before this one, the oldest first.
+    var earlier: [EarlierRequest] = []
     /// The name of the app the request starts in.
     var startingName: String?
     /// The app a name means, as the helper knows it.
@@ -64,6 +66,8 @@ struct ThinkingLoop {
         done: end the request
         When what you tell the user is about one thing in the window, such as where to press or what they have to do \
         themselves, show it with point <el> "<a few words>" in place of say.
+        A request may go on from an earlier one, as "some more" or "the second one" do: the earlier ones say what it means. \
+        Never do those over again.
         The user may call an app by another one's name, or mean something that is open already: judge by what is in the window and \
         by the open apps, not by the name alone. To answer a question about a web page, begin with read page, which gives all of its text at once, and end your \
         answer there to be shown it; in another app read the element that holds the document.
@@ -115,6 +119,7 @@ struct ThinkingLoop {
         var listing = look(app)
         var heard = live.now
         var message = "Request: \(heard.words)\n\(heard.isFinished ? "" : "The user is still speaking.\n")"
+        if !earlier.isEmpty { message += "Earlier requests, all ended:\n\(earlier.map(\.told).joined(separator: "\n"))\n" }
         if !done.isEmpty { message += "Already done for it:\n\(done.joined(separator: "\n"))\n" }
         if !openApps.isEmpty { message += "Open apps: \(openApps.joined(separator: ", "))\n" }
         message += "Window of \(name(app)): \(listing)"

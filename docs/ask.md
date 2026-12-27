@@ -88,7 +88,9 @@ you close it, and when the answer is about something on screen, Otto points at i
 - **Say “in the background”** before or after a request and it's done behind the app you're in. A
   step that only works in front, such as a menu command, comes forward for a moment and your app is
   put back.
-- `again` repeats the last request, and `a little more` scrolls on.
+- **Go on from what you asked before**: `again` repeats the last request, and `more` or `a little more`
+  scrolls on. The AI you picked is told your last three requests with what came of them, for ten
+  minutes, so “open the second one” works after a search.
 - What you ask is your own doing: it needs no pairing, stopping the agents doesn't stop it, and it
   doesn't wait for an agent that is working in the same window. The policy file applies to it, and
   the journal lists it under “You”, without what you type into apps.
