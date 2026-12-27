@@ -119,6 +119,7 @@ final class QuestionPanel {
         var area = unsafe cairo_rectangle_int_t(x: 0, y: top, width: gtk_widget_get_width(window.pointer), height: gtk_widget_get_height(window.pointer) - top)
         guard area.width > 0, area.height > 0, let region = unsafe cairo_region_create_rectangle(&area) else { return }
         unsafe gdk_surface_set_input_region(surface, region)
+        unsafe gdk_surface_queue_render(surface)
         unsafe cairo_region_destroy(region)
     }
 
