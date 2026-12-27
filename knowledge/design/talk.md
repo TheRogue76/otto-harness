@@ -306,6 +306,39 @@ realtime model hears the microphone all the time.
   dev build have a page that times each press, tries every microphone and saves
   a report (`Diagnosis`). It is left out of releases by the version.
 
+# Always listening
+
+- **One switch, the same shortcut.** A press starts, the next one or Escape
+  stops. Off by default. Everything said goes on: simple requests are done, the
+  rest goes to the thinker, with no name to say first, no filter, and no turning
+  itself off after a while or with the screen locked. Whoever turned it on
+  stops it. The bar stays in sight as long as the microphone is on.
+- **`TalkModel` takes one request after another.** Whoever has the microphone
+  owns the pause: `hear` gets the words since the last one, `submit(heard:)`
+  all of them at the next. A request that ends before its pause, as when a part
+  fails or it is stopped, uses up the words until then; they still come in
+  full, and would be done over again.
+- **What is said while one is being done waits** and is done after it. “Stop”
+  or “cancel” alone ends it and drops what waits.
+- **Each request is for the app in front by then**, asked at its start.
+- **The bar never takes the keyboard** in this mode. Escape is only watched, not
+  taken from the app in front, so one press may do both.
+- **A pause is 0.8 s of quiet**, measured against how loud it is in between, or
+  1.8 s without a change in the words where it is never quiet (`PauseWatch`).
+- **Each request gets a recognizer of its own.** One told to settle its words at
+  a pause (`finalize(through:)`) heard short requests after it as nothing. The
+  sound goes to the next one at once while the last finishes its words, and
+  the next one's words are held back until then. Eleven of eleven pauses in
+  three recordings of computer voices ended the right request. Not measured:
+  real rooms, and an hour of it.
+
+# Longer answers
+
+`say` gives the sentence, and `item` lines after it the points of a longer
+answer. `TalkModel.card` keeps them until the user closes the card or another
+comes, also while they go on talking. For something in the window the thinker
+is told to use `point` in place of `say`.
+
 # What does the thinking
 
 `ThinkingLoop` in `HarnessClient` does the work with any `Thinker`, of which

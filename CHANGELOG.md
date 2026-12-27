@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Otto can listen all the time.** Turn on **Always listening** under **Talk**, press the shortcut once, and say
+  one request after another, each done as you say it. A pause ends a request. What you say while Otto is busy is
+  done next, and “stop” ends what it's doing. Press the shortcut again or Escape to stop listening. The bar stays
+  on screen meanwhile. Everything that isn't a simple request goes to your AI. Holding the keys stays the default.
+  On the Mac for now.
+- **Longer answers are easier to read**: a card with a headline, a short list and **Copy**, which stays until you
+  close it. When the answer is about something on screen, Otto points at it.
 - **With a Bluetooth headset, Otto says when you can speak.** Its microphone is off while it plays sound and
   needs a moment to come on. The bar showed “Listening…” at once, so the first words were lost. Now it shows
   “Getting your headset ready…” and then “Speak now”, and says so when you let go too early.

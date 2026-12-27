@@ -53,6 +53,16 @@ never sent anywhere. The microphone is on only while you hold the keys; pick whi
 If Otto hears nothing, **Try it** there shows whether any sound comes. A Bluetooth headset needs a
 moment to turn its microphone on: speak once the bar says “Speak now”.
 
+**To speak without holding the keys**, turn on **Always listening** under **Talk**. Press ⌃Space once and
+say one request after another. Each is done as you say it, for the app that is in front by then, and a
+short pause ends it. What you say while Otto is still busy is done after that; “stop” ends what it's
+doing. Press ⌃Space again or Escape to stop listening; Escape still reaches your app too. The bar stays on
+screen as long as the microphone is on. All you say that isn't a simple request goes to the AI you
+picked, if you did.
+
+**Answers** of a sentence show in the bar. A longer one comes on a card with **Copy**, which stays until
+you close it, and when the answer is about something on screen, Otto points at it.
+
 - It's off until you turn it on. Requests it knows never leave your Mac.
 - **For other requests**, pick an AI provider, in the setup or under **Talk**. It starts as none.
 
@@ -82,8 +92,8 @@ moment to turn its microphone on: speak once the bar says “Speak now”.
 - What you ask is your own doing: it needs no pairing, stopping the agents doesn't stop it, and it
   doesn't wait for an agent that is working in the same window. The policy file applies to it, and
   the journal lists it under “You”, without what you type into apps.
-- If you use several keyboard layouts, macOS may use ⌃Space to switch between them. Otto's
-  shortcut can't be changed yet.
+- If you use several keyboard layouts, macOS may use ⌃Space to switch between them. Pick other keys
+  under **Talk**.
 
 ## The bar, on Linux
 
