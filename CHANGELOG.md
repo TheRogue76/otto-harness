@@ -9,6 +9,25 @@
 - On Linux, an agent that uses `launch` to open Otto's window, or chooses it in GNOME's or KDE's menu, is refused.
 - Starting Otto twice at the same moment no longer leaves two of it running.
 
+## 3.1.0-alpha.9
+
+The ninth early version of 3.1, with one fix for Linux. **If you use alpha 8 there, please update: Otto
+could find no desktop at all.** Nothing changes on the Mac.
+
+Install the package below over the one you have, or run `install.sh` from the tarball again, then
+`systemctl --user restart otto.service`. What alpha 8 brought is in [its
+notes](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-alpha.8).
+
+**With a Bluetooth headset, on Linux and the Mac**, wait about 3 seconds after you press the keys before
+you speak. Its microphone needs that long to come on, while Otto says “Listening…” at once. The next
+version is to wait for it.
+
+- **Otto finds your display by itself.** Another desktop that ran in a window can leave the name of its
+  display behind after it has closed, and Otto then said there was no Wayland session while you were in
+  one: no bar, no shortcuts, and no apps to reach. When the display it was given isn't there, it now looks
+  for the one of the GNOME or KDE that runs, and elsewhere for the only one there is. If it can't tell
+  which display is yours, `otto doctor` says so and names them.
+
 ## 3.1.0-alpha.8
 
 The eighth early version of 3.1, with fixes for Linux. **If you use an earlier alpha there, please
@@ -20,6 +39,17 @@ Install the package below over the one you have, or run `install.sh` from the ta
 notes](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-alpha.1), on Linux with [the
 fourth's](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-alpha.4), and for speaking there
 with [the seventh's](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-alpha.7).
+
+**If `otto doctor` says there's no Wayland session while you're in one:** another desktop that ran in a
+window may have left the name of its display behind, and this version then finds no desktop. Log out and
+in, or run this with the name of your own display, which is mostly `wayland-0`:
+
+```bash
+dbus-update-activation-environment --systemd WAYLAND_DISPLAY=wayland-0
+systemctl --user restart otto.service
+```
+
+The next version finds the display by itself.
 
 Not tried yet: a real logout, only ones in test desktops. If the shortcuts are gone after you log in, `otto
 doctor` says so, and names the command that brings them back.

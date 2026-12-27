@@ -485,6 +485,14 @@ the API facts behind it, checked on macOS 27 with the installed layouts
   its questions on the user's screen once the private KWin had been killed.
   `scripts/headless-desktop.sh` therefore takes the display variables away
   before `dbus-run-session`, not after.
+- **No compositor's program is started outside `scripts/headless-desktop.sh`, not
+  even for its help or its version.** `kwin_wayland_wrapper` starts KWin whatever
+  its options are, takes the next free display name in the real runtime folder,
+  and announces it to systemd and D-Bus. The name stays there after KWin has
+  ended, and every service started later gets a display that isn't there. Read
+  the manual page or the program's strings instead. To check afterwards:
+  `WAYLAND_DISPLAY` in `systemctl --user show-environment` has to name a socket
+  in `XDG_RUNTIME_DIR` that takes a connection.
 - **KWin gives ordinary clients no window list, capture or input.** Its
   Wayland globals have no wlr-screencopy, virtual pointer, virtual keyboard
   or plasma window management for a client without an authorised desktop

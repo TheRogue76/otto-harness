@@ -189,7 +189,8 @@ helper down and servers and CI need no GTK.
   time. It looks before the icon is shown or opens something, and every
   30 s. A session that still answers is never left, so a helper in a nested
   desktop stays there. Sway users have to import `SWAYSOCK` into systemd,
-  as for the first start. The windows' processes end with their display; a
+  as for the first start. When systemd names a display that isn't there either,
+  [the display is looked for](/design/talk-linux.md). The windows' processes end with their display; a
   click starts a new panel, and the bar starts again by itself.
 - **Start at login.** A switch in Settings on both platforms: an XDG
   autostart entry that runs the helper on Linux

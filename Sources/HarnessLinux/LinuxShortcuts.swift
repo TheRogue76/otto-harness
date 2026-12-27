@@ -311,6 +311,7 @@ public actor LinuxShortcuts {
     /// only when all of them failed as Otto started and the desktop turned both down, since it then forgets the
     /// other's keys.
     private func restore() async {
+        await SessionEnvironment.renew()
         while standing.needsBinding, LinuxPermissions.Desktop.current() != .sway {
             do {
                 try await waitForDesktop()

@@ -28,6 +28,12 @@ public enum DesktopPresence {
         return await look()
     }
 
+    /// Why no desktop is found although one runs, in words for the user; nil when one is found or none runs.
+    static func trouble() async -> String? {
+        guard await !check() else { return nil }
+        return await DisplaySearch.look().trouble(given: ProcessInfo.processInfo.environment["WAYLAND_DISPLAY"])
+    }
+
     private static func look() async -> Bool {
         let desktop = LinuxPermissions.Desktop.current()
         guard desktop != .none else { return false }

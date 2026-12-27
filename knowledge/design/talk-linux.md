@@ -324,6 +324,18 @@ app: its session goes on looking whole and no press arrives.[^gone]
   ask it first. The bar's app isn't started either: GTK calls the portal's
   `Registry` as an app starts, before it finds that there is no display. The
   helper looks each second instead, and starts the bar when a desktop is there.
+- **The display's name can be wrong**, so Otto doesn't depend on it. A desktop
+  that runs in a window announces its own display to systemd and D-Bus and
+  leaves the name there when it ends; a helper started later has it, and so has
+  systemd's environment, where `SessionEnvironment` looks for a better one. When
+  neither names a display that answers, `DisplaySearch` looks at the sockets
+  `wayland-<number>` in the runtime folder. The one that the owner of
+  `org.gnome.Shell` or `org.kde.KWin` listens on is the user's, or the one of its
+  parent process, since KWin's wrapper opens the socket for KWin. Only where
+  neither name is on the bus is the single display that answers taken. Otherwise
+  Otto doesn't guess, and `doctor` names what it was given and what answers. A
+  display that answers is never replaced, also when it is the wrong one. A wrong
+  `XDG_CURRENT_DESKTOP` is put right with it, and a `SWAYSOCK` that is dead goes.
 - **A portal started between two sessions keeps the next one without
   shortcuts**, for every app. systemd refuses GNOME's part then
   (`Requisite=graphical-session.target`) but not the portal, which notes once, as it

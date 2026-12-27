@@ -940,9 +940,8 @@ Mac refuses in its window service; Linux does the same in `OwnUI`:
   is with an agent above it, also where no helper runs. The request it sends is
   refused when a helper is among the processes above it, and for 5 s after an
   agent's step in GNOME Shell, Plasma or KRunner, since one can choose Otto in
-  their menus. An agent whose own shell lets go of the process
-  (`setsid`, `gtk-launch`) isn't known by it and still opens the window, which
-  it then can't operate.
+  their menus. This is a courtesy and no guard: what counts is that an agent
+  can't operate the window, however it was opened.
 - **Each Otto guards only its own windows.** The dev build may operate the
   release build's panel and the other way round, which is how the panel is
   tested. An Otto is known by its variant's app ID, alone or followed by a

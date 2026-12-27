@@ -3,6 +3,7 @@
 ## 2026-12-27
 
 * **Update**: [Control Tower](/design/ui-control-tower.md): Otto in the desktop's app menu, how its window opens when no helper runs, and when the hidden entry goes; [Actions](/design/actions.md): how agents are kept from opening the window; [Talking to Otto on Linux](/design/talk-linux.md): where GNOME's Settings have Otto's keys; [Permissions and setup](/design/permissions.md) and [Platform quirks](/research/implementation-notes.md): the entry's program.
+* **Update**: [Talking to Otto on Linux](/design/talk-linux.md) and [Control Tower](/design/ui-control-tower.md): why the display's name can be wrong and how Otto finds the user's; [Platform quirks](/research/implementation-notes.md): why no compositor's program is started outside a private desktop.
 * **Update**: [Talking to Otto on Linux](/design/talk-linux.md): when a desktop counts as there, and why nothing may call the portal between two sessions.
 * **Update**: [Platform quirks](/research/implementation-notes.md): why a private headless desktop drops the display variables before its bus starts.
 * **Update**: [Talking to Otto on Linux](/design/talk-linux.md): when GNOME and KDE let go of the shortcuts without a word, how Otto binds them again, also after it ended together with the portal, and what it says until then; [Permissions and setup](/design/permissions.md) and [Platform quirks](/research/implementation-notes.md) point there.
