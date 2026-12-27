@@ -32,6 +32,8 @@ public struct EarlierRequest: Equatable, Sendable {
     public var steps: [String]
     /// What came of it, in the words the user was told.
     public var outcome: String
+    /// Whether the thinker did it, or a part of it.
+    var wasThought = false
 
     /// How many are told, and for how long after they ended.
     static let most = 3
@@ -374,7 +376,7 @@ public final class TalkModel {
         case .done: outcome = ""
         default: return
         }
-        earlier.append((EarlierRequest(words: talk.whole, steps: steps, outcome: outcome), .now))
+        earlier.append((EarlierRequest(words: talk.whole, steps: steps, outcome: outcome, wasThought: talk.live != nil), .now))
         earlier = earlier.suffix(EarlierRequest.most)
     }
 
