@@ -260,6 +260,8 @@ struct GnomeCompositor: Compositor {
                 "input",
                 "GNOME didn't allow the mouse and keyboard. Run `\(HarnessProduct.commandName) permissions grant input`, turn on Allow Remote Interaction and choose Share."
             )
+        } catch DBusError.timedOut {
+            throw await LinuxPermissions.missing("input", LinuxPermissions.unanswered(by: "GNOME"))
         }
     }
 

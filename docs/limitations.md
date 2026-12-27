@@ -41,7 +41,7 @@
 - Electron, Chrome and other Chromium apps hide most of their accessibility tree; the
   harness switches it on, but some apps need relaunching with
   `--force-renderer-accessibility` (`launch` adds it to Chromium browsers and CEF apps
-  itself). Canvases and images have no tree: text recognition and
+  itself). On Linux that is no longer needed for Chrome and Electron apps. Canvases and images have no tree: text recognition and
   points read off a picture are the only way in. On the Mac, text recognition leaves out a lone
   digit, such as a counter standing by itself.
 - `go` and `open` work in Safari and in Chrome and the browsers made from its source. Firefox is

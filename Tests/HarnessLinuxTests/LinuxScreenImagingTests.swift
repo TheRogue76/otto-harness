@@ -88,3 +88,13 @@ struct LinuxScreenImagingTests {
         }
     }
 }
+
+struct AbsentWindowTests {
+    @Test func aPictureOfAWindowThatIsntShowingSaysSoInSway() {
+        var window = CompositorWindow(title: "Trails", frame: CGRect(x: 0, y: 0, width: 800, height: 600), focused: false, visible: true)
+        #expect(LinuxDesktop.absent(window, from: "Sway") == nil)
+        window.visible = false
+        #expect(LinuxDesktop.absent(window, from: "Sway")?.kind == "covered")
+        #expect(LinuxDesktop.absent(window, from: "GNOME Shell") == nil)
+    }
+}

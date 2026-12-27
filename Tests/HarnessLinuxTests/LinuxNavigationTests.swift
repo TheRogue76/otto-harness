@@ -2,7 +2,15 @@ import Foundation
 import HarnessCore
 @testable import HarnessLinux
 import HarnessProtocol
+import HarnessWayland
 import Testing
+
+struct AddressBarKeyTests {
+    @Test func theKeyForTheBarIsKnownToEveryDesktop() {
+        #expect(PortalInput.keysym(AddressLine.barKey) == 0x6C)
+        #expect(XKBKeymap(keys: [AddressLine.barKey]).codes[AddressLine.barKey] != nil)
+    }
+}
 
 struct TabVerdictTests {
     private func state(

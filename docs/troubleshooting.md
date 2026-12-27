@@ -148,7 +148,13 @@ through the clipboard.
 tree the first time it reads it (a `treeEnabled` notice). If a `treeHidden` notice says it
 stayed hidden, quit the app and launch it again with
 `launch arg=--force-renderer-accessibility`. `launch` adds that flag itself to
-Chrome and other Chromium browsers that it starts.
+Chrome and other Chromium browsers that it starts. On Linux Otto asks a running Chrome or Electron
+app for its tree, and `treeHidden` means that it gave none even so. Work from pictures there: take
+one with `see`, then click a point of it with `click <x>,<y>`.
+
+**On GNOME or KDE the first click takes long and then fails.** The desktop asks you once whether
+Otto may use the mouse and keyboard, and the click waits for your answer. Allow it in that window.
+Pressing, reading and opening pages by name need no such permission.
 
 **Chrome's toolbar and tabs show up but not the page.** Otto switches the page's part on
 when it is missing, or says with `treeHidden` that the page has shown nothing for two

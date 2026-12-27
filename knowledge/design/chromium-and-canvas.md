@@ -12,6 +12,9 @@ sources:
   - id: acceptance
     resource: /research/m6-acceptance.md
     title: M6 acceptance run
+  - id: waking
+    resource: /research/waking-chromium-on-linux.md
+    title: Asking a running Chromium app for its tree on Linux
 ---
 
 # Hidden trees
@@ -146,29 +149,38 @@ with the flag it needs, and the advice to ask the user before it is quit.
 
 It switches the tree on automatically.[^roadmap]
 
-On Linux there's no per-app request like `AXManualAccessibility`:
-Chromium and Electron build their tree when AT-SPI's
-`ScreenReaderEnabled` flag is on, which every app sees. So `launch` adds
-`--force-renderer-accessibility` to Chromium and Electron apps (a binary
-beside `icudtl.dat` and V8's snapshot, or a launcher script that starts one).
-One that was started otherwise gives a single element for its whole window:
-no toolbar, no tabs, no page. `treeHidden` says so (3.0) when:
+On Linux `launch` adds `--force-renderer-accessibility` to Chromium and
+Electron apps (a binary beside `icudtl.dat` and V8's snapshot, or a launcher
+script that starts one). One that was started otherwise gives a single element
+for its whole window: no toolbar, no tabs, no page. It is asked for its tree
+(3.1): `HiddenTrees.wake` reads the attributes of the window
+(`Accessible.GetAttributes`), which has Chromium build the trees of all its
+windows and keep them ([what was measured](/research/waking-chromium-on-linux.md)).
 
-- the window the call is about has fewer than 10 elements, isn't a dialog, and
-  the app wasn't started with the flag;
-- that lasts: the first look waits up to 2 s for the tree, or half a second in
-  an app that has given one before, and later looks don't wait again;
-- this session wasn't told yet of this window. It is told again only after the
-  tree came and went.
+- Only the window a call is about is asked, only when it has nothing in it, and
+  only in an app whose program is Chromium or Electron.
+- It is waited for up to 600 ms, and then up to 1.5 s for something in the page
+  it shows, since the toolbar comes first. `treeEnabled` says it was switched on.
+- A window that gave nothing is asked again at each look, without the wait.
 
-For a browser it says that `launch <url>` still opens an address in it, and to
-work from pictures or with a browser of the agent's own. For another app it
-says to ask the user whether it may be quit and started again.
+`treeHidden` stays for a window that gives nothing even so. Where the window
+is empty it is said each time it is read, since an agent may forget what it was
+told and otherwise sees only a title. For any other window with fewer than 10
+elements that isn't a dialog, of an app started without the flag, it is said
+once a session: the first look waits up to 2 s for the tree, or half a second in
+an app that has given one before. The message names the way that is left, a
+picture with `see` and then `click <x>,<y>`, or `find ocr` and `click ocr` for a
+caller that gets no pictures. For a browser it adds that `open <url>` opens an
+address, for another app to ask the user whether it may be quit and started
+again.
 
 With `OTTO_GLOBAL_ACCESSIBILITY=1` in the helper's environment (opt-in until
-the Linux Control Tower has a setting) the helper turns the flag on for at
-most 3 s instead, once per app, and back off, since the tree stays once built
-(`treeEnabled`). Setting the flag through `org.a11y.Status` doesn't change
+the Linux Control Tower has a setting) the helper turns AT-SPI's
+`ScreenReaderEnabled` flag, which every app sees, on for at
+most 3 s, once per app, and back off (`treeEnabled`). It does that only for a
+window that gave nothing when it was asked, so for Chrome and Electron it has
+nothing left to do. It wouldn't help Chrome 159 and Electron 39.8.8 either:
+their programs don't hold the flag's name, only that of its interface.[^waking] Setting the flag through `org.a11y.Status` doesn't change
 GNOME's saved `screen-reader-enabled` setting; `IsEnabled` alone doesn't wake
 Chromium. GNOME Shell announces each change of the flag aloud ("Screen
 reader on", "off"), and there's no quiet way to set it, which is why it's
@@ -299,7 +311,7 @@ On Linux:
 | | |
 |---|---|
 | `tabChanged` | as on the Mac. The tab is taken from the last read while the action's window settles, so one the user switches to in that time counts as the action's |
-| `treeHidden`, `treeEnabled` | as above |
+| `treeHidden`, `treeEnabled` | as above; `treeHidden` each time an empty window is read |
 | `coveredPage` | not told: only Sway's code knows what is in front of a window. It would be true: a Chrome page fully covered in Sway drew no frame in 3 s, against about 60 a second while it showed. Its timers ran on, its tree went stale and `visibilityState` still read `visible` |
 | `userInWindow` | doesn't arise: there are no background keys, and the real keyboard is taken in turns |
 

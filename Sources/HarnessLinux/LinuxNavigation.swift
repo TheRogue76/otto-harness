@@ -138,6 +138,9 @@ struct AddressLine {
     static let dialogPatience: Duration = .milliseconds(250)
     /// How long an address that was sent is given to be taken.
     static let takenPatience: Duration = .milliseconds(1000)
+    /// The key that puts the keyboard in Chromium's address bar with Control, by the keysym name every
+    /// desktop's input takes for a character.
+    static let barKey = XKBKeymap.keysym(for: "l")
     /// How long Firefox is given to list the address below its bar.
     static let listPatience: Duration = .milliseconds(1500)
 
@@ -331,7 +334,7 @@ struct AddressLine {
         defer { Task { await input.release() } }
         try await context.throwIfStopped()
         try await checkFront(placed, with: compositor)
-        try await input.tap("l", modifiers: XKBKeymap.control)
+        try await input.tap(Self.barKey, modifiers: XKBKeymap.control)
         await LinuxSession.shared.noteOwnInput()
         let field = window.element(bar, named: "the address bar")
         guard await field.isFocused(within: .milliseconds(600)) else {

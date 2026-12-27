@@ -70,6 +70,11 @@ public enum LinuxPermissions {
         return RPCError(code: RPCErrorCode.permissionMissing, message: message)
     }
 
+    /// Said when nobody answered the desktop's question about the mouse and keyboard.
+    static func unanswered(by desktop: String) -> String {
+        "\(desktop) asked the user whether \(HarnessProduct.displayName) may use the mouse and keyboard, and nobody answered. Ask them to allow it and try again; press, read and open work without it."
+    }
+
     /// Refuses an agent's request to set up `item`, or every item when that is nil, where the user would be
     /// asked anew for a stop shortcut that has keys: it is let go of first, and those keys may well work.
     public static func checkStopKeysStay(_ item: String?, command: String) async throws {

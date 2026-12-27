@@ -199,8 +199,9 @@ the browsers take](/research/browser-addresses-on-linux.md).
   has open, as `launch <url>` does. It stays in the background in both
   browsers. The browser puts the tab in the window it used last, so another
   window that is named is refused; a private window's `open` lands in an
-  ordinary one, which the reply says. It also works in a Chrome without an
-  accessibility tree, where the reply can give only the window's title.
+  ordinary one, which the reply says. A Chrome without an accessibility tree is
+  [asked for it](/design/chromium-and-canvas.md) first; `open` also works where
+  none comes, and the reply can then give only the window's title.
 - **The front in KDE.** KWin gives a browser the front up to a moment after it
   was handed an address, where Sway and GNOME leave it. `FrontWindow` notes the
   window that had it, waits up to 0.6 s for KWin's switch and brings that window
@@ -222,7 +223,10 @@ the browsers take](/research/browser-addresses-on-linux.md).
   forward, Ctrl+L, the address and a space, and return only once the bar holds
   just that and the window still has the keyboard. It is refused, naming
   `open`, for an agent kept to the background, where the desktop hasn't allowed
-  real input, and in a Chrome without a tree, where the bar can't be checked.
+  real input, and in a Chrome that gives no tree even when asked, where the bar
+  can't be checked. The key has to be named as the desktops' input names a
+  character (`U006C`, not `l`): GNOME's and KDE's don't know the plain letter,
+  so until 3.1 the shortcut was never sent there and `go` always failed.
 - **What came of it** is told as on the Mac. Firefox gives its own error page
   the address asked for, so it is known by what the page is made of together
   with what the site button in the toolbar says: a website can copy the first,
@@ -244,8 +248,8 @@ the browsers take](/research/browser-addresses-on-linux.md).
 | Chrome, `go` | 1033 ms | 2794 ms | goes to Chrome |
 
 In KWin and GNOME Shell `open` in both and `go` in Firefox were tried and
-work. `go` in Chrome wasn't, since real input can't be allowed in a headless
-one. A tab that changes while the line runs is refused in the code, which no
+work. `go` in Chrome was tried there for 3.1, in a Chrome started without the
+flag, four loads in GNOME and two in KWin: 0.4 to 0.6 s each. A tab that changes while the line runs is refused in the code, which no
 trial hit; one that changed before the line was.
 
 # Measured
