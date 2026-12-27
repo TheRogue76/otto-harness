@@ -301,11 +301,14 @@ public enum TowerBarMethod: RPCMethod {
         /// The short names of what the window in front shows, to hear them right when one is said. They come
         /// once they are read, and are kept nowhere.
         public var labels: [String]?
+        /// Whether what was asked waits for the user to let go of the keys, which would get into it.
+        public var awaitsKeys: Bool?
 
         public init(
             opening: Opening? = nil, placed: Int? = nil, closes: Bool = false, stops: Bool = false, thinker: Thinker? = nil, apps: [App]? = nil,
-            press: Press? = nil, released: Int? = nil, labels: [String]? = nil
+            press: Press? = nil, released: Int? = nil, labels: [String]? = nil, awaitsKeys: Bool? = nil
         ) {
+            self.awaitsKeys = awaitsKeys
             self.labels = labels
             self.opening = opening
             self.placed = placed
@@ -330,6 +333,8 @@ public enum TowerBarSayMethod: RPCMethod {
         /// There is something to put right, so the bar needs the focus again.
         case needsFocus
         case gotFocus, lostFocus
+        /// The user stopped the request.
+        case stopped
         /// Its window is gone.
         case closed
     }

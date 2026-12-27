@@ -24,6 +24,17 @@ enum ScrollScale {
         return (count, dx / Double(count), dy / Double(count))
     }
 
+    /// The parts with a tiny one before them, which an app in an X11 window loses: it only learns from the first after the
+    /// mouse came to it where the wheel stands. Together they are the whole distance.
+    static func primed(dx: Double, dy: Double) -> [(dx: Double, dy: Double)] {
+        let share = primer / max(abs(dx), abs(dy), primer * 2)
+        let rest = parts(dx: dx * (1 - share), dy: dy * (1 - share))
+        return [(dx * share, dy * share)] + Array(repeating: (rest.dx, rest.dy), count: rest.count)
+    }
+
+    /// How large the tiny one is, less than a point in any app.
+    static let primer = 0.04
+
     /// The same for a desktop that only takes whole units, at least one of them.
     static func steps(_ distance: Double, longest: Double = 4) -> [Int32] {
         let whole = distance.magnitude < 1 ? (distance < 0 ? -1 : 1) : distance.rounded()

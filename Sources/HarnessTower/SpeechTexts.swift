@@ -50,6 +50,9 @@ enum SpeechTexts {
         return "A Bluetooth headset takes a few seconds to turn its microphone on. Hold the keys, and talk when it says “\(TalkSound.arrived.prompt)”. Until you let go, what it plays sounds worse."
     }
 
+    /// What to do while a request waits for the keys, which would get into what it sends.
+    static let letGo = "Let go of the keys to go on."
+
     /// What to tell a user who let the keys go before the microphone was on.
     static func tooEarly(_ source: TalkSound.Source) -> String { "\(source.tooEarly) Keep holding the keys until then." }
 

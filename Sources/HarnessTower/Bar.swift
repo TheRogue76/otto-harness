@@ -105,6 +105,7 @@ final class Bar {
         hold = HoldToSpeak(model)
         view = unsafe BarView(app: app, model: model)
         view.onEscape = { [weak self] in self?.close() }
+        view.pill.onStop = { [weak self] in self?.say(.stopped) }
         view.onActive = { [weak self] in self?.activeChanged() }
         hold.isModifierHeld = { [weak view] in view?.isModifierHeld }
         view.onHidden = { [weak self] in self?.hidden() }
@@ -133,6 +134,10 @@ final class Bar {
         }
         if let thinker = result.thinker { choose(thinker) }
         if result.released != nil, result.released == press?.number { letGo() }
+        if let awaits = result.awaitsKeys {
+            view.pill.awaitsKeys = awaits
+            view.pill.render(model)
+        }
         if result.stops { model.stop() }
         if result.closes { close() }
         if let opening = result.opening { open(opening, isPressed: result.press != nil) }
@@ -201,6 +206,7 @@ final class Bar {
         if isPressed, isShown, case .choosing = model.phase { isAnswering = true }
         if !isAnswering { model.open(app: opening.app, named: opening.name) }
         view.pill.canListen = isPressed
+        view.pill.awaitsKeys = false
         view.pill.isDryRun = opening.isDryRun == true
         view.pill.render(model)
         view.pill.takesKeys = true

@@ -18,10 +18,11 @@ extension LinuxDesktop {
         if params.action == .drag, params.toTarget != nil {
             throw RPCError(code: RPCErrorCode.failed, message: "Dragging into another window isn't supported on Linux yet.")
         }
-        let located = try await lookingAgain(in: params.target, context: context) {
+        if let done = try await scrollPastHeldKeys(params, context: context) { return done }
+        func locate() async throws -> PointerTarget {
             var known: (place: Place, tree: RawNode, node: RawNode)?
             if mayChoose, let selector = params.element {
-                let place = try await place(params.target)
+                let place = try await self.place(params.target)
                 if !context.backgroundOnly { try await claim(place, context: context) }
                 let tree = try await tree(of: place, limit: 4000)
                 let node = try await resolve(selector, in: place, tree: tree)
@@ -35,9 +36,12 @@ extension LinuxDesktop {
             if context.isDryRun, params.element?.ocr == true, !(await LinuxPermissions.canCaptureUnasked(compositor)) {
                 try await context.ask(before: asked(params, on: nil, in: place))
             }
-            let aim = if let known { try aim(at: known.node) } else { try await self.aim(params.element, or: params.point, in: place, tree: before) }
+            let aim = if let known { try self.aim(at: known.node) } else { try await self.aim(params.element, or: params.point, in: place, tree: before) }
             let drop = params.action == .drag ? try await self.aim(params.to, or: params.toPoint, in: place, tree: before) : nil
             return PointerTarget.mouse((compositor, place, before, aim, drop))
+        }
+        let located = try await onceKeysAreUp(context: context, needsInput: { if case .mouse = $0 { true } else { false } }) {
+            try await lookingAgain(in: params.target, context: context, locate)
         }
         let mouse: MouseTarget
         switch located {
@@ -53,6 +57,9 @@ extension LinuxDesktop {
         }
         try await context.ask(before: asked(params, on: isOnto, in: place))
         var (start, node) = try await point(aim, in: place)
+        let scroll = await windowScroll(params, on: node, in: place, tree: before)
+        var outcome = WindowScroll.Outcome.unknown
+        if let scroll { start = scroll.points[0] }
         let shaper = TreeShaper(window: place.frame, maxNodes: 1, maxDepth: 0, ref: registrar(place))
         let name = node.map { ActionService.describe(shaper.makeNode($0, visible: $0.frame)) } ?? "the point \(Int(bounded: start.x)),\(Int(bounded: start.y))"
         var end: CGPoint?
@@ -99,8 +106,12 @@ extension LinuxDesktop {
                 try await input.button(WaylandPointer.left, pressed: false)
                 performed = "long-pressed \(name)"
             case .scroll:
-                let units = await scrollUnits(dx: params.dx, dy: params.dy, over: (node?.key?.base as? ATSPIKey)?.path, in: place)
-                try await input.scroll(dx: units.dx, dy: units.dy)
+                let units = await scrollUnits(dx: params.dx, dy: params.dy, over: scroll?.area.path ?? (node?.key?.base as? ATSPIKey)?.path, in: place)
+                if let scroll {
+                    (outcome, start) = try await scroll.send(with: input, units: units, screen: screen)
+                } else {
+                    try await input.scroll(dx: units.dx, dy: units.dy)
+                }
                 performed = "scrolled \(name) by \(Int(bounded: params.dx)),\(Int(bounded: params.dy))"
             case .drag, .swipe:
                 try await input.button(WaylandPointer.left, pressed: true)
@@ -129,11 +140,13 @@ extension LinuxDesktop {
             via: "virtual-pointer", notices: place.notices + [waited].compactMap { $0 }
         )
         result.screenPoint = point
+        if let scroll { note(outcome, of: scroll, in: &result) }
         let isCompared = await settle(
             &result, before: before, place: place, changes: changes, context: context, early: early, acted: node?.key?.base as? ATSPIKey,
             focus: node.map { textRoles.contains($0.role) } == true ? .effect : .mention
         ) != nil
         judge(&result, step: .pointer(params.action), compared: isCompared)
+        if let scroll { note(outcome, of: scroll, in: &result) }
         return result
     }
 
@@ -191,12 +204,15 @@ extension LinuxDesktop {
         if context.backgroundOnly {
             throw PolicyEnforcer.backgroundOnly("step needs the real keyboard, which it doesn't use")
         }
-        let (compositor, place, before, node) = try await lookingAgain(in: params.target, context: context) {
+        func locate() async throws -> (compositor: any Compositor, place: Place, before: RawNode, node: RawNode?) {
             let (compositor, place) = try await placedWindow(params.target, needs: params.action.rawValue)
             try await claim(place, context: context)
             let before = try await tree(of: place, limit: 4000)
-            guard let selector = params.element, !selector.isEmpty else { return (compositor, place, before, RawNode?.none) }
+            guard let selector = params.element, !selector.isEmpty else { return (compositor, place, before, nil) }
             return (compositor, place, before, try await resolve(selector, in: place, tree: before))
+        }
+        let (compositor, place, before, node) = try await onceKeysAreUp(context: context) {
+            try await lookingAgain(in: params.target, context: context, locate)
         }
         let value = try ActionService.required(
             params.value, params.action == .key ? "key needs a combination, e.g. enter" : "\(params.action.rawValue) needs text"

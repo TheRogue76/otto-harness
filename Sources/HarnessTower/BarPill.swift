@@ -55,6 +55,7 @@ final class BarPill {
     /// Whether the microphone can hear yet, as shown.
     private var sound = TalkSound.expected
     private var tooEarly: TalkSound.Source?
+    private var showsKeys = false
     /// Whether what is typed goes in the field. While the bar isn't the one to have the user's keys, what
     /// arrives may be an agent's.
     var takesKeys = true {
@@ -63,6 +64,10 @@ final class BarPill {
     private var shownSteps: [String] = []
     /// Whether the user speaks to the bar.
     var canListen = false
+    /// Whether what was asked waits for the user to let go of the keys.
+    var awaitsKeys = false
+    /// Runs when the user presses the stop button.
+    var onStop: () -> Void = {}
     /// Whether requests are only told, and nothing is done.
     var isDryRun = false
 
@@ -118,7 +123,12 @@ final class BarPill {
                 self.model.submit()
             }
         }
-        unsafe Gtk.connect(stop.raw, "clicked") { [weak self] in MainActor.assumeIsolated { self?.model.stop() } }
+        unsafe Gtk.connect(stop.raw, "clicked") { [weak self] in
+            MainActor.assumeIsolated {
+                self?.onStop()
+                self?.model.stop()
+            }
+        }
     }
 
     private var typed: String {
@@ -150,8 +160,8 @@ final class BarPill {
             showSteps()
         }
         let isNew = phase != model.phase
-        guard isNew || sound != model.sound || tooEarly != model.tooEarly else { return false }
-        (phase, sound, tooEarly) = (model.phase, model.sound, model.tooEarly)
+        guard isNew || sound != model.sound || tooEarly != model.tooEarly || showsKeys != awaitsKeys else { return false }
+        (phase, sound, tooEarly, showsKeys) = (model.phase, model.sound, model.tooEarly, awaitsKeys)
         show(model.phase)
         return isNew
     }
@@ -215,6 +225,10 @@ final class BarPill {
         case .unknown:
             parts = [.field, .note]
             set(note, "\(HarnessProduct.displayName) doesn't know that one. It knows ones like \(SpokenRequest.examples.prefix(4).joined(separator: ", ")).")
+        }
+        if awaitsKeys, !parts.contains(.field), !parts.contains(.check) {
+            parts.insert(.note)
+            set(note, SpeechTexts.letGo)
         }
         unsafe gtk_label_set_wrap(line.opaque, isWrapped ? 1 : 0)
         unsafe gtk_label_set_ellipsize(line.opaque, isWrapped ? PANGO_ELLIPSIZE_NONE : isHeard ? PANGO_ELLIPSIZE_START : PANGO_ELLIPSIZE_MIDDLE)

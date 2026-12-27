@@ -140,6 +140,14 @@ public struct UINode: Codable, Sendable, Equatable {
     }
 }
 
+/// The kinds of the notices that say that a scroll moved nothing.
+public enum ScrollNotice {
+    /// Nothing more comes that way.
+    public static let atEnd = "scrollEnd"
+    /// There is more, but nothing moved.
+    public static let nothingMoved = "nothingMoved"
+}
+
 /// Something outside the target window that affects what an agent can do right now.
 public struct Notice: Codable, Sendable, Equatable {
     /// `systemDialog`, `sheet`, `secureInput`, `notFrontmost`, `truncated`, …

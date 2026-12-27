@@ -82,6 +82,14 @@ struct HeldShortcuts {
     static let forgotten: Duration = .seconds(2.5)
 
     private var held: [LinuxShortcut: ContinuousClock.Instant] = [:]
+    private var lastUp: ContinuousClock.Instant?
+
+    /// Whether the modifiers of a shortcut may be down at `now`: while it is held and for `trailing` after. A desktop that
+    /// `repeats` pressed has let go of one it is silent about.
+    func mayHoldModifiers(at now: ContinuousClock.Instant = .now, trailing: Duration = HeldKeys.trailing, repeats: Bool) -> Bool {
+        if held.values.contains(where: { !repeats || now - $0 <= Self.forgotten }) { return true }
+        return lastUp.map { now - $0 <= trailing } ?? false
+    }
 
     /// What a pressed at `now` means: nothing while the keys are held.
     mutating func activated(_ shortcut: LinuxShortcut, at now: ContinuousClock.Instant = .now) -> [LinuxShortcut.Press] {
@@ -91,8 +99,10 @@ struct HeldShortcuts {
     }
 
     /// What a released means: nothing for keys that weren't down.
-    mutating func deactivated(_ shortcut: LinuxShortcut) -> [LinuxShortcut.Press] {
-        held.removeValue(forKey: shortcut) == nil ? [] : [.released]
+    mutating func deactivated(_ shortcut: LinuxShortcut, at now: ContinuousClock.Instant = .now) -> [LinuxShortcut.Press] {
+        guard held.removeValue(forKey: shortcut) != nil else { return [] }
+        lastUp = now
+        return [.released]
     }
 
     /// The shortcuts whose keys were down when the desktop let go of them all.
@@ -445,6 +455,9 @@ public actor LinuxShortcuts {
 
     /// Whether the desktop has bound a shortcut, with keys or without, or will again.
     public func isBound(_ shortcut: LinuxShortcut) -> Bool { bound[shortcut] != nil || isGone(shortcut) }
+
+    /// Whether the modifiers of one of the shortcuts may be down now, by what the desktop says of its keys.
+    func isHeld() -> Bool { held.mayHoldModifiers(repeats: LinuxPermissions.Desktop.current() == .gnome) }
 
     /// Whether the desktop has let go of a shortcut the user allowed.
     private func isGone(_ shortcut: LinuxShortcut) -> Bool { standing.state == .lost && isMarked(shortcut) }

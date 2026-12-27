@@ -77,6 +77,8 @@ final class TalkBar {
         self.executable = URL(fileURLWithPath: executable).resolvingSymlinksInPath().path
         speech = SpeechStore(folder: SpeechStore.folder(for: helper.variant))
         secrets = SecretService(owner: helper.variant.rawValue)
+        let tell: @MainActor @Sendable (Bool) -> Void = { [weak self] isWaiting in self?.tell { $0.awaitsKeys = isWaiting } }
+        Task { await HeldKeys.shared.start { await tell($0) } }
     }
 
     private var settings: HelperSettings { helper.settings }
@@ -125,6 +127,7 @@ final class TalkBar {
     /// while it is wanted, after longer each time it ends soon.
     private func ended() {
         pass = nil
+        dropWaiting()
         isUp = false
         letInputThrough()
         deliver(TowerBarMethod.Result())
@@ -187,8 +190,12 @@ final class TalkBar {
     /// Stops the request the bar is running, if there is one.
     func stopRequest() {
         guard pass != nil, isUp else { return }
+        dropWaiting()
         tell { $0.stops = true }
     }
+
+    /// Drops what the user asked for while it waits for them to let go of the keys.
+    private func dropWaiting() { Task { await HeldKeys.shared.drop() } }
 
     /// Notes which window the user is in before the panel comes up.
     func noteFront() {
@@ -404,8 +411,10 @@ final class TalkBar {
         case .needsFocus:
             helper.questions.refuse(onlyPersons: true)
             await inTurn { await self.takeFocus() }
+        case .stopped: await HeldKeys.shared.drop()
         case .closed:
             isUp = false
+            await HeldKeys.shared.drop()
             helper.questions.refuse(onlyPersons: true)
             await inTurn { await self.closed() }
         }

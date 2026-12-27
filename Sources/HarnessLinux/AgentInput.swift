@@ -269,8 +269,9 @@ final class AgentInput: Sendable {
 }
 
 extension Compositor {
-    /// The real mouse and keyboard for one step of an agent.
+    /// The real mouse and keyboard for one step of an agent, once the user holds no key that would get into it.
     func input() async throws -> AgentInput {
-        AgentInput(devices: try await devices()) { try await scene() }
+        try await HeldKeys.shared.untilUp(on: self)
+        return AgentInput(devices: try await devices()) { try await scene() }
     }
 }

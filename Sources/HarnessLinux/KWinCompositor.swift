@@ -327,6 +327,12 @@ struct KWinCompositor: Compositor {
         return Bitmap(width: width, height: height, pixels: pixels)
     }
 
+    /// What KWin says, which it does to an installed Otto; otherwise only Otto's own shortcuts are known.
+    func holdsModifiers() async -> Bool {
+        if let isHeld = await HeldKeys.shared.kwinHolds() { return isHeld }
+        return await LinuxShortcuts.shared.isHeld()
+    }
+
     func devices() async throws -> any RealInput {
         do {
             return try await PortalInputSessions.shared.input()
