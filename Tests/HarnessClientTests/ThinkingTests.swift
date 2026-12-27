@@ -117,6 +117,23 @@ private final class Window {
         #expect(thinker.asked[1].contains("\nWindow of Safari: w1 window"))
     }
 
+    @Test func theThinkerIsToldOfEarlierRequests() throws {
+        let (window, thinker) = (Window(), ScriptedThinker(["done"]))
+        var loop = ThinkingLoop(run: window.run, isCancelled: { false }, step: { _ in })
+        loop.earlier = [
+            EarlierRequest(words: "scroll up", steps: ["scroll up"], outcome: ""),
+            EarlierRequest(words: "find cat videos", steps: ["app Safari", "go example.com"], outcome: "Here are some."),
+        ]
+        _ = try loop.work(LiveWords("open the second one", isFinished: true), app: "42", with: thinker)
+        #expect(thinker.asked[0].hasPrefix("""
+            Request: open the second one
+            Earlier requests, all ended:
+            “scroll up”; done: scroll up
+            “find cat videos”; done: app Safari, go example.com; told the user: Here are some.
+            Window of
+            """))
+    }
+
     @Test func aPageThatIsReadIsPassedOnWhole() {
         let page = "= " + String(repeating: "word ", count: 2_000) + "the last comment"
         #expect(ThinkingLoop.shown(page, of: "read page") == page)
