@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **On Linux, Otto's icon comes back by itself** when you log out and in, when GNOME Shell, Plasma or Sway's
+  bar restarts, and when you turn Otto's GNOME extension off and on. It used to be gone until Otto restarted.
+  A panel that starts after Otto gets the icon too.
+- The Linux packages recommend the one with `pw-record`, which speaking to Otto needs.
+
 ## 3.1.0-alpha.7
 
 The seventh early version of 3.1. **On Linux, you can speak to Otto now.** **If you have an earlier alpha**, update on the Mac with:
@@ -33,10 +40,6 @@ Still wrong on Linux: after you log out and in on GNOME, Otto's icon may be gone
   at once only on the whole name of something in the window that no longer name there starts with.
   Otherwise it waits for your next word, or for you to let go.
 - **“Scroll down a bit” no longer scrolls further than “scroll down”.**
-- **On Linux, Otto's icon comes back by itself** when you log out and in, when GNOME Shell, Plasma or Sway's
-  bar restarts, and when you turn Otto's GNOME extension off and on. It used to be gone until Otto restarted.
-  A panel that starts after Otto gets the icon too.
-- The Linux packages recommend the one with `pw-record`, which speaking to Otto needs.
 
 ## 3.1.0-alpha.6
 
