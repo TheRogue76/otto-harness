@@ -96,7 +96,7 @@ struct Ask: ParsableCommand {
               \(HarnessProduct.commandName) ask -a Safari scroll down a bit
               \(HarnessProduct.commandName) ask -a Notes "type hello and press return"
 
-            On Linux, with no request it opens the bar the user asks in, once that is turned on in the panel's settings: \
+            On Linux, with no request it opens the bar the user asks in, once that is turned on in Otto's window: \
             for a desktop, such as Sway, where a key starts a command. Only the user can open it, not an agent.
             """
     )

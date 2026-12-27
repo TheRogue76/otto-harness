@@ -8,10 +8,10 @@ import HarnessHelperCore
 import HarnessLinux
 import HarnessProtocol
 
-/// The Control Tower panel, a GTK app the helper starts when the tray icon is clicked. It
-/// reads the helper's state and acts for the user; the helper answers it only when the call
-/// comes from a panel process it started itself, carrying the token it gave that panel, so
-/// agents can't stop, resume or pair through it.
+/// The Control Tower panel, a GTK app the helper starts when the tray icon is clicked. It and the app's
+/// window read the helper's state and act for the user; the helper answers them only when the call
+/// comes from a process it started itself, carrying the token it gave that process, so
+/// agents can't stop, resume or pair through them.
 @MainActor
 final class Tower {
     unowned let helper: LinuxHelper
@@ -52,14 +52,18 @@ final class Tower {
         return !panels.isEmpty
     }
 
+    /// What the panel app is given to reach the helper.
+    var environment: [String: String] {
+        [
+            HarnessProduct.environmentVariable("TOWER_TOKEN"): token,
+            HarnessProduct.environmentVariable("TOWER_SOCKET"): HarnessPaths.socketPath(for: helper.variant),
+            HarnessProduct.environmentVariable("VARIANT"): helper.variant.rawValue,
+        ]
+    }
+
     /// Starts the panel app, which opens the panel, or only the setup window with `setup`.
     private func launch(setup: Bool) {
-        let variant = helper.variant
-        var environment = [
-            HarnessProduct.environmentVariable("TOWER_TOKEN"): token,
-            HarnessProduct.environmentVariable("TOWER_SOCKET"): HarnessPaths.socketPath(for: variant),
-            HarnessProduct.environmentVariable("VARIANT"): variant.rawValue,
-        ]
+        var environment = environment
         if setup { environment[HarnessProduct.environmentVariable("TOWER_SETUP")] = "1" }
         if let started = try? Tools.launch(executable, environment: environment) { panels.insert(started) }
     }
@@ -94,13 +98,9 @@ final class Tower {
     /// wait for it.
     func startMarker() {
         if !markerRuns {
-            marker = try? Tools.launch(executable, environment: [
-                HarnessProduct.environmentVariable("TOWER_TOKEN"): token,
-                HarnessProduct.environmentVariable("TOWER_SOCKET"): HarnessPaths.socketPath(for: helper.variant),
-                HarnessProduct.environmentVariable("VARIANT"): helper.variant.rawValue,
-                HarnessProduct.environmentVariable("TOWER_MARKER"): "1",
-                "GTK_A11Y": "none",
-            ]) { [weak self] in Task { @MainActor in self?.forgetMarker() } }
+            marker = try? Tools.launch(executable, environment: environment.merging([HarnessProduct.environmentVariable("TOWER_MARKER"): "1", "GTK_A11Y": "none"]) { $1 }) { [weak self] in
+                Task { @MainActor in self?.forgetMarker() }
+            }
         }
     }
 
@@ -178,15 +178,15 @@ final class Tower {
         }
     }
 
-    /// Refuses a call unless it comes from a panel the helper started (by the connection's peer
+    /// Refuses a call unless it comes from a panel or a window the helper started (by the connection's peer
     /// pid and its executable) with the token it was given. The token alone isn't enough: a
     /// process's environment can be read by others of the same user.
     func check(_ given: String, caller: CallerIdentity, from started: Set<Int32>? = nil) throws {
         let peer = caller.chain.first
         let resolved = URL(fileURLWithPath: executable).resolvingSymlinksInPath().path
-        guard given == token, let peer, (started ?? panels).contains(peer.pid),
+        guard given == token, let peer, (started ?? panels.union([helper.window.pid].compactMap(\.self))).contains(peer.pid),
               URL(fileURLWithPath: peer.path).resolvingSymlinksInPath().path == resolved else {
-            throw RPCError(code: RPCErrorCode.failed, message: "Only the Control Tower panel the helper started may do that.")
+            throw RPCError(code: RPCErrorCode.failed, message: "Only the windows of \(HarnessProduct.displayName) that the helper started may do that.")
         }
     }
 
@@ -251,6 +251,10 @@ final class Tower {
             if let item = params.key { await helper.setUpPermissions(item: item) }
         case .setupShown:
             setupWanted = false
+        case .openWindow:
+            helper.window.open(params.key.flatMap(TowerPage.init(rawValue:)))
+        case .editPolicy:
+            helper.window.editPolicy()
         case .showJournal:
             _ = try? Tools.launch("/usr/bin/xdg-open", arguments: [helper.journal.directory])
         case .quit:

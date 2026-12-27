@@ -84,14 +84,14 @@ If Otto hears nothing, **Try it** there shows whether any sound comes.
 The same bar, for typing. Speaking comes later. It needs GNOME with the Otto extension, KDE Plasma or
 Sway, since Otto has to know which window you're in and give it the keyboard back.
 
-Open the panel from the tray icon, press the gear and turn on **Ask Otto with Ctrl+Alt+Space**. GNOME
-and KDE show their own dialog, where you can pick other keys. Then press them in any app, type the
+Open Otto's window (from its tray icon, **Open Otto**), go to **Talk** and turn on **Ask Otto with
+Ctrl+Alt+Space**. GNOME and KDE show their own dialog, where you can pick other keys. Then press them in any app, type the
 request and press Return. Your app has the keyboard again while the request runs, and the bar closes
 by itself. Press the keys again or Esc to close it before; the stop shortcut stops a request. **Ask
 Otto** in the panel opens the bar too.
 
-If another app has the same keys, GNOME doesn't say so, and the bar may never open. The panel's
-settings then name that app: turn **Ask Otto** off and on, and pick other keys in the dialog. `otto
+If another app has the same keys, GNOME doesn't say so, and the bar may never open. The page **Talk**
+then names that app: turn **Ask Otto** off and on, and pick other keys in the dialog. `otto
 doctor` says the same of the stop shortcut, and `otto permissions grant` lets you pick others for it.
 
 **On Sway** there are no such shortcuts, so bind the keys yourself, in `~/.config/sway/config`:
@@ -104,15 +104,21 @@ bindsym Ctrl+Alt+space exec otto ask
 agent that tries is refused.
 
 - **It asks nothing before it acts** unless you turn on [Ask me before](security-model.md#asking-you-first)
-  in the panel's settings. The question then comes on a card below the bar.
-- **For other requests**, pick **Claude** under **Your AI** in the panel's settings, which uses your
-  own Claude Code; it starts as **No AI**. The other providers in the table above can't be used on
-  Linux yet. If one is in your settings already, it stays there and works as No AI.
+  on the page **Rules**. The question then comes on a card below the bar.
+- **For other requests**, pick one of the providers in the table above under **Your AI** on the page
+  **Talk**; it starts as **No AI**. Open one to use your own Claude Code or OpenCode, or to type an API
+  key and pick a model. The note below the list says who gets what.
+- **A key is kept in your desktop's keyring** (GNOME Keyring, KWallet or another Secret Service), and
+  nowhere else. It is stored once the provider has taken it, sent only to the address you typed it for,
+  and gone with **Forget the key**. If the keyring is locked, your desktop asks for its password when
+  you open the bar. With no keyring Otto can't keep a key; use a tool or a server that needs none.
+- **For a model of your own**, open **Local model**, press **Ollama** or **LM Studio** or type your
+  server's address, press **Connect** and pick a model. A server outside your network has to be https.
 - **Apps go by the names your menus show**, so “switch to Text Editor” finds the one that is open.
 - If you go to another window while you type, the bar stays; press the keys to have it back, over the
   window you're in then. A window that an agent opens meanwhile doesn't keep the keyboard from the bar,
   though a letter may land in it.
-- **Agents can't use the bar or the panel**: they can't press, click or type in them. While the bar has
+- **Agents can't use the bar, the panel or the window**: they can't press, click or type in them. While the bar has
   your keyboard, they can't use the real mouse and keyboard at all; what an agent is typing stops, it's
   told how far it got, and it can go on once you've closed the bar.
 - On Sway, an app that is full screen leaves it while you type, and goes back to it when the request runs.

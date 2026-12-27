@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **On Linux, Otto has a window like the Mac's**, with Home, Agents, Talk, Rules, Journal and Settings.
+  Open it with **Open Otto** in the panel or the tray icon's menu. The panel's settings have moved there,
+  and its gear opens them: **Ask Otto** is under **Talk**, and **Ask me before**, dry run and
+  **Hide passwords in pictures** are under **Rules**.
+- **On Linux, the bar works with every AI provider**: Claude, OpenAI, Gemini, OpenRouter, DeepSeek and a
+  model on your own computer or network, through Claude Code, OpenCode or an API key. Keys are kept in
+  your desktop's keyring only. Pick one under **Talk** in the window.
+
 ## 3.1.0-alpha.5
 
 The fifth early version of 3.1. **On Linux, Otto can ask you first, do dry runs and hide passwords**,

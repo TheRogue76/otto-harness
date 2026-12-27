@@ -190,6 +190,21 @@ public enum Tools {
         return started.pid
     }
 
+    /// Gives the harness's own window `appID` the focus once it is on screen, which a desktop doesn't by
+    /// itself for one the user opened from another app.
+    public static func bringForward(appID: String, timeout: Duration = .seconds(5)) async {
+        guard let compositor = await Compositors.current() else { return }
+        let deadline = ContinuousClock.now + timeout
+        while ContinuousClock.now < deadline {
+            if let window = try? await compositor.windows().first(where: { $0.appID == appID }), window.frame.width > 0 {
+                if window.minimized { try? await compositor.arrange(window, .restore) }
+                try? await compositor.activate(window)
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+    }
+
     /// Puts the harness's own window (the panel) near a point, such as where its tray icon was
     /// clicked: waits for a window of `appIDPrefix` to be on screen (a compositor places a new
     /// window itself when it maps it, undoing an earlier move), then has the compositor move it,

@@ -12,7 +12,7 @@ and what they don't cover.
   recognized by their code signature (name, signing team and identifier), found from the
   process that called; **Allow** covers every session of that agent, **This session only**
   just the one asking. See and revoke paired agents under **Agents** in Otto's window (gear menu ›
-  **Open Otto**; on Linux, in the panel's settings); a revoked agent asks again the next time it acts.
+  **Open Otto**; on Linux, **Open Otto** in the panel); a revoked agent asks again the next time it acts.
 - **Callers outside an agent**, such as a command you type in Terminal, are named after the
   terminal ("Terminal (typed by you)") and paired the same way.
 - **CI's auto-approval** (`OTTO_AUTO_APPROVE=1`) only works when the helper is
@@ -69,7 +69,7 @@ background** in Settings. Every click and scroll then uses the real mouse, with 
 rails above, and its result carries a `backgroundOff` notice so the agent knows why.
 
 Settings are saved in the helper's preferences (the dev build keeps its own) and last
-across restarts. Only you change them, in the panel; no command or tool does, and
+across restarts. Only you change them, in Otto's window; no command or tool does, and
 `otto doctor` shows them.
 
 ## The clipboard
@@ -115,8 +115,7 @@ run.
 ## Asking you first
 
 **Ask me before** has Otto ask you before a step, whoever wants it: an agent, your AI or you, in the
-bar. It is off until you turn it on, on the Mac under **Rules** in Otto's window, on Linux in the
-settings of the panel (the gear).
+bar. It is off until you turn it on, under **Rules** in Otto's window.
 
 | Setting | What it asks about |
 |---|---|
