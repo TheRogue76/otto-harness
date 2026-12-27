@@ -1,6 +1,16 @@
 # Changelog
 
-## Unreleased
+## 3.1.0-alpha.8
+
+The eighth early version of 3.1, with fixes for Linux. **If you use an earlier alpha there, please
+update: the shortcut that stops every agent could stop working without a word.** Nothing changes on the
+Mac.
+
+Install the package below over the one you have, or run `install.sh` from the tarball again, then
+`systemctl --user restart otto.service`. New to Otto's talking? Start with [the first alpha's
+notes](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-alpha.1), on Linux with [the
+fourth's](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-alpha.4), and for speaking there
+with [the seventh's](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-alpha.7).
 
 - **On Linux, Otto's icon comes back by itself** when you log out and in, when GNOME Shell, Plasma or Sway's
   bar restarts, and when you turn Otto's GNOME extension off and on. It used to be gone until Otto restarted.
