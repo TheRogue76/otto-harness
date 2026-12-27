@@ -156,7 +156,7 @@ final class TalkBarController {
     /// can't.
     func demonstrate(_ request: String) -> String {
         let front = NSWorkspace.shared.frontmostApplication
-        guard front?.localizedName == "Harness Fixture" || front?.processIdentifier == getpid() else { return "the bar is only tried in Harness Fixture, which isn't in front" }
+        guard ["Harness Fixture", "Safari"].contains(front?.localizedName) || front?.processIdentifier == getpid() else { return "the bar is only tried in Harness Fixture, which isn't in front" }
         let named = SpokenRequest.understood(request)?.app
         let asksWhich = named.map { KnownApp.matching($0, in: InstalledApps.shared.all).count > 1 } ?? false
         guard named == nil || named == "Safari" || asksWhich else { return "the bar is only tried in Harness Fixture and Safari; that request names another app" }

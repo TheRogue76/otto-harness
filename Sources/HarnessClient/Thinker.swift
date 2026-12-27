@@ -60,12 +60,13 @@ struct ThinkingLoop {
         listen: end your answer here while the user is still speaking, to hear the rest
         look: end your answer here to be shown the window again, when you must see it before you go on
         say <text>: tell the user something in one short sentence: the answer to a question, or why the request can't be done
-        item <text>: one point of a longer answer, a short line each, after a say that sums it up; only when one sentence isn't enough
+        item <text>: one point of a longer answer, after a say that answers by itself; five at most, a dozen words each, only what was asked, and only when one sentence isn't enough
         done: end the request
         When what you tell the user is about one thing in the window, such as where to press or what they have to do \
         themselves, show it with point <el> "<a few words>" in place of say.
         The user may call an app by another one's name, or mean something that is open already: judge by what is in the window and \
-        by the open apps, not by the name alone. To answer a question about a page or a document, read it first.
+        by the open apps, not by the name alone. To answer a question about a web page, begin with read page, which gives all of its text at once, and end your \
+        answer there to be shown it; in another app read the element that holds the document.
         In a browser, go to an address that does the job, like https://www.youtube.com/results?search_query=cats, rather than \
         fill in a page's search field. When a cookie notice is in the way, refuse it if it has a button for that. When a line \
         didn't work, try another way and not the same line again.
