@@ -117,7 +117,9 @@ final class PracticePanel {
         }
         pill.focus()
         guard hears, let speech else { return }
-        hold.press(SpeechListener(keeper, folder: speech.folder), from: speech.microphone)
+        let listener = SpeechListener(keeper, folder: speech.folder)
+        hold.press(listener, from: speech.microphone)
+        listener.expect(ExpectedNames.commands)
     }
 
     /// They came up again.
@@ -125,7 +127,7 @@ final class PracticePanel {
 
     private func watch() {
         withObservationTracking {
-            _ = (model.phase, model.steps, model.appName, model.text)
+            _ = (model.phase, model.sound, model.tooEarly, model.steps, model.appName, model.text)
         } onChange: { [weak self] in
             Task { @MainActor in
                 self?.changed()

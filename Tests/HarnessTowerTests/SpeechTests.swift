@@ -189,6 +189,42 @@ struct SpeechListenerTests {
         keeper.end()
     }
 
+    @Test func aMicrophoneThatGivesOnlySilenceIsNamedWhenNoWordsCome() async throws {
+        let tools = try ToolFolder()
+        let keeper = try keeper(tools, #"{"requests": []}"#)
+        let silent = try listener(keeper, tools)
+        silent.start(from: "", heard: { _ in }, failed: { _ in })
+        await until { silent.state.pieces > 0 }
+        await #expect(throws: SpeechProblem.noSound(from: "Desk Microphone")) { try await silent.finish() }
+        let noisy = try listener(keeper, tools, records: "while :; do printf abcd; sleep 0.02; done")
+        noisy.start(from: "", heard: { _ in }, failed: { _ in })
+        await until { noisy.state.pieces > 0 }
+        #expect(try await noisy.finish() == "")
+        keeper.end()
+    }
+
+    @Test func aHeadsetThatIsntOnYetGivesNoWordsAndIsntAskedForThem() async throws {
+        let tools = try ToolFolder()
+        let keeper = try keeper(tools, #"{"loads": 3, "requests": [{"heard": [], "final": "scroll down"}]}"#)
+        let program = try tools.add("parec", "while :; do head -c 640 /dev/zero; sleep 0.02; done")
+        for longest in [Duration.seconds(6), .milliseconds(100)] {
+            let camp = MicrophoneDevice(id: "camp", name: "Camp Headset", isHeadset: true, isOn: false)
+            let listener = SpeechListener(keeper, folder: "") { wanted, hear in
+                Microphone(wanted, waiting: .init(asks: .milliseconds(20), longest: longest), read: { SoundInputs(devices: [camp], usual: camp, recorder: .pulseAudio(program)) }, hear: hear)
+            }
+            listener.start(from: "", heard: { _ in }, failed: { _ in })
+            await until { listener.state.pieces > 0 && (longest > .seconds(1) || listener.state.neverCameOn) }
+            let started = ContinuousClock.now
+            if longest > .seconds(1) {
+                #expect(try await listener.finish() == "")
+            } else {
+                await #expect(throws: SpeechProblem.noSound(from: "Camp Headset")) { try await listener.finish() }
+            }
+            #expect(ContinuousClock.now - started < .seconds(1))
+        }
+        keeper.end()
+    }
+
     @Test func aProcessThatEndsIsSaidAndAnotherIsStartedNextTime() async throws {
         let tools = try ToolFolder()
         let told = Told()

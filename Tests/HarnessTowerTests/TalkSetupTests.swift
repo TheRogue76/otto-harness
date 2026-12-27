@@ -70,5 +70,8 @@ struct SpeechTextsTests {
         #expect(SpeechTexts.choices(inputs, picked: "trail").map(\.name) == ["The one your desktop uses", "Desk Microphone", "Not connected"])
         #expect(SpeechTexts.problem(SoundInputs(recorder: .pipeWire("")), picked: "") == "No microphone is connected.")
         #expect(SpeechTexts.problem(SoundInputs(), picked: "") == SoundInputs.missing)
+        let camp = SoundInputs(devices: inputs.devices + [MicrophoneDevice(id: "camp", name: "Camp Headset", isHeadset: true)], usual: inputs.usual, recorder: inputs.recorder)
+        #expect(SpeechTexts.note(camp, picked: "") == nil)
+        #expect(SpeechTexts.note(camp, picked: "camp")?.contains("“Speak now”") == true)
     }
 }

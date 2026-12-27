@@ -255,7 +255,7 @@ final class Bar {
 
     private func watch() {
         withObservationTracking {
-            _ = (model.phase, model.steps, model.appName, model.text)
+            _ = (model.phase, model.sound, model.tooEarly, model.steps, model.appName, model.text)
         } onChange: { [weak self] in
             Task { @MainActor in
                 self?.changed()

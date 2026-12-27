@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **On Linux, the bar tells you when a Bluetooth headset can hear you.** Its microphone is off while it plays
+  music and takes a few seconds to turn on, so the first words were lost: Otto heard nothing, or something
+  else. The bar now says “Getting your headset ready…” and then “Speak now”. If you let the keys go before
+  that, it says so. Other microphones hear you at once, as before.
+- On Linux, a microphone that gives only silence is named, in place of “Nothing was heard.”
+- On Linux, Otto hears some of its own commands better, such as “scroll up” and “next tab”, above all when
+  their beginning is cut off.
+- On Linux, a headset is listed only once under **Talk** while its microphone is on.
+
 ## 3.1.0-alpha.8
 
 The eighth early version of 3.1, with fixes for Linux. **If you use an earlier alpha there, please

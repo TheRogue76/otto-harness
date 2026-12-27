@@ -112,6 +112,11 @@ under **Speaking** on the page **Talk**:
 - **Your voice stays on your computer**, where it becomes text. If you picked an AI, it gets that text
   for requests Otto doesn't know, as when you type. The microphone is on only while you hold the keys;
   pick which one under **Speaking**.
+- **With a Bluetooth headset**, keep holding the keys until the bar says “Speak now”. While a headset plays
+  music its microphone is off, and it takes a few seconds to turn on; what you say before that is lost. The
+  bar says “Getting your headset ready…” meanwhile. Until about two seconds after you let go, music
+  on the headset sounds worse. A built-in, USB or wired microphone hears you at once; to use one, pick it
+  under **Speaking**.
 - **It hears English**, one voice at a time: when somebody else talks beside you, it often mishears.
 - **To remove it**, press **Remove…** beside **Speech files**. That deletes the engine and the model and
   turns speaking off.

@@ -52,6 +52,9 @@ final class BarPill {
     private let steps = Gtk.box(vertical: true, spacing: 8)
     private let note = Gtk.label("", classes: ["bar-note"], wrap: true)
     private var phase: TalkModel.Phase?
+    /// Whether the microphone can hear yet, as shown.
+    private var sound = TalkSound.expected
+    private var tooEarly: TalkSound.Source?
     /// Whether what is typed goes in the field. While the bar isn't the one to have the user's keys, what
     /// arrives may be an agent's.
     var takesKeys = true {
@@ -146,10 +149,11 @@ final class BarPill {
             }
             showSteps()
         }
-        guard phase != model.phase else { return false }
-        phase = model.phase
+        let isNew = phase != model.phase
+        guard isNew || sound != model.sound || tooEarly != model.tooEarly else { return false }
+        (phase, sound, tooEarly) = (model.phase, model.sound, model.tooEarly)
         show(model.phase)
-        return true
+        return isNew
     }
 
     /// Whether the phase is one that shows what was done so far.
@@ -158,9 +162,15 @@ final class BarPill {
     private func showSteps() { unsafe gtk_widget_set_visible(steps.pointer, hasSteps && !shownSteps.isEmpty ? 1 : 0) }
 
     private var prompt: String {
-        if case .choosing = model.phase { return canListen ? "Say or type which one" : "Type which one" }
+        if case .choosing = model.phase {
+            if model.sound != .expected { return model.sound.prompt }
+            return canListen ? "Say or type which one" : "Type which one"
+        }
         return model.appName.map { "Ask \(HarnessProduct.displayName), in \($0)" } ?? "Ask \(HarnessProduct.displayName)"
     }
+
+    /// Whether the microphone still has to be turned on.
+    private var isAwaited: Bool { if case .awaited = sound { true } else { false } }
 
     /// The parts of the bar.
     private enum Part: CaseIterable { case choices, field, status, spinner, microphone, dot, check, seconds, stop, steps, note }
@@ -173,12 +183,16 @@ final class BarPill {
         switch phase {
         case .waiting: break
         case .listening(let heard):
-            parts = [.status, .microphone, .steps]
+            parts = [.status, isAwaited ? .spinner : .microphone, .steps]
             isHeard = true
-            set(line, heard.isEmpty ? "Listening…" : heard)
+            set(line, heard.isEmpty ? sound.prompt : heard)
         case .choosing(let apps):
             parts = [.choices, .field]
             list(apps)
+            if let tooEarly {
+                parts.insert(.note)
+                set(note, SpeechTexts.tooEarly(tooEarly))
+            }
         case .working(let lines):
             parts = [.status, .spinner, .stop]
             set(line, lines.joined(separator: ", "))
@@ -197,7 +211,7 @@ final class BarPill {
             set(seconds, isDryRun ? "Dry run, nothing done" : String(format: "%.1f s", took))
         case .failed(let why):
             parts = [.field, .note]
-            set(note, why)
+            set(note, tooEarly.map(SpeechTexts.tooEarly) ?? why)
         case .unknown:
             parts = [.field, .note]
             set(note, "\(HarnessProduct.displayName) doesn't know that one. It knows ones like \(SpokenRequest.examples.prefix(4).joined(separator: ", ")).")

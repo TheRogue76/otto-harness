@@ -12,9 +12,17 @@ struct ExpectedNamesTests {
         #expect(ExpectedNames.cleaned("Save :3") == "Save 3")
     }
 
+    @Test func theCommandsAreKnownAndCanBeSpelled() {
+        for command in ExpectedNames.commands {
+            #expect(ExpectedNames.cleaned(command) == command)
+            #expect(SpokenRequest.understood(command) != nil || SpokenRequest.understood("\(command) Trail Maps") != nil, "\(command)")
+        }
+    }
+
     @Test func whatIsInFrontAndRunningComesFirst() {
         let apps = [KnownApp(name: "Maps", id: "maps", isRunning: false), KnownApp(name: "Files", id: "files", isRunning: true), KnownApp(name: "Trail", id: "trail", isRunning: true)]
-        #expect(ExpectedNames.picked(apps: apps, front: "Trail", labels: ["Heron Pass", "maps", "3"]) == ["Trail", "Files", "Heron Pass", "maps"])
+        #expect(ExpectedNames.picked(apps: apps, front: "Trail", labels: ["Heron Pass", "maps", "3"]) == ExpectedNames.commands + ["Trail", "Files", "Heron Pass", "maps"])
+        #expect(ExpectedNames.picked(apps: [], front: "Trail", labels: ["open", "next tab"]) == ExpectedNames.commands + ["Trail"])
         let many = (1...90).map { KnownApp(name: "App \($0)", id: "\($0)", isRunning: false) }
         #expect(ExpectedNames.picked(apps: many, front: nil, labels: ["Export"]).count == ExpectedNames.most)
     }

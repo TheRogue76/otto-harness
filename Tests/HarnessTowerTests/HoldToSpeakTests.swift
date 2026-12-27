@@ -49,7 +49,7 @@ struct HoldToSpeakTests {
             return TalkSession.Outcome(succeeded: true, reply: "ok")
         }
         model.open(app: "1", named: "Trail Maps")
-        hold = HoldToSpeak(model, times: .init(hold: .milliseconds(40), settles: .milliseconds(10), silence: .milliseconds(200), longest: .seconds(2)))
+        hold = HoldToSpeak(model, times: .init(hold: .milliseconds(40), settles: .milliseconds(10), silence: .milliseconds(200), slow: .milliseconds(80), longest: .seconds(2)))
     }
 
     private func until(_ isTrue: () -> Bool) async {
@@ -120,6 +120,71 @@ struct HoldToSpeakTests {
         #expect(model.phase == .failed("No sound came from Desk Microphone. Pick another microphone under Talk in Otto."))
         #expect(!hold.isDown)
         #expect(!hold.letGo())
+    }
+
+    @Test func aHeadsetIsWaitedForAndThenSpokenTo() async {
+        speech.state = Microphone.State(device: "Camp Headset", pieces: 1, isGettingReady: true)
+        hold.press(speech, from: "")
+        await until { model.phase == .listening("") }
+        await until { model.sound != .expected }
+        #expect(model.sound == .awaited(from: .headset))
+        speech.state.isGettingReady = false
+        await until { model.sound == .arrived }
+        #expect(model.sound == .arrived)
+        speech.last = .success("scroll down")
+        #expect(!hold.letGo())
+        await until { !ran.lines.isEmpty }
+        #expect(ran.lines == ["scroll down"])
+    }
+
+    @Test func keysThatComeUpBeforeAHeadsetIsOnAreTooEarly() async {
+        speech.state = Microphone.State(device: "Camp Headset", pieces: 1, isGettingReady: true)
+        hold.press(speech, from: "")
+        await until { model.phase == .listening("") }
+        #expect(!hold.letGo())
+        await until { model.tooEarly != nil }
+        #expect(model.tooEarly == .headset)
+        #expect(model.phase == .failed(TalkSound.Source.headset.tooEarly))
+    }
+
+    @Test func aHeadsetIsWaitedForLongerThanAMicrophoneThatGivesNothing() async throws {
+        speech.state = Microphone.State(device: "Camp Headset", isGettingReady: true)
+        hold.press(speech, from: "")
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(hold.isDown)
+        #expect(model.sound == .awaited(from: .headset))
+        hold.cancel()
+    }
+
+    @Test func aHeadsetThatNeverComesOnIsNamed() async {
+        speech.state = Microphone.State(device: "Camp Headset", pieces: 1, isGettingReady: true, neverCameOn: true)
+        speech.last = .failure(SpeechProblem.noSound(from: "Camp Headset"))
+        hold.press(speech, from: "")
+        await until { if case .failed = model.phase { true } else { false } }
+        #expect(model.phase == .failed("No sound came from Camp Headset. Pick another microphone under Talk in Otto."))
+        #expect(model.tooEarly == nil)
+        #expect(!hold.isDown)
+    }
+
+    @Test func aMicrophoneThatIsOnAtOnceNeverSaysOtherwise() async throws {
+        hold.press(speech, from: "")
+        let end = ContinuousClock.now + .milliseconds(250)
+        while ContinuousClock.now < end {
+            #expect(model.sound == .expected)
+            try await Task.sleep(for: .milliseconds(2))
+        }
+        hold.cancel()
+    }
+
+    @Test func aSlowMicrophoneIsSaidToBeTurnedOn() async {
+        speech.state = Microphone.State(device: "Desk Microphone")
+        hold.press(speech, from: "")
+        await until { model.sound == .awaited(from: .microphone) }
+        #expect(model.sound == .awaited(from: .microphone))
+        speech.state.pieces = 1
+        await until { model.sound == .arrived }
+        #expect(model.sound == .arrived)
+        hold.cancel()
     }
 
     @Test func whyNothingCanRecordIsSaidAtOnce() async {

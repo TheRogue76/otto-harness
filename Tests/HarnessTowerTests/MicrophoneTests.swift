@@ -50,6 +50,26 @@ struct SoundInputsTests {
         #expect(inputs.wanted("")?.id == "desk")
     }
 
+    @Test func aHeadsetIsOnOnceItsOwnMicrophoneRuns() {
+        let standIn = #"{"type": "PipeWire:Interface:Node", "info": {"state": "running", "props": {"media.class": "Audio/Source", "node.name": "camp", "node.description": "Camp Headset", "device.id": 70, "bluez5.loopback": true}}}"#
+        let other = #"{"type": "PipeWire:Interface:Node", "info": {"state": "running", "props": {"media.class": "Audio/Source", "node.name": "desk", "node.description": "Desk Microphone", "device.id": 71}}}"#
+        func own(_ state: String, _ device: Int, _ kind: String = "Audio/Source/Internal", _ more: String = "") -> String {
+            #"{"type": "PipeWire:Interface:Node", "info": {"state": "\#(state)", "props": {"media.class": "\#(kind)", "node.name": "own", "device.id": \#(device)\#(more)}}}"#
+        }
+        func headset(_ nodes: String...) -> MicrophoneDevice? {
+            var inputs = SoundInputs()
+            inputs.take(pipeWire: Data("[\(([standIn, other] + nodes).joined(separator: ","))]".utf8))
+            #expect(inputs.devices.map(\.id) == ["camp", "desk"])
+            #expect(inputs.wanted("desk") == MicrophoneDevice(id: "desk", name: "Desk Microphone"))
+            return inputs.wanted("camp")
+        }
+        #expect(headset() == MicrophoneDevice(id: "camp", name: "Camp Headset", isHeadset: true, isOn: false))
+        #expect(headset(own("suspended", 70))?.isOn == false)
+        #expect(headset(own("running", 72))?.isOn == false)
+        #expect(headset(own("running", 70))?.isOn == true)
+        #expect(headset(own("running", 70, "Audio/Source", #", "bluez5.loopback-target": true"#))?.isOn == true)
+    }
+
     @Test func whatTheComputerPlaysIsNeverTheMicrophone() {
         var inputs = SoundInputs()
         inputs.take(pipeWire: Data(Self.pipeWire.replacingOccurrences(of: "NAME", with: "speakers").utf8))
@@ -165,6 +185,68 @@ struct MicrophoneTests {
         await microphone.stopAndWait()
         #expect(microphone.now.pieces > 0)
         #expect(microphone.now.peak == 0)
+    }
+
+    /// A headset whose own microphone runs once `file` is there.
+    private static func headset(_ program: String, _ file: String = "/nowhere") -> @Sendable () -> SoundInputs {
+        {
+            let camp = MicrophoneDevice(id: "camp", name: "Camp Headset", isHeadset: true, isOn: FileManager.default.fileExists(atPath: file))
+            return SoundInputs(devices: [camp], usual: camp, recorder: .pulseAudio(program))
+        }
+    }
+
+    private static let brief = Microphone.Waiting(asks: .milliseconds(20), silence: .milliseconds(200), longest: .milliseconds(300))
+
+    @Test func aHeadsetGetsReadyUntilItsFirstSoundWhichIsHandedOnWithTheSilence() async throws {
+        let tools = try ToolFolder()
+        let program = try tools.add("parec", "head -c 640 /dev/zero\nwhile [ ! -e \(tools.path)/talks ]; do sleep 0.01; done\nprintf abcd\nexec sleep 60")
+        let heard = HeardSound()
+        let microphone = Microphone("", read: Self.headset(program)) { heard.add($0) }
+        await Self.until { heard.all.count == 640 }
+        #expect(microphone.now.isGettingReady)
+        try Data().write(to: URL(fileURLWithPath: "\(tools.path)/talks"))
+        await Self.until { heard.all.count > 640 }
+        #expect(!microphone.now.isGettingReady)
+        await microphone.stopAndWait()
+        #expect(heard.all.count == 644)
+    }
+
+    @Test func aHeadsetThatIsOnAndSilentIsReadyAfterAWhile() async throws {
+        let tools = try ToolFolder()
+        let program = try tools.add("parec", "head -c 640 /dev/zero\nexec sleep 60")
+        let microphone = Microphone("", waiting: Self.brief, read: Self.headset(program, "\(tools.path)/on")) { _ in }
+        await Self.until { microphone.now.pieces > 0 }
+        #expect(microphone.now.isGettingReady)
+        try Data().write(to: URL(fileURLWithPath: "\(tools.path)/on"))
+        let since = ContinuousClock.now
+        await Self.until { !microphone.now.isGettingReady }
+        #expect(ContinuousClock.now - since >= .milliseconds(190))
+        #expect(!microphone.now.neverCameOn)
+        #expect(microphone.now.peak == 0)
+        await microphone.stopAndWait()
+    }
+
+    @Test func aHeadsetThatNeverComesOnIsGivenUp() async throws {
+        let tools = try ToolFolder()
+        let program = try tools.add("parec", "head -c 640 /dev/zero\nexec sleep 60")
+        let microphone = Microphone("", waiting: Self.brief, read: Self.headset(program)) { _ in }
+        await Self.until { microphone.now.neverCameOn }
+        #expect(microphone.now.neverCameOn && microphone.now.isGettingReady)
+        await microphone.stopAndWait()
+    }
+
+    @Test func aHeadsetThatIsOnAlreadyAndOtherMicrophonesNeverGetReady() async throws {
+        let tools = try ToolFolder()
+        let program = try tools.add("parec", "head -c 640 /dev/zero\nexec sleep 60")
+        for read in [Self.headset(program, program), Self.inputs(program)] {
+            let microphone = Microphone("", read: read) { _ in }
+            while microphone.now.pieces == 0 {
+                #expect(!microphone.now.isGettingReady)
+                await Task.yield()
+            }
+            #expect(!microphone.now.isGettingReady)
+            await microphone.stopAndWait()
+        }
     }
 
     @Test func withNothingThatRecordsItSaysWhatToInstall() async throws {

@@ -5,6 +5,11 @@ struct MicrophoneDevice: Equatable, Sendable, Identifiable {
     /// Its lasting name for the sound server.
     var id: String
     var name: String
+    /// Whether it is what PipeWire shows for a Bluetooth headset, whose microphone is off while the headset
+    /// plays music. It gives silence until then.
+    var isHeadset = false
+    /// Whether what it stands for is on.
+    var isOn = true
 }
 
 /// The sound inputs there are now, and the program that records from them: PipeWire's own, or PulseAudio's
@@ -45,20 +50,32 @@ struct SoundInputs: Equatable, Sendable {
     /// Takes the inputs from what `pw-dump` tells of everything there is.
     mutating func take(pipeWire data: Data) {
         let all = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] ?? []
-        var (found, chosen): ([(device: MicrophoneDevice, priority: Int)], String?) = ([], nil)
+        var (found, chosen): ([(device: MicrophoneDevice, priority: Int, owner: Int?)], String?) = ([], nil)
+        var running: Set<Int> = []
         for object in all {
             if object["type"] as? String == "PipeWire:Interface:Metadata", (object["props"] as? [String: Any])?["metadata.name"] as? String == "default" {
                 let entry = (object["metadata"] as? [[String: Any]])?.first { $0["key"] as? String == "default.audio.source" }
                 chosen = (entry?["value"] as? [String: Any])?["name"] as? String
             }
-            guard let props = (object["info"] as? [String: Any])?["props"] as? [String: Any], let kind = props["media.class"] as? String,
+            guard let info = object["info"] as? [String: Any], let props = info["props"] as? [String: Any], let kind = props["media.class"] as? String,
                   kind.hasPrefix("Audio/Source") || kind == "Audio/Duplex", let id = props["node.name"] as? String else { continue }
+            let owner = props["device.id"] as? Int
+            guard kind != "Audio/Source/Internal", !Self.isTrue(props["bluez5.loopback-target"]) else {
+                if let owner, info["state"] as? String == "running" { running.insert(owner) }
+                continue
+            }
             let name = props["node.description"] as? String ?? props["node.nick"] as? String ?? id
-            found.append((MicrophoneDevice(id: id, name: name), props["priority.session"] as? Int ?? 0))
+            let device = MicrophoneDevice(id: id, name: name, isHeadset: Self.isTrue(props["bluez5.loopback"]))
+            found.append((device, props["priority.session"] as? Int ?? 0, owner))
+        }
+        for index in found.indices where found[index].device.isHeadset {
+            found[index].device.isOn = found[index].owner.map(running.contains) ?? false
         }
         devices = found.map(\.device)
         usual = devices.first { $0.id == chosen } ?? found.max { $0.priority < $1.priority }?.device
     }
+
+    private static func isTrue(_ value: Any?) -> Bool { value as? Bool ?? (value as? String == "true") }
 
     /// Takes the inputs from what `pactl` lists, leaving out those that give what the computer plays.
     mutating func take(pulseAudio data: Data, usual chosen: String) {

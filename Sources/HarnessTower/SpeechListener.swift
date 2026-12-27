@@ -9,7 +9,7 @@ protocol Listening: AnyObject {
     /// Starts listening with the input called `microphone`, or the desktop's own when that is empty, passing on
     /// all the words heard so far each time they change, and why listening ended when it does so by itself.
     func start(from microphone: String, heard: @escaping @MainActor (String) -> Void, failed: @escaping @MainActor (any Error) -> Void)
-    /// Ends listening and gives all that was said.
+    /// Ends listening and gives all that was said, which is nothing when the microphone wasn't on yet.
     func finish() async throws -> String
     /// Ends listening and drops what was said.
     func cancel()
@@ -17,7 +17,7 @@ protocol Listening: AnyObject {
 
 /// Why nothing was understood.
 enum SpeechProblem: LocalizedError, Equatable {
-    /// The microphone gave no sound at all.
+    /// The microphone gave no sound at all, or only silence.
     case noSound(from: String)
     /// Nothing on this computer records.
     case noRecorder(String)
@@ -249,9 +249,10 @@ final class SpeechListener: Listening {
         await microphone?.stopAndWait()
         feed?.close()
         defer { keeper.rest() }
-        guard state.pieces > 0, !isCancelled else {
+        guard state.pieces > 0, !state.isGettingReady, !isCancelled else {
             worker.end(.drop)
             if isCancelled { throw CancellationError() }
+            if state.isGettingReady, !state.neverCameOn { return "" }
             throw state.failure.map { SpeechProblem.noRecorder($0) } ?? .noSound(from: state.device)
         }
         if worker.hasEnded { throw SpeechProblem.ended(nil) }
@@ -262,10 +263,12 @@ final class SpeechListener: Listening {
         }
         defer { limit.cancel() }
         do {
-            return try await withCheckedThrowingContinuation { continuation in
+            let words = try await withCheckedThrowingContinuation { continuation in
                 waiting = continuation
                 worker.end(.end)
             }
+            if words.isEmpty, state.peak == 0 { throw SpeechProblem.noSound(from: state.device) }
+            return words
         } catch SpeechProblem.tooSlow {
             keeper.end()
             throw SpeechProblem.tooSlow
