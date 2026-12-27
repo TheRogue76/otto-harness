@@ -8,6 +8,15 @@
 - **On Linux, the bar works with every AI provider**: Claude, OpenAI, Gemini, OpenRouter, DeepSeek and a
   model on your own computer or network, through Claude Code, OpenCode or an API key. Keys are kept in
   your desktop's keyring only. Pick one under **Talk** in the window.
+- **Otto can ask you first on Linux too.** Pick what it asks about under **Ask me before** on the
+  page **Rules** of the window: sending, deleting, paying and signing in, or every step. It holds for agents,
+  your AI and your own requests, and only your click on the card answers. See [asking you
+  first](https://github.com/TheRogue76/otto-harness/blob/main/docs/security-model.md#asking-you-first).
+- **Dry runs work on Linux**: `--dry-run`, `OTTO_DRY_RUN=1`, or **Only say what would be done** on the
+  page **Rules** for everyone. Each step says what it would do, and does nothing.
+- **Passwords are blacked out in pictures on Linux**, from the start: password fields, and all of a
+  password manager, which isn't filmed either. Turn it off with **Hide passwords in pictures** on the
+  page **Rules**.
 - **On Linux, Otto says when its shortcuts can't work.** On GNOME, when another app has the same keys,
   the page **Talk** names it for the bar, and `otto doctor` and the panel for the stop shortcut. Turn
   **Ask Otto** off and on, or run `otto permissions grant`, to pick other keys.

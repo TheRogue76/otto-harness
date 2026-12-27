@@ -262,8 +262,7 @@ enum LinuxHandlers {
         router.register(RecordStartMethod.self) { params, context in
             let acting = actionContext(context)
             if acting.isDryRun {
-                let step = AskedStep(.other("Film \(params.target.app)?"), app: AppRef(name: params.target.app, bundleIdentifier: nil, pid: 0))
-                try await DryRunStop.refusal { try await acting.ask(before: step) }
+                try await DryRunStop.refusal { try await LinuxDryRun.$isOn.withValue(true) { try await acting.ask(before: LinuxRecording.asked(params)) } }
             }
             return try await LinuxRecording.shared.start(params, owner: context.caller.instanceKey)
         }

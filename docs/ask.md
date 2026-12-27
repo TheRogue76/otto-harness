@@ -103,6 +103,8 @@ bindsym Ctrl+Alt+space exec otto ask
 `otto ask` with no request opens the bar on GNOME and KDE as well. Only you can open it that way: an
 agent that tries is refused.
 
+- **It asks nothing before it acts** unless you turn on [Ask me before](security-model.md#asking-you-first)
+  on the page **Rules**. The question then comes on a card below the bar.
 - **For other requests**, pick one of the providers in the table above under **Your AI** on the page
   **Talk**; it starts as **No AI**. Open one to use your own Claude Code or OpenCode, or to type an API
   key and pick a model. The note below the list says who gets what.

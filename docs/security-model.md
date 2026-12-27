@@ -114,8 +114,8 @@ run.
 
 ## Asking you first
 
-On the Mac, **Ask me before**, under **Rules** in Otto's window, has Otto ask you before a step, whoever wants
-it: an agent, your AI or you, in the bar. It is off until you turn it on.
+**Ask me before** has Otto ask you before a step, whoever wants it: an agent, your AI or you, in the
+bar. It is off until you turn it on, under **Rules** in Otto's window.
 
 | Setting | What it asks about |
 |---|---|
@@ -124,10 +124,12 @@ it: an agent, your AI or you, in the bar. It is off until you turn it on.
 | **Every step** | everything but looking and scrolling |
 
 The question comes on a card at the top of the screen, and only your click answers it. When you say
-no, or nothing for a minute, the step isn't done and the agent is told why.
+no, or nothing for a minute, the step isn't done and the agent is told why. Keys never answer it, so
+you can go on typing while it comes up. On Linux the card is shown by `otto-tower`, which comes with
+Otto's packages; without it, a step you want to be asked about is refused.
 
 Kinds are known by what a button or menu item is called, in English (“Send”, “Delete”, “Buy now”,
-“Sign in”), and by a few keys: Return in chat apps, ⌘⌫ in Finder. A button with another name, or
+“Sign in”), and by a few keys: Return in chat apps, ⌘⌫ in Finder, Delete in Linux's file managers. A button with another name, or
 with only a picture, isn't recognised. Use **Every step** when that matters.
 
 ## Dry run
@@ -138,17 +140,19 @@ A dry run says what each step would do, and does nothing. Add `--dry-run` for on
 otto do --dry-run -a Notes 'press "New Note"' 'type hello'
 ```
 
-`OTTO_DRY_RUN=1` does it for a whole agent or script, and on the Mac, **Rules** in Otto's window for
-everyone. The window stays as it is, so a step that needs what an earlier one would have opened
-says it can't find it. On Linux a dry run isn't there yet, and says so.
+`OTTO_DRY_RUN=1` does it for a whole agent or script, and **Only say what would be done**, beside
+**Ask me before**, for everyone. The window stays as it is, so a step that needs what an earlier one
+would have opened says it can't find it.
 
 ## Passwords in pictures
 
-On the Mac, pictures have their password fields blacked out, and a picture of a password manager is
-all black. Otto finds the fields through accessibility, so one in an app that doesn't say its field
+Pictures have their password fields blacked out, and a picture of a password manager is all black. Otto finds the fields through accessibility, so one in an app that doesn't say its field
 is for a password still shows, as does a password that the app itself shows as plain text. Films
 leave out password managers only; simulators and Android devices are pictured as they are. Turn it
-off under **Rules** in Otto's window. To keep agents out of an app altogether, block it in the
+off with **Hide passwords in pictures**, beside **Ask me before**.
+
+On Linux a film shows that part of the screen, so it ends when a password manager comes in front of
+the window. On GNOME and KDE a moment of it, about a tenth of a second, can still get in. To keep agents out of an app altogether, block it in the
 policy file.
 
 ## What this doesn't protect against
