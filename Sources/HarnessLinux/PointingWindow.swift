@@ -262,6 +262,7 @@ public actor PointingWindow {
 
 extension Compositor {
     func hidesPointing(over window: CompositorWindow) -> Bool { window.fullscreen == true }
+    var showsPopUpsAbovePointing: Bool { true }
     func pointingArea(on window: CompositorWindow, screen: CGRect, with own: CompositorWindow) async throws -> CGRect { screen }
     func putPointing(at frame: CGRect, in area: CGRect, resize: @Sendable (CGSize) async throws -> CompositorWindow) async throws {}
 }
@@ -313,6 +314,8 @@ extension KWinCompositor {
 }
 
 extension GnomeCompositor {
+    var showsPopUpsAbovePointing: Bool { false }
+
     /// The extension doesn't tell the work area, so it is worked out from where the extension puts `own`,
     /// which is still clear, at both ends of it.
     func pointingArea(on window: CompositorWindow, screen: CGRect, with own: CompositorWindow) async throws -> CGRect {

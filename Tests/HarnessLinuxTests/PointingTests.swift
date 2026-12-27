@@ -71,6 +71,42 @@ struct PointingPlaceTests {
     }
 }
 
+struct PopUpsTests {
+    /// A window with a button that has a menu and one that has a popover, both open or both closed.
+    private static func window(isOpen: Bool) -> RawNode {
+        func size(_ frame: CGRect) -> CGRect { isOpen ? frame : .zero }
+        let item = RawNode(key: "copy", role: "AXMenuItem", title: "Save a copy", frame: size(CGRect(x: 20, y: 60, width: 100, height: 30)))
+        let menu = RawNode(key: "menu", role: "AXMenu", frame: size(CGRect(x: 10, y: 50, width: 120, height: 80)), children: [item])
+        let label = RawNode(key: "label", role: "AXStaticText", title: "File", frame: CGRect(x: 18, y: 14, width: 40, height: 20))
+        let file = RawNode(key: "file", role: "AXButton", title: "File", frame: CGRect(x: 10, y: 10, width: 60, height: 34), children: [label, menu])
+        let inside = RawNode(key: "inside", role: "AXButton", title: "Share", frame: size(CGRect(x: 200, y: 60, width: 100, height: 30)))
+        let more = RawNode(key: "more", role: "AXCheckBox", title: "More", frame: CGRect(x: 200, y: 10, width: 60, height: 34), children: [inside])
+        let row = RawNode(key: "row", role: "AXButton", title: "Row", frame: CGRect(x: 10, y: 70, width: 300, height: 34))
+        return RawNode(key: "window", role: "AXWindow", frame: CGRect(x: 0, y: 0, width: 500, height: 400), children: [file, more, row])
+    }
+
+    @Test func whatIsOpenLiesAboveTheWindow() {
+        let open = PopUps(in: Self.window(isOpen: true), around: "row") { _ in true }
+        #expect(open.frames == [CGRect(x: 10, y: 50, width: 120, height: 80), CGRect(x: 200, y: 60, width: 100, height: 30)])
+        #expect(!open.holdElement)
+    }
+
+    @Test(arguments: ["copy", "inside", "menu"]) func whatAMenuOrPopoverHoldsIsInIt(key: String) {
+        #expect(PopUps(in: Self.window(isOpen: true), around: key) { _ in true }.holdElement)
+    }
+
+    @Test func whatIsClosedHidesNothing() {
+        #expect(PopUps(in: Self.window(isOpen: false), around: "row") { _ in true }.frames.isEmpty)
+        #expect(PopUps(in: Self.window(isOpen: true), around: "row") { _ in false }.frames.isEmpty)
+    }
+
+    @Test func aMenuBarIsntOpenByItself() {
+        let menu = RawNode(key: "file", role: "AXMenu", title: "File", frame: CGRect(x: 0, y: 0, width: 60, height: 30))
+        let bar = RawNode(key: "bar", role: "AXMenuBar", frame: CGRect(x: 0, y: 0, width: 500, height: 30), children: [menu])
+        #expect(PopUps(in: bar, around: "file") { _ in true } == PopUps(in: menu, around: "none") { _ in true })
+    }
+}
+
 struct PointingWindowTests {
     private static let markerID = "io.github.therogue76.Otto.Marker"
     private static let own = OwnUI.Build(variant: .release, helper: "/opt/otto/otto-helper")

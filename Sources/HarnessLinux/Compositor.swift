@@ -126,6 +126,8 @@ protocol Compositor: Sendable {
     func placeCard(_ window: CompositorWindow, space: Double, over front: CompositorWindow?, clearOf bar: CGRect?) async throws -> Double
     /// Whether the compositor shows no window above `window`, as some do while it is full screen.
     func hidesPointing(over window: CompositorWindow) -> Bool
+    /// Whether menus and popovers of apps lie above the ring's window.
+    var showsPopUpsAbovePointing: Bool { get }
     /// The part of `screen`, which `window` is on, that windows go in; `own` is the ring's window, which
     /// isn't seen yet.
     func pointingArea(on window: CompositorWindow, screen: CGRect, with own: CompositorWindow) async throws -> CGRect
