@@ -22,6 +22,8 @@ final class MainWindow {
     private var setup: SetupWindow?
     /// Goes up with each of the user's changes, so that what was read before one isn't shown after it.
     private var changes = 0
+    /// Whether the pages may show a change of the user's that the helper didn't take.
+    private var isUnsure = false
     private var isReading = false
     private var failures = 0
     private var hasShown = false
@@ -117,6 +119,7 @@ final class MainWindow {
             changed: { [weak self] in
                 guard let self else { return }
                 self.changes += 1
+                self.isUnsure = true
                 Gtk.after(200) { [weak self] in self?.read() }
             }
         )
@@ -197,8 +200,8 @@ final class MainWindow {
     }
 
     private func take(_ state: TowerWindowState) {
-        if state != self.state {
-            self.state = state
+        if state != self.state || isUnsure {
+            (self.state, isUnsure) = (state, false)
             for page in pages.values { page.update(state) }
             let tower = state.tower
             let resumes = Self.resumes(tower)
