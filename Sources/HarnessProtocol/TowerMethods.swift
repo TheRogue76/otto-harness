@@ -228,6 +228,22 @@ public enum TowerBarMethod: RPCMethod {
         }
     }
 
+    /// What works out the requests Otto doesn't know.
+    public struct Thinker: Codable, Sendable, Equatable {
+        /// Its name in the settings, and for a model at an address, where that is, with the user's key.
+        public var kind: String
+        public var address: String
+        public var model: String
+        public var key: String
+
+        public init(kind: String, address: String = "", model: String = "", key: String = "") {
+            self.kind = kind
+            self.address = address
+            self.model = model
+            self.key = key
+        }
+    }
+
     public struct Result: Codable, Sendable, Equatable {
         /// Get ready and come up, still clear while the helper puts the window in place.
         public var opening: Opening?
@@ -236,11 +252,10 @@ public enum TowerBarMethod: RPCMethod {
         public var closes: Bool
         /// Stop the request that is running, as the stop shortcut does.
         public var stops: Bool
-        /// What works out the requests Otto doesn't know, by its name in the settings.
-        public var thinker: String?
+        public var thinker: Thinker?
         public var apps: [App]?
 
-        public init(opening: Opening? = nil, placed: Int? = nil, closes: Bool = false, stops: Bool = false, thinker: String? = nil, apps: [App]? = nil) {
+        public init(opening: Opening? = nil, placed: Int? = nil, closes: Bool = false, stops: Bool = false, thinker: Thinker? = nil, apps: [App]? = nil) {
             self.opening = opening
             self.placed = placed
             self.closes = closes
@@ -297,15 +312,22 @@ public enum TowerTalkMethod: RPCMethod {
         public var token: String
         /// Turns the bar on or off.
         public var isOn: Bool?
-        /// What works out other requests: `none` or `claudeCode`.
+        /// What works out other requests: `none`, `claudeCode` or `model`.
         public var thinker: String?
+        /// The model at an address, and its key only when the user wrote one, empty to forget it.
+        public var address: String?
+        public var model: String?
+        public var key: String?
         /// Opens the bar.
         public var opens: Bool
 
-        public init(token: String, isOn: Bool? = nil, thinker: String? = nil, opens: Bool = false) {
+        public init(token: String, isOn: Bool? = nil, thinker: String? = nil, address: String? = nil, model: String? = nil, key: String? = nil, opens: Bool = false) {
             self.token = token
             self.isOn = isOn
             self.thinker = thinker
+            self.address = address
+            self.model = model
+            self.key = key
             self.opens = opens
         }
     }
@@ -429,12 +451,16 @@ public struct TowerState: Codable, Sendable, Equatable {
         public var provider: String?
         /// Where the model is, for one that was picked by its address.
         public var address: String
+        /// Whether a key is kept for that address, never the key itself.
+        public var hasKey: Bool
+        /// Why a key can't be kept here.
+        public var keyProblem: String?
         /// What is wrong with the shortcut of a bar that is on, and what to do about it.
         public var shortcutProblem: String?
 
         public init(
             isOn: Bool, keys: String? = nil, suggestedKeys: String, unavailable: String? = nil, thinker: String = "none", provider: String? = nil,
-            address: String = "", shortcutProblem: String? = nil
+            address: String = "", hasKey: Bool = false, keyProblem: String? = nil, shortcutProblem: String? = nil
         ) {
             self.isOn = isOn
             self.keys = keys
@@ -443,6 +469,8 @@ public struct TowerState: Codable, Sendable, Equatable {
             self.thinker = thinker
             self.provider = provider
             self.address = address
+            self.hasKey = hasKey
+            self.keyProblem = keyProblem
             self.shortcutProblem = shortcutProblem
         }
     }

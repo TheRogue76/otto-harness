@@ -26,6 +26,9 @@ final class TalkBar {
     private let appID = OwnUI.barAppID
     let agentSteps = AgentSteps()
 
+    private let secrets: SecretService
+    private var key: (address: String, isKept: Bool, problem: String?)?
+
     private var pass: BarPass?
     private var isWanted = false
     private var startedAt = Date.distantPast
@@ -58,6 +61,7 @@ final class TalkBar {
     init(helper: LinuxHelper, executable: String) {
         self.helper = helper
         self.executable = URL(fileURLWithPath: executable).resolvingSymlinksInPath().path
+        secrets = SecretService(owner: helper.variant.rawValue)
     }
 
     private var settings: HelperSettings { helper.settings }
@@ -83,7 +87,7 @@ final class TalkBar {
         guard let pid = try? Tools.launch(executable, environment: environment, onEnd: { [weak self] in Task { @MainActor in self?.ended() } }) else { return }
         pass = BarPass(pid: pid, executable: executable, token: token)
         refreshApps()
-        tell { $0.thinker = settings.talkThinker.rawValue }
+        refreshThinker()
     }
 
     private func end() {
@@ -359,15 +363,38 @@ final class TalkBar {
         }
     }
 
+    /// Tells the bar what works out the requests Otto doesn't know, with the model's key.
+    private func refreshThinker() {
+        let (kind, model) = (settings.talkThinker, settings.talkModel)
+        Task {
+            var thinker = TowerBarMethod.Thinker(kind: kind.rawValue)
+            if kind == .model { thinker = .init(kind: kind.rawValue, address: model.address, model: model.name, key: (try? await secrets.key(for: model.address)) ?? "") }
+            guard kind == self.settings.talkThinker, model == self.settings.talkModel else { return }
+            self.tell { $0.thinker = thinker }
+        }
+    }
+
     /// Changes the bar's settings, and says what went wrong when something did.
     func change(_ params: TowerTalkMethod.Params) async -> String? {
         var problem: String?
+        if params.address != nil || params.model != nil {
+            func trimmed(_ text: String) -> String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+            settings.talkModel = (trimmed(params.address ?? settings.talkModel.address), trimmed(params.model ?? settings.talkModel.name))
+        }
+        if let given = params.key {
+            do {
+                try await secrets.keep(given.trimmingCharacters(in: .whitespacesAndNewlines), for: settings.talkModel.address)
+            } catch {
+                problem = (error as? RPCError)?.message ?? "The keyring didn't take the key, so it wasn't kept."
+            }
+            key = nil
+        }
         if let thinker = params.thinker {
-            guard let kind = TalkThinkerKind(rawValue: thinker), kind == .none || kind == .claudeCode else { return "That can't be used on this computer yet." }
+            guard let kind = TalkThinkerKind(rawValue: thinker), kind != .openCode else { return "That can't be used on this computer yet." }
             if kind == .claudeCode { (settings.talkToolModel, settings.talkProvider) = ("", "claude") }
             settings.talkThinker = kind
-            if pass != nil { tell { $0.thinker = kind.rawValue } }
         }
+        if params.thinker != nil || params.address != nil || params.model != nil || params.key != nil, pass != nil { refreshThinker() }
         if let isOn = params.isOn { await turn(on: isOn) }
         if params.opens {
             do {
@@ -393,13 +420,20 @@ final class TalkBar {
     /// The bar as the panel's settings show it.
     func state() async -> TowerState.Talk {
         if unavailable.map({ Date().timeIntervalSince($0.asked) > 5 }) ?? true { unavailable = (await BarWindow.problem(), Date()) }
+        let address = settings.talkModel.address
+        if settings.talkThinker == .model, key?.address != address {
+            let problem = await secrets.problem()
+            let isKept = problem == nil ? await secrets.hasKey(for: address) : false
+            key = (address, isKept, problem)
+        }
         let isInstalled = FileManager.default.isExecutableFile(atPath: executable)
         let problem = settings.talkBar ? await LinuxShortcuts.shared.askProblem(command: helper.variant.commandName) : nil
         Task { await LinuxShortcuts.shared.readOwners() }
         return TowerState.Talk(
             isOn: settings.talkBar, keys: await LinuxShortcuts.shared.keys(of: .ask), suggestedKeys: LinuxShortcut.ask.suggestedKeys,
             unavailable: isInstalled ? unavailable?.reason : "The panel app isn't installed.", thinker: settings.talkThinker.rawValue,
-            provider: settings.talkProvider, address: settings.talkModel.address, shortcutProblem: problem
+            provider: settings.talkProvider, address: address, hasKey: key?.isKept ?? false, keyProblem: settings.talkThinker == .model ? key?.problem : nil,
+            shortcutProblem: problem
         )
     }
 }

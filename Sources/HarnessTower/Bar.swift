@@ -26,7 +26,7 @@ final class Bar {
     private let apps = BarApps()
     private let view: BarView
     private let queue = DispatchQueue(label: "otto.talk", qos: .userInitiated)
-    private var thinker: String?
+    private var thinker: TowerBarMethod.Thinker?
     private var opening = 0
     private var isShown = false
     private var isHiding = false
@@ -102,7 +102,7 @@ final class Bar {
     }
 
     /// Sets up what works out the requests Otto doesn't know.
-    private func choose(_ wanted: String) {
+    private func choose(_ wanted: TowerBarMethod.Thinker) {
         guard wanted != thinker else { return }
         thinker = wanted
         guard let made = Self.make(wanted) else {
@@ -122,11 +122,12 @@ final class Bar {
 
     /// The thinker the settings ask for; nil for none, for one that isn't there and for one the bar can't
     /// use on this system yet.
-    private static func make(_ wanted: String) -> (any Thinker)? {
-        switch wanted {
+    private static func make(_ wanted: TowerBarMethod.Thinker) -> (any Thinker)? {
+        switch wanted.kind {
         case "claudeCode":
             let folder = URL(fileURLWithPath: HarnessPaths.logsDirectory()).appendingPathComponent("talk", isDirectory: true)
             return CodingAgentThinker.find().map { CodingAgentThinker(program: $0, model: "haiku", directory: folder) }
+        case "model": return try? ModelThinker(address: wanted.address, key: wanted.key, model: wanted.model)
         default: return nil
         }
     }
