@@ -60,11 +60,11 @@ extension LinuxDesktop {
             try await compositor.arrange(placed, .minimize)
             performed = "minimized \(name)"
         case .restore:
-            try await compositor.arrange(placed, .restore)
+            try await OwnUI.keyboard.pass { try await compositor.arrange(placed, .restore) }
             performed = "restored \(name)"
         case .fullscreen, .exitFullscreen:
             let on = params.action == .fullscreen
-            try await compositor.arrange(placed, .fullscreen(on))
+            try await OwnUI.keyboard.pass { try await compositor.arrange(placed, .fullscreen(on)) }
             performed = on ? "made \(name) full screen" : "took \(name) out of full screen"
         case .close:
             try await compositor.arrange(placed, .close)

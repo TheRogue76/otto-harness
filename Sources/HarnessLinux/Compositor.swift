@@ -246,7 +246,8 @@ actor MarkerWindow {
         let spot = ripple.map { Point(x: $0.x - frame.minX, y: $0.y - frame.minY) }
         await overlay.send(TowerMarkMethod.Mark(id: id, caption: caption, tabInside: tabInside, placed: false, ripple: spot))
         guard let marker = await shown(overlay.appID, TowerMarkMethod.markerTitle, on: compositor), id == generation else { return }
-        guard (try? await compositor.cover(target, with: marker, frame: frame, focused: focused)) != nil, id == generation else { return }
+        let keeper = await Self.keeper(of: focused, on: compositor)
+        guard (try? await compositor.cover(target, with: marker, frame: frame, focused: keeper)) != nil, id == generation else { return }
         await overlay.send(TowerMarkMethod.Mark(id: id, caption: caption, tabInside: tabInside, placed: true, ripple: spot))
         if placing == id { placing = nil }
         await follow(target, with: marker, from: frame, tabInside: tabInside, mark: id, on: compositor)
@@ -286,13 +287,18 @@ actor MarkerWindow {
         guard await shown(overlay.appID, TowerMarkMethod.drivingTitle, on: compositor) != nil, id == drivings else { return }
         try? await Task.sleep(for: .milliseconds(60))
         guard let panel = await shown(overlay.appID, TowerMarkMethod.drivingTitle, on: compositor), id == drivings else { return }
-        try? await compositor.placeInCorner(panel, focused: focused)
+        try? await compositor.placeInCorner(panel, focused: Self.keeper(of: focused, on: compositor))
         try? await Task.sleep(for: .milliseconds(200))
         guard id == drivings else { return }
         let settled = await shown(overlay.appID, TowerMarkMethod.drivingTitle, on: compositor) ?? panel
-        try? await compositor.placeInCorner(settled, focused: focused)
+        try? await compositor.placeInCorner(settled, focused: Self.keeper(of: focused, on: compositor))
         step.placed = true
         await overlay.drive(step)
+    }
+
+    /// The window that is to have the focus once the marker app's window is in place.
+    private static func keeper(of focused: CompositorWindow?, on compositor: any Compositor) async -> CompositorWindow? {
+        OwnUI.keeper(of: focused, in: (try? await compositor.windows()) ?? [])
     }
 
     /// The marker app's window with `title` once the compositor shows it.

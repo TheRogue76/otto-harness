@@ -22,6 +22,15 @@ public struct BarWindow: Sendable {
     /// Who has the focus.
     public enum Holder: Sendable, Equatable { case bar, other, nobody }
 
+    /// What the focus went to from the bar.
+    public enum Taker: Sendable, Equatable {
+        case nobody
+        /// One of the windows Otto marks its work with, which take no keys.
+        case marker
+        /// Another window, which may be new since the bar had the focus.
+        case window(String, isNew: Bool)
+    }
+
     private let compositor: any Compositor
     private let appID: String
 
@@ -51,6 +60,25 @@ public struct BarWindow: Sendable {
         return focused.appID == appID ? .bar : .other
     }
 
+    /// The windows there are, for `taker` to tell new ones by.
+    public func listed() async throws -> Set<String> { Set(try await compositor.windows().map(Self.mark)) }
+
+    private static func mark(_ window: CompositorWindow) -> String { "\(window.id) \(window.key ?? "")" }
+
+    /// What has the focus instead of the bar; nil when the bar has it. While nothing has, as when the
+    /// focus is on its way, it is asked for up to `timeout`.
+    public func taker(since listed: Set<String>, timeout: Duration = .milliseconds(150)) async throws -> Taker? {
+        let deadline = ContinuousClock.now + timeout
+        while true {
+            if let focused = try await compositor.windows().first(where: \.focused) {
+                if focused.appID == appID { return nil }
+                return FrontWindow.isMarker(focused) ? .marker : .window(Self.mark(focused), isNew: !listed.contains(Self.mark(focused)))
+            }
+            guard ContinuousClock.now < deadline else { return .nobody }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
     /// The window the user is in; nil when there is none, or when it is one of Otto's own.
     public func front() async throws -> Front? {
         let deadline = ContinuousClock.now + .milliseconds(300)
@@ -59,11 +87,9 @@ public struct BarWindow: Sendable {
             try? await Task.sleep(for: .milliseconds(20))
             focused = try await compositor.windows().first(where: \.focused)
         }
-        guard let focused, !Self.isOwn(focused) else { return nil }
+        guard let focused, !OwnUI.current.owns(focused) else { return nil }
         return await Self.front(focused)
     }
-
-    static func isOwn(_ window: CompositorWindow) -> Bool { window.appID?.hasPrefix(HarnessProduct.linuxAppID) ?? false }
 
     private static func front(_ window: CompositorWindow) async -> Front {
         let installed = InstalledApps.shared
@@ -103,15 +129,18 @@ public struct BarWindow: Sendable {
 
     private func window() async throws -> CompositorWindow? { try await compositor.windows().first { $0.appID == appID } }
 
-    /// Gives the focus to the window the user was in, and says whether the bar has lost it. A window that
-    /// is gone is left be.
+    /// Gives the focus to the window the user was in, full screen again if the bar took it out of that,
+    /// and says whether the bar has lost it. A window that is gone is left be.
     public func giveFocus(to front: Front, timeout: Duration = .seconds(1)) async -> Bool {
         let deadline = ContinuousClock.now + timeout
         var asked = false
         while ContinuousClock.now < deadline {
             guard let windows = try? await compositor.windows() else { return false }
             let focused = windows.first(where: \.focused)
-            if focused?.id == front.window.id, focused?.key == front.window.key { return true }
+            if let focused, focused.id == front.window.id, focused.key == front.window.key {
+                if front.window.fullscreen == true, focused.fullscreen == false { try? await compositor.arrange(focused, .fullscreen(true)) }
+                return true
+            }
             guard windows.contains(where: { $0.id == front.window.id && $0.key == front.window.key && !$0.minimized }) else {
                 return focused?.appID != appID
             }
@@ -144,7 +173,7 @@ extension AppLookup {
     }
 
     static func known(installed: InstalledApps, running: [ATSPIApp], windows: [CompositorWindow]) -> [(name: String, id: String, isRunning: Bool)] {
-        let ours = Set(windows.filter { $0.appID?.hasPrefix(HarnessProduct.linuxAppID) ?? false }.compactMap(\.pid))
+        let ours = Set(windows.filter(OwnUI.current.owns).compactMap(\.pid))
         let inWindows = Set(windows.compactMap(\.pid)).subtracting(ours)
         var open = Set(windows.compactMap(\.appID))
         var others: [(name: String, id: String, isRunning: Bool)] = []
@@ -157,7 +186,7 @@ extension AppLookup {
             }
         }
         for pid in inWindows { open.formUnion(installed.identities(of: pid).map(\.id)) }
-        let entries = installed.all.filter { $0.isShown && !$0.id.hasPrefix(HarnessProduct.linuxAppID) }.map { entry in
+        let entries = installed.all.filter { $0.isShown && !OwnUI.current.owns(appID: $0.id, pid: nil) }.map { entry in
             (name: entry.name, id: entry.id, isRunning: open.contains(entry.id) || (entry.windowClass.map(open.contains) ?? false))
         }
         return entries + others.filter { other in !entries.contains { $0.id == other.id } }

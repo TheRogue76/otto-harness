@@ -1,4 +1,5 @@
 import Foundation
+import HarnessCore
 import Synchronization
 import Testing
 @testable import HarnessLinux
@@ -21,8 +22,14 @@ private final class FakeCompositor: Compositor {
     func windows() async throws -> [CompositorWindow] { shown.withLock { $0 } }
     func capture(_ window: CompositorWindow) async throws -> (png: Data, scale: Double) { throw Unused() }
     func activate(_ window: CompositorWindow) async throws { try await raise(window) }
-    func arrange(_ window: CompositorWindow, _ change: WindowChange) async throws {}
-    func input() async throws -> any RealInput { throw Unused() }
+    func arrange(_ window: CompositorWindow, _ change: WindowChange) async throws {
+        guard case .fullscreen(let isOn) = change else { return }
+        shown.withLock { windows in
+            for index in windows.indices where windows[index].id == window.id { windows[index].fullscreen = isOn }
+        }
+    }
+    func devices() async throws -> any RealInput { throw Unused() }
+    func scene() async throws -> Scene { Scene(windows: try await windows(), screens: []) }
     func place(_ window: CompositorWindow, near point: CGPoint) async throws {}
 
     func raise(_ window: CompositorWindow) async throws {
@@ -84,6 +91,55 @@ struct BarWindowTests {
         let panel = Self.window(4, "io.github.therogue76.Otto.Tower", focused: true)
         #expect(try await BarWindow(appID: Self.barID, compositor: FakeCompositor([panel])).front() == nil)
         #expect(try await BarWindow(appID: Self.barID, compositor: FakeCompositor([])).holder() == .nobody)
+    }
+
+    @Test func anotherBuildsWindowIsOneTheUserMayBeIn() async throws {
+        let other = Self.window(4, "io.github.therogue76.OttoDev.Tower", focused: true)
+        #expect(try await BarWindow(appID: Self.barID, compositor: FakeCompositor([other])).front() != nil)
+    }
+
+    @Test func whatTookTheFocusIsToldApart() async throws {
+        let fake = FakeCompositor([Self.editor, Self.bar])
+        let window = BarWindow(appID: Self.barID, compositor: fake)
+        #expect(await window.show(over: try await window.front()))
+        let listed = try await window.listed()
+        #expect(try await window.taker(since: listed) == nil)
+        try await fake.raise(Self.editor)
+        guard case .window(let old, isNew: false) = try await window.taker(since: listed) else { Issue.record("the editor was there before"); return }
+        fake.shown.withLock { $0.append(Self.window(5, "org.example.Editor")) }
+        try await fake.raise(Self.window(5, "org.example.Editor"))
+        guard case .window(let new, isNew: true) = try await window.taker(since: listed) else { Issue.record("the window is new"); return }
+        #expect(old != new)
+        fake.shown.withLock { $0 = [Self.window(6, "io.github.therogue76.Otto.Marker", focused: true), Self.bar] }
+        #expect(try await window.taker(since: listed) == .marker)
+        fake.shown.withLock { $0 = [Self.bar] }
+        #expect(try await window.taker(since: listed, timeout: .milliseconds(20)) == .nobody)
+    }
+
+    @Test func aWindowTheBarTookOutOfFullScreenGoesBackToIt() async throws {
+        var film = Self.editor
+        film.fullscreen = true
+        let fake = FakeCompositor([film, Self.bar])
+        let window = BarWindow(appID: Self.barID, compositor: fake)
+        let front = try #require(try await window.front())
+        #expect(await window.show(over: front))
+        fake.shown.withLock { $0[0].fullscreen = false }
+        #expect(await window.giveFocus(to: front))
+        #expect(fake.shown.withLock { $0[0].fullscreen } == true)
+    }
+
+    @Test func theFocusGoesBackToTheBarWhileItHasTheUsersKeys() {
+        let bar = Self.window(2, OwnUI.barAppID), windows = [Self.editor, bar]
+        #expect(OwnUI.keeper(of: Self.editor, in: windows, isClosed: true) == bar)
+        #expect(OwnUI.keeper(of: Self.editor, in: windows, isClosed: false) == Self.editor)
+        #expect(OwnUI.keeper(of: bar, in: windows, isClosed: false) == nil)
+        #expect(OwnUI.keeper(of: Self.editor, in: [Self.editor], isClosed: true) == Self.editor)
+    }
+
+    @Test func theUsersOwnRequestWaitsOnlyBriefly() {
+        #expect(LinuxSession.wantedQuiet == .milliseconds(1500))
+        RequestCaller.$owner.withValue(CallerIdentity.person.instanceKey) { #expect(LinuxSession.wantedQuiet == .milliseconds(200)) }
+        RequestCaller.$owner.withValue("claude#12") { #expect(LinuxSession.wantedQuiet == .milliseconds(1500)) }
     }
 
     @Test func theBarGoesInTheMiddleOfTheFrontWindowsScreen() throws {

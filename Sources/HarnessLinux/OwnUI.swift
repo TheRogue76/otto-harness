@@ -16,6 +16,16 @@ public enum OwnUI {
     /// takes the user's keys and opened once the focus is back where it was.
     public static let keyboard = InputGate()
 
+    /// The app ID of the talk bar, whose window has the user's keys while the gate is closed.
+    public static let barAppID = "\(current.appID).Bar"
+
+    /// The window to give the focus back to when a window that takes none has it: the one that had it, or
+    /// the bar when that is to have the user's keys by now. Nil when it had been the bar's and isn't.
+    static func keeper(of focused: CompositorWindow?, in windows: [CompositorWindow], isClosed: Bool = keyboard.isClosed) -> CompositorWindow? {
+        guard isClosed else { return focused?.appID == barAppID ? nil : focused }
+        return windows.first { $0.appID == barAppID } ?? focused
+    }
+
     /// Throws when the app is this helper's Otto.
     public static func refuse(_ app: AppRef) throws {
         guard current.owns(app) else { return }

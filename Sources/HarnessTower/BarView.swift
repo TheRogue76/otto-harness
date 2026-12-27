@@ -57,6 +57,11 @@ final class BarView {
     private let steps = Gtk.box(vertical: true, spacing: 8)
     private let note = Gtk.label("", classes: ["bar-note"], wrap: true)
     private var phase: TalkModel.Phase?
+    /// Whether what is typed goes in the field. While the bar isn't the one to have the user's keys, what
+    /// arrives may be an agent's.
+    var takesKeys = true {
+        didSet { if takesKeys != oldValue { unsafe gtk_editable_set_editable(entry.opaque, takesKeys ? 1 : 0) } }
+    }
     private var shownSteps: [String] = []
 
     init(app: UnsafeMutablePointer<GtkApplication>, model: TalkModel) {
@@ -116,7 +121,7 @@ final class BarView {
         }
         unsafe Gtk.connect(entry.raw, "activate") { [weak self] in
             MainActor.assumeIsolated {
-                guard let self else { return }
+                guard let self, self.takesKeys else { return }
                 self.model.text = self.typed
                 self.model.submit()
             }

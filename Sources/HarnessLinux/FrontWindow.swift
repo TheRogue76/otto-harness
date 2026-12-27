@@ -30,7 +30,8 @@ struct FrontWindow {
     @discardableResult
     func takeBack() async -> Bool {
         guard let windows = try? await compositor.windows(), Self.isTaken(windows, by: browser) else { return false }
-        if windows.contains(where: { $0.id == window.id && $0.key == window.key }) { try? await compositor.activate(window) }
+        let back = OwnUI.keeper(of: window, in: windows)
+        if let back, windows.contains(where: { $0.id == back.id && $0.key == back.key }) { try? await compositor.activate(back) }
         return true
     }
 

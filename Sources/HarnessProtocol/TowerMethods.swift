@@ -278,7 +278,12 @@ public enum TowerBarSayMethod: RPCMethod {
     }
 
     public struct Result: Codable, Sendable {
-        public init() {}
+        /// Whether agents' keys are kept out for the bar, so that it can take what is typed.
+        public var isGuarded: Bool
+
+        public init(isGuarded: Bool) {
+            self.isGuarded = isGuarded
+        }
     }
 }
 

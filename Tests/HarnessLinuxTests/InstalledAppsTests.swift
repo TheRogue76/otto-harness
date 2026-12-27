@@ -148,6 +148,8 @@ struct InstalledAppsTests {
         let own = ATSPIApp(bus: ":1.4", name: "otto-tower", pid: 999_999_010)
         let panel = CompositorWindow(pid: 999_999_010, title: "", appID: "\(HarnessProduct.linuxAppID).Tower", frame: .zero, focused: false, visible: true)
         let known = AppLookup.known(installed: fixture.installed, running: [fixture.apps[0], homemade, own], windows: [window, panel])
+        let others = CompositorWindow(pid: 999_999_010, title: "", appID: "\(HarnessProduct.linuxAppID)Dev.Tower", frame: .zero, focused: false, visible: true)
+        #expect(AppLookup.known(installed: fixture.installed, running: [own], windows: [others]).contains { $0.name == "otto-tower" })
         #expect(known.map(\.name).sorted() == ["Calculator", "Text Editor", "homemade"])
         #expect(known.filter(\.isRunning).map(\.id).sorted() == ["homemade", "org.example.TextEditor"])
     }

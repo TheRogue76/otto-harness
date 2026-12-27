@@ -29,6 +29,7 @@ final class Bar {
     private var thinker: String?
     private var opening = 0
     private var isShown = false
+    private var isHiding = false
     private var closing: Task<Void, Never>?
 
     /// How long the bar stays once a request is done.
@@ -136,7 +137,8 @@ final class Bar {
         current.id = opening.id
         model.open(app: opening.app, named: opening.name)
         view.render(model)
-        isShown = true
+        view.takesKeys = true
+        (isShown, isHiding) = (true, false)
         view.show()
         let session = session
         DispatchQueue.global(qos: .userInitiated).async { session.prepare() }
@@ -149,6 +151,12 @@ final class Bar {
     private func close() {
         closing?.cancel()
         model.stop()
+        hide()
+    }
+
+    /// Takes the window away. That it loses the focus as it goes isn't told apart from its closing.
+    private func hide() {
+        isHiding = true
         view.hide()
     }
 
@@ -162,13 +170,16 @@ final class Bar {
     }
 
     private func activeChanged() {
-        guard isShown else { return }
+        guard isShown, !isHiding else { return }
         say(view.isActive ? .gotFocus : .lostFocus)
     }
 
     private func say(_ event: TowerBarSayMethod.Event) {
         let (client, opening) = (client, opening)
-        Task { await client.say(event, opening: opening) }
+        Task {
+            let isGuarded = await client.say(event, opening: opening)
+            if self.opening == opening { self.view.takesKeys = isGuarded }
+        }
     }
 
     private func watch() {
@@ -196,7 +207,7 @@ final class Bar {
             closing?.cancel()
             closing = Task { [weak self] in
                 try? await Task.sleep(for: lingers)
-                if !Task.isCancelled { self?.view.hide() }
+                if !Task.isCancelled { self?.hide() }
             }
         }
     }
