@@ -52,9 +52,12 @@ public struct AskedStep: Equatable, Sendable {
     public var name: String
     public var isSecure: Bool
     public var app: AppRef
+    /// What an app on Linux goes by, in lower case: its desktop entry, its windows and its program.
+    /// Empty for an app of a Mac or an Android device.
+    public var linuxNames: Set<String>
 
-    public init(_ action: Action, label: String = "", name: String = "", isSecure: Bool = false, app: AppRef) {
-        (self.action, self.label, self.name, self.isSecure, self.app) = (action, label, name, isSecure, app)
+    public init(_ action: Action, label: String = "", name: String = "", isSecure: Bool = false, app: AppRef, linuxNames: Set<String> = []) {
+        (self.action, self.label, self.name, self.isSecure, self.app, self.linuxNames) = (action, label, name, isSecure, app, linuxNames)
     }
 
     /// The element as the user is told of it; nil when there is nothing to call it.
@@ -87,20 +90,24 @@ public struct AskedStep: Equatable, Sendable {
     /// no kind.
     public var kind: AskKind? {
         let id = app.bundleIdentifier ?? ""
+        let isLinux = !linuxNames.isEmpty
+        let isChat = isLinux ? !linuxNames.isDisjoint(with: KnownLinuxApps.chats) : Self.chats.contains(id)
+        let isMail = isLinux ? !linuxNames.isDisjoint(with: KnownLinuxApps.mails) : Self.mails.contains(id)
         switch action {
         case .look, .other: return nil
         case .quitForced: return .delete
         case .text(let text):
             if isSecure { return .signIn }
-            return Self.chats.contains(id) && text.contains(where: \.isNewline) ? .send : nil
+            return isChat && text.contains(where: \.isNewline) ? .send : nil
         case .key(let keys):
             let parts = Set(keys.lowercased().split(separator: "+").map(String.init))
             let isReturn = !parts.isDisjoint(with: ["return", "enter"]), isDelete = !parts.isDisjoint(with: ["delete", "backspace", "forward_delete"])
-            let holdsCommand = !parts.isDisjoint(with: ["cmd", "command"])
+            let holdsCommand = !parts.isDisjoint(with: isLinux ? ["cmd", "command", "ctrl", "control", "⌘", "⌃"] : ["cmd", "command"])
             if isReturn, isSecure { return .signIn }
-            if isReturn, Self.chats.contains(id) || (holdsCommand && Self.mails.contains(id)) { return .send }
+            if isReturn, isChat || (holdsCommand && isMail) { return .send }
             if holdsCommand, parts.contains("shift"), parts.contains("d"), id == "com.apple.mail" { return .send }
-            if isDelete, (holdsCommand && id == "com.apple.finder") || (Self.mails.contains(id) && label.isEmpty) { return .delete }
+            if isLinux, isDelete || parts.contains("forwarddelete"), !linuxNames.isDisjoint(with: KnownLinuxApps.fileManagers) || (isMail && label.isEmpty) { return .delete }
+            if isDelete, (holdsCommand && id == "com.apple.finder") || (isMail && label.isEmpty) { return .delete }
             return nil
         case .press, .menu:
             let words = label.lowercased().replacingOccurrences(of: "’", with: "'").split { !$0.isLetter && !$0.isNumber && $0 != "'" }.joined(separator: " ")
@@ -142,8 +149,10 @@ public struct AskedStep: Equatable, Sendable {
 }
 
 /// What the user answered.
-public enum AskAnswer: Sendable {
+public enum AskAnswer: Equatable, Sendable {
     case yes, no, unanswered
+    /// The question couldn't be shown, with why.
+    case unavailable(String)
 }
 
 /// What ends an action in a dry run, once what it would do is known.
@@ -185,6 +194,8 @@ extension ActionContext {
             throw RPCError(code: RPCErrorCode.declined, message: "The user was asked “\(step.question)” and said no, so it wasn't done. Don't do the same another way.")
         case .unanswered:
             throw RPCError(code: RPCErrorCode.declined, message: "The user was asked “\(step.question)” and didn't answer, so it wasn't done. Ask them before trying again.")
+        case .unavailable(let reason):
+            throw RPCError(code: RPCErrorCode.declined, message: "The user wants to be asked “\(step.question)” first, and that couldn't be done: \(reason) So it wasn't done. Tell them, and don't do the same another way.")
         }
     }
 }

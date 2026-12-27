@@ -16,6 +16,9 @@ public enum Secrets {
         bundleIdentifier.map { keepers.contains($0.lowercased()) } ?? false
     }
 
+    /// Whether an app on Linux that goes by `linuxNames`, in lower case, keeps passwords.
+    public static func isKept(by linuxNames: Set<String>) -> Bool { !linuxNames.isDisjoint(with: KnownLinuxApps.keepers) }
+
     /// Where the password fields under `node` show, without what is scrolled out of view.
     public static func fields(in node: RawNode, visible: CGRect? = nil) -> [CGRect] {
         func shown(_ frame: CGRect) -> CGRect { visible.map(frame.intersection) ?? frame }

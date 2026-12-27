@@ -38,4 +38,12 @@ import Testing
         #expect(!Secrets.isKept(by: "com.apple.Notes"))
         #expect(!Secrets.isKept(by: nil))
     }
+
+    @Test func appsThatKeepPasswordsAreKnownOnLinux() {
+        #expect(Secrets.isKept(by: ["org.gnome.world.secrets"]))
+        #expect(Secrets.isKept(by: ["keepassxc", "org.example.other"]))
+        #expect(!Secrets.isKept(by: ["org.gnome.texteditor"]))
+        #expect(!Secrets.isKept(by: []))
+        #expect(!Secrets.isKept(by: "keepassxc"))
+    }
 }
