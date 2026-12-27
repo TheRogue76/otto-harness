@@ -324,6 +324,8 @@ how it has to be used, are in
   errors go nowhere, since the engine prints names it can't spell. Listening
   doesn't wait for them; they count when they come in the first 0.3 s of sound,
   before which the engine has nothing to work out anyway.
+- **A name that finds nothing is waited for** as on the Mac, so “click on” waits
+  for “Shirin”; with its label in the window, “Sheeran” presses it too.
 - **Speaking is off until the user turns it on**, and is only offered on the two
   processors there is an engine for.
 
@@ -356,6 +358,9 @@ the microphone on: the helper knows which it sent in the last half second.
   Sway's settings, for the press and for the release.
 - **GNOME keeps Ctrl+Alt+Esc for itself**, so Esc doesn't close the bar while
   the keys are held there.
+- **“Quit” waits for the name of the app** while the user is still speaking:
+  alone it quits the app in front, and the words come in bursts, so “quit” is
+  often heard half a second before the name.
 - **On the practice page of the setup** the keys go to the page, which waits for
   them at the helper as the bar does. Before the desktop has given Otto the
   shortcut, the window takes them itself, as long as it has the keyboard.
@@ -378,8 +383,23 @@ and unpacks 670 MB to `otto/speech` in the user's data folder.
 - **Whole or not at all**: they are unpacked beside their place and moved there,
   with a mark of which archives they are from. Removing takes away the three
   folders Otto makes, never through a link, and turns speaking off.
-- **A label with a link in it ends the app** in GTK 4.22 when an accessibility
-  client asks about it after its page has gone, so links are buttons.
+- **Links are buttons**, since a label with a link in it can
+  [end the app](/research/implementation-notes.md) in GTK 4.22.
+
+## How fast and how well
+
+Through the whole chain, from a virtual microphone to what the bar makes of it,
+with the engine loaded:[^speech]
+
+| | Middle | Range |
+|---|---|---|
+| From the keys to the bar | 15 ms | 5 to 25 ms |
+| From the first sound to the first words | 1.0 s | 0.85 to 1.5 s |
+| From letting go to the last words and what comes of them | 0.19 s | 0.13 to 0.3 s |
+
+The three desktops don't differ. Of 48 requests, a third each clean, fast and
+with noise, 43 were understood. “Open calculator and type seven times eight”
+has the calculator open about half a second before the last word is said.
 
 # Order
 

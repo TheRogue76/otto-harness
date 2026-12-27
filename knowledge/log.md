@@ -4,6 +4,7 @@
 
 * **Creation**: [Speech engines on Linux, timed](/research/speech-engines-on-linux.md): five models on 700 requests, what the chosen one needs, and how it takes names.
 * **Update**: [Talking to Otto on Linux](/design/talk-linux.md): speaking as built: the engine that was chosen, its process, the microphone, holding the keys on each desktop, and how the files are fetched and removed.
+* **Update**: [Platform quirks](/research/implementation-notes.md): what ends a GTK 4.22 app that an accessibility client asks for a window or a link too early.
 * **Update**: [Talking to Otto on Linux](/design/talk-linux.md): the engines and models for speech with their sizes, licences and accuracy, the first to try, and how speaking is built around it.
 * **Update**: [Control Tower](/design/ui-control-tower.md): the app's window on Linux, how it runs, what differs from the Mac's and what listing Otto in menus would take; [Talking to Otto on Linux](/design/talk-linux.md): every AI provider, and where a key goes and doesn't.
 * **Update**: [Talking to Otto on Linux](/design/talk-linux.md): the question card, why only a click answers it, and what happens where it can't be shown; [Policy and journal](/design/journal-and-policy.md): asking first, dry run, and passwords in pictures and films on Linux; [Platform quirks](/research/implementation-notes.md): an input region only counts from the next frame.

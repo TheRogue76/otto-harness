@@ -1093,6 +1093,12 @@ the API facts behind it, checked on macOS 27 with the installed layouts
   signal from a program that is itself confined, root's included, so
   `scripts/headless-desktop.sh` leaves its mount out through
   `GVFS_MOUNTABLE_DIR`. It keeps the helper's log when its command fails.
+- **GTK 4.22 ends an app that is asked for a window or a link it can't name
+  yet.** When an accessibility client asks for the app's window in the moment
+  after it is shown, or for the link in a label whose page is going, GTK puts a
+  missing path into its answer and aborts. With the bar read 80 times a second
+  it happened about once in 40 openings; the helper starts the bar again. For
+  links, Otto's window has buttons instead.
 
 # The 2.0 folder rename
 
