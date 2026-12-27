@@ -53,7 +53,7 @@ struct CardWindowTests {
         }
 
         func windows() async throws -> [CompositorWindow] { shown.withLock { $0 } }
-        func capture(_ window: CompositorWindow) async throws -> (png: Data, scale: Double) { throw Unused() }
+        func capture(_ window: CompositorWindow) async throws -> WindowPicture { throw Unused() }
         func activate(_ window: CompositorWindow) async throws { focus(window.id) }
         func devices() async throws -> any RealInput { throw Unused() }
         func scene() async throws -> Scene { Scene(windows: try await windows(), screens: []) }

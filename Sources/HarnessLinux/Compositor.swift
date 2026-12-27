@@ -83,8 +83,8 @@ protocol Compositor: Sendable {
     func windows() async throws -> [CompositorWindow]
     /// The windows with the screens they are on.
     func scene() async throws -> Scene
-    /// The window's pixels as a PNG, and how many pixels make a point.
-    func capture(_ window: CompositorWindow) async throws -> (png: Data, scale: Double)
+    /// The window's pixels.
+    func capture(_ window: CompositorWindow) async throws -> WindowPicture
     /// Brings the window to the front and gives it focus, which it has once the call returns.
     func activate(_ window: CompositorWindow) async throws
     /// Asks for the window to come to the front with the focus, without waiting until it has.
@@ -426,7 +426,7 @@ struct SwayCompositor: Compositor {
 
     /// The window's part of its output: Sway captures whole outputs only, so the harness's own
     /// windows in front of it are made clear for the moment of the capture.
-    func capture(_ window: CompositorWindow) async throws -> (png: Data, scale: Double) {
+    func capture(_ window: CompositorWindow) async throws -> WindowPicture {
         await MarkerWindow.shared.settled()
         let area = window.outer ?? window.frame
         let own = ((try? await windows()) ?? []).filter {
@@ -449,7 +449,7 @@ struct SwayCompositor: Compositor {
         }
     }
 
-    private func captureOutput(_ window: CompositorWindow) async throws -> (png: Data, scale: Double) {
+    private func captureOutput(_ window: CompositorWindow) async throws -> WindowPicture {
         let outputs = try SwayIPC.outputs(socket: socket)
         guard let layout = outputs.first(where: { $0.name == window.output }) ?? outputs.first(where: { output in
             CGRect(x: output.x, y: output.y, width: output.width, height: output.height).contains(CGPoint(x: window.frame.midX, y: window.frame.midY))
@@ -471,7 +471,7 @@ struct SwayCompositor: Compositor {
         ) else {
             throw RPCError(code: RPCErrorCode.failed, message: "The window is outside its output, so there's nothing to capture.")
         }
-        return (PNG.encode(cropped), scale)
+        return WindowPicture(png: PNG.encode(cropped), scale: scale, cut: CGPoint(x: max(0, layout.x - window.frame.minX), y: max(0, layout.y - window.frame.minY)))
     }
 
     func activate(_ window: CompositorWindow) async throws {

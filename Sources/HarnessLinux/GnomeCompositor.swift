@@ -181,7 +181,7 @@ struct GnomeCompositor: Compositor {
     /// The window's own pixels from the Shell extension (version 7), so nothing in front of it
     /// shows, once the user has allowed screenshots through the portal; before that, or with an
     /// older extension, the part of a whole-screen shot from the portal it covers.
-    func capture(_ window: CompositorWindow) async throws -> (png: Data, scale: Double) {
+    func capture(_ window: CompositorWindow) async throws -> WindowPicture {
         let session = try await SessionBus.shared.connection()
         if let version = try? await session.property(Self.busName, Self.objectPath, Self.interface, "Version").int, version >= 7,
            await LinuxPermissions.screenshotsAllowed(session) {
@@ -191,7 +191,7 @@ struct GnomeCompositor: Compositor {
             defer { try? FileManager.default.removeItem(atPath: path) }
             let data = try Data(contentsOf: URL(fileURLWithPath: path))
             let size = try PNG.size(of: data)
-            return (data, window.frame.width > 0 ? Double(size.width) / window.frame.width : 1)
+            return WindowPicture(png: data, scale: window.frame.width > 0 ? Double(size.width) / window.frame.width : 1, isAlone: true)
         }
         let layout = try await json("Layout") as? [String: Any] ?? [:]
         let stageWidth = (layout["width"] as? NSNumber)?.doubleValue ?? 0
@@ -208,7 +208,7 @@ struct GnomeCompositor: Compositor {
     }
 
     /// The part of a whole-screen PNG a window covers, given the screen's width in points.
-    static func crop(_ data: Data, to window: CompositorWindow, stageWidth: Double) throws -> (png: Data, scale: Double) {
+    static func crop(_ data: Data, to window: CompositorWindow, stageWidth: Double) throws -> WindowPicture {
         let image = try PNG.decode(data)
         let scale = stageWidth > 0 ? Double(image.width) / stageWidth : 1
         guard let cropped = image.cropped(
@@ -217,7 +217,7 @@ struct GnomeCompositor: Compositor {
         ) else {
             throw RPCError(code: RPCErrorCode.failed, message: "The window is off the screen, so there's nothing to capture.")
         }
-        return (PNG.encode(cropped), scale)
+        return WindowPicture(png: PNG.encode(cropped), scale: scale, cut: CGPoint(x: max(0, -window.frame.minX), y: max(0, -window.frame.minY)))
     }
 
     func place(_ window: CompositorWindow, near point: CGPoint) async throws {

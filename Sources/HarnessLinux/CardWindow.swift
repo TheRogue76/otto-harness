@@ -5,6 +5,7 @@ import Foundation
 import HarnessCore
 import HarnessProtocol
 import HarnessWayland
+import Synchronization
 
 /// Where the card with a question goes: at the top of the screen, clear of the talk bar.
 enum CardPlace {
@@ -27,6 +28,9 @@ enum CardPlace {
 /// The window with a question for the user, as the compositor has it, and the window they were in before
 /// it came up, which keeps the focus.
 public actor CardWindow {
+    /// The marker app the compositor was made ready for.
+    private static let prepared = Mutex<String?>(nil)
+
     private let compositor: any Compositor
     private let appID: String
     /// The window the user is in.
@@ -51,7 +55,9 @@ public actor CardWindow {
 
     /// Readies the compositor for the card, and notes the window the user is in.
     public func prepare() async {
-        try? await compositor.prepareMarker(appID: appID)
+        if Self.prepared.withLock({ $0 }) != appID, (try? await compositor.prepareMarker(appID: appID)) != nil {
+            Self.prepared.withLock { $0 = appID }
+        }
         front = (try? await compositor.windows())?.first { $0.focused && $0.appID != appID }
     }
 

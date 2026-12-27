@@ -39,6 +39,7 @@ final class LinuxHelper {
         let unattended = HarnessProduct.environmentValue("LAUNCH", in: environment) == "child" && HarnessProduct.environmentValue("AUTO_APPROVE", in: environment) == "1"
         store = SettingsStore(defaults: defaults)
         settings = HelperSettings(store: store)
+        LinuxSecrets.isHiding = store.hidesPasswords
         activity = ActivityCenter(defaults: defaults)
         pairing = PairingCoordinator(store: PairingStore(defaults: defaults), approvesEveryone: unattended)
         journal = Journal(directory: HarnessPaths.journalDirectory(for: variant))
@@ -129,6 +130,7 @@ final class LinuxHelper {
         settings.askRules = AskRules(mode: AskRules.Mode(rawValue: rules.mode) ?? settings.askRules.mode, kinds: Set(rules.kinds.compactMap(AskKind.init)))
         settings.dryRun = rules.dryRun
         settings.hidesPasswords = rules.hidesPasswords
+        LinuxSecrets.isHiding = rules.hidesPasswords
     }
 
     /// Stops every agent when the user presses the stop shortcut, and says how to resume.
