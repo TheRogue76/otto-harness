@@ -16,6 +16,13 @@ brew install therogue76/tap/otto-harness@rc
 On GNOME, log out and in once so that it loads Otto's extension. Then open Otto's panel from its icon,
 press the gear and turn on **Ask Otto with Ctrl+Alt+Space**.
 
+**Known problem**: when another app has those keys already, GNOME offers them to Otto without a
+warning and the bar never opens. Pick others in the dialog that comes up, such as Ctrl+Alt+O. **Ask
+Otto** in the panel and `otto ask` in a terminal open the bar too.
+
+**If you have 2.x**, read [Moving to Otto
+3](https://github.com/TheRogue76/otto-harness/blob/main/docs/moving-to-3.md) first.
+
 ### New
 
 - **Ask Otto on Linux.** Turn it on in the settings of the panel under the tray icon, press
