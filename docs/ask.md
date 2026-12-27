@@ -102,7 +102,10 @@ agent that tries is refused.
   own Claude Code; it starts as **No AI**. The other providers in the table above can't be used on
   Linux yet. If one is in your settings already, it stays there and works as No AI.
 - **Apps go by the names your menus show**, so “switch to Text Editor” finds the one that is open.
-- When a request brings another app to the front, Otto first waits for a moment without keys or
-  clicks from you, up to about 2 s.
 - If you go to another window while you type, the bar stays; press the keys to have it back, over the
-  window you're in then.
+  window you're in then. A window that an agent opens meanwhile doesn't keep the keyboard from the bar,
+  though a letter may land in it.
+- **Agents can't use the bar or the panel**: they can't press, click or type in them. While the bar has
+  your keyboard, they can't use the real mouse and keyboard at all; what an agent is typing stops, it's
+  told how far it got, and it can go on once you've closed the bar.
+- On Sway, an app that is full screen leaves it while you type, and goes back to it when the request runs.

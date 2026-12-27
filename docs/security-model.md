@@ -54,6 +54,8 @@ cursor alone. When an agent needs the real mouse or keyboard:
 
 - it waits until you've stopped typing and moving the mouse, and only one agent drives at
   a time;
+- on Linux, it stops when you open [the bar you ask Otto in](ask.md#the-bar-on-linux), and can go on
+  once that is closed;
 - it stops if you move the mouse or type mid-gesture;
 - your cursor is put back afterwards, and so is the app you had in front;
 - it refuses to type while Secure Input is on (a password field has focus somewhere).

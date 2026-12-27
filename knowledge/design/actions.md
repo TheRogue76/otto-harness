@@ -816,7 +816,9 @@ which one a dialog belongs to. Firefox's own file dialog is untried.
   act on the key window). They first wait for the user to stop typing (1.5 s
   quiet, up to 8 s) and refuse if they don't, because the user's keystrokes
   would land in the activated app. This happened during M2
-  testing.[^acceptance]
+  testing.[^acceptance] On Linux a request of the user's own, from
+  [the bar](/design/talk-linux.md), waits for 0.2 s of quiet only: their last
+  key was the Return that asked for it.
 - If the user types anyway while an agent has the app in front, the result
   carries a `userTyped` notice.
 - `launch` doesn't activate unless asked. Some apps come forward by themselves
@@ -944,11 +946,14 @@ Mac refuses in its window service; Linux does the same in `OwnUI`:
   most 32 characters on Sway and one on GNOME and KDE. `close()` holds back
   what comes after, waits for the part under way, lets go of the buttons and
   modifiers a step holds, and returns 50 ms after the last thing was sent, so
-  the window can be shown then. Bringing an app's window forward waits behind
-  it as well. The step fails and says how many characters were typed, or that
-  it stopped partway; steps aren't kept waiting, since the window they were
-  meant for may not be in front afterwards. `open()` ends it, once the focus is
-  back.
+  the window can be shown then. Bringing an app's window forward, restoring it
+  and making it full screen are held back as well. The step fails and says how
+  many characters were typed, or that it stopped partway; steps aren't kept
+  waiting, since the window they were meant for may not be in front afterwards.
+  `open()` ends it, once the focus is back. The talk bar is the window that
+  uses it ([when](/design/talk-linux.md)).
+- **What marks an agent's work gives the focus back to the bar while the gate
+  is closed**, not to the window that had it when the marker began.
 - **The gate doesn't stay closed for a window that is gone.** `close(for:)`
   names the process that shows the window, and the gate opens when that ends.
   Closed for no process, it opens 60 s after the last `close()`.

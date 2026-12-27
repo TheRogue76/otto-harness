@@ -4,7 +4,7 @@ title: Talking to Otto on Linux
 description: How the Mac's talk bar, speech, question card and window come to Linux, and in what order.
 tags: [design, linux, voice, talk]
 status: draft
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-27T04:10:00Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-27T04:02:00Z }
 stale_after: 2027-06-27T00:00:00Z
 sources:
   - id: portal
@@ -34,6 +34,10 @@ sources:
   - id: bar
     resource: "The bar used with real keys in private desktops with Sway, KWin 6.6.7 and GNOME Shell 50.1, debug build, 27 December 2026"
     title: The bar, tried and timed
+    author: claude-code/claude-opus-5-6
+  - id: robbed
+    resource: "3,000 letters typed by an agent while the bar opened, 8 to 12 times on each desktop, and 150 letters typed in the bar while markers, the driving panel and new windows of an agent's came up, in private desktops with Sway, KWin 6.6.7 and GNOME Shell 50.1, 27 December 2026"
+    title: Where the letters went
     author: claude-code/claude-opus-5-6
   - id: claude
     resource: https://code.claude.com/docs/en/setup
@@ -78,8 +82,20 @@ Mac takes from the system.
   window by then, it isn't taken from them.
 - **The bar stays when the user goes to another window**, as the Mac's panel
   does; the shortcut brings it back, over the window they are in then. When the
-  window that was in front is gone, the bar keeps the focus until something
-  else has it.
+  window that was in front is gone, the bar keeps the focus while the request
+  runs, and agents' real input is let through all the same, since the request
+  may need it to bring a window forward.
+- **The bar takes the focus back from a window that came up by itself.** The
+  frame and the panel Otto marks an agent's work with never keep it. A new
+  window does lose it to the bar when an agent began a step in the last 10 s,
+  since the user would go on typing in it; once for each window, so that one the
+  user goes to is theirs. A window that was there before counts as the user's
+  choice, so an agent that has an app raise its own old window takes the
+  focus.[^robbed]
+- **What was full screen goes back to it.** Sway takes a window out of full
+  screen when the bar gets the focus over it. It is made full screen again as
+  the focus goes back, so the bar can't be seen while the request runs, and
+  comes back when there is something to put right.
 - **The apps come from the helper**, which knows the desktop entries and what
   runs. An app's ID is its desktop entry's, and the lines have to find a
   running app by it: “switch to Text Editor” started a second copy, since
@@ -104,12 +120,23 @@ Mac takes from the system.
   refused them: an agent could read the setup window by the name `otto-tower`
   and press what is in it. Every line that acts refuses them now, as `OwnUI`
   does on the Mac; reading them is still allowed.
-- **No real input while the bar has the keyboard.** The helper closes a gate
-  before it shows the bar and opens it once the focus is back. Every key and
-  click asks it, also in the middle of a long text, so that what an agent is
-  typing can't end up in the bar. An agent is told why, and to try again.
+- **No real input while the bar has the keyboard.** The helper closes the
+  [gate](/design/actions.md) for the bar's process and waits until nothing of an
+  agent's is on its way before the bar can get the focus: when it opens, and when
+  it comes back with something to put right. It opens the gate once the focus is
+  back. The bar's process outlives its window, so the gate's own opening when the
+  process ends covers only a bar that dies; every 2 s the helper also looks
+  whether the bar still has the focus. When the user clicks in the bar
+  themselves, the focus is there before the gate is closed, so the field takes
+  nothing until the helper has said that it is. An agent is told how much was
+  typed, or why nothing was done, and to try again.[^robbed]
 - **No real click where a window of Otto's is on top**, whichever window the
   click is meant for. The marker doesn't count, since clicks go through it.
+- **Letters land where they should.** None of an agent's text got in the bar in
+  any opening, and the agent was told the right number each time it was cut
+  short. Of the 150 letters typed in the bar at 40 a second, at most one went to
+  a window an agent opened on Sway and KDE before the bar had the focus back, and
+  none on GNOME, which doesn't give such a window the focus.[^robbed]
 - What Otto can't prevent is a program with input of its own, such as one that
   uses Sway's virtual keyboard. That needs no Otto.
 
@@ -139,20 +166,24 @@ what Otto suggests, since Ctrl+Space completes code in many editors.
 
 # How fast it is
 
-From the shortcut's command to a bar that has the keyboard, and from Return to
-the user's window having it back.[^bar]
+From the shortcut's command to a bar that has the keyboard, and what the step
+that brings another window to the front took in “switch to Calculator”.[^bar]
 
-| Desktop | First time | After that | Focus back |
-|---|---|---|---|
-| Sway | 370 ms | 30 ms | 10 ms |
-| KWin 6.6.7 | 370 ms | 30 ms | not timed |
-| GNOME Shell 50.1 | 410 ms | 30 ms | not timed |
+| Desktop | First time | After that | While an agent types | To the front |
+|---|---|---|---|---|
+| Sway | 360 ms | 30 ms | 80 ms | 380 ms |
+| KWin 6.6.7 | 350 ms | 35 ms | 85 ms | 480 ms |
+| GNOME Shell 50.1 | 360 ms | 30 ms | 80 ms | 400 ms |
 
 The first time is GTK making its first window. A bar whose process was killed
-while it was open is started again at once, and its next opening took 210 ms
-(350 ms on Sway). What takes longer is a request that brings another window to the front:
-it waits until the user has stopped typing, 1.7 s after Return, as it does for
-an agent.
+while it was open is started again at once, and its next opening took about
+200 ms. While an agent types, the gate gives the compositor 50 ms to hand over
+the last keys.
+
+**A request of the user's waits for 0.2 s without input, not 1.5 s,** before it
+takes the focus to another window. Their last key was the Return that asked for
+it, so the wait is only for that to be over; an agent's step still waits for the
+user to pause. With the long wait the same step took 1.7 s.
 
 # Speech
 
@@ -188,3 +219,4 @@ large, and Otto's packages stay as small as they are.
 [^binds]: Two shortcuts of one app
 [^bar]: The bar, tried and timed
 [^claude]: How Claude Code is installed
+[^robbed]: Where the letters went
