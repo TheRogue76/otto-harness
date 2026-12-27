@@ -99,7 +99,8 @@ extension LinuxDesktop {
                 try await input.button(WaylandPointer.left, pressed: false)
                 performed = "long-pressed \(name)"
             case .scroll:
-                try await input.scroll(dx: params.dx, dy: params.dy)
+                let units = await scrollUnits(dx: params.dx, dy: params.dy, over: (node?.key?.base as? ATSPIKey)?.path, in: place)
+                try await input.scroll(dx: units.dx, dy: units.dy)
                 performed = "scrolled \(name) by \(Int(bounded: params.dx)),\(Int(bounded: params.dy))"
             case .drag, .swipe:
                 try await input.button(WaylandPointer.left, pressed: true)

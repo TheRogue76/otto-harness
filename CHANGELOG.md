@@ -6,6 +6,8 @@
   bar restarts, and when you turn Otto's GNOME extension off and on. It used to be gone until Otto restarted.
   A panel that starts after Otto gets the icon too.
 - The Linux packages recommend the one with `pw-record`, which speaking to Otto needs.
+- **On Linux, a scroll goes as far as it says**, in GTK, Chrome, Electron, Firefox and Qt apps. “Scroll
+  down” went five times too far in some apps on Sway, and too far in browsers on GNOME and KDE.
 
 ## 3.1.0-alpha.7
 
