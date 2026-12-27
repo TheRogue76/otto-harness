@@ -120,6 +120,10 @@ protocol Compositor: Sendable {
     /// Puts the talk bar at the top of the screen `front` is on, in the middle of the work area, above
     /// other windows, and gives it the focus.
     func placeBar(_ window: CompositorWindow, over front: CompositorWindow?) async throws
+    /// Puts the card with a question at the top of the screen `front` is on, clear of `bar`, above other
+    /// windows and without the focus, unless it is there already. The card has `space` above it in its
+    /// window; returns the room it is to have.
+    func placeCard(_ window: CompositorWindow, space: Double, over front: CompositorWindow?, clearOf bar: CGRect?) async throws -> Double
 }
 
 extension Compositor {
@@ -131,6 +135,7 @@ extension Compositor {
     func placeInCorner(_ window: CompositorWindow, focused: CompositorWindow?) async throws {}
     func covering(_ window: CompositorWindow) async -> [CompositorWindow] { [] }
     func prepareBar(appID: String) async throws {}
+    func placeCard(_ window: CompositorWindow, space: Double, over front: CompositorWindow?, clearOf bar: CGRect?) async throws -> Double { 0 }
 
     /// Gives focus back to `focused` when the harness's `window` took it on appearing, unless
     /// `focused` was closed or minimized since, which focusing it would undo.

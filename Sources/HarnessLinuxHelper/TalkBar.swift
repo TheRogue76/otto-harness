@@ -191,7 +191,7 @@ final class TalkBar {
         let id = try await prepareOpening(window, fromPanel: fromPanel)
         tell {
             $0.closes = false
-            $0.opening = TowerBarMethod.Opening(id: id, app: front?.pid.map(String.init), name: front?.name)
+            $0.opening = TowerBarMethod.Opening(id: id, app: front?.pid.map(String.init), name: front?.name, isDryRun: settings.dryRun)
         }
         refreshApps()
         guard await window.show(over: front) else {
@@ -238,9 +238,12 @@ final class TalkBar {
         case .gotFocus: await inTurn { await self.gotFocus() }
         case .lostFocus: await inTurn { await self.lostFocus() }
         case .working: await inTurn { await self.giveFocusBack() }
-        case .needsFocus: await inTurn { await self.takeFocus() }
+        case .needsFocus:
+            helper.questions.refuse(onlyPersons: true)
+            await inTurn { await self.takeFocus() }
         case .closed:
             isUp = false
+            helper.questions.refuse(onlyPersons: true)
             await inTurn { await self.closed() }
         }
         return isShut

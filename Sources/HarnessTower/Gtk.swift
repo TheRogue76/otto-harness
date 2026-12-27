@@ -48,6 +48,35 @@ enum Gtk {
         )
     }
 
+    /// Calls `handler` when the first mouse button, or a finger, is let go of over `widget`, whose click
+    /// gesture `gesture` is, after it was pressed there.
+    static func onRelease(of gesture: UnsafeMutableRawPointer, in widget: Widget, _ handler: @escaping () -> Void) {
+        let target = unsafe widget.pointer
+        let box = unsafe Unmanaged.passRetained(ClickHandler { x, y in
+            if unsafe gtk_widget_contains(target, x, y) != 0 { handler() }
+        }).toOpaque()
+        let callback: @convention(c) (UnsafeMutableRawPointer?, gint, Double, Double, UnsafeMutableRawPointer?) -> Void = { _, _, x, y, data in
+            guard let data = unsafe data else { return }
+            unsafe Unmanaged<ClickHandler>.fromOpaque(data).takeUnretainedValue().run(x, y)
+        }
+        let release: @convention(c) (UnsafeMutableRawPointer?, UnsafeMutablePointer<GClosure>?) -> Void = { data, _ in
+            guard let data = unsafe data else { return }
+            unsafe Unmanaged<ClickHandler>.fromOpaque(data).release()
+        }
+        unsafe g_signal_connect_data(
+            gesture, "released", unsafe unsafeBitCast(callback, to: GCallback.self), box, release, GConnectFlags(rawValue: 0)
+        )
+    }
+
+    /// What to do with a click, by where it was.
+    final class ClickHandler {
+        let run: (Double, Double) -> Void
+
+        init(_ run: @escaping (Double, Double) -> Void) {
+            self.run = run
+        }
+    }
+
     /// Calls `handler` when one of `instance`'s properties changes (`notify::<property>`),
     /// whose handlers get the property's spec before their data.
     static func onChange(of property: String, on instance: UnsafeMutableRawPointer, _ handler: @escaping () -> Void) {

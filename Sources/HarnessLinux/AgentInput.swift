@@ -15,8 +15,8 @@ final class AgentInput: Sendable {
         var buttons: Set<UInt32> = []
         var modifiers: UInt32 = 0
         var point: CGPoint?
-        /// The point found clear of Otto's windows.
-        var clear: CGPoint?
+        /// The point found clear of Otto's windows, and when.
+        var clear: (point: CGPoint, at: ContinuousClock.Instant)?
         var mayType = false
         /// Whether anything but the pointer's place has changed.
         var hasActed = false
@@ -33,6 +33,10 @@ final class AgentInput: Sendable {
     /// How long a window of the marker app gets to go elsewhere: compositors show one in the middle
     /// of the screen, or give it the focus, for a moment before it is put in its place.
     static let patience = Duration.milliseconds(500)
+
+    /// How long a point counts as clear of Otto's windows, which has to be less than a question for the
+    /// user takes no clicks for after it shows.
+    static let clearance = Duration.milliseconds(TowerAnswerMethod.deaf / 2)
 
     private let devices: any RealInput
     private let own: OwnUI.Build
@@ -166,17 +170,18 @@ final class AgentInput: Sendable {
         try await checkClear(point, nil)
     }
 
-    /// Throws when a press at `point`, unless it was found clear in this step, or the end of a drag at
+    /// Throws when a press at `point`, unless it was found clear a moment ago in this step, or the end of a drag at
     /// `end` would be in a window of Otto's.
     private func checkClear(_ point: CGPoint, _ end: CGPoint?) async throws {
-        guard state.withLock({ $0.clear != point }) || end != nil else { return }
+        let isClear = state.withLock { $0.clear.map { $0.point == point && .now - $0.at < Self.clearance } ?? false }
+        guard !isClear || end != nil else { return }
         try await waitOut { scene in
             for spot in [point, end].compactMap(\.self).map(scene.landing) {
                 if let window = own.cover(at: spot, in: scene.windows) { return (window, Self.covered(spot, by: window)) }
             }
             return nil
         }
-        state.withLock { $0.clear = point }
+        state.withLock { $0.clear = (point, .now) }
     }
 
     /// Throws when a window of Otto's has the keyboard, which is looked at once in a step.
@@ -202,6 +207,7 @@ final class AgentInput: Sendable {
     static func covered(_ point: CGPoint, by window: CompositorWindow) -> RPCError {
         let advice = window.title == TowerMarkMethod.drivingTitle
             ? "It goes 8 s after an agent's last step; press needs no mouse."
+            : window.title == TowerAnswerMethod.title ? "It asks the user something, and only they can answer."
             : "Press needs no mouse, and window move takes the window you're working in out from under it."
         return RPCError(
             code: RPCErrorCode.failed,

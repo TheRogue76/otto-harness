@@ -107,6 +107,7 @@ struct OwnUITests {
         #expect(release.cover(at: spot, in: [other, panel(stack: nil)]) == nil)
         #expect(release.cover(at: spot, in: [other, marker(TowerMarkMethod.drivingTitle, stack: nil)]) != nil)
         #expect(dev.cover(at: spot, in: [other, marker(TowerMarkMethod.drivingTitle, stack: nil)]) == nil)
+        #expect(release.cover(at: spot, in: [other, marker(TowerAnswerMethod.title, stack: nil)]) != nil)
     }
 
     @Test func theKeyboardIsLookedForInItsOwnWindowsOnly() {

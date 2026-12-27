@@ -136,6 +136,7 @@ final class Bar {
         self.opening = opening.id
         current.id = opening.id
         model.open(app: opening.app, named: opening.name)
+        view.isDryRun = opening.isDryRun == true
         view.render(model)
         view.takesKeys = true
         (isShown, isHiding) = (true, false)
