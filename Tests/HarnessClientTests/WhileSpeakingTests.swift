@@ -19,6 +19,17 @@ private func parts(_ said: String, isFinished: Bool = true) -> [String] {
 }
 
 @Suite struct SpokenPartTests {
+    /// Alone it quits the app in front, so it is only that once it is clear that no name follows.
+    @Test func quittingWaitsForTheNameOfTheApp() {
+        for said in ["quit", "Quit.", "scroll down and quit", "close this app"] {
+            #expect(parts(said, isFinished: false) == (said.hasPrefix("scroll") ? ["scroll down"] : []), "\(said)")
+        }
+        #expect(parts("quit Trails", isFinished: false) == ["Trails: quit"])
+        #expect(parts("quit and open Mail", isFinished: false) == ["quit", "Mail: launch"])
+        #expect(parts("Quit.") == ["quit"])
+        #expect(parts("Quit. Trails") == ["? Quit. Trails"])
+    }
+
     @Test(arguments: [
         ("Open Safari and scroll down.", ["Safari: launch", "scroll down"]), ("Open Safari, new tab, then go to example.com", ["Safari: launch", "key \(Lines.shortcutKey)+t", "go example.com"]),
         ("Open Safari. No, Notes.", ["Safari: launch", "? No, Notes."]), ("open Safari in the background and scroll down", ["Safari: launch behind", "scroll down"]),

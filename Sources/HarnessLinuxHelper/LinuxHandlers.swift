@@ -122,6 +122,11 @@ enum LinuxHandlers {
             await helper.questions.take(params.id, isYes: params.isYes)
             return TowerAnswerMethod.Result()
         }
+        router.register(TowerPointedMethod.self) { params, context in
+            try await helper.tower.checkMarker(params.token, caller: context.caller)
+            await PointingWindow.shared.took(params)
+            return TowerPointedMethod.Result()
+        }
         router.register(TowerRulesMethod.self) { params, context in
             try await helper.tower.check(params.token, caller: context.caller)
             await helper.change(params.rules)

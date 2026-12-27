@@ -230,15 +230,23 @@ extension LinuxDesktop {
     }
 
     static func isInView(_ key: AnyHashable, in tree: RawNode, clip: CGRect) -> Bool {
-        func search(_ node: RawNode, clip: CGRect) -> Bool? {
-            if node.key == key { return node.frame.map { shows($0, in: clip) } ?? false }
-            let inner = node.role == "AXScrollArea" ? node.frame.map { $0.intersection(clip) } ?? clip : clip
-            for child in node.children {
-                if let found = search(child, clip: inner) { return found }
-            }
-            return nil
+        standing(of: key, in: tree, clip: clip).map { shows($0.frame, in: $0.clip) } ?? false
+    }
+
+    /// The part of the element with `key` that shows in its window's tree; nil when none does.
+    static func visiblePart(of key: AnyHashable, in tree: RawNode, clip: CGRect) -> CGRect? {
+        standing(of: key, in: tree, clip: clip).flatMap { $0.clip.isNull ? nil : $0.frame.visiblePart(in: $0.clip) }
+    }
+
+    /// Where the element with `key` is in the tree, and what the window and the scroll areas around it
+    /// leave of it.
+    private static func standing(of key: AnyHashable, in node: RawNode, clip: CGRect) -> (frame: CGRect, clip: CGRect)? {
+        if node.key == key { return node.frame.map { ($0, clip) } }
+        let inner = node.role == "AXScrollArea" ? node.frame.map { $0.intersection(clip) } ?? clip : clip
+        for child in node.children {
+            if let found = standing(of: key, in: child, clip: inner) { return found }
         }
-        return search(tree, clip: clip) ?? false
+        return nil
     }
 
     private static func shows(_ frame: CGRect, in clip: CGRect) -> Bool {

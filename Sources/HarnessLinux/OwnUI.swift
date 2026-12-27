@@ -84,13 +84,13 @@ public enum OwnUI {
         }
 
         /// This build's window that a click at `point` would land in, if one would: the topmost one
-        /// there, leaving out the one that window markers are drawn in, which clicks go through. Where
+        /// there, leaving out those that window markers and rings are drawn in, which clicks go through. Where
         /// the compositor doesn't tell which window is on top, only the driving panel and the card with
         /// a question count, which are kept above the others.
         func cover(at point: CGPoint, in windows: [CompositorWindow]) -> CompositorWindow? {
             let there = windows.filter { window in
                 window.isShown && (window.outer ?? window.frame).contains(point)
-                    && !(window.title == TowerMarkMethod.markerTitle && owns(window))
+                    && !(TowerMarkMethod.seeThroughTitles.contains(window.title) && owns(window))
             }
             guard there.allSatisfy({ $0.stack != nil }) else {
                 return there.first { [TowerMarkMethod.drivingTitle, TowerAnswerMethod.title].contains($0.title) && owns($0) }

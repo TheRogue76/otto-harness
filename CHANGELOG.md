@@ -1,6 +1,19 @@
 # Changelog
 
-## Unreleased
+## 3.1.0-alpha.6
+
+The sixth early version of 3.1. **On Linux, Otto has its window now, with every AI provider.** **If you
+have an earlier alpha**, update on the Mac with:
+
+```bash
+brew update
+brew upgrade --cask otto-harness@rc
+```
+
+On Linux, install the package below over the one you have, or run `install.sh` from the tarball again,
+then `systemctl --user restart otto.service`. New to Otto's talking? Start with [the first alpha's
+notes](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-alpha.1), and on Linux with [the
+fourth's](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-alpha.4).
 
 - **On Linux, you can speak to Otto**: hold Ctrl+Alt+Space, say what you want, and it acts while you
   speak. It's off until you turn it on, in the setup or under **Talk** in the window. Otto then downloads
@@ -17,6 +30,13 @@
 - **On Linux, the bar works with every AI provider**: Claude, OpenAI, Gemini, OpenRouter, DeepSeek and a
   model on your own computer or network, through Claude Code, OpenCode or an API key. Keys are kept in
   your desktop's keyring only. Pick one under **Talk** in the window.
+- **On Linux, Otto can show you where something is**, as on the Mac. An agent's line
+  `point "Export" "Press this"`, or your AI when you ask where something is, scrolls to it and draws a
+  ring around it with a note beside it for a few seconds. Clicks go through both. It needs GNOME with
+  the Otto extension, KDE Plasma or Sway. When you couldn't see the ring, because the window is behind
+  another one, minimized or, on KDE and Sway, full screen, the agent is told so instead.
+- **On the Mac, a key you typed for one server is no longer sent to another** when you change the address
+  of a local model before you connect.
 
 ## 3.1.0-alpha.5
 

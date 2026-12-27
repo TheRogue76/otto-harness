@@ -93,7 +93,6 @@ struct HoldToSpeakTests {
         #expect(!hold.letGo())
         await until { !ran.lines.isEmpty }
         #expect(ran.lines == ["quit"])
-        #expect(HoldToSpeak.isCutOff("scroll down and quit") && !HoldToSpeak.isCutOff("quit Trails") && !HoldToSpeak.isCutOff(""))
     }
 
     @Test func wordsFromBeforeItWasSpeakingCount() async {

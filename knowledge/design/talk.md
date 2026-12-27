@@ -163,6 +163,10 @@ Code), or one letter wrong in a name of five or more.
   number or a place, the name, the words only one has, or “the normal one”.
   Another known request in its place is done instead; “never mind” drops it.
 - **Quitting looks only among the apps that run.**
+- **“Quit” alone waits until the user has finished**, or goes on with “and”:
+  it quits the app in front, and words come in bursts, so “quit” can be heard
+  half a second before the name of the app. “Quit.” and then a name isn't it
+  either, since an engine that writes punctuation may put a full stop there.
 - **This is the bar's and not the helper's.** Agents still have to give an
   app's whole name: a rule in the policy blocks an app by its name or bundle
   ID, and a looser name in the helper could get past it. The bar gives the

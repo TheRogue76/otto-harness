@@ -61,6 +61,9 @@ final class LinuxHelper {
             }
         }
         activity.onEntry = { [weak self] entry in self?.showOnScreen(entry) }
+        Task { [weak self] in
+            await PointingWindow.shared.connect { [weak self] in await self?.tower.pointing }
+        }
         LinuxPermissions.onMissing { [weak self] item in
             Task { @MainActor in await self?.offerSetup(item) }
         }
@@ -118,10 +121,11 @@ final class LinuxHelper {
         }
     }
 
-    /// Stops every agent, and says no to what the user is being asked.
+    /// Stops every agent, says no to what the user is being asked and takes away what they are being shown.
     func stopAll() {
         activity.stopAll()
         questions.refuse()
+        Task { await PointingWindow.shared.takeAway() }
     }
 
     /// The user's rules, for the panel.

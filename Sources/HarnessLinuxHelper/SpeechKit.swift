@@ -60,7 +60,7 @@ struct SpeechKit: Codable, Equatable, Sendable {
         return SpeechKit(archives: [
             Archive(
                 address: URL(string: "\(releases)/v2.0.4/sherpa-onnx-v2.0.4-linux-aarch64-shared-cpu-lib.tar.bz2")!, size: 13_572_156,
-                sha256: "1d2aa0aa974438cca101bb7cbf54995bf305ac0f6992d058f2b3fe29b5c2008c", files: libraries, unpacked: 60_000_000
+                sha256: "1d2aa0aa974438cca101bb7cbf54995bf305ac0f6992d058f2b3fe29b5c2008c", files: libraries, unpacked: 42_038_680
             ), model,
         ])
         #else

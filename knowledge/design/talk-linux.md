@@ -358,9 +358,6 @@ the microphone on: the helper knows which it sent in the last half second.
   Sway's settings, for the press and for the release.
 - **GNOME keeps Ctrl+Alt+Esc for itself**, so Esc doesn't close the bar while
   the keys are held there.
-- **“Quit” waits for the name of the app** while the user is still speaking:
-  alone it quits the app in front, and the words come in bursts, so “quit” is
-  often heard half a second before the name.
 - **On the practice page of the setup** the keys go to the page, which waits for
   them at the helper as the bar does. Before the desktop has given Otto the
   shortcut, the window takes them itself, as long as it has the keyboard.
@@ -408,7 +405,10 @@ begins to open the calculator a second before the keys are let go.
    everyone or for no one. Built.
 3. The window: home, agents, talk, rules, journal and settings.
 4. Speech, and the setup that begins with it. Built.
-5. Pointing something out, through what draws the window markers.
+5. Pointing something out, through what draws the window markers: a ring and
+   a note, in one more window of that app
+   ([Control Tower](/design/ui-control-tower.md#linux)). Built. The bar's AI
+   needs no word of its own for it, since `point` is in the help it is given.
 
 [^portal]: The GlobalShortcuts portal
 [^kdehold]: KDE bug on shortcuts that are held down

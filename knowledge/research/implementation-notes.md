@@ -1093,12 +1093,29 @@ the API facts behind it, checked on macOS 27 with the installed layouts
   signal from a program that is itself confined, root's included, so
   `scripts/headless-desktop.sh` leaves its mount out through
   `GVFS_MOUNTABLE_DIR`. It keeps the helper's log when its command fails.
+- **On a GNOME desktop without a mouse the first real input is lost**, after
+  each half minute without any: the portal's pointer is the only one, and an app
+  gets to know of it too late for what comes with it. That is so in a headless
+  desktop only. With a pointer that stays, as a mouse does, each first scroll
+  arrived, also the one right after the user allowed input.
 - **GTK 4.22 ends an app that is asked for a window or a link it can't name
   yet.** When an accessibility client asks for the app's window in the moment
   after it is shown, or for the link in a label whose page is going, GTK puts a
   missing path into its answer and aborts. With the bar read 80 times a second
   it happened about once in 40 openings; the helper starts the bar again. For
   links, Otto's window has buttons instead.
+
+- **A window can be put at any point on GNOME with an extension that only knows
+  edges.** `PlaceNear` puts a window 8 pt from the sides and 6 pt from the top
+  or bottom of the work area. A window that is given the size from the wanted
+  corner to the bottom right, put there and then resized by its app keeps its
+  top-left corner, so it ends up exactly where it should. The two placements at
+  opposite ends also give the work area, which the extension doesn't tell.
+  Mutter centres a new window just after it maps, so both are measured again on
+  each try: an area measured too early is wrong by some 50 pt.
+- **A GTK popover has no role of its own.** Over AT-SPI it is an unnamed panel
+  inside its button that reaches out of the button's frame; only menus have a
+  role. That is how `point` tells what lies above the rest of a window.
 
 # The 2.0 folder rename
 
