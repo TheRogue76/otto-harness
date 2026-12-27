@@ -252,6 +252,32 @@ silence, a quarter of a second after a command it knows and 1.2 s after
 anything else. Both act during speech in a live mode, where a company's
 realtime model hears the microphone all the time.
 
+# The microphone
+
+- **It starts apart from the interface** (`Microphone`), so the bar shows within
+  10 ms. The built-in one gives its first sound after 0.2 s; a headset can take
+  longer.
+- **It is started again**, four times at most, when the system changes how a
+  device is connected (`AVAudioEngineConfigurationChange` stops the engine), and
+  when 1.5 s pass without a sound.
+- **The recognizer is never waited for when no sound came.** It doesn't end then,
+  which kept the bar listening for good. The bar says which microphone was
+  silent, after 5 s or when the keys are let go.
+- **Names come out with the wrong vowels.** `AnalysisContext.contextualStrings`
+  made no difference with `SpeechTranscriber`, so a label that isn't found is
+  looked for once more by its letters: one or two may differ, or three when the
+  consonants are the same (`NearLabel`). Two as near are not chosen between.
+- **No filter for other voices.** The system's filter for calls (voice
+  processing) kept a second voice out in one try, but takes 0.8 to 1 s to start,
+  so the first words are lost, gives nine channels of which only the first is the
+  speaker, and shows new audio devices each time. `AUSoundIsolation`, which works
+  on the sound itself, lifted the other voice too: at half the speaker's volume
+  the request was understood without it and lost with it. Without any filter a
+  second voice did no harm up to half the volume.
+- **What can't be reproduced here is checked by testers.** Pre-releases and the
+  dev build have a page that times each press, tries every microphone and saves
+  a report (`Diagnosis`). It is left out of releases by the version.
+
 # What does the thinking
 
 `ThinkingLoop` in `HarnessClient` does the work with any `Thinker`, of which

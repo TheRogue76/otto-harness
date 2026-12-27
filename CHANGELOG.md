@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- **Pick your microphone** under **Talk**, with a level that moves when it hears you.
+- **The setup for talking opens after the permissions**, the first time you use Otto.
+- **Tester's checks**, only in early versions: try each microphone, see what Otto heard, and save a
+  report to send. What you said is left out unless you put it in.
+
+### Fixed
+
+- **Otto no longer stays on "Listening…" when no sound comes**, as with some headsets. It starts the
+  microphone again, and says which one is silent when that doesn't help.
+- **The bar shows at once**, before the microphone has started.
+- **Misheard names find their button**: "Kuroush" is taken as Kourosh when that is what the window has.
+
 ## 3.1.0-alpha.2
 
 The second early version of 3.1. **If you have the first**, update with:

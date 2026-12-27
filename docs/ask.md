@@ -44,7 +44,8 @@ request.
 Chrome, go to YouTube and find a cat video”, Chrome opens about a second after you start, and letting
 go only says that you have finished. You can change your mind on the way, as in “open Chrome, no,
 Safari”. What you say becomes text on your Mac, with the system's own speech recognition, and is
-never sent anywhere. The microphone is on only while you hold the keys.
+never sent anywhere. The microphone is on only while you hold the keys; pick which one under **Talk**.
+If Otto hears nothing, **Try it** there shows whether any sound comes.
 
 - It's off until you turn it on. Requests it knows never leave your Mac.
 - **For other requests**, pick an AI provider, in the setup or under **Talk**. It starts as none.
