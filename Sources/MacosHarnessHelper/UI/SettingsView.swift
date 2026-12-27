@@ -64,6 +64,9 @@ struct SettingsView: View {
                     if voiceProblem != nil { settings.talkVoice = false }
                 }
             }
+            section("Ask me before", note: "For your agents and for what you ask the bar. Buttons are known by their names in English.") {
+                AskRulesRows(settings: settings)
+            }
             section("Input") {
                 SettingRow(
                     title: "Clicks and scrolls in the background",
@@ -300,5 +303,39 @@ private struct ThinkerRow: View {
         } catch {
             problem = error.localizedDescription
         }
+    }
+}
+
+/// What the user is asked about first: nothing, the kinds of step they pick, or every step.
+private struct AskRulesRows: View {
+    @Bindable var settings: HelperSettings
+
+    private static let names: [(AskKind, String)] = [
+        (.send, "Sending a message or a post"), (.delete, "Deleting something"), (.pay, "Paying or buying"), (.signIn, "Signing in"),
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Picker("Ask me before", selection: $settings.askRules.mode) {
+                Text("Nothing").tag(AskRules.Mode.nothing)
+                Text("What I choose").tag(AskRules.Mode.chosen)
+                Text("Every step").tag(AskRules.Mode.everything)
+            }
+            .pickerStyle(.segmented).labelsHidden()
+            if settings.askRules.mode == .chosen {
+                ForEach(Self.names, id: \.0) { kind, name in
+                    Toggle(isOn: chosen(kind)) { Text(name).font(.system(size: 13)).foregroundStyle(Theme.textPrimary) }
+                        .toggleStyle(.checkbox)
+                }
+            }
+        }
+        .padding(12)
+    }
+
+    private func chosen(_ kind: AskKind) -> Binding<Bool> {
+        Binding(
+            get: { settings.askRules.kinds.contains(kind) },
+            set: { on in if on { settings.askRules.kinds.insert(kind) } else { settings.askRules.kinds.remove(kind) } }
+        )
     }
 }

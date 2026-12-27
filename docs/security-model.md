@@ -110,6 +110,24 @@ One agent can be held to it with `otto mcp --background-only` (see
 [unattended runs](unattended.md)). A flow can add its own policy for the length of its
 run.
 
+## Asking you first
+
+On the Mac, **Ask me before** in the panel's settings has Otto ask you before a step, whoever wants
+it: an agent, your AI or you, in the bar. It is off until you turn it on.
+
+| Setting | What it asks about |
+|---|---|
+| **Nothing** | nothing |
+| **What I choose** | the kinds you tick: sending, deleting, paying, signing in |
+| **Every step** | everything but looking and scrolling |
+
+The question comes on a card at the top of the screen, and only your click answers it. When you say
+no, or nothing for a minute, the step isn't done and the agent is told why.
+
+Kinds are known by what a button or menu item is called, in English (“Send”, “Delete”, “Buy now”,
+“Sign in”), and by a few keys: Return in chat apps, ⌘⌫ in Finder. A button with another name, or
+with only a picture, isn't recognised. Use **Every step** when that matters.
+
 ## What this doesn't protect against
 
 - **It's not a security boundary.** The guard rails protect you from agents' mistakes, not

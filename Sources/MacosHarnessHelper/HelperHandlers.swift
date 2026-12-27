@@ -30,7 +30,7 @@ final class UIHooks {
 enum HelperHandlers {
     static func register(
         on router: Router, pairing: PairingCoordinator, activity: ActivityCenter, overlay: OverlayController, ui: UIHooks,
-        policy: PolicyStore, journalDirectory: String
+        policy: PolicyStore, journalDirectory: String, asking: AskCenter
     ) {
         let bundleIdentifier = Bundle.main.bundleIdentifier ?? "unbundled"
 
@@ -148,7 +148,16 @@ enum HelperHandlers {
             let backgroundOnly = PolicyEnforcer.isBackgroundOnly(store: policy, restrictions: request.connection.restrictions)
             var acting = ActionContext(owner: caller.instanceKey, ownerName: name, backgroundOnly: backgroundOnly) { await activity.isStopped(caller) }
             acting.unsettled = request.unsettled
+            acting.asking = { await asking.ask(before: $0, for: name, isPerson: caller.isPerson) }
             return acting
+        }
+        @Sendable func appName(_ said: String) -> String {
+            let running = pid_t(said).flatMap(NSRunningApplication.init(processIdentifier:))?.localizedName
+            let installed = NSWorkspace.shared.urlForApplication(withBundleIdentifier: said)?.deletingPathExtension().lastPathComponent
+            return running ?? installed ?? URL(filePath: said).deletingPathExtension().lastPathComponent
+        }
+        @Sendable func askToo(_ question: String, in app: String?, context: ActionContext) async throws {
+            try await context.ask(before: AskedStep(.other(question), app: AppRef(name: app ?? "", bundleIdentifier: nil, pid: 0)))
         }
         router.register(ActMethod.self) { params, context in
             try await EarlyReply.run(context: context) { early in
@@ -163,6 +172,7 @@ enum HelperHandlers {
                 var acting = actionContext(context)
                 acting.early = early
                 let done = acting
+                try await askToo("Go to \(params.url)?", in: params.target.app, context: done)
                 return try await Aftermath.of { try await BrowserNavigation.navigate(params, context: done) }
             }
         }
@@ -171,6 +181,7 @@ enum HelperHandlers {
                 var acting = actionContext(context)
                 acting.early = early
                 let done = acting
+                try await askToo("Close the tab “\(params.tab)”?", in: params.target.app, context: done)
                 return try await Aftermath.of { try await TabClosing.close(params, context: done) }
             }
         }
@@ -203,18 +214,24 @@ enum HelperHandlers {
             try await EarlyReply.run(context: context) { early in
                 var acting = actionContext(context)
                 acting.early = early
+                if params.action == .close { try await askToo("Close the window?", in: params.target.app, context: acting) }
                 return try await AppControl.window(params, context: acting)
             }
         }
         router.register(LaunchMethod.self) { params, context in
             let restrictions = context.connection.restrictions
+            try await askToo("Open \(appName(params.app))?", in: params.app, context: actionContext(context))
             let launched = try await AppControl.launch(params, context: actionContext(context)) {
                 await PolicyEnforcer.refusalToAct(in: params.app, store: policy, restrictions: restrictions)
             }
             AppControl.settle(launched, by: params, owner: context.caller.instanceKey)
             return launched
         }
-        router.register(QuitMethod.self) { params, _ in try await AppControl.quit(params) }
+        router.register(QuitMethod.self) { params, context in
+            let app = AppRef(name: appName(params.app), bundleIdentifier: nil, pid: 0)
+            try await actionContext(context).ask(before: AskedStep(params.force ? .quitForced : .other("Quit \(app.name)?"), app: app))
+            return try await AppControl.quit(params)
+        }
         router.register(WaitMethod.self) { params, _ in try await AppControl.wait(params) }
         router.register(SimulatorMethod.self) { params, context in try await SimulatorService.run(params, context: actionContext(context)) }
         router.register(AndroidMethod.self) { params, context in try await AndroidControl.run(params, context: actionContext(context)) }
@@ -253,6 +270,10 @@ enum HelperHandlers {
             case "settings":
                 await ui.openSettings()
                 return SpikeMethod.Result(report: "opened the menu bar panel's settings")
+            case "ask-demo":
+                let mode = params.arguments.first.flatMap(AskRules.Mode.init) ?? .chosen
+                await asking.demonstrate(mode)
+                return SpikeMethod.Result(report: "asking before \(mode == .chosen ? "steps that send, delete, pay or sign in" : "every step") for 20 s, each answered no after 3 s")
             case "talk-demo":
                 return SpikeMethod.Result(report: await ui.demonstrateTalk(params.arguments.joined(separator: " ")))
             case "talk-apps":

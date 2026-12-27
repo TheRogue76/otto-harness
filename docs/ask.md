@@ -27,7 +27,7 @@ app with `-a`, unless the request names it.
 points at something (“click that”), does nothing and exits with 64. When nothing in the window has
 the name you gave, the reply says so.
 
-It asks nothing before it acts, as `otto do` doesn't.
+It asks nothing before it acts, as `otto do` doesn't, unless you turn on [Ask me before](security-model.md#asking-you-first).
 
 ## The bar, on the Mac
 
@@ -53,8 +53,9 @@ anywhere. The microphone is on only while you hold the shortcut.
 
   Either gets your request, what was already done for it, the names of the apps that are open and the
   text of the window in front, and writes lines that Otto runs as
-  they come. The bar turns orange and shows them, with a stop button. It asks nothing before it acts,
-  so mind what you ask in apps where a step can't be undone.
+  they come. The bar turns orange and shows them, with a stop button. It asks nothing before it acts
+  unless you turn on [Ask me before](security-model.md#asking-you-first), so mind what you ask in apps
+  where a step can't be undone.
 - **Apps go by what you call them**: “open Chrome” is Google Chrome, “VS Code” is Visual Studio
   Code. When several match, the bar asks which one, and you say it, type it or click it: “the second
   one”, “the beta one”, or its name. “Never mind” drops it.

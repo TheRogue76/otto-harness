@@ -388,6 +388,13 @@ public enum AndroidService {
         if needsEnabled.contains(params.action), target.enabled == false {
             throw RPCError(code: RPCErrorCode.disabled, message: "\(name) is disabled, so nothing happened.")
         }
+        let step: AskedStep.Action = switch params.action {
+        case .press, .select: .press
+        case .setValue, .type, .paste: .text(params.value ?? "")
+        case .key: .key(params.value ?? "")
+        default: .look
+        }
+        try await context.ask(before: AskedStep(step, label: node.label ?? "", isSecure: target.subrole == "AXSecureTextField", app: screen.app))
         if params.action != .scrollTo, params.action != .key {
             (tree, target) = try await bringIntoView(target, tree: tree, screen: screen)
         }
@@ -499,6 +506,10 @@ public enum AndroidService {
         } else {
             throw RPCError(code: RPCErrorCode.invalidParams, message: "Give the target as a ref, a label in double quotes, an identifier, or a point x,y.")
         }
+        let presses = [.click, .doubleClick, .longPress].contains(params.action)
+        try await context.ask(before: AskedStep(
+            presses ? .press : params.action == .drag ? .other("Drag something on \(screen.app.name)?") : .look, label: node?.label ?? "", app: screen.app
+        ))
         let what = node.map(ActionService.describe) ?? "point (\(Int(bounded: point.x)), \(Int(bounded: point.y)))"
         let x = Int(bounded: point.x)
         let y = Int(bounded: point.y)

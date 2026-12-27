@@ -2,6 +2,7 @@
 
 ## 2026-12-27
 
+* **Update**: [Policy and journal](/design/journal-and-policy.md): asking the user before chosen kinds of step: where it is asked, how a kind is known, and what a no does.
 * **Update**: [Talking to Otto](/design/talk.md): acting while the user is still speaking: how a part is taken off, what waits, and what the thinker is told; [Otto for people](/plan/otto-for-people.md) has the decisions.
 * **Update**: [Talking to Otto](/design/talk.md): how long the loop goes on and how it ends, and what Freefall and Opensky do while the user is still speaking.
 * **Update**: [Talking to Otto](/design/talk.md): how an app is found by what people call it, when the bar asks which, and why agents don't get this.

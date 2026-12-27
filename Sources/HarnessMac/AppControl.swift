@@ -12,6 +12,11 @@ public enum AppControl {
     public static func menuSelect(
         _ params: MenuSelectMethod.Params, context: ActionContext = .unattended, looking: Bool = true
     ) async throws -> ActionResult {
+        if context.asking != nil, let item = params.path.last {
+            let app = try await TargetResolver.app(Target(app: params.app))
+            try OwnUI.refuse(app)
+            try await context.ask(before: AskedStep(.menu, label: item, app: app))
+        }
         if params.extras == true, params.real == true {
             var result = try await MenuExtras.select(params, context: context)
             ActionEffect.judge(&result, step: .menu, checked: result.settledMilliseconds > 0)

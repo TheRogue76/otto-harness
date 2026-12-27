@@ -80,6 +80,8 @@ struct ThinkingLoop {
         var looksAgain = false
         var listens = false
         var opened = false
+        /// What it comes to when the user was asked before a line and didn't agree.
+        var declined: TalkSession.Outcome?
     }
 
     /// Works out `request` in `app`, showing the window again when the thinker asks, when a line
@@ -115,6 +117,7 @@ struct ThinkingLoop {
             }
             take(unread, seeing: listing, &now, &app, &said)
             if isCancelled() { return .init(succeeded: false, reply: "Stopped.") }
+            if let declined = now.declined { return declined }
             if (now.isDone || now.listens), !now.failed, !heard.isFinished || live.now != heard {
                 heard = live.next(after: heard)
                 if isCancelled() { return .init(succeeded: false, reply: "Stopped.") }
@@ -189,6 +192,7 @@ struct ThinkingLoop {
         turn.lines.append(written)
         for piece in run([line], app) {
             if piece.status == .failed { turn.failed = true }
+            if let declined = TalkSession.Outcome(declined: piece.error) { turn.declined = declined }
             if piece.status == .ran, Self.opensSomething(piece.text) { turn.opened = true }
             turn.replies.append("\(written) -> \(piece.text.prefix(600))")
         }

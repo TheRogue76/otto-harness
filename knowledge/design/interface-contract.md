@@ -353,6 +353,7 @@ too, is the message alone.
 | 1009 | ambiguous | Several elements matched |
 | 1010 | disabled | The element, menu item or extra is disabled |
 | 1011 | timedOut | The client stopped waiting for the helper; the request may still finish |
+| 1012 | declined | The user was asked before the step and said no, or didn't answer |
 
 # How a name changes
 

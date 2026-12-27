@@ -11,11 +11,20 @@ public final class TalkSession: @unchecked Sendable {
         public var reply: String
         /// Whether nothing was done because nothing in the window has the name that was given.
         public var foundNothing = false
+        /// Whether the user was asked first and didn't agree, so nothing else is tried.
+        public var wasDeclined = false
 
         public init(succeeded: Bool, reply: String, foundNothing: Bool = false) {
             self.succeeded = succeeded
             self.reply = reply
             self.foundNothing = foundNothing
+        }
+
+        /// What a step the user didn't agree to comes to; nil when `error` is another one.
+        init?(declined error: RPCError?) {
+            guard let error, error.code == RPCErrorCode.declined else { return nil }
+            self.init(succeeded: false, reply: error.message.contains("said no") ? "You said no, so it stopped there." : "You didn't answer, so it stopped there.")
+            wasDeclined = true
         }
     }
 
@@ -138,6 +147,7 @@ public final class TalkSession: @unchecked Sendable {
         if request.opensApp, !request.inBackground, !pieces.contains(where: { $0.status == .failed }) { bringForward(target) }
         let told = pieces.first { $0.status == .failed } ?? pieces.last { $0.status == .ran }
         let first = pieces.first
+        if let declined = Outcome(declined: told?.error) { return declined }
         return Outcome(
             succeeded: told.map { $0.status == .ran } ?? false, reply: told.map { String($0.text.dropFirst(2)) } ?? "",
             foundNothing: first?.status == .failed && first?.error?.code == RPCErrorCode.notFound

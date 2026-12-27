@@ -1,4 +1,5 @@
 @testable import HarnessClient
+import HarnessProtocol
 import Synchronization
 import Testing
 
@@ -199,6 +200,22 @@ private func parts(_ said: String, isFinished: Bool = true) -> [String] {
         await model.finish()
         #expect(kept.lines == ["42: scroll down"])
         #expect(model.phase == .unknown("find me a flight."))
+    }
+
+    @Test func aNoFromTheUserIsNotHandedOn() async {
+        let kept = Kept()
+        let model = TalkModel { _, _, _ in .init(declined: RPCError(code: RPCErrorCode.declined, message: "The user was asked and said no."))! }
+        model.apps = { Self.apps }
+        model.thinking = ("Claude Code", { task, _, _ in
+            kept.tasks.withLock { $0.append(task) }
+            return .init(succeeded: true, reply: "")
+        }, {})
+        model.open(app: "42", named: "Notes")
+        model.listen()
+        model.submit(heard: "Press delete and scroll down.")
+        await model.finish()
+        #expect(model.phase == .failed("You said no, so it stopped there."))
+        #expect(kept.tasks.withLock { $0.isEmpty })
     }
 
     @Test func stoppingWhileSpeakingEndsIt() async {

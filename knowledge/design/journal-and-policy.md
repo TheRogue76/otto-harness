@@ -1,7 +1,7 @@
 ---
 type: Design
 title: Journal and policy
-description: The per-session JSON Lines journal of every agent request (typed text redacted) and the policy file that blocks apps or makes them read-only.
+description: The per-session JSON Lines journal of every agent request (typed text redacted) and the policy file that blocks apps or makes them read-only, and asking the user before chosen kinds of step.
 tags: [design, m4, journal, policy, privacy, safety]
 status: stable
 generated: { by: claude-code/claude-opus-5-5, at: 2026-10-06T21:20:00Z }
@@ -60,6 +60,35 @@ that connection only, and nothing can remove a rule the file sets.
 
 The policy guards against agents' mistakes, not against software that's
 determined to get around it: anything running as the user can edit the file.
+
+# Asking first
+
+**Ask me before** in the Mac's settings: nothing (the default), chosen kinds
+of step (`send`, `delete`, `pay`, `signIn`), or every step. `AskRules` and
+`AskedStep` in the core decide; `AskCenter` in the helper asks.
+
+- **It is for everyone alike**: agents, the model behind the talk bar and the
+  user's own requests.
+- **It is asked where the element is known**, after it is found and before
+  anything is done to it: in `ActionService.locate`, in the pointer after a
+  click on an open menu's item has become a press (or it would ask twice), and
+  before a menu takes its turn, so a question never holds the mouse and
+  keyboard. Android goes the same way.
+- **A kind is known by how a control's name starts**, in English, the longest
+  match winning, so “Send money” is paying. Chat apps send on Return, which
+  the names can't tell, so those apps are listed. A picture with no name
+  can't be known; it isn't guessed at.
+- **Only a click on the card says yes.** The card belongs to the helper, which
+  refuses to act on itself, and a real click on a covered place is refused, so
+  an agent can't answer through Otto.
+- **No, or no answer in 60 s, is error 1012**, which tells the agent not to do
+  the same another way. In the talk bar a no ends the whole request and the
+  model isn't asked for another way. The stop hotkey says no to all.
+- **It isn't a lock.** It guards against mistakes, like the policy file; other
+  software running as the user can change the setting.
+- Linux has no card yet, so the rules can't be turned on there.
+- `otto spike ask-demo chosen` asks for 20 s and answers every question no
+  after 3 s. It can only be stricter than the user's rules, never answer yes.
 
 # Journal
 
