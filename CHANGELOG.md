@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **On Linux, Otto says when its shortcuts can't work.** On GNOME, when another app has the same keys,
+  the panel's settings name it for the bar, and `otto doctor` and the panel for the stop shortcut. Turn
+  **Ask Otto** off and on, or run `otto permissions grant`, to pick other keys.
+- **On Linux, Otto shows only the keys its shortcuts really have**: none when you took them away or KDE
+  gave them to another app, and the new ones as soon as you change them in the desktop's settings.
+
 ## 3.1.0-alpha.4
 
 The fourth early version of 3.1, and **the first where you can ask Otto on Linux**, by typing. On the
