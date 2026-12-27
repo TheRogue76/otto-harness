@@ -321,8 +321,12 @@ struct SpeechUnpackerTests {
         let kit = try #require(SpeechKit.own)
         #expect(kit.archives.allSatisfy { $0.sha256.count == 64 && SpeechKit.isAllowed($0.address) && $0.address.scheme == "https" })
         #expect(kit.archives.flatMap(\.files.values).sorted() == ["decoder.int8.onnx", "encoder.int8.onnx", "joiner.int8.onnx", "libonnxruntime.so", "libsherpa-onnx-c-api.so", "tokens.txt"])
-        #expect(TowerState.Talk.Speech.about(kit.download) == "about 450 MB")
-        #expect(TowerState.Talk.Speech.about(kit.room, up: true) == "about 670 MB")
+        #if arch(arm64)
+        let sizes = ["about 460 MB", "about 680 MB"]
+        #else
+        let sizes = ["about 450 MB", "about 670 MB"]
+        #endif
+        #expect([TowerState.Talk.Speech.about(kit.download), TowerState.Talk.Speech.about(kit.room, up: true)] == sizes)
     }
 }
 #endif
