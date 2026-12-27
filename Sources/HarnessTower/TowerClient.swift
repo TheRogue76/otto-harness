@@ -58,6 +58,14 @@ final class TowerClient: @unchecked Sendable {
         }
     }
 
+    /// Tells the helper that a step of pointing something out is done, on a connection of its own.
+    func pointed(_ id: Int, _ stage: TowerMarkMethod.Pointing.Stage, note: Size? = nil) {
+        talking.async { [socket, variant, token] in
+            let done = TowerPointedMethod.Params(token: token, id: id, stage: stage, note: note)
+            _ = try? HarnessConnection.connect(socketPath: socket, variant: variant).call(TowerPointedMethod.self, done, timeout: 10)
+        }
+    }
+
     /// Changes the user's rules, then calls `done` on GTK's thread.
     func set(_ rules: TowerState.Rules, _ done: @escaping () -> Void) {
         let callback = GtkThread(done)

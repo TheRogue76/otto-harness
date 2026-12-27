@@ -43,6 +43,8 @@ final class Marker {
     var driving: DrivingPanel?
     /// The question for the user, in the same app.
     var question: QuestionPanel?
+    /// The ring round something the user is shown, in the same app.
+    var pointing: PointingPanel?
 
     init(app: UnsafeMutablePointer<GtkApplication>, client: TowerClient) {
         self.client = client
@@ -79,12 +81,8 @@ final class Marker {
         unsafe Gtk.connect(window.raw, "map") { [self] in passClicksThrough() }
     }
 
-    /// Lets every click through to the windows below, by giving the window an empty input region.
-    private func passClicksThrough() {
-        guard let surface = unsafe gtk_native_get_surface(window.opaque), let empty = unsafe cairo_region_create() else { return }
-        unsafe gdk_surface_set_input_region(surface, empty)
-        unsafe cairo_region_destroy(empty)
-    }
+    /// Lets every click through to the windows below.
+    private func passClicksThrough() { Gtk.passClicksThrough(window) }
 
     /// Lays out a marker that the helper is about to put in place, still clear.
     private func lay(_ mark: TowerMarkMethod.Mark) {
@@ -143,6 +141,7 @@ final class Marker {
                 if let mark = next.mark { mark.placed ? show(mark) : lay(mark) }
                 if let step = next.driving { step.placed ? driving?.show(step) : driving?.lay(step) }
                 if let ask = next.ask { question?.take(ask) }
+                if let step = next.pointing { pointing?.take(step) }
                 listen()
             case .failure:
                 failures += 1
@@ -159,10 +158,11 @@ final class Marker {
         var marker: Marker?
         unsafe Gtk.connect(UnsafeMutableRawPointer(app), "activate") {
             guard marker == nil else { return }
-            Gtk.addStyle(css + DrivingPanel.css + QuestionPanel.css)
+            Gtk.addStyle(css + DrivingPanel.css + QuestionPanel.css + PointingPanel.css)
             let made = unsafe Marker(app: app, client: client)
             made.driving = unsafe DrivingPanel(app: app, client: client)
             made.question = unsafe QuestionPanel(app: app, client: client)
+            made.pointing = unsafe PointingPanel(app: app, client: client)
             marker = made
             unsafe g_application_hold(Gtk.cast(app))
             made.listen()

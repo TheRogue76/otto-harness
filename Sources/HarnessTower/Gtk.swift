@@ -222,6 +222,14 @@ enum Gtk {
         return made
     }
 
+    /// Lets every click on a window through to those below, by giving it an empty input region, which counts
+    /// from its next frame.
+    static func passClicksThrough(_ window: Widget) {
+        guard let surface = unsafe gtk_native_get_surface(window.opaque), let empty = unsafe cairo_region_create() else { return }
+        unsafe gdk_surface_set_input_region(surface, empty)
+        unsafe cairo_region_destroy(empty)
+    }
+
     /// Finds the icons the helper keeps in its runtime folder by their names.
     static func useOwnIcons() {
         guard let display = unsafe gdk_display_get_default(), let theme = unsafe gtk_icon_theme_get_for_display(display) else { return }
