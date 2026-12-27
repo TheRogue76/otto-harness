@@ -183,7 +183,7 @@ public actor LinuxShortcuts {
             )
         } catch {
             made.close()
-            throw error
+            throw Self.unready(error)
         }
         connection = made
         leaveSession()
@@ -305,6 +305,13 @@ public actor LinuxShortcuts {
         guard LinuxPermissions.Desktop.current() != .none else {
             throw RPCError(code: RPCErrorCode.failed, message: "There's no Wayland session to bind a shortcut in.")
         }
+    }
+
+    /// The error of a call that asks the user nothing. One that took too long means the portal isn't ready, not
+    /// that the user let a question be.
+    static func unready(_ error: any Error) -> any Error {
+        guard error as? DBusError == .timedOut else { return error }
+        return RPCError(code: RPCErrorCode.failed, message: "The GlobalShortcuts portal didn't answer in time.")
     }
 
     /// Whether the user was asked to allow the shortcuts and said no, or let the question be; asking again would
@@ -559,9 +566,7 @@ public actor LinuxShortcuts {
                 on: connection, timeout: .seconds(10)
             )
         }
-        if case .failure(DBusError.timedOut) = created {
-            throw RPCError(code: RPCErrorCode.failed, message: "The GlobalShortcuts portal didn't answer in time.")
-        }
+        if case .failure(let error) = created { throw Self.unready(error) }
         guard let handle = try created.get()["session_handle"]?.string else {
             throw RPCError(code: RPCErrorCode.failed, message: "The GlobalShortcuts portal made no session.")
         }

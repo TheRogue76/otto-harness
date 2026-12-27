@@ -123,6 +123,7 @@ struct LinuxShortcutsTests {
         #expect(LinuxShortcuts.isRefusal(RPCError(code: RPCErrorCode.permissionMissing, message: "")))
         #expect(LinuxShortcuts.isRefusal(DBusError.timedOut))
         #expect(!LinuxShortcuts.isRefusal(DBusError.closed))
+        #expect(!LinuxShortcuts.isRefusal(LinuxShortcuts.unready(DBusError.timedOut)))
         #expect(!LinuxShortcuts.isRefusal(RPCError(code: RPCErrorCode.failed, message: "")))
     }
 
