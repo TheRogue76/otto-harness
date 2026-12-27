@@ -34,8 +34,10 @@ struct ThinkingLoop {
     /// Told each line as it starts.
     let step: (String) -> Void
 
-    /// The most answers asked for in one request.
-    static let mostTurns = 8
+    /// The most answers asked for in one request, which a long one on the web can need.
+    static let mostTurns = 40
+    /// How many answers with the same lines in a row mean that it is getting nowhere.
+    static let sameTurns = 3
 
     /// What the thinker is told before any request: its part, the form of its answer and the lines.
     static let instructions = """
@@ -51,6 +53,9 @@ struct ThinkingLoop {
         look: end your answer here to be shown the window again, when you must see it before you go on
         say <text>: tell the user something in one short sentence: the answer to a question, or why the request can't be done
         done: end the request
+        In a browser, go to an address that does the job, like https://www.youtube.com/results?search_query=cats, rather than \
+        fill in a page's search field. When a cookie notice is in the way, refuse it if it has a button for that. When a line \
+        didn't work, try another way and not the same line again.
         Do what was asked and nothing more, then write done. For example, with w4 switch "Wi-Fi" off and w9 button "Edit Name…" \
         in the window, the request "Turn Wi-Fi on and call it Home" is answered first with these three lines, since the \
         field isn't there yet:
@@ -61,6 +66,7 @@ struct ThinkingLoop {
 
     /// What one answer led to.
     private struct Turn {
+        var lines: [String] = []
         var replies: [String] = []
         var failed = false
         var isDone = false
@@ -79,7 +85,7 @@ struct ThinkingLoop {
             message += "\nDone in the background, as the user goes on with something else: start other apps with app as usual, and keep to lines that leave the user's front window, mouse and clipboard alone where there is a choice. Where there is none, use the others."
         }
         var checkedOpen = false
-        var lastFailure: String?
+        var recent: [[String]] = []
         for turn in 0..<Self.mostTurns {
             var now = Turn()
             var unread = ""
@@ -93,18 +99,28 @@ struct ThinkingLoop {
             }
             take(unread, seeing: listing, &now, &app, &said)
             if isCancelled() { return .init(succeeded: false, reply: "Stopped.") }
-            lastFailure = now.failed ? now.replies.last : nil
             let checksOpen = now.isDone && now.opened && !checkedOpen
             if now.isDone, !now.failed, !checksOpen { return .init(succeeded: true, reply: said ?? "") }
             if !now.isDone, !now.failed, !now.looksAgain, now.replies.isEmpty {
                 return .init(succeeded: said != nil, reply: said ?? "\(thinker.name) gave no answer Otto can use.")
             }
             if checksOpen { checkedOpen = true }
+            recent = recent.last == now.lines ? recent + [now.lines] : [now.lines]
+            if recent.count >= Self.sameTurns { break }
             listing = look(app)
             let why = checksOpen ? "Something opened. Go on if the request isn't finished; otherwise write done." : "Go on with the request, or write done."
             message = "Replies:\n\(now.replies.joined(separator: "\n"))\nWindow of \(name(app)): \(listing)\n\(why)"
         }
-        return .init(succeeded: false, reply: lastFailure ?? "It took too many steps, so it was left where it is.")
+        return .init(succeeded: false, reply: try standing(message, with: thinker) ?? "\(thinker.name) got stuck, so it was left where it is.")
+    }
+
+    /// What the thinker says of a request it is stopped at: what is done and what isn't; nil for
+    /// nothing. No line of it runs.
+    private func standing(_ message: String, with thinker: any Thinker) throws -> String? {
+        var answer = ""
+        try thinker.ask("\(message)\nStop here and do nothing more. Write one line, say <text>: what is done, what isn't and what is in the way.", startsAnew: false) { answer += $0 }
+        let said = answer.split(whereSeparator: \.isNewline).map { Self.cleaned(String($0)) }.first { $0.lowercased().hasPrefix("say ") }
+        return said.map { Lines.unquoted($0.dropFirst(4).trimmingCharacters(in: .whitespaces)) }
     }
 
     /// Does one line of an answer; none after one that failed, or after its end.
@@ -138,6 +154,7 @@ struct ThinkingLoop {
 
     private func perform(_ line: String, as written: String, _ turn: inout Turn, _ app: String) {
         step(written)
+        turn.lines.append(written)
         for piece in run([line], app) {
             if piece.status == .failed { turn.failed = true }
             if piece.status == .ran, Self.opensSomething(piece.text) { turn.opened = true }
