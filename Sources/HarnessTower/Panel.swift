@@ -41,7 +41,7 @@ final class Panel {
         unsafe gtk_image_set_pixel_size(mark.opaque, 20)
         let title = Gtk.label(client.variant.appName, classes: ["tower-title"])
         let gear = Gtk.iconButton("emblem-system-symbolic", tooltip: "Settings", classes: ["flat", "circular"]) { [weak self] in
-            self?.act(.openWindow, key: TowerPage.settings.rawValue)
+            self?.openWindow(at: .settings)
         }
         Gtk.append(header, mark, title, pill, Gtk.spacer(), gear)
         Gtk.append(root, header, Gtk.scrolled(content), footer)
@@ -117,8 +117,13 @@ final class Panel {
             })
             if let askProblem { Gtk.append(footer, Gtk.label(askProblem, classes: ["tower-warning"], wrap: true)) }
         }
-        let open = Gtk.button("Open \(state.appName)", classes: ["flat", "tower-open"]) { [weak self] in self?.act(.openWindow) }
+        let open = Gtk.button("Open \(state.appName)", classes: ["flat", "tower-open"]) { [weak self] in self?.openWindow() }
         Gtk.append(footer, button, open)
+    }
+
+    /// Opens the app's window, at `page` when one is given, and closes the panel, which would lie over it.
+    private func openWindow(at page: TowerPage? = nil) {
+        client.act(.openWindow, key: page?.rawValue) { [window] in unsafe gtk_window_close(window.cast()) }
     }
 
     func pairingCard(_ request: TowerState.Request) -> Widget {
