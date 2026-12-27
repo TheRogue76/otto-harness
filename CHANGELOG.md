@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- **Ask Otto on Linux.** Turn it on in the settings of the panel under the tray icon, press
+  Ctrl+Alt+Space in any app and type what you want done, such as `open Text Editor` or `press Save`.
+  It works on GNOME (with the Otto extension), KDE Plasma and Sway, where you bind the keys to
+  `otto ask` yourself. Requests Otto doesn't know go to your Claude Code if you pick Claude; the other
+  providers and speaking come later. Agents can't use the bar, and what they type stops while you have
+  it open. See [the bar, on Linux](docs/ask.md#the-bar-on-linux).
+- **On Linux, apps answer to the name your menus show** and to the ID of their desktop entry, so
+  `-a "Text Editor"` finds the one that is running. A policy rule holds for an app whichever of its
+  names is used.
+- **On KDE, the frame Otto draws round a window no longer keeps the keyboard** from the app you're in.
+- **The setup window on Linux closes** when you press Close.
+
 ## 3.1.0-alpha.2
 
 The second early version of 3.1. **If you have the first**, update with:
@@ -22,18 +36,7 @@ notes](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-alpha.1).
   with its own list of models once you enter a key. Claude also works through your Claude Code, and
   OpenRouter and DeepSeek through your OpenCode, with no key in Otto.
 
-- **Ask Otto on Linux.** Turn it on in the settings of the panel under the tray icon, press
-  Ctrl+Alt+Space in any app and type what you want done, such as `open Text Editor` or `press Save`.
-  It works on GNOME (with the Otto extension), KDE Plasma and Sway, where you bind the keys to
-  `otto ask` yourself. Requests Otto doesn't know go to your Claude Code if you pick Claude; the other
-  providers and speaking come later. See [the bar, on Linux](docs/ask.md#the-bar-on-linux).
-- **On Linux, apps answer to the name your menus show** and to the ID of their desktop entry, so
-  `-a "Text Editor"` finds the one that is running. A policy rule holds for an app whichever of its
-  names is used.
-
 ### Fixed
-
-- **The setup window on Linux closes** when you press Close.
 
 - **A password field scrolled out of view no longer blacks out what is there instead** in pictures.
 - **On Linux, agents can no longer operate Otto's own windows.** An agent you had allowed could press
