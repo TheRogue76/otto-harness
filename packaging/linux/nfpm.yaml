@@ -21,7 +21,7 @@ scripts:
 overrides:
   deb:
     depends: [libc6, libstdc++6, zlib1g, at-spi2-core, xdg-desktop-portal, libgtk-4-1, libadwaita-1-0]
-    recommends: [tesseract-ocr, gstreamer1.0-tools, gstreamer1.0-plugins-good, gstreamer1.0-pipewire]
+    recommends: [tesseract-ocr, gstreamer1.0-tools, gstreamer1.0-plugins-good, gstreamer1.0-pipewire, bzip2]
   rpm:
     depends: [glibc, libstdc++, zlib, at-spi2-core, xdg-desktop-portal, gtk4, libadwaita]
-    recommends: [tesseract, gstreamer1-plugins-good, pipewire-gstreamer]
+    recommends: [tesseract, gstreamer1-plugins-good, pipewire-gstreamer, bzip2]

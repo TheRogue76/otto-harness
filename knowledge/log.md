@@ -2,6 +2,7 @@
 
 ## 2026-12-27
 
+* **Update**: [Talking to Otto](/design/talk.md): why a name that a longer one in the window begins with waits, and what a short distance said after a scroll does.
 * **Creation**: [Speech engines on Linux, timed](/research/speech-engines-on-linux.md): five models on 700 requests, what the chosen one needs, and how it takes names.
 * **Update**: [Talking to Otto on Linux](/design/talk-linux.md): speaking as built: the engine that was chosen, its process, the microphone, holding the keys on each desktop, and how the files are fetched and removed.
 * **Update**: [Platform quirks](/research/implementation-notes.md): what ends a GTK 4.22 app that an accessibility client asks for a window or a link too early, and why the first real input is lost on a headless GNOME desktop.

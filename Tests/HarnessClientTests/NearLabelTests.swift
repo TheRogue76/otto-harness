@@ -28,4 +28,12 @@ import Testing
         #expect(NearLabel.corrected(#"type "kurosh""#, by: listing) == nil)
         #expect(NearLabel.corrected("press w2", by: listing) == nil)
     }
+
+    @Test func aNameGoesOnOnlyWithAnotherWord() {
+        let listing = #"= w1 button "Save" | w2 button "Save As…" | w3 button "Sender" | w4 menuitem "send later""#
+        #expect(NearLabel.goesOn("save", in: listing))
+        #expect(NearLabel.goesOn("Send", in: listing))
+        for said in ["Save As…", "Sen", "later", "Sender"] { #expect(!NearLabel.goesOn(said, in: listing), "\(said)") }
+        #expect(!NearLabel.goesOn("Save", in: "! nothing matches"))
+    }
 }

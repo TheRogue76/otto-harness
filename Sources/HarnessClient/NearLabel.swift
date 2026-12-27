@@ -39,6 +39,13 @@ public enum NearLabel {
         }
     }
 
+    /// Whether a label in `listing` begins with all of `said` and goes on with another word, as “Save as”
+    /// does after “Save”.
+    static func goesOn(_ said: String, in listing: String) -> Bool {
+        let start = said.lowercased() + " "
+        return labels(in: listing).contains { $0.lowercased().hasPrefix(start) }
+    }
+
     /// The line `line` with the label it names in double quotes changed to the closest one in
     /// `listing`; nil when it isn't one that presses or selects by a label, or nothing is close.
     static func corrected(_ line: String, by listing: String) -> String? {

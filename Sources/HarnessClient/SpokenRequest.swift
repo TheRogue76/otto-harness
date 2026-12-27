@@ -10,6 +10,8 @@ public struct SpokenRequest: Equatable, Sendable {
     public var lines: [String]
     /// Whether the user asked for it to be done in the background.
     public var inBackground = false
+    /// Whether the user is still speaking and nothing follows it yet, so that a name it gives may go on.
+    var mayGoOn = false
 
     init(_ lines: String..., app: String? = nil) {
         self.lines = lines
@@ -20,6 +22,12 @@ public struct SpokenRequest: Equatable, Sendable {
     var takesValue: Bool {
         guard lines.count == 1, lines[0].hasPrefix("set ") else { return false }
         return !lines[0].hasSuffix(" on") && !lines[0].hasSuffix(" off")
+    }
+
+    /// The name of what it presses, selects or switches; nil when it does something else.
+    var label: String? {
+        guard lines.count == 1, let match = lines[0].wholeMatch(of: /(?:press|select|click twice|click right|hover|scroll-to|set) "(?<label>[^"\\]+)"(?: on| off)?/) else { return nil }
+        return String(match.label)
     }
 
     /// Whether `text` says only to do things in the background.
@@ -112,11 +120,17 @@ public struct SpokenRequest: Equatable, Sendable {
         return understood(text)
     }
 
-    /// What is left to scroll when `far` is how far a scroll `way` should have gone that went the usual way.
+    /// What is left to scroll when `far` is how far a scroll `way` should have gone that went the usual
+    /// way; no lines when it went that far already.
     private static func restOfScroll(_ way: String, _ far: String) -> SpokenRequest? {
         guard let whole = scrolling("scroll \(way) \(far)"), let last = whole.lines[0].split(separator: " ").last, let distance = Int(last) else { return nil }
         guard whole.lines[0].hasPrefix("scroll \(way) ") else { return whole }
-        return SpokenRequest("scroll \(way) \(max(distance - Distance.usual, Distance.little))")
+        guard distance > Distance.usual else {
+            var done = whole
+            done.lines = []
+            return done
+        }
+        return SpokenRequest("scroll \(way) \(distance - Distance.usual)")
     }
 
     /// How far each way of saying it scrolls, in points.
