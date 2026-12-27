@@ -92,6 +92,8 @@ public final class TalkModel {
     public private(set) var isAlwaysListening = false
     /// The last longer answer, which stays until the user closes it or another comes.
     public private(set) var card: LongAnswer?
+    /// Whether the bar can show a card; without one, all of a longer answer goes into its text.
+    @ObservationIgnored public var hasCards = false
     /// The app in front and what it is called, asked for each request while it is always listening.
     @ObservationIgnored public var front: (@MainActor () -> (app: String?, name: String?))?
 
@@ -584,7 +586,11 @@ public final class TalkModel {
             guard let self, !cancellation.isCancelled else { return }
             self.last = nil
             self.text = outcome.succeeded ? "" : asked
-            if outcome.succeeded, !outcome.points.isEmpty { self.card = LongAnswer(headline: outcome.reply, points: outcome.points) }
+            if outcome.succeeded, !outcome.points.isEmpty {
+                let answer = LongAnswer(headline: outcome.reply, points: outcome.points)
+                guard self.hasCards else { return self.end(.answered(answer.text)) }
+                self.card = answer
+            }
             self.end(outcome.succeeded ? .answered(outcome.reply) : .failed(outcome.reply))
         }
     }

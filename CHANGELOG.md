@@ -1,6 +1,20 @@
 # Changelog
 
-## Unreleased
+## 3.1.0-alpha.10
+
+The tenth early version of 3.1, built on what testers told us. **If you have an earlier alpha**, update on the
+Mac with:
+
+```bash
+brew update
+brew upgrade --cask otto-harness@rc
+```
+
+On Linux, install the package below over the one you have, or run `install.sh` from the tarball again,
+then `systemctl --user restart otto.service`. New to Otto's talking? Start with [the first alpha's
+notes](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-alpha.1), on Linux with [the
+fourth's](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-alpha.4), and for speaking there
+with [the seventh's](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-alpha.7).
 
 - **Otto can listen all the time.** Turn on **Always listening** under **Talk**, press the shortcut once, and say
   one request after another, each done as you say it. A pause ends a request. What you say while Otto is busy is
@@ -8,7 +22,7 @@
   on screen meanwhile. Everything that isn't a simple request goes to your AI. Holding the keys stays the default.
   On the Mac for now.
 - **Longer answers are easier to read**: a card with a headline, a short list and **Copy**, which stays until you
-  close it. When the answer is about something on screen, Otto points at it.
+  close it. When the answer is about something on screen, Otto points at it. The card is on the Mac for now.
 - **With a Bluetooth headset, Otto says when you can speak.** Its microphone is off while it plays sound and
   needs a moment to come on. The bar showed “Listening…” at once, so the first words were lost. Now it shows
   “Getting your headset ready…” and then “Speak now”, and says so when you let go too early.

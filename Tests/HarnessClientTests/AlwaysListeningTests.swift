@@ -123,6 +123,7 @@ import Testing
         let kept = Kept()
         kept.mayAnswer.withLock { $0 = true }
         let model = model(kept, points: ["One from a bot", "One from Ada"])
+        model.hasCards = true
         model.submit(heard: "How many comments does it have?")
         await settle { model.card != nil }
         #expect(model.card == LongAnswer(headline: "It has two.", points: ["One from a bot", "One from Ada"]))
@@ -131,6 +132,16 @@ import Testing
         await settle { kept.lines.count == 1 }
         #expect(model.card != nil)
         model.closeCard()
+        #expect(model.card == nil)
+    }
+
+    @Test func withoutCardsTheBarSaysAllOfIt() async {
+        let kept = Kept()
+        kept.mayAnswer.withLock { $0 = true }
+        let model = model(kept, points: ["One from Ada"])
+        model.submit(heard: "How many comments does it have?")
+        await settle { kept.requests.count == 1 }
+        #expect(model.phase == .answered("It has two.\n- One from Ada"))
         #expect(model.card == nil)
     }
 

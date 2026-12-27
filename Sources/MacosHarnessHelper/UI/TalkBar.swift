@@ -68,6 +68,7 @@ final class TalkBarController {
             }
         }
         model.apps = { await InstalledApps.shared.known() }
+        model.hasCards = true
         InstalledApps.shared.refresh()
         hosting = NSHostingView(rootView: TalkBarView(model: model, settings: settings, place: place))
         panel = TalkPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
