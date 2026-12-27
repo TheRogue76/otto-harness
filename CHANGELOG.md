@@ -25,7 +25,8 @@ with [the seventh's](https://github.com/TheRogue76/otto-harness/releases/tag/v3.
   close it. When the answer is about something on screen, Otto points at it. The card is on the Mac for now.
 - **With a Bluetooth headset, Otto says when you can speak.** Its microphone is off while it plays sound and
   needs a moment to come on. The bar showed “Listening…” at once, so the first words were lost. Now it shows
-  “Getting your headset ready…” and then “Speak now”, and says so when you let go too early.
+  “Getting your headset ready…” and then “Speak now”, and says so when you let go too early. Tried with a real
+  headset on Linux; not yet on the Mac.
 - **Your AI reads the whole page when you ask about one.** It only got the first 600 characters, so it could
   say a page had no comments when they were further down. It now gets up to 30,000.
 - **Your AI knows which app is in front by name**, and is told that you may call an app by another one's name.
