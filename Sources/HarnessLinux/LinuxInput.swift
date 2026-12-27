@@ -69,6 +69,8 @@ extension LinuxDesktop {
             defer { Task { await input.release() } }
             let origin = place.placed!.frame.origin
             func screen(_ point: CGPoint) -> CGPoint { CGPoint(x: origin.x + point.x, y: origin.y + point.y) }
+            let target = end ?? CGPoint(x: start.x + params.dx, y: start.y + params.dy)
+            if [.drag, .swipe].contains(params.action) { try await input.checkDrag(from: screen(start), to: screen(target)) }
             if modifiers != 0 { try await input.hold(modifiers) }
             defer { if modifiers != 0 { try? await input.hold(0) } }
             try await input.move(to: screen(start))
@@ -92,7 +94,6 @@ extension LinuxDesktop {
                 try await input.scroll(dx: params.dx, dy: params.dy)
                 performed = "scrolled \(name) by \(Int(bounded: params.dx)),\(Int(bounded: params.dy))"
             case .drag, .swipe:
-                let target = end ?? CGPoint(x: start.x + params.dx, y: start.y + params.dy)
                 try await input.button(WaylandPointer.left, pressed: true)
                 if params.hold > 0 { try await Task.sleep(for: .seconds(params.hold)) }
                 let steps = 20

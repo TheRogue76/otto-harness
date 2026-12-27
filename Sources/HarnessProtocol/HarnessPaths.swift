@@ -35,6 +35,11 @@ public enum HarnessVariant: String, Sendable, CaseIterable {
         }
     }
 
+    /// The variant a Linux helper runs as, which is what the CLI that starts it tells it.
+    public static func ofHelper(environment: [String: String] = ProcessInfo.processInfo.environment) -> HarnessVariant {
+        HarnessProduct.environmentValue("VARIANT", in: environment) == HarnessVariant.dev.rawValue ? .dev : .release
+    }
+
     public init?(bundleIdentifier: String) {
         guard let match = Self.allCases.first(where: { $0.bundleIdentifier == bundleIdentifier }) else { return nil }
         self = match

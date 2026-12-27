@@ -323,8 +323,10 @@ extension LinuxDesktop {
         return Located(place: place, before: before, target: target, item: item, node: node)
     }
 
-    /// Claims the place's window for this session.
+    /// Claims the place's window for this session, before anything is done in it; throws for one of
+    /// Otto's own.
     static func claim(_ place: Place, context: ActionContext) async throws {
+        try OwnUI.refuse(place)
         try await context.claim(WindowClaims.key(window: place.info.id), place: "\(place.ref.name)'s window “\(place.info.title)”")
     }
 

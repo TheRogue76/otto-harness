@@ -232,6 +232,7 @@ extension LinuxDesktop {
 
     /// Presses a menu, menu item or menu button through AT-SPI.
     static func pressNode(_ node: RawNode, in place: Place) async throws {
+        try OwnUI.refuse(place)
         guard let key = node.key?.base as? ATSPIKey, let item = place.items.first(where: { $0.path == key.path }) else {
             throw RPCError(code: RPCErrorCode.failed, message: "That menu is no longer there; try again.")
         }

@@ -20,6 +20,7 @@ public enum LinuxApps {
         guard let app = try? await runningApp(params.app) else {
             return QuitMethod.Result(app: AppRef(name: params.app, bundleIdentifier: nil, pid: 0), quit: true, message: "\(params.app) wasn't running.")
         }
+        try OwnUI.refuse(app)
         guard app.pid > 0, isAlive(app.pid) else {
             return QuitMethod.Result(app: app, quit: true, message: "\(app.name) wasn't running.")
         }

@@ -31,6 +31,14 @@ struct CompositorWindow: Sendable, Equatable {
     var floating = false
     /// Whether it's full screen, when the compositor says.
     var fullscreen: Bool?
+    /// Where the window is among those above and below it, higher nearer the top; nil when the
+    /// compositor doesn't say.
+    var stack: Int?
+    /// Whether it's on a desktop that isn't showing, where the compositor lists those as visible.
+    var isElsewhere = false
+
+    /// Whether the window is on the screen, if perhaps behind others.
+    var isShown: Bool { visible && !minimized && !isElsewhere }
 
     /// The rectangle a compositor wrote as `[x, y, width, height]`; nil for anything else.
     static func rect(_ value: Any?) -> CGRect? {
@@ -51,19 +59,38 @@ enum WindowChange: Equatable {
     case close
 }
 
+/// The windows of the desktop and the screens they are on, in layout points.
+struct Scene: Sendable, Equatable {
+    var windows: [CompositorWindow]
+    var screens: [CGRect]
+
+    /// Where the pointer ends up when it's sent to `point`: there, or at the nearest edge when that
+    /// is on no screen.
+    func landing(of point: CGPoint) -> CGPoint {
+        let edges = screens.map { screen in
+            CGPoint(x: min(max(point.x, screen.minX), screen.maxX - 1), y: min(max(point.y, screen.minY), screen.maxY - 1))
+        }
+        let distance = { (edge: CGPoint) in hypot(edge.x - point.x, edge.y - point.y) }
+        let isOnScreen = screens.contains { $0.contains(point) }
+        return isOnScreen ? point : edges.min { distance($0) < distance($1) } ?? point
+    }
+}
+
 /// What a Wayland compositor tells the harness that apps can't: where windows are, and their
 /// pixels. One implementation per compositor family.
 protocol Compositor: Sendable {
     var name: String { get }
     func windows() async throws -> [CompositorWindow]
+    /// The windows with the screens they are on.
+    func scene() async throws -> Scene
     /// The window's pixels as a PNG, and how many pixels make a point.
     func capture(_ window: CompositorWindow) async throws -> (png: Data, scale: Double)
     /// Brings the window to the front and gives it focus.
     func activate(_ window: CompositorWindow) async throws
     /// Moves, resizes, minimizes, restores, full-screens or closes a window.
     func arrange(_ window: CompositorWindow, _ change: WindowChange) async throws
-    /// Real input devices, until they're closed.
-    func input() async throws -> any RealInput
+    /// Real input devices, until they're closed; an agent's steps use them through `input`.
+    func devices() async throws -> any RealInput
     /// Puts one of the harness's own windows just below (or above) a point, such as where its
     /// tray icon was clicked, inside the work area; a point at the origin means the top right.
     func place(_ window: CompositorWindow, near point: CGPoint) async throws
@@ -358,15 +385,20 @@ struct SwayCompositor: Compositor {
     var name: String { "Sway" }
 
     func windows() async throws -> [CompositorWindow] {
-        try SwayIPC.windows(socket: socket).map { window in
+        try SwayIPC.windows(socket: socket).enumerated().map { position, window in
             CompositorWindow(
                 id: window.id, pid: window.pid, title: window.title, appID: window.appID,
                 frame: CGRect(x: window.x, y: window.y, width: window.width, height: window.height),
                 focused: window.focused, visible: window.visible, output: window.output,
                 outer: window.container.map { CGRect(x: $0[0], y: $0[1], width: $0[2], height: $0[3]) }, minimized: window.inScratchpad,
-                floating: window.floating, fullscreen: window.fullscreen
+                floating: window.floating, fullscreen: window.fullscreen, stack: position
             )
         }
+    }
+
+    func scene() async throws -> Scene {
+        let screens = try SwayIPC.outputs(socket: socket).map { CGRect(x: $0.x, y: $0.y, width: $0.width, height: $0.height) }
+        return Scene(windows: try await windows(), screens: screens)
     }
 
     /// The window's part of its output: Sway captures whole outputs only, so the harness's own
@@ -427,7 +459,7 @@ struct SwayCompositor: Compositor {
         try await Task.sleep(for: .milliseconds(80))
     }
 
-    func input() async throws -> any RealInput {
+    func devices() async throws -> any RealInput {
         try await InputDevices.shared.input(socket: socket)
     }
 
