@@ -104,9 +104,9 @@ public enum LinuxDesktop {
     public static func find(_ params: FindMethod.Params) async throws -> FindMethod.Result {
         let place = try await place(params.target)
         if params.ocr == true {
-            let found = try await recognizeText(params.text, exact: params.exact, in: place)
+            let (found, hidden) = try await recognizeText(params.text, exact: params.exact, in: place)
             let matches = found.prefix(params.limit).enumerated().map { FindMethod.Match(node: $1.node(index: $0 + 1), path: []) }
-            return FindMethod.Result(window: place.info, matches: Array(matches), notices: place.notices)
+            return FindMethod.Result(window: place.info, matches: Array(matches), notices: place.notices + [hidden].compactMap(\.self))
         }
         let raw = try await tree(of: place, limit: 8000, outOfView: true)
         let shaper = TreeShaper(window: place.frame, maxNodes: 1, maxDepth: 0, ref: registrar(place))

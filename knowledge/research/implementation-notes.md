@@ -612,6 +612,10 @@ the API facts behind it, checked on macOS 27 with the installed layouts
   Transparency itself needs only the `background` class removed and
   `background: none`; an empty input region (`gdk_surface_set_input_region`
   with an empty cairo region, set again on every map) lets clicks through.
+  Setting a region draws nothing, and it only counts from the next frame:
+  on GNOME a window that had just been laid out got no other, and took no
+  clicks at all, so a frame is asked for after it
+  (`gdk_surface_queue_render`).
 - **Sway's title bar is outside `rect`.** A container's `rect` is the
   window with its borders; the title bar is `deco_rect` above it, so the
   outer frame is `rect` grown up by the title's height. `for_window` and

@@ -83,7 +83,8 @@ public enum ActivityDescriber {
         var isAction = false
         switch request.method {
         case HelloMethod.name, DoctorMethod.name, TowerStateMethod.name, TowerActionMethod.name, TowerMarkMethod.name,
-             TowerTalkMethod.name, TowerBarJoinMethod.name, TowerBarTicketMethod.name, TowerBarMethod.name, TowerBarSayMethod.name, TalkOpenMethod.name:
+             TowerTalkMethod.name, TowerBarJoinMethod.name, TowerBarTicketMethod.name, TowerBarMethod.name, TowerBarSayMethod.name, TalkOpenMethod.name,
+             TowerAnswerMethod.name, TowerRulesMethod.name:
             return nil
         case AppsMethod.name:
             summary = "listed running apps"

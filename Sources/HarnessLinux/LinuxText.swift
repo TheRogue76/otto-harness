@@ -9,15 +9,15 @@ import HarnessProtocol
 /// pixels from the compositor, read by Tesseract, as on Android.
 extension LinuxDesktop {
     /// Where text recognition finds `query` in the window (every line when it's nil), in the
-    /// window's points.
-    static func recognizeText(_ query: String?, exact: Bool, in place: Place) async throws -> [TextMatch] {
+    /// window's points, and what is said when passwords were left out of what it read.
+    static func recognizeText(_ query: String?, exact: Bool, in place: Place) async throws -> (found: [TextMatch], hidden: Notice?) {
         let compositor = try await Compositors.required(for: "--ocr")
         guard let placed = place.placed else {
             throw RPCError(code: RPCErrorCode.failed, message: "\(compositor.name) doesn't show \(place.ref.name)'s window, so its pixels can't be read.")
         }
-        let (png, _) = try await compositor.capture(placed)
+        let (png, hidden) = try await picture(of: place, placed, by: compositor)
         let size = CGSize(width: place.info.frame.width, height: place.info.frame.height)
-        return try await ScreenImagingProvider.imaging().findText(query, exact: exact, inPNG: png, size: size)
+        return (try await ScreenImagingProvider.imaging().findText(query, exact: exact, inPNG: png, size: size), hidden)
     }
 
     /// The one place text recognition finds the selector's text, preferring a line that is
@@ -26,11 +26,11 @@ extension LinuxDesktop {
         guard let text = selector.text, !text.isEmpty else {
             throw RPCError(code: RPCErrorCode.invalidParams, message: "OCR needs the text to look for.")
         }
-        let found = try await recognizeText(text, exact: selector.exact, in: place)
+        let (found, hidden) = try await recognizeText(text, exact: selector.exact, in: place)
         let exact = found.filter { $0.line.compare(text, options: .caseInsensitive) == .orderedSame }
         let candidates = exact.isEmpty ? found : exact
         guard let first = candidates.first else {
-            throw RPCError(code: RPCErrorCode.notFound, message: "Text recognition didn't find “\(text)” in the window.")
+            throw RPCError(code: RPCErrorCode.notFound, message: "Text recognition didn't find “\(text)” in the window.\(hidden.map { " " + $0.message } ?? "")")
         }
         guard candidates.count == 1 else {
             let places = candidates.prefix(8).map { "“\($0.line)” @\(Int(bounded: $0.frame.midX)),\(Int(bounded: $0.frame.midY))" }.joined(separator: "; ")

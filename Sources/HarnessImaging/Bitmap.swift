@@ -1,3 +1,6 @@
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 import Foundation
 
 /// An 8-bit RGBA image held in memory, top row first.
@@ -34,6 +37,7 @@ public struct Bitmap: Sendable, Equatable {
 
         public static let clear = Color(red: 0, green: 0, blue: 0, alpha: 0)
         public static let white = Color(red: 255, green: 255, blue: 255)
+        public static let black = Color(red: 0, green: 0, blue: 0)
     }
 
     /// The color at a pixel.
@@ -70,6 +74,23 @@ public struct Bitmap: Sendable, Equatable {
             }
         }
         return Bitmap(width: newWidth, height: newHeight, pixels: out)
+    }
+
+    /// The image with `areas` of it, in pixels from its top left, painted over; what is outside it is left
+    /// out.
+    public func painted(_ areas: [CGRect], _ color: Color) -> Bitmap {
+        var out = pixels
+        for area in areas {
+            let left = max(0, Int(area.minX.rounded(.down))), right = min(width, Int(area.maxX.rounded(.up)))
+            let top = max(0, Int(area.minY.rounded(.down))), bottom = min(height, Int(area.maxY.rounded(.up)))
+            guard left < right, top < bottom else { continue }
+            let row = [color.red, color.green, color.blue, color.alpha].repeating(right - left)
+            for y in top..<bottom {
+                let start = (y * width + left) * 4
+                out.replaceSubrange(start..<(start + row.count), with: row)
+            }
+        }
+        return Bitmap(width: width, height: height, pixels: out)
     }
 
     /// The part of the image inside a rectangle of pixels, clipped to the image; nil when nothing of

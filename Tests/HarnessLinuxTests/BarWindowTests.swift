@@ -20,7 +20,7 @@ private final class FakeCompositor: Compositor {
     struct Unused: Error {}
 
     func windows() async throws -> [CompositorWindow] { shown.withLock { $0 } }
-    func capture(_ window: CompositorWindow) async throws -> (png: Data, scale: Double) { throw Unused() }
+    func capture(_ window: CompositorWindow) async throws -> WindowPicture { throw Unused() }
     func activate(_ window: CompositorWindow) async throws { try await raise(window) }
     func arrange(_ window: CompositorWindow, _ change: WindowChange) async throws {
         guard case .fullscreen(let isOn) = change else { return }

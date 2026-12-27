@@ -125,7 +125,7 @@ final class TrayController {
     func perform(_ action: String) {
         switch action {
         case "stop":
-            helper.activity.stopAll()
+            helper.stopAll()
         case "resume":
             helper.activity.resumeAll()
         case "setup":

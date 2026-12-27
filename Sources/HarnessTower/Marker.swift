@@ -41,6 +41,8 @@ final class Marker {
     private var failures = 0
     /// The "is driving" panel, in the same app.
     var driving: DrivingPanel?
+    /// The question for the user, in the same app.
+    var question: QuestionPanel?
 
     init(app: UnsafeMutablePointer<GtkApplication>, client: TowerClient) {
         self.client = client
@@ -140,6 +142,7 @@ final class Marker {
                 failures = 0
                 if let mark = next.mark { mark.placed ? show(mark) : lay(mark) }
                 if let step = next.driving { step.placed ? driving?.show(step) : driving?.lay(step) }
+                if let ask = next.ask { question?.take(ask) }
                 listen()
             case .failure:
                 failures += 1
@@ -156,9 +159,10 @@ final class Marker {
         var marker: Marker?
         unsafe Gtk.connect(UnsafeMutableRawPointer(app), "activate") {
             guard marker == nil else { return }
-            Gtk.addStyle(css + DrivingPanel.css)
+            Gtk.addStyle(css + DrivingPanel.css + QuestionPanel.css)
             let made = unsafe Marker(app: app, client: client)
             made.driving = unsafe DrivingPanel(app: app, client: client)
+            made.question = unsafe QuestionPanel(app: app, client: client)
             marker = made
             unsafe g_application_hold(Gtk.cast(app))
             made.listen()

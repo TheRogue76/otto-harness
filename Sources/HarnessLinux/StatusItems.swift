@@ -135,11 +135,12 @@ enum StatusItems {
     }
 
     /// An icon's menu, after telling it the menu is about to show so a menu built on demand fills in.
-    static func layout(of item: StatusItem, on connection: DBusConnection) async throws -> StatusMenuEntry {
+    /// Without `announces` it is told nothing, and a menu built on demand may be empty.
+    static func layout(of item: StatusItem, on connection: DBusConnection, announces: Bool = true) async throws -> StatusMenuEntry {
         guard let menu = item.menu else {
             throw RPCError(code: RPCErrorCode.failed, message: "“\(item.name)” has no menu; choose it alone to activate it.")
         }
-        _ = try? await connection.call(item.service, menu, dbusMenu, "AboutToShow", [.int32(0)], timeout: timeout)
+        if announces { _ = try? await connection.call(item.service, menu, dbusMenu, "AboutToShow", [.int32(0)], timeout: timeout) }
         let reply = try await connection.call(
             item.service, menu, dbusMenu, "GetLayout", [.int32(0), .int32(-1), .array(element: "s", [])], timeout: timeout
         )
@@ -227,7 +228,7 @@ extension LinuxDesktop {
     }
 
     /// `menu --extras`: the app's status icons, or what one's menu holds.
-    static func statusMenu(_ params: MenuMethod.Params) async throws -> MenuMethod.Result {
+    static func statusMenu(_ params: MenuMethod.Params, announces: Bool = true) async throws -> MenuMethod.Result {
         let connection = try await SessionBus.shared.connection()
         let all = try await StatusItems.all(on: connection)
         let items = StatusItems.matching(params.app, in: all)
@@ -245,13 +246,13 @@ extension LinuxDesktop {
             })
         }
         let (item, rest) = try StatusItems.pick(params.path, from: items)
-        let root = try await StatusItems.layout(of: item, on: connection)
+        let root = try await StatusItems.layout(of: item, on: connection, announces: announces)
         let entry = try StatusItems.entry(at: rest, in: root, icon: item.name)
         return MenuMethod.Result(app: appRef(for: item), items: entry.children.map(StatusItems.menuItem))
     }
 
     /// `menu-select --extras`: chooses an entry of a status icon's menu, or activates the icon.
-    static func statusSelect(_ params: MenuSelectMethod.Params) async throws -> ActionResult {
+    static func statusSelect(_ params: MenuSelectMethod.Params, context: ActionContext) async throws -> ActionResult {
         let connection = try await SessionBus.shared.connection()
         let items = StatusItems.matching(params.app, in: try await StatusItems.all(on: connection))
         guard !items.isEmpty else {
@@ -259,18 +260,22 @@ extension LinuxDesktop {
         }
         let (item, rest) = try StatusItems.pick(params.path, from: items)
         try OwnUI.refuse(appRef(for: item))
+        let step = AskedStep(.menu, label: rest.last ?? item.name, in: appRef(for: item))
         if rest.isEmpty {
+            try await context.ask(before: step)
             _ = try await connection.call(item.service, item.path, StatusItems.interfaces[0], "Activate", [.int32(0), .int32(0)], timeout: StatusItems.timeout)
             return unseen(ActionResult(
                 app: appRef(for: item), window: nil, element: nil, performed: "activated “\(item.name)”", via: "status-notifier"
             ))
         }
+        if context.isDryRun { try await context.ask(before: step) }
         let root = try await StatusItems.layout(of: item, on: connection)
         let entry = try StatusItems.entry(at: rest, in: root, icon: item.name)
         guard entry.enabled else {
             throw RPCError(code: RPCErrorCode.disabled, message: "“\(entry.label)” is disabled, so nothing happened.")
         }
         guard let menu = item.menu else { throw RPCError(code: RPCErrorCode.failed, message: "“\(item.name)” has no menu.") }
+        try await context.ask(before: step)
         let now = UInt32(truncatingIfNeeded: Int(Date().timeIntervalSince1970))
         _ = try await connection.call(
             item.service, menu, StatusItems.dbusMenu, "Event", [.int32(entry.id), .string("clicked"), .variant(.int32(0)), .uint32(now)],

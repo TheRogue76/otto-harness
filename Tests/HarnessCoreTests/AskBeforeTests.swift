@@ -9,6 +9,11 @@ import Testing
     private static let mail = AppRef(name: "Mail", bundleIdentifier: "com.apple.mail", pid: 3)
     private static let finder = AppRef(name: "Finder", bundleIdentifier: "com.apple.finder", pid: 4)
 
+    @Test func theNamesInTheSettingsAreTheOnesThePanelOnLinuxShows() {
+        #expect(AskRules.Mode.allCases.map(\.rawValue) == ["nothing", "chosen", "everything"])
+        #expect(AskKind.allCases.map(\.rawValue) == ["send", "delete", "pay", "signIn"])
+    }
+
     @Test(arguments: [
         ("Send", AskKind.send), ("Send Message", .send), ("Post", .send), ("Delete", .delete), ("Delete…", .delete), ("Don’t Save", .delete), ("Move to Bin", .delete),
         ("Empty Trash", .delete), ("Buy Now", .pay), ("Place your order", .pay), ("Pay €12.00", .pay), ("Send money", .pay), ("Sign In", .signIn), ("Log in", .signIn),
@@ -32,6 +37,42 @@ import Testing
         #expect(AskedStep(.key("cmd+delete"), app: Self.finder).kind == .delete)
         #expect(AskedStep(.key("delete"), label: "Subject", app: Self.mail).kind == nil)
         #expect(AskedStep(.key("return"), isSecure: true, app: Self.notes).kind == .signIn)
+    }
+
+    private static func linux(_ action: AskedStep.Action, label: String = "", _ names: String...) -> AskKind? {
+        AskedStep(action, label: label, app: AppRef(name: "App", bundleIdentifier: nil, pid: 5), linuxNames: Set(names)).kind
+    }
+
+    @Test(arguments: [
+        ("return", "org.gnome.fractal", AskKind?.some(.send)), ("enter", "discord", .send), ("return", "org.gnome.texteditor", nil),
+        ("ctrl+return", "org.gnome.geary", .send), ("cmd+enter", "thunderbird", .send), ("return", "org.gnome.geary", nil),
+        ("forwarddelete", "org.gnome.nautilus", .delete), ("delete", "org.kde.dolphin", .delete), ("shift+forwarddelete", "thunar", .delete),
+        ("forwarddelete", "org.gnome.geary", .delete), ("delete", "org.gnome.texteditor", nil), ("ctrl+shift+d", "org.gnome.geary", nil),
+    ])
+    func keysOnLinuxAreKnownByTheirApp(keys: String, app: String, kind: AskKind?) {
+        #expect(Self.linux(.key(keys), app) == kind)
+    }
+
+    @Test func otherStepsOnLinuxAreKnownAsOnTheMac() {
+        #expect(Self.linux(.text("hello\n"), "org.signal.signal") == .send)
+        #expect(Self.linux(.text("hello\n"), "org.gnome.texteditor") == nil)
+        #expect(Self.linux(.key("forwarddelete"), label: "Subject", "org.gnome.geary") == nil)
+        #expect(Self.linux(.press, label: "Delete", "org.gnome.texteditor") == .delete)
+        #expect(Self.linux(.menu, label: "Löschen", "org.gnome.texteditor") == nil)
+    }
+
+    @Test func whatIsForLinuxChangesNothingOnAMac() {
+        for keys in ["ctrl+return", "control+enter", "⌃+return", "forwarddelete", "ctrl+delete"] {
+            for app in [Self.notes, Self.finder] { #expect(AskedStep(.key(keys), app: app).kind == nil) }
+        }
+        #expect(AskedStep(.key("ctrl+return"), app: Self.mail).kind == nil)
+        #expect(AskedStep(.key("cmd+return"), app: Self.mail).kind == .send)
+        #expect(AskedStep(.key("ctrl+delete"), app: Self.finder).kind == nil)
+        for id in ["slack", "org.gnome.fractal", "org.gnome.geary", "org.gnome.nautilus"] {
+            let app = AppRef(name: "App", bundleIdentifier: id, pid: 6)
+            #expect(AskedStep(.key("return"), app: app).kind == nil)
+            #expect(AskedStep(.key("cmd+delete"), app: app).kind == nil)
+        }
     }
 
     @Test func textIsOnlyOfAKindWhenItSendsOrIsAPassword() {
@@ -64,6 +105,10 @@ import Testing
             #expect(error?.code == RPCErrorCode.declined)
             #expect(error?.message.contains("“Press “Delete” in Notes?” and \(words)") == true)
         }
+        context.asking = { _ in .unavailable("There is no window for it.") }
+        let error = await #expect(throws: RPCError.self) { try await context.ask(before: step) }
+        #expect(error?.code == RPCErrorCode.declined)
+        #expect(error?.message.contains("There is no window for it. So it wasn't done.") == true)
     }
 
     @Test func aDryRunSaysWhatWouldBeDoneAndDoesNothing() async throws {

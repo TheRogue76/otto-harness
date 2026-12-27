@@ -4,7 +4,7 @@ title: Journal and policy
 description: The per-session JSON Lines journal of every agent request (typed text redacted) and the policy file that blocks apps or makes them read-only, and asking the user before chosen kinds of step.
 tags: [design, m4, journal, policy, privacy, safety]
 status: stable
-generated: { by: claude-code/claude-opus-5-5, at: 2026-10-06T21:20:00Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-27T06:00:00Z }
 sources:
   - id: roadmap
     resource: /plan/roadmap.md
@@ -63,9 +63,11 @@ determined to get around it: anything running as the user can edit the file.
 
 # Asking first
 
-**Ask me before** in the Mac's settings: nothing (the default), chosen kinds
+**Ask me before** in the settings: nothing (the default), chosen kinds
 of step (`send`, `delete`, `pay`, `signIn`), or every step. `AskRules` and
-`AskedStep` in the core decide; `AskCenter` in the helper asks.
+`AskedStep` in the core decide; `AskCenter` in the Mac's helper asks, and
+`Questions` in Linux's, with a card of its own
+([talking to Otto on Linux](/design/talk-linux.md)).
 
 - **It is for everyone alike**: agents, the model behind the talk bar and the
   user's own requests.
@@ -86,7 +88,11 @@ of step (`send`, `delete`, `pay`, `signIn`), or every step. `AskRules` and
   model isn't asked for another way. The stop hotkey says no to all.
 - **It isn't a lock.** It guards against mistakes, like the policy file; other
   software running as the user can change the setting.
-- Linux has no card yet, so the rules can't be turned on there.
+- **On Linux** chat, mail and file apps are known by the names of their desktop
+  entries, windows and programs (`KnownLinuxApps`), and a chord is written one way
+  first, whatever way the caller wrote it: Ctrl+Return sends in a mail app, and
+  Delete deletes in a file manager. A key typed where the focus can't be told
+  counts as typed into a password when the window shows a password field.
 - `otto spike ask-demo chosen` asks for 20 s and answers every question no
   after 3 s. It can only be stricter than the user's rules, never answer yes.
 
@@ -101,7 +107,11 @@ of step (`send`, `delete`, `pay`, `signIn`), or every step. `AskRules` and
 - Its reply is a success with a `dryRun` notice for what gives a changed
   window, so the lines after it go on. `launch`, `quit` and `device` fail
   instead: what comes after them can't be told.
-- Reading a list to its end still scrolls it.
+- Reading a list to its end still scrolls it on the Mac. On Linux and on Android
+  devices driven from there nothing scrolls: it fails, saying what it would do.
+- **On Linux it ends before the desktop would ask the user something**, such as
+  whether Otto may capture the screen, and before a menu is opened only to list
+  it. Starting a film fails like `launch`.
 
 # Passwords in pictures
 
@@ -110,7 +120,19 @@ of step (`send`, `delete`, `pay`, `signIn`), or every step. `AskRules` and
 - The fields are found by reading the window's elements once more after the
   picture, as the search for an element does. What a scroll area has scrolled
   out of view is left alone.
-- Password managers are known by a list of bundle IDs (`Secrets`). The policy
+- **On Linux the fields are read before the picture and after it**, and what is
+  blacked out covers both places and the way between them, with 2 points to spare.
+  Whatever can't be told, such as a field with no place or a window that got another
+  size meanwhile, makes the whole picture black.
+- **On Sway a picture shows what is in front of the window too**, so windows there that
+  belong to a password manager or show a password field are blacked out as a whole.
+- **A film on Linux shows part of the screen, not a window.** It isn't started
+  while a password manager is in front, and ends when one comes there, which is
+  looked for every 0.1 s. On Sway the frames are taken one by one, and one with a
+  manager in it is never written. On GNOME and KDE they come from the desktop, so
+  the last 0.1 s or so can show it.
+- Password managers are known by a list of bundle IDs, and on Linux by the names of
+  their entries, windows and programs (`Secrets`). The policy
   is what keeps agents out of an app; this is only about pictures, and `look`
   still lists such an app.
 

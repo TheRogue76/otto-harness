@@ -272,8 +272,13 @@ public enum AndroidService {
         return best
     }
 
+    /// Whether a dry run ends before the screen is scrolled to find something, as on Linux; the Mac's
+    /// scrolls and ends after that.
+    @TaskLocal package static var keepsStill = false
+
     /// Swipes a scrollable element by most of its height: a negative direction shows what's below.
     static func scrollPage(_ list: RawNode, direction: Double, screen: Screen) async throws {
+        if keepsStill { throw DryRunStop(step: AskedStep(.other("Scroll \(screen.app.name) to get to what was named?"), app: screen.app)) }
         guard let frame = list.frame?.intersection(screen.frame), !frame.isNull else { return }
         let x = Int(bounded: frame.midX)
         let top = Int(bounded: frame.minY + frame.height * 0.25)

@@ -14,6 +14,10 @@ extension LinuxDesktop {
         let (compositor, place) = try await placedWindow(params.target, needs: "window \(params.action.rawValue)")
         let placed = place.placed!
         try await claim(place, context: context)
+        if params.action == .close || context.isDryRun {
+            let what = params.action == .close ? "Close" : params.action.rawValue.capitalized
+            try await context.ask(before: AskedStep(.other("\(what) the window “\(place.info.title)” of \(place.ref.name)?"), in: place))
+        }
         let name = "window \(place.info.id) “\(place.info.title)”"
         var notices = place.notices
         let performed: String

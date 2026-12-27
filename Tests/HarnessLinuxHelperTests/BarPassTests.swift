@@ -98,7 +98,7 @@ struct BarPassTests {
     }
 
     @Test func whatCarriesASecretIsNeverJournaled() {
-        let carrying = [TowerTalkMethod.name, TowerBarJoinMethod.name, TowerBarTicketMethod.name, TowerBarMethod.name, TowerBarSayMethod.name]
+        let carrying = [TowerTalkMethod.name, TowerBarJoinMethod.name, TowerBarTicketMethod.name, TowerBarMethod.name, TowerBarSayMethod.name, TowerAnswerMethod.name, TowerRulesMethod.name]
         #expect(Journal.skipped.isSuperset(of: carrying))
         #expect(!Journal.skipped.contains(TalkOpenMethod.name))
     }

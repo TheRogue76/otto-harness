@@ -19,8 +19,14 @@ extension LinuxDesktop {
         let app = try pick(params.target.app, from: try await ATSPI.apps(on: ATSPIBus.shared.connection()))
         try OwnUI.refuse(ref(of: app))
         guard let engine = app.pid.flatMap({ LinuxBrowser.engine(of: $0) }) else { throw NavigateMethod.unsupported(displayName(app)) }
+        if context.isDryRun { try await context.ask(before: goingTo(params.url, in: ref(of: app))) }
         if params.newTab == true { return try await open(address, in: app, engine: engine, params, context: context) }
         return try await go(to: address, in: app, engine: engine, params, context: context)
+    }
+
+    /// The step that loading `address` in a tab is, for asking the user before it.
+    private static func goingTo(_ address: String, in app: AppRef) -> AskedStep {
+        AskedStep(.other("Go to \(address)?"), in: app)
     }
 
     /// Opens a tab at `address` with the browser's own command, in the window it used last.
@@ -39,6 +45,7 @@ extension LinuxDesktop {
             var window = BrowserWindow(item.path, of: app, engine: engine, on: connection)
             if let state = await window.state() { seen[id] = (window, state) }
         }
+        try await context.ask(before: goingTo(params.url, in: ref))
         context.early?.wait.begin(in: ref, window: aim.place?.id)
         guard try await opening.handOver([address.text], to: browser) == nil else {
             throw RPCError(code: RPCErrorCode.failed, message: "\(ref.name) (pid \(ref.pid)) quit meanwhile, and another copy of it started with the address. look shows it.")
@@ -110,6 +117,7 @@ extension LinuxDesktop {
         place.notices.removeAll { $0.kind == "tabChanged" }
         var line = AddressLine(verdict: TabVerdict(asked: address, isNewTab: false, before: begun), window: window, place: place, context: context, via: "at-spi")
         try await line.check(begun)
+        try await context.ask(before: goingTo(params.url, in: place.ref))
         beginWait(context.early?.wait, in: place)
         if engine == .gecko, let pid = app.pid { line.front = await FrontWindow(besides: pid) }
         if let tab = params.tab { try await line.show(tab) }

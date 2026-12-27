@@ -34,9 +34,18 @@ public actor LinuxRecording {
     }
 
     private var active: [String: Active] = [:]
+    /// The recordings that ended because an app that keeps passwords came in front, which their
+    /// owners haven't been told of.
+    private var ended: [Active] = []
     private var counter = 0
 
     static let framesPerSecond = 10
+
+    /// The step a recording is, by the app's name when that can be told.
+    public static func asked(_ params: RecordStartMethod.Params) async -> AskedStep {
+        let app = params.target.androidDevice == nil ? try? await LinuxDesktop.place(params.target, isTelling: false).ref : nil
+        return AskedStep(.other("Film \(app?.name ?? params.target.app)?"), app: app ?? AppRef(name: params.target.app, bundleIdentifier: nil, pid: 0))
+    }
 
     public func start(_ params: RecordStartMethod.Params, owner: String) async throws -> RecordStartMethod.Result {
         guard (params.path as NSString).isAbsolutePath else {
@@ -53,21 +62,40 @@ public actor LinuxRecording {
         guard let placed = place.placed else {
             throw RPCError(code: RPCErrorCode.failed, message: "\(compositor.name) doesn't show \(place.ref.name)'s window, so there's nothing to record.")
         }
+        let guarded = LinuxSecrets.isHiding
+        if guarded {
+            if LinuxSecrets.isKept(placed, ref: place.ref) { throw LinuxSecrets.notFilmed(place.ref.name) }
+            if let front = LinuxSecrets.keepers(over: placed, in: try await compositor.windows()).first { throw LinuxSecrets.notFilmed(front.title, covers: true) }
+        }
         let url = URL(fileURLWithPath: params.path)
         try? FileManager.default.removeItem(at: url)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let capture: Capture
         if let sway = compositor as? SwayCompositor {
-            capture = try await startFrames(of: placed, socket: sway.socket, encoding: encoding, path: params.path)
+            capture = try await startFrames(of: placed, socket: sway.socket, encoding: encoding, path: params.path, guarded: guarded)
         } else {
             capture = try await startPortal(of: placed, encoding: encoding, path: params.path)
         }
         let id = register(path: params.path, owner: owner, capture: capture, maxSeconds: params.maxSeconds)
+        if guarded { Task { await self.watch(id, of: placed, by: compositor) } }
         return RecordStartMethod.Result(id: id, path: params.path, app: place.ref)
     }
 
+    /// Ends the recording `id` of `window` once a window of an app that keeps passwords comes in front of
+    /// it, since a film shows that part of the screen.
+    private func watch(_ id: String, of window: CompositorWindow, by compositor: any Compositor) async {
+        while active[id] != nil {
+            if let windows = try? await compositor.windows(), !LinuxSecrets.keepers(over: window, in: windows).isEmpty {
+                if let recording = active[id] { ended.append(recording) }
+                _ = try? await stop(id: id, owner: nil)
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+    }
+
     /// Grabs the window's part of its output with screen copy and pipes the pixels to GStreamer.
-    func startFrames(of window: CompositorWindow, socket: String, encoding: Encoding, path: String) async throws -> Capture {
+    func startFrames(of window: CompositorWindow, socket: String, encoding: Encoding, path: String, guarded: Bool) async throws -> Capture {
         let outputs = try SwayIPC.outputs(socket: socket)
         guard let layout = outputs.first(where: { $0.name == window.output }) ?? outputs.first else {
             throw RPCError(code: RPCErrorCode.failed, message: "Sway shows the window on no output it lists.")
@@ -106,8 +134,9 @@ public actor LinuxRecording {
             var next = ContinuousClock.now
             while !Task.isCancelled {
                 guard let image = try? await capture.capture(output),
-                      let frame = Bitmap(width: image.width, height: image.height, pixels: image.rgba).cropped(x: x, y: y, width: width, height: height),
-                      Self.send(frame.pixels, to: writeEnd) else { break }
+                      let frame = Bitmap(width: image.width, height: image.height, pixels: image.rgba).cropped(x: x, y: y, width: width, height: height) else { break }
+                let windows = guarded ? try? await SwayCompositor(socket: socket).windows() : []
+                guard let windows, LinuxSecrets.keepers(over: window, in: windows).isEmpty, Self.send(frame.pixels, to: writeEnd) else { break }
                 next += interval
                 try? await Task.sleep(until: next, clock: .continuous)
             }
@@ -192,9 +221,14 @@ public actor LinuxRecording {
         let chosen = active.values.filter { recording in
             (id == nil || recording.id == id) && (owner == nil || recording.owner == owner)
         }
-        if let id, chosen.isEmpty {
-            throw RPCError(code: RPCErrorCode.failed, message: "No recording \(id) is running (it may have reached its time limit).")
+        if chosen.isEmpty, let index = ended.lastIndex(where: { (id == nil || $0.id == id) && (owner == nil || $0.owner == owner) }) {
+            let recording = ended.remove(at: index)
+            throw RPCError(
+                code: RPCErrorCode.failed,
+                message: "The recording \(recording.id) ended when an app that keeps passwords came in front of the window; \(recording.path) has what came before."
+            )
         }
+        if let id, chosen.isEmpty { throw RPCError(code: RPCErrorCode.failed, message: "No recording \(id) is running (it may have reached its time limit).") }
         var stopped: [RecordStopMethod.Recording] = []
         for recording in chosen.sorted(by: { $0.started < $1.started }) {
             active.removeValue(forKey: recording.id)
