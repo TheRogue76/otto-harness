@@ -18,6 +18,7 @@ final class AnswerCard {
         .answer-card button:hover { background: rgba(255, 255, 255, 0.1); }
         .answer-card button:active { background: rgba(255, 255, 255, 0.18); }
         .answer-card button:focus-visible, .answer-card scrolledwindow:focus-visible { outline: 2px solid #F4F4F4; outline-offset: 1px; }
+        .answer-card scrollbar { background: none; border: none; }
         .answer-card scrollbar slider { background-color: rgba(255, 255, 255, 0.4); }
         """
 
@@ -55,6 +56,10 @@ final class AnswerCard {
         Gtk.name(scroll, "Points")
         Gtk.name(close, "Close")
         unsafe gtk_widget_set_focusable(scroll.pointer, 1)
+        unsafe gtk_scrolled_window_set_overlay_scrolling(scroll.opaque, 0)
+        for (key, way) in [("Down|KP_Down", 1.0), ("Up|KP_Up", -1)] {
+            Gtk.onKey(key, in: scroll) { [weak self] in MainActor.assumeIsolated { self?.move(by: way * 40) } }
+        }
         unsafe gtk_widget_set_valign(close.pointer, GTK_ALIGN_START)
         let inside = Gtk.box(vertical: false, spacing: 6)
         Gtk.append(inside, copyIcon, copyText)
@@ -93,6 +98,12 @@ final class AnswerCard {
         Gtk.show(scroll, !card.points.isEmpty)
         unsafe gtk_adjustment_set_value(gtk_scrolled_window_get_vadjustment(scroll.opaque), 0)
         say("Copy", "edit-copy-symbolic")
+        unsafe gtk_accessible_announce(widget.opaque, card.text, GTK_ACCESSIBLE_ANNOUNCEMENT_PRIORITY_MEDIUM)
+    }
+
+    private func move(by distance: Double) {
+        guard let place = unsafe gtk_scrolled_window_get_vadjustment(scroll.opaque) else { return }
+        unsafe gtk_adjustment_set_value(place, gtk_adjustment_get_value(place) + distance)
     }
 
     private func say(_ text: String, _ icon: String) {

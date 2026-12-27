@@ -35,8 +35,14 @@ const INTERFACE = `<node>
 </node>`;
 
 const MARKER_APP = /^io\.github\.therogue76\.Otto(Dev)?\.Marker$/;
+const BAR_APP = /^io\.github\.therogue76\.Otto(Dev)?\.Bar$/;
 
 const SHOWN_TYPES = [Meta.WindowType.NORMAL, Meta.WindowType.DIALOG, Meta.WindowType.MODAL_DIALOG, Meta.WindowType.UTILITY];
+
+/** Whether a window is one of Otto's own. */
+function isOwn(window) {
+    return (window.get_gtk_application_id() ?? '').startsWith('io.github.therogue76.Otto');
+}
 
 /** The windows people use, as Mutter knows them. */
 function windows() {
@@ -377,7 +383,8 @@ export default class OttoExtension extends Extension {
     /**
      * Gives focus straight back to the window that had it when one of the Otto marker
      * app's windows (the driving panel, the marker) takes it, so keys an agent or the user types
-     * never go to them; clicks on the panel's buttons still work.
+     * never go to them; clicks on the panel's buttons still work. While Otto listens all the time, its bar
+     * gets the focus from a click only: not on appearing, nor when the window the user was in goes.
      */
     _keepFocus() {
         const focused = global.display.focus_window;
@@ -386,9 +393,39 @@ export default class OttoExtension extends Extension {
         if (MARKER_APP.test(focused.get_gtk_application_id() ?? '')) {
             if (this._lastFocused && this._lastFocused !== focused && windows().includes(this._lastFocused))
                 this._lastFocused.activate(global.get_current_time());
+        } else if (this._escape && BAR_APP.test(focused.get_gtk_application_id() ?? '')) {
+            const isNew = this._bar !== focused;
+            this._bar = focused;
+            const last = this._lastFocused;
+            if (last && !last.minimized && last !== this._closing) {
+                if (isNew)
+                    last.activate(global.get_current_time());
+                return;
+            }
+            const workspace = global.workspace_manager.get_active_workspace();
+            global.display.get_tab_list(Meta.TabList.NORMAL_ALL, workspace)
+                .find(window => window !== focused && window !== last && !window.minimized && !isOwn(window))
+                ?.activate(global.get_current_time());
         } else {
-            this._lastFocused = focused;
+            this._follow(focused);
         }
+    }
+
+    /** Notes the window the user is in, and when it begins to close. */
+    _follow(window) {
+        if (this._lastFocused === window)
+            return;
+        this._unfollow();
+        this._lastFocused = window;
+        this._closes = window.connect('unmanaging', () => {
+            this._closing = window;
+        });
+    }
+
+    _unfollow() {
+        if (this._closes)
+            this._lastFocused.disconnect(this._closes);
+        this._closes = this._lastFocused = this._closing = null;
     }
 
     /** Adds the icon, or updates it, and removes it when `sender` (the helper) leaves the bus. */
@@ -460,7 +497,8 @@ export default class OttoExtension extends Extension {
     disable() {
         global.display.disconnect(this._focusWatch);
         this._focusWatch = 0;
-        this._lastFocused = null;
+        this._unfollow();
+        this._bar = null;
         for (const mark of [...(this._marks?.values() ?? [])])
             mark.destroy();
         this._marks = null;

@@ -76,7 +76,7 @@ public actor EscapeKey {
 
 extension KWinCompositor {
     /// Through a script that stays in KWin, which gives the key back by itself once the helper is gone. The script
-    /// also gives the window the user is in the focus back at once when the bar gets it on appearing.
+    /// also keeps the focus with the user's windows when the bar would get it on appearing or as one of them goes.
     func catchEscape(_ pressed: @escaping @Sendable () -> Void) async throws -> (any EscapeHold)? {
         let connection = try await SessionBus.shared.connection()
         guard let helper = connection.uniqueName else { return nil }
@@ -105,6 +105,7 @@ struct KWinEscape: EscapeHold {
         const isBar = window => window.resourceClass === bar || window.desktopFileName === bar;
         let known = workspace.windowList().find(isBar) || null;
         let before = workspace.activeWindow;
+        const isHere = window => window.onAllDesktops || window.desktops.includes(workspace.currentDesktop);
         const settled = new QTimer();
         settled.singleShot = true;
         settled.interval = 500;
@@ -113,9 +114,12 @@ struct KWinEscape: EscapeHold {
         workspace.windowActivated.connect(window => {
             if (!window) { return; }
             if (!isBar(window)) { before = window; return; }
-            if (window === known || !before) { return; }
+            const isThere = before && !before.deleted && !before.minimized;
+            if (isThere && window === known) { return; }
             if (added !== window) { added = window; settled.start(); }
-            workspace.activeWindow = before;
+            const next = isThere ? before : workspace.stackingOrder.filter(other => other !== before && other.normalWindow
+                && !other.minimized && !other.deleted && !isBar(other) && isHere(other)).pop();
+            if (next) { workspace.activeWindow = next; }
         });
         workspace.windowRemoved.connect(window => { if (window === before) { before = null; } });
         const watch = new QTimer();

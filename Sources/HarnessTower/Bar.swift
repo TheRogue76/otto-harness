@@ -121,6 +121,7 @@ final class Bar {
         view = unsafe BarView(app: app, model: model) { closeCard() }
         closeCard = { [weak self] in self?.closeCard() }
         view.onEscape = { [weak self] in self?.escape() }
+        view.onClick = { [weak self] in self?.handBack() }
         view.pill.onClose = { [weak self] in self?.close() }
         view.pill.onPress = { [weak self] in self?.handBack() }
         view.card.onPress = { [weak self] in self?.handBack() }
@@ -289,7 +290,7 @@ final class Bar {
         guard listener != nil || !isPillShown || view.pill.isAside else { return }
         Task {
             try? await Task.sleep(for: .milliseconds(150))
-            if self.isShown, !self.isHiding, self.view.isActive { self.say(.handsBack) }
+            if self.isShown, !self.isHiding { self.say(.handsBack) }
         }
     }
 

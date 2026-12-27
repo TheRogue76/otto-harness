@@ -11,6 +11,8 @@ final class BarView {
     var onEscape: () -> Void = {}
     var onActive: () -> Void = {}
     var onHidden: () -> Void = {}
+    /// Is called after each click.
+    var onClick: () -> Void = {}
 
     let pill: BarPill
     let card: AnswerCard
@@ -35,6 +37,7 @@ final class BarView {
         unsafe Gtk.onChange(of: "is-active", on: window.raw) { [weak self] in MainActor.assumeIsolated { self?.onActive() } }
         unsafe Gtk.connect(window.raw, "unmap") { [weak self] in MainActor.assumeIsolated { self?.onHidden() } }
         Gtk.onEscape(in: window, anyModifiers: true) { [weak self] in MainActor.assumeIsolated { self?.onEscape() } }
+        Gtk.onLetGo(in: window) { [weak self] in MainActor.assumeIsolated { self?.onClick() } }
     }
 
     /// Whether a key such as Control is held; nil while the bar hasn't the keyboard, and can't tell.
