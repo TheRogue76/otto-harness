@@ -89,6 +89,27 @@ enum LinuxHandlers {
             return TowerActionMethod.Result()
         }
 
+        router.register(TowerWindowMethod.self) { params, context in
+            try await helper.tower.check(params.token, caller: context.caller)
+            let shortcut = await LinuxShortcuts.shared.stopKeys
+            let talk = await helper.talk.state(withKeys: true)
+            return await helper.window.state(helper.tower.state(shortcut: shortcut, talk: talk))
+        }
+        router.register(TowerOnScreenMethod.self) { params, context in
+            try await helper.tower.check(params.token, caller: context.caller)
+            await helper.window.change(params.onScreen)
+            return TowerOnScreenMethod.Result()
+        }
+        router.register(TowerModelsMethod.self) { params, context in
+            try await helper.tower.check(params.token, caller: context.caller)
+            return await helper.talk.models(params)
+        }
+        router.register(TowerOpenMethod.self) { _, context in
+            try AgentClassifier.checkOpensTalkBar(caller: context.caller)
+            await helper.window.open()
+            return TowerOpenMethod.Result()
+        }
+
         router.register(TowerTalkMethod.self) { params, context in
             try await helper.tower.check(params.token, caller: context.caller)
             return TowerTalkMethod.Result(problem: await helper.talk.change(params))

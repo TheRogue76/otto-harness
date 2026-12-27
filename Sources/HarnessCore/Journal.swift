@@ -80,6 +80,7 @@ public actor Journal {
     package static let skipped: Set<String> = [
         HelloMethod.name, DoctorMethod.name, SpikeMethod.name, TowerStateMethod.name, TowerMarkMethod.name, TowerTalkMethod.name,
         TowerBarJoinMethod.name, TowerBarTicketMethod.name, TowerBarMethod.name, TowerBarSayMethod.name,
+        TowerWindowMethod.name, TowerOnScreenMethod.name, TowerModelsMethod.name, TowerOpenMethod.name,
     ]
 
     /// The session for this agent process: two runs of the same agent are separate sessions.

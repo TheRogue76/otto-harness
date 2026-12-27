@@ -59,7 +59,7 @@ targets += [
     .target(name: "HarnessLinux", dependencies: ["HarnessCore", "HarnessDBus", "HarnessImaging", "HarnessProtocol", "HarnessWayland"], swiftSettings: strictSafety),
     .executableTarget(
         name: "HarnessLinuxHelper",
-        dependencies: ["HarnessHelperCore", "HarnessLinux", "HarnessCore", "HarnessProtocol"],
+        dependencies: ["HarnessHelperCore", "HarnessLinux", "HarnessCore", "HarnessClient", "HarnessProtocol"],
         swiftSettings: strictSafety
     ),
     .testTarget(name: "HarnessLinuxTests", dependencies: ["HarnessLinux", "HarnessCore", "HarnessDBus", "HarnessWayland"], swiftSettings: strictSafety),

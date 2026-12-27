@@ -155,10 +155,82 @@ enum Gtk {
         return made
     }
 
-    static func image(file: String, size: Int32) -> Widget {
-        let made = unsafe Widget(gtk_image_new_from_file(file)!)
+    /// One of the desktop's icons by its name.
+    static func icon(_ name: String, size: Int32) -> Widget {
+        let made = unsafe Widget(gtk_image_new_from_icon_name(name)!)
         unsafe gtk_image_set_pixel_size(made.opaque, size)
         return made
+    }
+
+    /// A drawing or picture from a file, sharp at `size` on any screen.
+    static func picture(file: String, size: Int32) -> Widget {
+        let source = unsafe g_file_new_for_path(file)
+        let drawing = unsafe gtk_icon_paintable_new_for_file(source, size, 2)
+        let made = unsafe Widget(gtk_image_new_from_paintable(drawing)!)
+        unsafe gtk_image_set_pixel_size(made.opaque, size)
+        unsafe g_object_unref(UnsafeMutableRawPointer(drawing))
+        unsafe g_object_unref(UnsafeMutableRawPointer(source))
+        return made
+    }
+
+    static func set(_ label: Widget, _ text: String) { unsafe gtk_label_set_text(label.opaque, text) }
+
+    static func show(_ widget: Widget, _ isShown: Bool) { unsafe gtk_widget_set_visible(widget.pointer, isShown ? 1 : 0) }
+
+    static func enable(_ widget: Widget, _ isEnabled: Bool) { unsafe gtk_widget_set_sensitive(widget.pointer, isEnabled ? 1 : 0) }
+
+    /// Gives a widget a CSS class or takes it away.
+    static func mark(_ widget: Widget, _ name: String, _ isSet: Bool) {
+        if isSet { unsafe gtk_widget_add_css_class(widget.pointer, name) } else { unsafe gtk_widget_remove_css_class(widget.pointer, name) }
+    }
+
+    /// Lets a widget have the width there is.
+    static func widen(_ widget: Widget) { unsafe gtk_widget_set_hexpand(widget.pointer, 1) }
+
+    /// Keeps a widget alive while it is in no window, for as long as the app runs.
+    static func keep(_ widget: Widget) { unsafe g_object_ref_sink(widget.raw) }
+
+    /// What is in a field.
+    static func text(_ field: Widget) -> String {
+        guard let text = unsafe gtk_editable_get_text(field.opaque) else { return "" }
+        return unsafe String(cString: text)
+    }
+
+    /// Sets one of a widget's text properties by its name.
+    static func set(_ widget: Widget, _ property: String, _ text: String) {
+        var value = GValue()
+        unsafe g_value_init(&value, GType(16 << 2))
+        unsafe g_value_set_string(&value, text)
+        unsafe g_object_set_property(widget.raw.assumingMemoryBound(to: GObject.self), property, &value)
+        unsafe g_value_unset(&value)
+    }
+
+    /// Names a widget that shows no name of its own, for people who have the screen read to them.
+    static func name(_ widget: Widget, _ name: String) {
+        var property = GTK_ACCESSIBLE_PROPERTY_LABEL
+        var value = GValue()
+        unsafe gtk_accessible_property_init_value(property, &value)
+        unsafe g_value_set_string(&value, name)
+        unsafe gtk_accessible_update_property_value(widget.opaque, 1, &property, &value)
+        unsafe g_value_unset(&value)
+    }
+
+    /// Scrolls the page a widget is on until it shows, once it has its size.
+    static func reveal(_ widget: Widget) {
+        after(60) {
+            guard let viewport = unsafe gtk_widget_get_ancestor(widget.pointer, gtk_viewport_get_type()) else { return }
+            unsafe gtk_viewport_scroll_to(OpaquePointer(viewport), widget.pointer, nil)
+        }
+    }
+
+    static func setText(_ field: Widget, _ text: String) { unsafe gtk_editable_set_text(field.opaque, text) }
+
+    /// Runs `trigger`, such as Escape, as an action of `widget` with that name.
+    static func shortcut(_ trigger: String, _ action: String, on widget: Widget) {
+        let controller = unsafe gtk_shortcut_controller_new()!
+        let shortcuts: OpaquePointer = unsafe OpaquePointer(UnsafeMutableRawPointer(controller))
+        unsafe gtk_shortcut_controller_add_shortcut(shortcuts, gtk_shortcut_new(gtk_shortcut_trigger_parse_string(trigger), gtk_named_action_new(action)))
+        unsafe gtk_widget_add_controller(widget.pointer, controller)
     }
 
     static func spacer() -> Widget {

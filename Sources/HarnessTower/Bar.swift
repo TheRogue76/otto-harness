@@ -15,6 +15,25 @@ final class BarApps: @unchecked Sendable {
     }
 }
 
+/// What was picked to work out requests and can't now, which says why when it is asked.
+final class UnreadyThinker: Thinker {
+    private struct Problem: LocalizedError {
+        let text: String
+        var errorDescription: String? { text }
+    }
+
+    let name: String
+    private let problem: Problem
+
+    init(name: String, problem: String) {
+        (self.name, self.problem) = (name, Problem(text: problem))
+    }
+
+    func prepare() {}
+    func ask(_ message: String, startsAnew: Bool, hear: (String) throws -> Void) throws { throw problem }
+    func cancel() {}
+}
+
 /// The bar the user asks Otto things in, as on the Mac: an app of its own that the helper starts and
 /// tells when to open, and where. It types nothing into other apps itself; what is asked goes to the
 /// helper as the person's.
@@ -120,13 +139,13 @@ final class Bar {
         }, { session.cancelThinking() })
     }
 
-    /// The thinker the settings ask for; nil for none, for one that isn't there and for one the bar can't
-    /// use on this system yet.
-    private static func make(_ wanted: TowerBarMethod.Thinker) -> (any Thinker)? {
+    /// The thinker the settings ask for; nil for none and for a tool that isn't there.
+    static func make(_ wanted: TowerBarMethod.Thinker) -> (any Thinker)? {
+        if let problem = wanted.problem { return UnreadyThinker(name: wanted.model, problem: problem) }
+        let folder = URL(fileURLWithPath: HarnessPaths.logsDirectory()).appendingPathComponent("talk", isDirectory: true)
         switch wanted.kind {
-        case "claudeCode":
-            let folder = URL(fileURLWithPath: HarnessPaths.logsDirectory()).appendingPathComponent("talk", isDirectory: true)
-            return CodingAgentThinker.find().map { CodingAgentThinker(program: $0, model: "haiku", directory: folder) }
+        case "claudeCode": return CodingAgentThinker.find().map { CodingAgentThinker(program: $0, model: "haiku", directory: folder) }
+        case "openCode": return OpenCodeThinker.find().map { OpenCodeThinker(program: $0, model: wanted.model, directory: folder) }
         case "model": return try? ModelThinker(address: wanted.address, key: wanted.key, model: wanted.model)
         default: return nil
         }

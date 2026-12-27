@@ -1,5 +1,6 @@
 import Foundation
 import Glibc
+import HarnessClient
 import HarnessCore
 import HarnessHelperCore
 import HarnessLinux
@@ -27,7 +28,13 @@ final class TalkBar {
     let agentSteps = AgentSteps()
 
     private let secrets: SecretService
-    private var key: (address: String, isKept: Bool, problem: String?)?
+    /// The addresses there are keys for and why none can be kept, as last looked up.
+    private var keys: (kept: [String], problem: String?, asked: Date)?
+    /// Why what works out other requests can't be used now.
+    private var thinkerProblem: String?
+    /// Whether the user has left the keyring locked, so that opening the bar doesn't ask again.
+    private var isLeftLocked = false
+    private var isUnlocking = false
 
     private var pass: BarPass?
     private var isWanted = false
@@ -87,7 +94,7 @@ final class TalkBar {
         guard let pid = try? Tools.launch(executable, environment: environment, onEnd: { [weak self] in Task { @MainActor in self?.ended() } }) else { return }
         pass = BarPass(pid: pid, executable: executable, token: token)
         refreshApps()
-        refreshThinker()
+        Task { await refreshThinker() }
     }
 
     private func end() {
@@ -175,9 +182,15 @@ final class TalkBar {
     /// does. Says why when it can't.
     func toggle(fromPanel: Bool = false) async throws {
         guard settings.talkBar else {
-            throw RPCError(code: RPCErrorCode.failed, message: "The bar is turned off. Turn on Ask \(HarnessProduct.displayName) in the settings of the panel under the tray icon.")
+            throw RPCError(code: RPCErrorCode.failed, message: "The bar is turned off. Turn it on in \(HarnessProduct.displayName)'s window, on the page Talk.")
         }
         update()
+        guard !isUnlocking else { return }
+        if thinkerProblem != nil, !isUp {
+            isUnlocking = true
+            await refreshThinker(asks: !isLeftLocked)
+            isUnlocking = false
+        }
         try await inTurn { try await self.open(fromPanel: fromPanel) }
     }
 
@@ -363,47 +376,107 @@ final class TalkBar {
         }
     }
 
-    /// Tells the bar what works out the requests Otto doesn't know, with the model's key.
-    private func refreshThinker() {
-        let (kind, model) = (settings.talkThinker, settings.talkModel)
-        Task {
-            var thinker = TowerBarMethod.Thinker(kind: kind.rawValue)
-            if kind == .model { thinker = .init(kind: kind.rawValue, address: model.address, model: model.name, key: (try? await secrets.key(for: model.address)) ?? "") }
-            guard kind == self.settings.talkThinker, model == self.settings.talkModel else { return }
-            self.tell { $0.thinker = thinker }
+    /// Tells the bar what works out the requests Otto doesn't know, with the model's key. A locked keyring
+    /// asks the user only with `asks`.
+    private func refreshThinker(asks: Bool = false) async {
+        let (kind, model, tool) = (settings.talkThinker, settings.talkModel, settings.talkToolModel)
+        var thinker = TowerBarMethod.Thinker(kind: kind.rawValue, model: tool)
+        if kind == .model { thinker = await self.thinker(at: model.address, model: model.name, asks: asks) }
+        guard kind == settings.talkThinker, model == settings.talkModel, tool == settings.talkToolModel else { return }
+        thinkerProblem = thinker.problem
+        tell { $0.thinker = thinker }
+    }
+
+    /// The model at `address` with its key from the keyring, or with why there is none.
+    private func thinker(at address: String, model: String, asks: Bool) async -> TowerBarMethod.Thinker {
+        var thinker = TowerBarMethod.Thinker(kind: TalkThinkerKind.model.rawValue, address: address, model: model)
+        let provider = AIProvider.at(address)
+        let name = provider == .local ? "your server" : provider.name
+        switch await secrets.standing(of: address) {
+        case .none where provider != .local:
+            thinker.problem = "There is no key for \(name) in the keyring. Connect again on the page Talk in \(HarnessProduct.displayName)'s window."
+        case .none: break
+        case .locked where !asks: thinker.problem = Self.locked(name)
+        case .locked, .readable:
+            thinker.key = (try? await secrets.key(for: address)) ?? ""
+            isLeftLocked = thinker.key.isEmpty
+            if thinker.key.isEmpty { thinker.problem = Self.locked(name) }
+        }
+        return thinker
+    }
+
+    private static func locked(_ name: String) -> String {
+        "The keyring is locked, so the key for \(name) can't be read. Press Connect on the page Talk in \(HarnessProduct.displayName)'s window to unlock it."
+    }
+
+    /// The models at an address, asked for with the key the user typed, which is kept once the address has
+    /// taken it, or with the one kept for that address.
+    func models(_ params: TowerModelsMethod.Params) async -> TowerModelsMethod.Result {
+        let address = Self.trimmed(params.address)
+        let typed = Self.trimmed(params.key ?? "")
+        do {
+            if !typed.isEmpty, let problem = await secrets.problem() { return .init(problem: problem) }
+            if typed.isEmpty, !params.isAsked, await secrets.standing(of: address) == .locked { return .init(problem: "The keyring is locked. Press Connect to unlock it.") }
+            let key = typed.isEmpty ? try await secrets.key(for: address) ?? "" : typed
+            guard !key.isEmpty || AIProvider.at(address) == .local else { return .init(problem: "There is no key for this in the keyring. Type it first.") }
+            let models = try await ModelThinker.models(address: address, key: key)
+            if !typed.isEmpty { try await secrets.keep(typed, for: address) }
+            keys = nil
+            if settings.talkThinker == .model, settings.talkModel.address == address, !typed.isEmpty || thinkerProblem != nil { await refreshThinker(asks: params.isAsked) }
+            return .init(models: models)
+        } catch {
+            return .init(problem: Self.words(for: error))
         }
     }
+
+    private static func trimmed(_ text: String) -> String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private static func words(for error: any Error) -> String { (error as? RPCError)?.message ?? error.localizedDescription }
 
     /// Changes the bar's settings, and says what went wrong when something did.
     func change(_ params: TowerTalkMethod.Params) async -> String? {
         var problem: String?
-        if params.address != nil || params.model != nil {
-            func trimmed(_ text: String) -> String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
-            settings.talkModel = (trimmed(params.address ?? settings.talkModel.address), trimmed(params.model ?? settings.talkModel.name))
+        do {
+            if let address = params.forgets { try await forget(Self.trimmed(address)) }
+            if let pick = params.pick { try take(pick) }
+        } catch {
+            problem = Self.words(for: error)
         }
-        if let given = params.key {
-            do {
-                try await secrets.keep(given.trimmingCharacters(in: .whitespacesAndNewlines), for: settings.talkModel.address)
-            } catch {
-                problem = (error as? RPCError)?.message ?? "The keyring didn't take the key, so it wasn't kept."
-            }
-            key = nil
+        if params.pick != nil || params.forgets != nil {
+            isLeftLocked = false
+            await refreshThinker()
         }
-        if let thinker = params.thinker {
-            guard let kind = TalkThinkerKind(rawValue: thinker), kind != .openCode else { return "That can't be used on this computer yet." }
-            if kind == .claudeCode { (settings.talkToolModel, settings.talkProvider) = ("", "claude") }
-            settings.talkThinker = kind
-        }
-        if params.thinker != nil || params.address != nil || params.model != nil || params.key != nil, pass != nil { refreshThinker() }
         if let isOn = params.isOn { await turn(on: isOn) }
         if params.opens {
             do {
                 try await toggle(fromPanel: true)
             } catch {
-                problem = (error as? RPCError)?.message ?? "\(error)"
+                problem = Self.words(for: error)
             }
         }
         return problem
+    }
+
+    /// Forgets the key for `address`, and stops using the models there.
+    private func forget(_ address: String) async throws {
+        defer { keys = nil }
+        try await secrets.keep("", for: address)
+        if settings.talkThinker == .model, settings.talkModel.address == address { settings.talkThinker = .none }
+    }
+
+    /// Takes over what the user picked to work out other requests.
+    private func take(_ pick: TowerTalkMethod.Params.Pick) throws {
+        guard let kind = TalkThinkerKind(rawValue: pick.thinker) else { throw RPCError(code: RPCErrorCode.invalidParams, message: "There is no such AI to pick.") }
+        let (address, model) = (Self.trimmed(pick.address), Self.trimmed(pick.model))
+        switch kind {
+        case .none: break
+        case .claudeCode, .openCode: settings.talkToolModel = model
+        case .model:
+            _ = try ModelThinker(address: address, key: "", model: model)
+            settings.talkModel = (address, model)
+        }
+        if let provider = pick.provider { settings.talkProvider = provider }
+        settings.talkThinker = kind
     }
 
     /// Turns the bar on, which asks the user for its shortcut, or off, which lets go of it. Without the
@@ -417,14 +490,12 @@ final class TalkBar {
         if !settings.talkBar { await LinuxShortcuts.shared.drop(.ask) }
     }
 
-    /// The bar as the panel's settings show it.
-    func state() async -> TowerState.Talk {
+    /// The bar as the panel and the window show it, with where there are keys when `withKeys` says so.
+    func state(withKeys: Bool = false) async -> TowerState.Talk {
         if unavailable.map({ Date().timeIntervalSince($0.asked) > 5 }) ?? true { unavailable = (await BarWindow.problem(), Date()) }
-        let address = settings.talkModel.address
-        if settings.talkThinker == .model, key?.address != address {
+        if withKeys, keys.map({ Date().timeIntervalSince($0.asked) > 5 }) ?? true {
             let problem = await secrets.problem()
-            let isKept = problem == nil ? await secrets.hasKey(for: address) : false
-            key = (address, isKept, problem)
+            keys = (problem == nil ? await secrets.addresses() : [], problem, Date())
         }
         let isInstalled = FileManager.default.isExecutableFile(atPath: executable)
         let problem = settings.talkBar ? await LinuxShortcuts.shared.askProblem(command: helper.variant.commandName) : nil
@@ -432,8 +503,8 @@ final class TalkBar {
         return TowerState.Talk(
             isOn: settings.talkBar, keys: await LinuxShortcuts.shared.keys(of: .ask), suggestedKeys: LinuxShortcut.ask.suggestedKeys,
             unavailable: isInstalled ? unavailable?.reason : "The panel app isn't installed.", thinker: settings.talkThinker.rawValue,
-            provider: settings.talkProvider, address: address, hasKey: key?.isKept ?? false, keyProblem: settings.talkThinker == .model ? key?.problem : nil,
-            shortcutProblem: problem
+            provider: settings.talkProvider, address: settings.talkModel.address, model: settings.talkThinker == .model ? settings.talkModel.name : settings.talkToolModel,
+            keptKeys: withKeys ? keys?.kept ?? [] : [], keyProblem: withKeys ? keys?.problem : nil, shortcutProblem: problem
         )
     }
 }

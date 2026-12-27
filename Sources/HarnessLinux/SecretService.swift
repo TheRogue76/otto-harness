@@ -30,7 +30,7 @@ public struct SecretService: Sendable {
     /// The key kept for `address`; nil when there is none or the user left the keyring locked.
     public func key(for address: String) async throws -> String? {
         let connection = try await SessionBus.shared.connection()
-        guard let item = try await items(for: address, unlocking: true, on: connection).first else { return nil }
+        guard let item = try await items(for: address, on: connection).first else { return nil }
         let session = try await openSession(on: connection)
         let reply = try await connection.call(Self.service, item, "\(Self.interface).Item", "GetSecret", [.objectPath(session)], timeout: .seconds(10))
         close(session, on: connection)
@@ -39,17 +39,32 @@ public struct SecretService: Sendable {
         return text.isEmpty ? nil : text
     }
 
-    /// Whether a key is kept for `address`, which asks the user nothing.
-    public func hasKey(for address: String) async -> Bool {
-        guard let connection = try? await SessionBus.shared.connection() else { return false }
-        return await (try? items(for: address, unlocking: false, on: connection).isEmpty) == false
+    /// How the key for an address is kept.
+    public enum Standing: Sendable { case none, locked, readable }
+
+    /// How the key for `address` is kept, which asks the user nothing.
+    public func standing(of address: String) async -> Standing {
+        guard let connection = try? await SessionBus.shared.connection(), let found = try? await search(attributes(address), on: connection) else { return .none }
+        return !found.unlocked.isEmpty ? .readable : found.locked.isEmpty ? .none : .locked
+    }
+
+    /// The addresses a key is kept for, which asks the user nothing.
+    public func addresses() async -> [String] {
+        guard let connection = try? await SessionBus.shared.connection(), let found = try? await search(attributes(nil), on: connection) else { return [] }
+        var addresses: Set<String> = []
+        for item in found.unlocked + found.locked {
+            let asked = [DBusValue.string("\(Self.interface).Item"), .string("Attributes")]
+            let reply = try? await connection.call(Self.service, item, "org.freedesktop.DBus.Properties", "Get", asked, timeout: .seconds(5))
+            if let address = reply?.first?.unwrapped.dictionary?["address"]?.string { addresses.insert(address) }
+        }
+        return addresses.sorted()
     }
 
     /// Keeps `key` for `address` in place of an earlier one, or forgets it when it is empty.
     public func keep(_ key: String, for address: String) async throws {
         let connection = try await SessionBus.shared.connection()
         guard !key.isEmpty else {
-            for item in try await items(for: address, unlocking: true, on: connection) {
+            for item in try await items(for: address, on: connection) {
                 let prompt = try await connection.call(Self.service, item, "\(Self.interface).Item", "Delete").first?.string
                 _ = try await answer(prompt, on: connection)
             }
@@ -74,21 +89,26 @@ public struct SecretService: Sendable {
 
     private static let refused = RPCError(code: RPCErrorCode.permissionMissing, message: "The keyring didn't take the key, so it wasn't kept.")
 
-    func attributes(_ address: String) -> DBusValue {
-        let values = ["xdg:schema": HarnessProduct.linuxAppID, "owner": owner, "address": address]
+    /// What the item for `address` is filed under, or what all of them are.
+    func attributes(_ address: String?) -> DBusValue {
+        var values = ["xdg:schema": HarnessProduct.linuxAppID, "owner": owner]
+        values["address"] = address
         return .array(element: "{ss}", values.sorted { $0.key < $1.key }.map { .dictEntry(.string($0.key), .string($0.value)) })
     }
 
-    private func items(for address: String, unlocking: Bool, on connection: DBusConnection) async throws -> [String] {
+    private func search(_ attributes: DBusValue, on connection: DBusConnection) async throws -> (unlocked: [String], locked: [String]) {
         let found = try await connection.call(
-            Self.service, Self.path, "\(Self.interface).Service", "SearchItems", [attributes(address)], timeout: .seconds(10)
+            Self.service, Self.path, "\(Self.interface).Service", "SearchItems", [attributes], timeout: .seconds(10)
         ).map { ($0.elements ?? []).compactMap(\.string) }
-        guard found.count == 2 else { return [] }
-        if found[0].isEmpty, unlocking, !found[1].isEmpty {
-            try await unlock(found[1], on: connection)
-            return found[1]
-        }
-        return unlocking ? found[0] : found[0] + found[1]
+        return found.count == 2 ? (found[0], found[1]) : ([], [])
+    }
+
+    /// The items for `address`, once the user has unlocked the keyring if all of them are locked.
+    private func items(for address: String, on connection: DBusConnection) async throws -> [String] {
+        let found = try await search(attributes(address), on: connection)
+        guard found.unlocked.isEmpty, !found.locked.isEmpty else { return found.unlocked }
+        try await unlock(found.locked, on: connection)
+        return found.locked
     }
 
     /// The keyring new items go into, made with the user when there is none yet.

@@ -20,11 +20,14 @@ struct SecretServiceTests {
         try await store.keep("first", for: address)
         try await store.keep("second", for: address)
         #expect(try await store.key(for: address) == "second")
-        #expect(await store.hasKey(for: address))
+        #expect(await store.standing(of: address) == .readable)
+        #expect(await store.addresses() == [address])
+        #expect(await other.addresses().isEmpty)
         #expect(try await store.key(for: "http://localhost:9000/v1") == nil)
         #expect(try await other.key(for: address) == nil)
         try await store.keep("", for: address)
         #expect(try await store.key(for: address) == nil)
-        #expect(await !store.hasKey(for: address))
+        #expect(await store.standing(of: address) == .none)
+        #expect(await store.addresses().isEmpty)
     }
 }

@@ -40,6 +40,21 @@ final class TowerClient: @unchecked Sendable {
         }
     }
 
+    /// Reads what the app's window shows, then hands it to `done` on GTK's thread (nil when the helper
+    /// didn't answer).
+    func window(_ done: @escaping (TowerWindowState?) -> Void) {
+        let callback = GtkThread(done)
+        queue.async {
+            let state = try? self.call(TowerWindowMethod.self, .init(token: self.token))
+            Gtk.onMain { callback.value(state) }
+        }
+    }
+
+    /// Changes what shows on screen while agents work.
+    func change(_ onScreen: TowerWindowState.OnScreen) {
+        queue.async { _ = try? self.call(TowerOnScreenMethod.self, .init(token: self.token, onScreen: onScreen)) }
+    }
+
     /// Waits for what the helper wants the marker app to show next, then hands it to `done` on
     /// GTK's thread: empty when there was nothing for a while, or an error when the helper didn't
     /// answer.
@@ -62,18 +77,25 @@ final class TowerClient: @unchecked Sendable {
 }
 
 extension TowerClient {
-    /// Changes the talk bar's settings or opens it, on a connection of its own since the desktop may ask
-    /// the user first, then hands on what went wrong, if anything, on GTK's thread.
-    func talk(_ params: TowerTalkMethod.Params, _ done: @escaping (String?) -> Void = { _ in }) {
+    /// Asks the helper something on a connection of its own, since the desktop may ask the user first, then
+    /// hands its answer to `done` on GTK's thread, or nil when it gave none.
+    private func ask<M: RPCMethod>(_ method: M.Type, _ params: M.Params, _ done: @escaping (M.Result?) -> Void) where M.Params: Sendable, M.Result: Sendable {
         let callback = GtkThread(done)
         talking.async { [socket, variant] in
-            var problem: String?
-            do {
-                problem = try HarnessConnection.connect(socketPath: socket, variant: variant).call(TowerTalkMethod.self, params, timeout: 320).problem
-            } catch {
-                problem = "\(HarnessProduct.displayName) didn't answer, so nothing was changed."
-            }
-            Gtk.onMain { [problem] in callback.value(problem) }
+            let result = try? HarnessConnection.connect(socketPath: socket, variant: variant).call(method, params, timeout: 320)
+            Gtk.onMain { callback.value(result) }
+        }
+    }
+
+    /// Changes the talk bar's settings or opens it, then hands on what went wrong, if anything.
+    func talk(_ params: TowerTalkMethod.Params, _ done: @escaping (String?) -> Void = { _ in }) {
+        ask(TowerTalkMethod.self, params) { done($0 == nil ? "\(HarnessProduct.displayName) didn't answer, so nothing was changed." : $0?.problem) }
+    }
+
+    /// Asks for the models at `address`, with a key the user typed or the one that is kept.
+    func models(at address: String, key: String?, isAsked: Bool, _ done: @escaping (TowerModelsMethod.Result) -> Void) {
+        ask(TowerModelsMethod.self, .init(token: token, address: address, key: key, isAsked: isAsked)) {
+            done($0 ?? .init(problem: "\(HarnessProduct.displayName) didn't answer. Try again."))
         }
     }
 }

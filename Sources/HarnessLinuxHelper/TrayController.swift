@@ -106,6 +106,7 @@ final class TrayController {
             items.append(TrayIcon.Item("\(stopped) · stopped", enabled: false))
         }
         items.append(.separatorLine)
+        if helper.tower.isInstalled { items.append(TrayIcon.Item("Open \(name)", action: "open")) }
         if activity.allStopped || !activity.stoppedAgents.isEmpty {
             items.append(TrayIcon.Item("Resume all agents", action: "resume"))
         }
@@ -124,6 +125,8 @@ final class TrayController {
 
     func perform(_ action: String) {
         switch action {
+        case "open":
+            helper.window.open()
         case "stop":
             helper.activity.stopAll()
         case "resume":
