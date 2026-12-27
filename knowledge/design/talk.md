@@ -192,12 +192,65 @@ Code), or one letter wrong in a name of five or more.
 
 # While the user is still speaking
 
-Not done yet: a request starts when the shortcut is let go. In their usual
-modes Freefall and Opensky wait too: both only turn speech to text early,
-Freefall in the pause before the key is let go, and Opensky looks at whether
-the words so far are a whole command but doesn't act on them. Both act during
-speech only in a live mode, where a realtime model of a company hears the
-microphone all the time.
+There is one way it works and no live mode beside it: each part of a request
+is done as soon as it has been said, and letting the shortcut go only says
+that the user has finished. A typed request goes the same way, all at once.
+
+```mermaid
+sequenceDiagram
+    participant You
+    participant Speech
+    participant Otto
+    participant AI as Your AI
+    participant Apps
+    You->>Speech: "open Chrome,"
+    Speech->>Otto: that part
+    Note over Otto: known, and the rules allow it
+    Otto->>Apps: opens Chrome
+    You->>Speech: "no, Safari and find..."
+    Speech->>Otto: that part
+    Note over Otto: not one it knows
+    Otto->>AI: all that was said, and what was done
+    You->>Speech: "...a flight", lets go
+    Otto->>AI: the rest
+    AI->>Otto: lines, as they are written
+    Otto->>Apps: each one the rules allow
+```
+
+- **`SpokenPart` takes the first part off the words so far.** A part ends at
+  “and”, “then”, a comma or the end of a sentence, when what comes before is a
+  known request or nothing known follows. Commas alone don't split “press,
+  command, shift, T”.
+- **No pause is waited for.** Words come in bursts about a second apart, and
+  within one a word is spelled out a few letters at a time, so the words are
+  taken 60 ms after the last change. The first thing happens about 1.3 s into
+  the speech.
+- **What may be cut off waits**: a text to type for the end of all that is
+  said, a value (“set the name to…”) for the end of its part, and a name that
+  finds nothing for more words. A name is never matched by a slip of a letter
+  while the user is speaking.
+- **From the first part Otto doesn't know, everything goes to the thinker**,
+  with all the words, what was done for them and what came of it, the open
+  apps, and every word that follows. It acts on what is complete and writes
+  `listen` for the rest.
+- **Changes of mind are the thinker's to work out.** Otto has no code for
+  “no, Safari”. Nor for words that were acted on and are heard otherwise
+  later: those go to the thinker too.
+- **The next part is for the app that was opened**, not the one the user was
+  in.
+- **“In the background” said last** puts the user's app back in front.
+- **“Which one?” can be answered in the same breath**: “open Trails Dev” asks
+  after “Trails” and goes on at “Dev”.
+- No kind of step is held back for being said early. Only the rules the user
+  has set do that; a deletion they allow is done before a correction can come,
+  which is accepted.
+
+Freefall does something like it when it listens all the time: once a second a
+small model says whether the words so far are a whole request, and at 70% it
+starts, once in a request. With its talk key it waits. Opensky waits for
+silence, a quarter of a second after a command it knows and 1.2 s after
+anything else. Both act during speech in a live mode, where a company's
+realtime model hears the microphone all the time.
 
 # What does the thinking
 

@@ -16,6 +16,17 @@ public struct SpokenRequest: Equatable, Sendable {
         self.app = app
     }
 
+    /// Whether it puts a value somewhere, which may go on for as long as the user speaks.
+    var takesValue: Bool {
+        guard lines.count == 1, lines[0].hasPrefix("set ") else { return false }
+        return !lines[0].hasSuffix(" on") && !lines[0].hasSuffix(" off")
+    }
+
+    /// Whether `text` says only to do things in the background.
+    static func isBackgroundAlone(_ text: String) -> Bool {
+        plain(text).wholeMatch(of: /(?:do (?:it|this|that) )?in (?:the )?background(?:[ ,]+(?:please|thanks|thank you))*[ .!?]*/.ignoresCase()) != nil
+    }
+
     /// Whether it only quits an app.
     var quitsApp: Bool { lines == ["quit"] }
 
@@ -313,7 +324,7 @@ public struct SpokenRequest: Equatable, Sendable {
     /// “Press Save”, “double click notes.txt” and “select Inbox”.
     private static func pressing(_ said: String) -> SpokenRequest? {
         guard let asked = said.wholeMatch(of: /(?<verb>press|click|tap|hit|push|select|choose|pick|double[- ]click|right[- ]click|hover over|scroll to) (?<name>.+)/.ignoresCase()),
-              let name = name(asked.name), !["command", "control", "option", "shift"].contains(name.lowercased()) else { return nil }
+              let name = name(asked.name), !name.lowercased().split(separator: " ").allSatisfy({ ["command", "control", "option", "shift"].contains($0) }) else { return nil }
         let word = switch asked.verb.lowercased().replacing("-", with: " ") {
         case "select", "choose", "pick": "select"
         case "double click": "click twice"

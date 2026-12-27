@@ -15,7 +15,8 @@ public struct KnownApp: Equatable, Sendable, Hashable {
     /// The apps of `apps` that `said` may mean, the closest first: those called that, those with its
     /// words in their name, as Chrome is in Google Chrome, and those it shortens, as VS Code does
     /// Visual Studio Code. When none has them, the one name that differs by a slip of a letter.
-    public static func matching(_ said: String, in apps: [KnownApp]) -> [KnownApp] {
+    /// With `allowsSlips` off that last one is left out, for a word that may not be whole yet.
+    public static func matching(_ said: String, in apps: [KnownApp], allowsSlips: Bool = true) -> [KnownApp] {
         let wanted = words(said)
         guard !wanted.isEmpty else { return [] }
         let joined = wanted.joined()
@@ -26,6 +27,7 @@ public struct KnownApp: Equatable, Sendable, Hashable {
             return shortened(has).contains(joined) ? (app, has.count + 10) : nil
         }
         if found.isEmpty {
+            guard allowsSlips else { return [] }
             let near = apps.filter { isSlip(words($0.name).joined(), joined) }
             return near.count == 1 ? near : []
         }
@@ -34,8 +36,15 @@ public struct KnownApp: Equatable, Sendable, Hashable {
 
     /// The one of `apps` that `answer` picks, as said in reply to which of them: its number or place,
     /// its name, or the words that only it has; “the normal one” is the one the others' names start
-    /// with. Nil when it picks none or several.
-    public static func picked(by answer: String, from apps: [KnownApp]) -> KnownApp? {
+    /// with. Nil when it picks none or several, and with `mayGoOn`, for an answer still being said, when
+    /// more words could make it another.
+    public static func picked(by answer: String, from apps: [KnownApp], mayGoOn: Bool = false) -> KnownApp? {
+        guard let app = picked(answer, apps) else { return nil }
+        let isStart = apps.contains { $0 != app && words($0.name).starts(with: words(app.name)) } && words(answer).last == words(app.name).last
+        return mayGoOn && isStart ? nil : app
+    }
+
+    private static func picked(_ answer: String, _ apps: [KnownApp]) -> KnownApp? {
         var said = words(answer).filter { !["the", "one", "please", "um", "uh", "number", "app", "open", "version", "i", "want", "mean"].contains($0) }
         if said.isEmpty, words(answer).contains("one") { said = ["1"] }
         guard !said.isEmpty else { return nil }

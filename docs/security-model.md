@@ -133,7 +133,7 @@ reads windows through short KWin scripts, which report back over that same bus.
 ## Private interfaces and the network
 
 Otto makes no network connections of its own. The one exception is yours to turn on: when you
-pick a model for [the talk bar](ask.md), your request and the text of the window in front go to the
+pick a model for [the talk bar](ask.md), your request, the names of your open apps and the text of the window in front go to the
 address you gave, or to Claude Code on your computer, which sends them to Anthropic. Agents can't
 use the bar or change its settings. (On GNOME, `permissions grant` asks GNOME
 Shell to install the extension, and GNOME downloads it from extensions.gnome.org.) Background clicks and scrolls use private

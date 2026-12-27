@@ -59,6 +59,12 @@ Each of these is the owner's.[^owner]
 - **An app is found by its closest match, and when several match the bar asks
   which one**, itself and not through the model.
 
+- **Otto acts while the user speaks**, as the only way it works. Every part goes
+  the same way, to Otto first and otherwise to the model, which is told all
+  that was said and done and works out changes of mind itself.
+- **Only the user's rules hold a step back**, and never that it was said
+  early.
+
 ## The app
 
 - **Otto gets a real app window**, beyond the menu bar item, with the

@@ -88,9 +88,9 @@ final class TalkBarController {
         }
         session.use(thinker)
         let (session, queue) = (session, queue)
-        model.thinking = (thinker.name, { request, app, inBackground, step, isCancelled in
+        model.thinking = (thinker.name, { request, step, isCancelled in
             await withCheckedContinuation { continuation in
-                queue.async { continuation.resume(returning: session.think(request, app: app, inBackground: inBackground, step: step, isCancelled: isCancelled)) }
+                queue.async { continuation.resume(returning: session.think(request, step: step, isCancelled: isCancelled)) }
             }
         }, { session.cancelThinking() })
     }
@@ -150,36 +150,62 @@ final class TalkBarController {
     private func pressed() {
         guard settings.talkVoice, !model.isWorking, let speech = SpeechInput.make() else { return toggle() }
         let wasOpen = panel.isVisible && panel.isKeyWindow
-        if !wasOpen { toggle() }
-        self.speech = speech
-        speech.start(from: .microphone) { [weak self] words in
-            if case .listening? = self?.model.phase { self?.model.listen(heard: words) }
+        if !wasOpen {
+            if panel.isVisible, case .choosing = model.phase { panel.makeKeyAndOrderFront(nil) } else { toggle() }
         }
+        self.speech = speech
+        isHeld = false
+        speech.start(from: .microphone) { [weak self] in self?.heard($0) }
         holding = Task { [weak self] in
             try? await Task.sleep(for: Self.hold)
-            if !Task.isCancelled { self?.model.listen() }
+            guard !Task.isCancelled, let self else { return }
+            self.isHeld = true
+            self.model.listen()
         }
         closesOnPress = wasOpen
     }
 
     /// Whether a short press should close the bar, which was open already.
     private var closesOnPress = false
+    /// Whether the shortcut has been held long enough to be speaking.
+    private var isHeld = false
+    private var settling: Task<Void, Never>?
 
-    /// Does what was said while the shortcut was held; after a short press only the bar stays.
+    /// How long no word changes before the words so far are taken: they come in bursts, in which a word
+    /// is spelled out a few letters at a time.
+    private static let settles: Duration = .milliseconds(60)
+
+    /// Takes the words heard so far once a burst of them has ended.
+    private func heard(_ words: String) {
+        settling?.cancel()
+        settling = Task { [weak self] in
+            try? await Task.sleep(for: Self.settles)
+            if !Task.isCancelled { self?.model.hear(words) }
+        }
+    }
+
+    /// Ends what was said while the shortcut was held; after a short press only the bar stays.
     private func letGo() {
         guard let speech else { return }
         self.speech = nil
         holding?.cancel()
-        guard case .listening = model.phase else {
+        guard isHeld else {
+            settling?.cancel()
             speech.cancel()
             if closesOnPress { close() }
             return
         }
-        Task { [model] in
+        finish(speech)
+    }
+
+    private func finish(_ speech: any Listening) {
+        Task { [weak self] in
             do {
-                model.submit(heard: try await speech.finish())
+                let all = try await speech.finish()
+                self?.settling?.cancel()
+                self?.model.submit(heard: all)
             } catch {
-                model.stopListening(because: error.localizedDescription)
+                self?.model.stopListening(because: error.localizedDescription)
             }
         }
     }
@@ -191,15 +217,8 @@ final class TalkBarController {
         guard let speech = SpeechInput.make() else { return "speech to text needs macOS 26" }
         if !panel.isVisible { toggle() }
         model.listen()
-        speech.start(from: .file(URL(fileURLWithPath: path))) { [weak self] words in self?.model.listen(heard: words) }
-        Task { [model] in
-            do {
-                let heard = try await speech.finish()
-                if SpokenRequest.understood(SpokenRequest.asTyped(heard))?.app == nil { model.submit(heard: heard) } else { model.stopListening(because: "That names an app.") }
-            } catch {
-                model.stopListening(because: error.localizedDescription)
-            }
-        }
+        speech.start(from: .file(URL(fileURLWithPath: path))) { [weak self] in self?.heard($0) }
+        finish(speech)
         return "playing \(path) to the bar"
     }
 
@@ -228,7 +247,7 @@ final class TalkBarController {
 
     private func watchPhase() {
         withObservationTracking {
-            _ = model.phase
+            _ = (model.phase, model.steps)
         } onChange: { [weak self] in
             Task { @MainActor in
                 self?.phaseChanged()
@@ -243,8 +262,8 @@ final class TalkBarController {
         guard panel.isVisible else { return }
         layout()
         switch model.phase {
-        case .waiting, .listening: break
-        case .working, .thinking:
+        case .waiting: break
+        case .listening, .working, .thinking:
             guard panel.isKeyWindow else { return }
             panel.orderOut(nil)
             panel.orderFrontRegardless()
@@ -291,6 +310,7 @@ struct TalkBarView: View {
                     Spacer(minLength: 8)
                 }
                 .frame(height: 26)
+                stepLines
             case .choosing(let apps):
                 Text("Which one?").fontWeight(.semibold).padding(.top, 4)
                 ForEach(Array(apps.enumerated()), id: \.element) { index, app in
@@ -309,21 +329,19 @@ struct TalkBarView: View {
                 field
             case .working(let lines):
                 HStack(spacing: 10) {
-                    ProgressView().controlSize(.small).tint(Self.text).environment(\.colorScheme, .dark)
+                    ProgressView().controlSize(.small).tint(Self.text)
                     Text(lines.joined(separator: ", ")).lineLimit(1).truncationMode(.middle)
                     Spacer(minLength: 8)
                     stopButton
                 }
-            case .thinking(let name, let lines):
+            case .thinking(let name):
                 HStack(spacing: 10) {
                     Circle().fill(Theme.accent).frame(width: 9, height: 9)
                     Text(name).fontWeight(.semibold).lineLimit(1)
                     Spacer(minLength: 8)
                     stopButton
                 }
-                ForEach(Array(lines.suffix(4).enumerated()), id: \.offset) { _, line in
-                    Text(line).font(.system(size: 13)).foregroundStyle(Self.quiet).lineLimit(1).truncationMode(.middle)
-                }
+                stepLines
             case .answered(let said):
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Image(systemName: "checkmark").foregroundStyle(Self.good).accessibilityLabel("Done")
@@ -356,6 +374,13 @@ struct TalkBarView: View {
         .background(RoundedRectangle(cornerRadius: 21, style: .continuous).fill(Self.surface))
         .overlay(RoundedRectangle(cornerRadius: 21, style: .continuous).strokeBorder(isThinking ? Theme.accent : Color.white.opacity(0.2)))
         .fixedSize()
+    }
+
+    /// The last of the steps done for the request.
+    @ViewBuilder private var stepLines: some View {
+        ForEach(Array(model.steps.suffix(4).enumerated()), id: \.offset) { _, line in
+            Text(line).font(.system(size: 13)).foregroundStyle(Self.quiet).lineLimit(1).truncationMode(.middle)
+        }
     }
 
     private var stopButton: some View {
