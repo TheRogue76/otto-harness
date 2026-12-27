@@ -399,7 +399,7 @@ with the engine loaded:[^speech]
 
 The three desktops don't differ. Of 48 requests, a third each clean, fast and
 with noise, 43 were understood. “Open calculator and type seven times eight”
-has the calculator open about half a second before the last word is said.
+begins to open the calculator a second before the keys are let go.
 
 # Order
 
