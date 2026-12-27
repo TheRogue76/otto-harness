@@ -86,6 +86,10 @@ of step (`send`, `delete`, `pay`, `signIn`), or every step. `AskRules` and
 - **No, or no answer in 60 s, is error 1012**, which tells the agent not to do
   the same another way. In the talk bar a no ends the whole request and the
   model isn't asked for another way. The stop hotkey says no to all.
+- **After a yes the Mac looks again** when the answer took over 0.2 s, and the
+  step has to be the same one: the element, its name and the app.
+- **Clicks in the first 500 ms don't count**, since the card can come up under a
+  click that was meant for something else.
 - **It isn't a lock.** It guards against mistakes, like the policy file; other
   software running as the user can change the setting.
 - **On Linux** chat, mail and file apps are known by the names of their desktop

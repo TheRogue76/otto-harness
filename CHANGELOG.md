@@ -4,26 +4,48 @@
 
 - **On Linux, Otto has a window like the Mac's**, with Home, Agents, Talk, Rules, Journal and Settings.
   Open it with **Open Otto** in the panel or the tray icon's menu. The panel's settings have moved there,
-  and its gear opens them.
+  and its gear opens them: **Ask Otto** is under **Talk**, and **Ask me before**, dry run and
+  **Hide passwords in pictures** are under **Rules**.
 - **On Linux, the bar works with every AI provider**: Claude, OpenAI, Gemini, OpenRouter, DeepSeek and a
   model on your own computer or network, through Claude Code, OpenCode or an API key. Keys are kept in
   your desktop's keyring only. Pick one under **Talk** in the window.
-- **Otto can ask you first on Linux too.** Pick what it asks about under **Ask me before** on the
-  page **Rules** of the window: sending, deleting, paying and signing in, or every step. It holds for agents,
+
+## 3.1.0-alpha.5
+
+The fifth early version of 3.1. **On Linux, Otto can ask you first, do dry runs and hide passwords**,
+as on the Mac. **If you have an earlier alpha**, update on the Mac with:
+
+```bash
+brew update
+brew upgrade --cask otto-harness@rc
+```
+
+On Linux, install the package below over the one you have, or run `install.sh` from the tarball again,
+then `systemctl --user restart otto.service`. New to Otto's talking? Start with [the first alpha's
+notes](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-alpha.1), and on Linux with [the
+fourth's](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-alpha.4).
+
+- **Otto can ask you first on Linux too.** Pick what it asks about under **Ask me before** in the
+  settings of the panel: sending, deleting, paying and signing in, or every step. It holds for agents,
   your AI and your own requests, and only your click on the card answers. See [asking you
   first](https://github.com/TheRogue76/otto-harness/blob/main/docs/security-model.md#asking-you-first).
-- **Dry runs work on Linux**: `--dry-run`, `OTTO_DRY_RUN=1`, or **Only say what would be done** on the
-  page **Rules** for everyone. Each step says what it would do, and does nothing.
+- **Dry runs work on Linux**: `--dry-run`, `OTTO_DRY_RUN=1`, or **Only say what would be done** in the
+  panel's settings for everyone. Each step says what it would do, and does nothing.
 - **Passwords are blacked out in pictures on Linux**, from the start: password fields, and all of a
-  password manager, which isn't filmed either. Turn it off with **Hide passwords in pictures** on the
-  page **Rules**.
+  password manager, which isn't filmed either. Turn it off with **Hide passwords in pictures** in the
+  panel's settings. On GNOME and KDE, a film can still show a password manager for about a tenth of a
+  second before it ends.
 - **On Linux, Otto says when its shortcuts can't work.** On GNOME, when another app has the same keys,
-  the page **Talk** names it for the bar, and `otto doctor` and the panel for the stop shortcut. Turn
+  the panel's settings name it for the bar, and `otto doctor` and the panel for the stop shortcut. Turn
   **Ask Otto** off and on, or run `otto permissions grant`, to pick other keys.
 - **On Linux, Otto shows only the keys its shortcuts really have**: none when you took them away or KDE
   gave them to another app, and the new ones as soon as you change them in the desktop's settings.
 - **What you ask for yourself starts sooner.** Otto waits for a pause in your typing before it brings an
   app forward or uses the keyboard, up to 1.5 s. For your own requests in the bar it's 0.2 s now.
+- **On the Mac, Otto looks again after you say yes.** If the button isn't the same one by then, nothing
+  is done. A click in the first half second after the question shows doesn't count, so you can't answer
+  by accident. Keys that send or delete are recognised however an agent writes them.
+- **Keys can be written with their signs**, as Otto shows them: `key ⇧↩`, `key ⌘⌫`.
 
 ## 3.1.0-alpha.4
 
