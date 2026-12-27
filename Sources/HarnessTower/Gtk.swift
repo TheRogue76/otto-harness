@@ -1,5 +1,6 @@
 import CGtk
 import Foundation
+import HarnessProtocol
 
 /// A GTK widget. GTK keeps it alive while it's in a window, so holding one is safe.
 @safe struct Widget {
@@ -62,6 +63,24 @@ enum Gtk {
         unsafe g_signal_connect_data(
             instance, "notify::\(property)", unsafe unsafeBitCast(callback, to: GCallback.self), box, release, GConnectFlags(rawValue: 0)
         )
+    }
+
+    /// Calls `handler` when Escape is pressed anywhere in `widget`.
+    static func onEscape(in widget: Widget, _ handler: @escaping () -> Void) {
+        let box = unsafe Unmanaged.passRetained(Handler(handler)).toOpaque()
+        let action = unsafe gtk_callback_action_new({ _, _, data in
+            guard let data = unsafe data else { return 0 }
+            unsafe Unmanaged<Handler>.fromOpaque(data).takeUnretainedValue().run()
+            return 1
+        }, box, { data in
+            guard let data = unsafe data else { return }
+            unsafe Unmanaged<Handler>.fromOpaque(data).release()
+        })
+        let controller = unsafe gtk_shortcut_controller_new()!
+        unsafe gtk_event_controller_set_propagation_phase(controller, GTK_PHASE_CAPTURE)
+        let shortcuts: OpaquePointer = unsafe OpaquePointer(UnsafeMutableRawPointer(controller))
+        unsafe gtk_shortcut_controller_add_shortcut(shortcuts, gtk_shortcut_new(gtk_shortcut_trigger_parse_string("Escape"), action))
+        unsafe gtk_widget_add_controller(widget.pointer, controller)
     }
 
     /// Runs `work` on GTK's thread, from any thread.
@@ -172,6 +191,13 @@ enum Gtk {
         unsafe gtk_scrolled_window_set_max_content_height(scrolled, maxHeight)
         unsafe gtk_scrolled_window_set_child(scrolled, child.pointer)
         return made
+    }
+
+    /// Finds the icons the helper keeps in its runtime folder by their names.
+    static func useOwnIcons() {
+        guard let display = unsafe gdk_display_get_default(), let theme = unsafe gtk_icon_theme_get_for_display(display) else { return }
+        let runtime = ProcessInfo.processInfo.environment["XDG_RUNTIME_DIR"] ?? NSTemporaryDirectory()
+        unsafe gtk_icon_theme_add_search_path(theme, "\(runtime)/\(HarnessProduct.folderName)/icons")
     }
 
     /// Adds CSS for the whole app.

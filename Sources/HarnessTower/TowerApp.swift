@@ -5,7 +5,7 @@ import HarnessProtocol
 /// The Control Tower panel on Linux, started by the helper when its tray icon is clicked. A
 /// second start brings the open panel forward; it closes when it loses focus, as the Mac's does.
 /// Started for setup, it shows only the setup window, as the Mac's helper does when a permission
-/// is missing.
+/// is missing; started as the bar, it is the one the user asks Otto things in.
 enum TowerApp {
     /// The open windows, kept by GTK's thread.
     final class Open {
@@ -15,6 +15,10 @@ enum TowerApp {
     }
 
     static func main() {
+        if HarnessProduct.environmentValue("TOWER_BAR") == "1" {
+            Bar.main()
+            return
+        }
         guard let client = TowerClient() else {
             FileHandle.standardError.write(Data("The Control Tower panel opens from the \(HarnessProduct.displayName) tray icon.\n".utf8))
             exit(2)
@@ -42,10 +46,7 @@ enum TowerApp {
         unsafe Gtk.connect(instance, "activate") {
             if !styled {
                 styled = true
-                if let display = unsafe gdk_display_get_default(), let theme = unsafe gtk_icon_theme_get_for_display(display) {
-                    let runtime = ProcessInfo.processInfo.environment["XDG_RUNTIME_DIR"] ?? NSTemporaryDirectory()
-                    unsafe gtk_icon_theme_add_search_path(theme, "\(runtime)/\(HarnessProduct.folderName)/icons")
-                }
+                Gtk.useOwnIcons()
                 Gtk.addStyle(Panel.css + SetupWindow.css)
             }
             if setupOnly {
