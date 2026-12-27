@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- **Pick your AI by its provider**: Claude, OpenAI, Gemini, OpenRouter, DeepSeek or a local model, each
+  with its own list of models once you enter a key. Claude also works through your Claude Code, and
+  OpenRouter and DeepSeek through your OpenCode, with no key in Otto.
+
+### Fixed
+
+- **A password field scrolled out of view no longer blacks out what is there instead** in pictures.
+
 ## 3.1.0-alpha.1
 
 **Otto now works for you too, not only for your agents.** Hold ⌃Space, say what you want, and it's

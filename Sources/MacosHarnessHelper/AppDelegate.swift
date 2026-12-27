@@ -83,6 +83,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let statusItem = StatusItemController(view: view, activity: activity, pairing: pairing, permissions: permissions, thumbnails: thumbnails)
         self.statusItem = statusItem
         hooks.showPanel = { statusItem.show() }
+        hooks.showProvider = { [navigation] in navigation.provider = $0 }
         hooks.showWindow = { mainWindow.show($0, setup: $1) }
         hooks.showSetup = { onboarding.show() }
         hooks.previewMissing = { [permissions] missing in

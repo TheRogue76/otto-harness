@@ -175,7 +175,11 @@ struct TalkPage: View {
                     RowDivider()
                     ShortcutRow(settings: settings, talk: models.talk).padding(12)
                 }
-                CardSection("Your AI") { ThinkerRow(settings: settings) }
+                VStack(alignment: .leading, spacing: 6) {
+                    SectionLabel(text: "Your AI")
+                    ProviderPicker(settings: settings)
+                    Text(ProviderPicker.note(for: settings)).font(.system(size: 12)).foregroundStyle(Theme.textMuted)
+                }
                 Button("Go through the setup again") { models.navigation.setup = .voice }.buttonStyle(.tower(.outline, height: 32))
             } else {
                 TalkOffer(navigation: models.navigation)

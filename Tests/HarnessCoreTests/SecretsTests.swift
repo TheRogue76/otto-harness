@@ -18,6 +18,13 @@ import Testing
         #expect(Secrets.fields(in: tree) == [field])
     }
 
+    @Test func aFieldScrolledOutOfViewIsLeftOut() {
+        let list = CGRect(x: 0, y: 100, width: 300, height: 200)
+        let fields = [CGRect(x: 10, y: 150, width: 100, height: 20), CGRect(x: 10, y: 290, width: 100, height: 20), CGRect(x: 10, y: 400, width: 100, height: 20)]
+        let area = node("AXScrollArea", nil, list, [node("AXGroup", nil, nil, fields.map { node("AXTextField", "AXSecureTextField", $0) })])
+        #expect(Secrets.fields(in: node("AXWindow", nil, nil, [area])) == [fields[0], CGRect(x: 10, y: 290, width: 100, height: 10)])
+    }
+
     @Test func areasAreInThePicturesPixels() {
         let window = CGRect(x: 100, y: 50, width: 400, height: 300)
         let inside = CGRect(x: 120, y: 80, width: 200, height: 20)

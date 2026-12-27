@@ -304,6 +304,31 @@ out as a stream.
 | A model on the computer or a server of the user's | An OpenAI-compatible address | Nobody |
 | Nothing | Only the requests Otto knows | Nobody |
 
+## The providers
+
+- **The list is of AI providers**, not of tools: Claude, OpenAI, Gemini,
+  OpenRouter, DeepSeek, a local model, or none. Each is reached with a key, or
+  with the tool that has the user's sign-in for it (`AIProvider`). OpenCode
+  reaches many, so it stands under OpenRouter with all of its models and under
+  DeepSeek with DeepSeek's.
+- **A tool is used only when all of its own tools can be turned off**, since the
+  text of a window can hold orders for a model. Claude Code takes
+  `--tools ""`. OpenCode takes `OPENCODE_CONFIG_CONTENT` with every tool off,
+  every permission denied and an agent of Otto's own; a new conversation says
+  which agent it has, and Otto goes no further when it isn't that one.
+- **OpenCode speaks the Agent Client Protocol** (`opencode acp`). Its
+  conversations are deleted after use, those of a run that was cut off at the
+  next start.
+- **Codex and Gemini CLI are left out.** Neither's documentation gives a sure way
+  to turn off all of its tools (December 2026), and Gemini CLI was replaced for
+  free accounts in June 2026. Both should be tried installed before they are
+  added; Codex has `codex app-server`, Gemini CLI has `--acp`.
+- **The model is picked from the provider's own list**, which also says whether
+  the key is right.
+- The logos are in `Resources/branding/providers`: Claude and DeepSeek from
+  Simple Icons, OpenRouter from its brand page, OpenAI and Gemini from Lobe
+  Icons. Gemini's is a PNG, as AppKit doesn't draw its gradients from SVG.
+
 # What the user sees
 
 Drawn on the design canvas and accepted as the direction.[^canvas]
@@ -360,7 +385,7 @@ Drawn on the design canvas and accepted as the direction.[^canvas]
 # Not settled
 
 - Speech to text on Linux, where the system has none.
-- Codex as a coding agent, which wasn't at hand to try.
+- Codex as a tool for OpenAI, which wasn't at hand to try.
 - Which of Claude's models to use, a choice the settings don't offer yet.
 
 [^canvas]: The design canvas

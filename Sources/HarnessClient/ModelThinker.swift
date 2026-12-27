@@ -38,6 +38,41 @@ public final class ModelThinker: Thinker, @unchecked Sendable {
         return parts[0] == 127 || parts[0] == 10 || (parts[0] == 192 && parts[1] == 168) || (parts[0] == 172 && (16...31).contains(parts[1]))
     }
 
+    /// The names of the models at `address`, once the key is known to be accepted.
+    public static func models(address: String, key: String) async throws -> [String] {
+        let thinker = try ModelThinker(address: address, key: key, model: "any")
+        if thinker.address.host == "openrouter.ai" { _ = try await thinker.get("key") }
+        let names = modelNames(in: try await thinker.get("models"))
+        guard !names.isEmpty else { throw ThinkerProblem("\(thinker.address.host ?? address) lists no models.") }
+        return names
+    }
+
+    /// What is at `path` beside the one requests go to.
+    private func get(_ path: String) async throws -> Data {
+        let base = (0..<(isAnthropic ? 1 : 2)).reduce(address) { url, _ in url.deletingLastPathComponent() }
+        var request = URLRequest(url: base.appendingPathComponent(path), timeoutInterval: 20)
+        if isAnthropic {
+            request.url?.append(queryItems: [URLQueryItem(name: "limit", value: "1000")])
+            request.setValue(key, forHTTPHeaderField: "x-api-key")
+            request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
+        } else if !key.isEmpty {
+            request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        }
+        let name = address.host ?? name
+        let answer = Answer(request)
+        defer { answer.cancel() }
+        return try await Task.detached {
+            if let status = try answer.status(name: name), status != 200 { throw Self.problem(status: status, body: answer.rest(), name: name) }
+            return answer.rest()
+        }.value
+    }
+
+    /// The names in a list of models.
+    static func modelNames(in body: Data) -> [String] {
+        let list = (try? JSONDecoder().decode(JSONValue.self, from: body))?["data"]?.arrayValue ?? []
+        return list.compactMap { $0["id"]?.stringValue }.map { $0.hasPrefix("models/") ? String($0.dropFirst(7)) : $0 }
+    }
+
     /// How long a server on this computer is taken to keep a model it has loaded.
     private static let staysLoaded: TimeInterval = 300
 

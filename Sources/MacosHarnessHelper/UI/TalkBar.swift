@@ -108,7 +108,7 @@ final class TalkBarController {
 
     private func watchThinker() {
         withObservationTracking {
-            _ = (settings.talkBar, settings.talkThinker, settings.talkModel)
+            _ = (settings.talkBar, settings.talkThinker, settings.talkModel, settings.talkToolModel)
             chooseThinker()
         } onChange: { [weak self] in
             Task { @MainActor in self?.watchThinker() }
@@ -133,10 +133,11 @@ final class TalkBarController {
 
     /// The thinker the settings ask for; nil for none, or for one that isn't there or isn't set up.
     private static func thinker(for settings: HelperSettings) -> (any Thinker)? {
+        let folder = URL(fileURLWithPath: HarnessPaths.homeDirectory).appendingPathComponent("Library/Application Support/otto/talk", isDirectory: true)
         switch settings.talkThinker {
         case .none: return nil
+        case .openCode: return OpenCodeThinker.find().map { OpenCodeThinker(program: $0, model: settings.talkToolModel, directory: folder) }
         case .claudeCode:
-            let folder = URL(fileURLWithPath: HarnessPaths.homeDirectory).appendingPathComponent("Library/Application Support/otto/talk", isDirectory: true)
             return CodingAgentThinker.find().map { CodingAgentThinker(program: $0, model: "haiku", directory: folder) }
         case .model:
             let (address, name) = settings.talkModel
