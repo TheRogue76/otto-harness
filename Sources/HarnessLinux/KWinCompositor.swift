@@ -171,21 +171,34 @@ struct KWinCompositor: Compositor {
     }
 
     /// The script that keeps focus off the marker app's windows: loaded once, it stays in KWin
-    /// and gives focus straight back to the window that had it whenever one of them takes it, unless
-    /// that window was minimized.
+    /// and whenever one of them takes it gives focus straight back to the window that had it, or, when
+    /// that is gone or minimized, to the one that had it before.
     static func focusGuard(appID: String) -> String {
         let quoted = appID.replacingOccurrences(of: "\"", with: "")
         return """
             const isMarker = w => w && (w.desktopFileName === "\(quoted)" || w.resourceClass === "\(quoted)");
-            let last = isMarker(workspace.activeWindow) ? null : workspace.activeWindow;
-            workspace.windowActivated.connect(w => {
+            const isThere = w => !w.minimized && workspace.windowList().includes(w) && (w.onAllDesktops || w.desktops.includes(workspace.currentDesktop));
+            let used = workspace.stackingOrder.filter(w => w.normalWindow && !isMarker(w));
+            const giveBack = () => {
+                const last = used.filter(isThere).pop();
+                if (last && isMarker(workspace.activeWindow)) { workspace.activeWindow = last; }
+            };
+            const later = new QTimer();
+            later.singleShot = true;
+            later.interval = 0;
+            later.timeout.connect(giveBack);
+            const look = w => {
                 if (!w) { return; }
                 if (isMarker(w)) {
-                    if (last && last !== w && !last.minimized && workspace.windowList().includes(last)) { workspace.activeWindow = last; }
+                    giveBack();
+                    later.start();
                 } else {
-                    last = w;
+                    used = used.filter(other => other !== w).concat([w]);
                 }
-            });
+            };
+            look(workspace.activeWindow);
+            workspace.windowActivated.connect(look);
+            workspace.windowRemoved.connect(w => { used = used.filter(other => other !== w); });
             workspace.windowAdded.connect(w => {
                 if (isMarker(w)) { w.skipTaskbar = true; w.skipSwitcher = true; w.skipPager = true; }
             });
