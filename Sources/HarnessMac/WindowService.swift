@@ -417,7 +417,8 @@ public enum OwnUI {
     /// Throws when the app is this helper or the other build of it, release or dev: its controls
     /// (pause, stop, resume, pairing, answers) belong to the user.
     public static func refuse(_ app: AppRef) throws {
-        guard app.pid == getpid() || app.bundleIdentifier.flatMap(HarnessVariant.init) != nil else { return }
+        let isOtto = app.bundleIdentifier.map { HarnessVariant(bundleIdentifier: $0) != nil } ?? false
+        guard app.pid == getpid() || isOtto else { return }
         throw RPCError(
             code: RPCErrorCode.failed,
             message: "\(app.name) is \(HarnessProduct.displayName) itself; its controls are for the user, so agents can't press or click them."
