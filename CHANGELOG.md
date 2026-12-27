@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Your AI reads the whole page when you ask about one.** It only got the first 600 characters, so it could
+  say a page had no comments when they were further down. It now gets up to 30,000.
+- **Your AI knows which app is in front by name**, and is told that you may call an app by another one's name.
+  Asked for something “in Chrome” that was open in another browser, it used to start Chrome.
+
 ## 3.1.0-alpha.9
 
 The ninth early version of 3.1, with one fix for Linux. **If you use alpha 8 there, please update: Otto

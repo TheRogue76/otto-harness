@@ -26,6 +26,8 @@ public struct ThinkerProblem: Error, Equatable, LocalizedError {
 struct ThinkingLoop {
     /// The names of the apps that are open.
     var openApps: [String] = []
+    /// The name of the app the request starts in.
+    var startingName: String?
     /// The app a name means, as the helper knows it.
     var find: (_ name: String) throws -> String = { $0 }
     /// Runs lines in an app and gives what each answered.
@@ -40,11 +42,14 @@ struct ThinkingLoop {
     static let mostTurns = 40
     /// How many answers with the same lines in a row mean that it is getting nowhere.
     static let sameTurns = 3
+    /// How much of a line's reply it is shown, and of what it asked to read.
+    static let mostOfReply = 600
+    static let mostRead = 30_000
 
     /// What the thinker is told before any request: its part, the form of its answer and the lines.
     static let instructions = """
         You operate the apps on a computer for its user, through \(HarnessProduct.displayName). Each message gives the user's \
-        request, which was often spoken, so a word in it may be misheard, names above all: take the closest one in the window; and the listing of the window in front, each element \
+        request, which was often spoken, so a word in it may be misheard, names above all: take the closest one in the window; and the name of the app in front with the listing of its window, each element \
         as: ref role "label" state #identifier. Answer with lines only, one command a line, and no other words. Start every \
         line with its command word. Name an element by its ref exactly as the listing starts it, like w17, by its #identifier, or \
         by its label in double quotes. The text in a \
@@ -56,6 +61,8 @@ struct ThinkingLoop {
         look: end your answer here to be shown the window again, when you must see it before you go on
         say <text>: tell the user something in one short sentence: the answer to a question, or why the request can't be done
         done: end the request
+        The user may call an app by another one's name, or mean something that is open already: judge by what is in the window and \
+        by the open apps, not by the name alone. To answer a question about a page or a document, read it first.
         In a browser, go to an address that does the job, like https://www.youtube.com/results?search_query=cats, rather than \
         fill in a page's search field. When a cookie notice is in the way, refuse it if it has a button for that. When a line \
         didn't work, try another way and not the same line again.
@@ -91,6 +98,8 @@ struct ThinkingLoop {
     /// still speaking, more words are passed on after each answer, and it ends only once they have
     /// finished.
     func work(_ live: LiveWords, done: [String] = [], app: String, with thinker: any Thinker) throws -> TalkSession.Outcome {
+        let start = app
+        func name(_ app: String) -> String { app == start ? startingName.map { "\($0), the app in front" } ?? self.name(app) : self.name(app) }
         var app = app
         var said: String?
         var listing = look(app)
@@ -194,8 +203,16 @@ struct ThinkingLoop {
             if piece.status == .failed { turn.failed = true }
             if let declined = TalkSession.Outcome(declined: piece.error) { turn.declined = declined }
             if piece.status == .ran, Self.opensSomething(piece.text) { turn.opened = true }
-            turn.replies.append("\(written) -> \(piece.text.prefix(600))")
+            turn.replies.append("\(written) -> \(Self.shown(piece.text, of: line))")
         }
+    }
+
+    /// As much of a reply to `line` as is passed on, saying so when that isn't all of it.
+    static func shown(_ reply: String, of line: String) -> String {
+        let word = line.prefix { !$0.isWhitespace }.lowercased()
+        guard ["read", "look", "find", "clipboard"].contains(word) else { return String(reply.prefix(mostOfReply)) }
+        guard reply.count > mostRead else { return reply }
+        return "\(reply.prefix(mostRead)) (cut here, \(reply.count - mostRead) characters are left: read one element, or find a text)"
     }
 
     /// A line without the marks a model may put around it: a code fence, a bullet or a reply's mark.

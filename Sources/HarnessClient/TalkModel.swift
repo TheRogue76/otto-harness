@@ -17,6 +17,8 @@ public struct ThinkingTask: Sendable {
     public var done: [String]
     /// The app it starts in.
     public var app: String
+    /// What the user calls that app, when it is known.
+    public var appName: String?
     public var inBackground: Bool
 }
 
@@ -434,7 +436,7 @@ public final class TalkModel {
                 self.steps.append(line)
             }
         }
-        let request = ThinkingTask(words: live, done: talk.done, app: app, inBackground: talk.inBackground)
+        let request = ThinkingTask(words: live, done: talk.done, app: app, appName: app == self.app ? appName : nil, inBackground: talk.inBackground)
         let asked = talk.whole
         task = Task { [weak self] in
             let outcome = await thinking.run(request, step) { cancellation.isCancelled }

@@ -109,6 +109,22 @@ private final class Window {
         #expect(thinker.asked[0].hasPrefix("Request: open Safari, no, Notes\nAlready done for it:\nopen Safari: open Safari -> launched\nOpen apps: Safari, Notes\nWindow of a.safari: "))
     }
 
+    @Test func theAppInFrontIsNamedAndOthersToo() throws {
+        let (window, thinker) = (Window(), ScriptedThinker(["app Safari\nlook", "done"]))
+        _ = try ThinkingLoop(openApps: ["Firefox"], startingName: "Firefox", run: window.run, isCancelled: { false }, step: { _ in })
+            .work(LiveWords("in Chrome, open the first one", isFinished: true), app: "42", with: thinker)
+        #expect(thinker.asked[0].contains("\nWindow of Firefox, the app in front: w1 window"))
+        #expect(thinker.asked[1].contains("\nWindow of Safari: w1 window"))
+    }
+
+    @Test func aPageThatIsReadIsPassedOnWhole() {
+        let page = "= " + String(repeating: "word ", count: 2_000) + "the last comment"
+        #expect(ThinkingLoop.shown(page, of: "read page") == page)
+        #expect(ThinkingLoop.shown(page, of: "press w3").count == ThinkingLoop.mostOfReply)
+        let book = String(repeating: "a", count: ThinkingLoop.mostRead + 5)
+        #expect(ThinkingLoop.shown(book, of: "read w7").hasSuffix("(cut here, 5 characters are left: read one element, or find a text)"))
+    }
+
     @Test func aNoFromTheUserEndsIt() throws {
         let (window, thinker) = (Window(), ScriptedThinker(["press \"Delete\"\npress w3", "press w3\ndone"]))
         let outcome = try window.work("delete it", thinker)

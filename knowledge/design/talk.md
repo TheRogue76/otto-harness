@@ -331,6 +331,13 @@ the start is nothing.
 - **A key goes only where it was meant for**: kept in the login keychain by
   address, sent by https unless the server is on this computer or network,
   and no redirect is followed.
+- **What was asked to be read is passed on whole**, up to 30,000 characters,
+  with a note when it was cut. Other replies end at 600. That limit held for
+  everything at first, and a page with comments far down “had none”.
+- **The app in front is named**, with the list of open apps. People call one
+  browser by another's name, and without the name the thinker started the
+  other one. Which they mean is the thinker's to judge; there is no rule that
+  keeps it in the app in front.
 - **The window's text is told apart from the request** in the instructions,
   as nothing the thinker should obey. That is a request to a model and no
   guarantee; asking before some kinds of action is the option to come.
