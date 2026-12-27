@@ -29,6 +29,8 @@ enum SpeechInput {
         case nothing
         /// A recording that stops coming after some seconds, as when a headset drops out.
         case cut(URL, after: Double)
+        /// Handed on piece by piece, by what has the microphone.
+        case handed
     }
 
     /// Whether this macOS can do it.
@@ -81,6 +83,23 @@ enum SpeechInput {
         return lines.joined(separator: "\n")
     }
 
+    /// Listens to a recording as when it always listens, and says what each pause gave, from when to when.
+    @MainActor static func pauses(in url: URL, for seconds: Double) async -> String {
+        guard #available(macOS 26, *) else { return "needs macOS 26" }
+        let start = ContinuousClock.now
+        func time() -> String { ((ContinuousClock.now - start) / .seconds(1)).formatted(.number.precision(.fractionLength(2)).locale(Locale(identifier: "en_US"))) }
+        var lines: [String] = []
+        var first: String?
+        let listener = AlwaysListener { _ in first = first ?? time() } paused: {
+            lines.append("\(first ?? "-") to \(time()): \($0)")
+            first = nil
+        }
+        listener.start(playing: url)
+        try? await Task.sleep(for: .seconds(seconds))
+        listener.stop()
+        return lines.joined(separator: "\n")
+    }
+
     /// Asks for the microphone and gets the system's speech model if it is missing; says what is
     /// wrong when speaking can't be used.
     static func getReady() async -> String? {
@@ -114,7 +133,7 @@ enum SpeechProblem: LocalizedError, Equatable {
 
 /// Changes sound into the form the recognizer takes and passes it on.
 @available(macOS 26, *)
-private final class SoundFeed: @unchecked Sendable {
+final class SoundFeed: @unchecked Sendable {
     private let lock = NSLock()
     private var format: AVAudioFormat?
     private let input: AsyncStream<AnalyzerInput>.Continuation
@@ -178,9 +197,9 @@ private final class SoundFeed: @unchecked Sendable {
 /// Listens with the system's recognizer, which works without the network.
 @available(macOS 26, *)
 @MainActor
-private final class SpeechListener: Listening {
+final class SpeechListener: Listening {
     private var microphone: Microphone?
-    private var feed: SoundFeed?
+    private(set) var feed: SoundFeed?
     private var setup: Task<Void, any Error>?
     private var hearing: Task<String, any Error>?
     private var analyzer: SpeechAnalyzer?
@@ -207,9 +226,9 @@ private final class SpeechListener: Listening {
                 feed.take($0)
                 keeper?.take($0)
             }
-        case .file(let url): playing = Task.detached { try await Self.play(url, to: feed) }
-        case .nothing: break
-        case .cut(let url, let seconds): Task.detached { try? await Self.play(url, to: feed, until: seconds) }
+        case .file(let url): playing = Task.detached { try await Self.play(url) { feed.take($0) } }
+        case .nothing, .handed: break
+        case .cut(let url, let seconds): Task.detached { try? await Self.play(url, until: seconds) { feed.take($0) } }
         }
         setup = Task {
             guard let transcriber = await Self.transcriber(),
@@ -282,12 +301,12 @@ private final class SpeechListener: Listening {
     }
 
     /// Passes on a recording a tenth of a second at a time, as it would be said.
-    private nonisolated static func play(_ url: URL, to feed: SoundFeed, until end: Double = .infinity) async throws {
+    nonisolated static func play(_ url: URL, until end: Double = .infinity, take: (AVAudioPCMBuffer) -> Void) async throws {
         let file = try AVAudioFile(forReading: url)
         let piece = AVAudioFrameCount(file.processingFormat.sampleRate / 10)
         while file.framePosition < file.length, Double(file.framePosition) / file.processingFormat.sampleRate < end, let sound = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: piece) {
             try file.read(into: sound, frameCount: piece)
-            feed.take(sound)
+            take(sound)
             try await Task.sleep(for: .milliseconds(100))
         }
     }

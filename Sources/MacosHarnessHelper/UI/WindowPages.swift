@@ -155,24 +155,39 @@ struct AgentsPage: View {
 /// The settings of the talk bar, or the offer to set it up.
 struct TalkPage: View {
     var models: WindowModels
+
+    /// How to ask, with the settings as they are.
+    static func howTo(_ settings: HelperSettings) -> String {
+        let keys = settings.talkShortcut.display
+        guard settings.talkVoice, SpeechInput.isOffered else { return "Press \(keys) and type what you want." }
+        return settings.talkAlways ? "Press \(keys) and say what you want, one request after another." : "Hold \(keys) and say what you want, or press it and type."
+    }
+
     @State private var voiceProblem: String?
 
     var body: some View {
         @Bindable var settings = models.settings
         let keys = settings.talkShortcut.display
         VStack(alignment: .leading, spacing: 20) {
-            PageTitle(title: "Talk", detail: settings.talkBar ? "Hold \(keys) and say what you want, or press it and type." : nil)
+            PageTitle(title: "Talk", detail: settings.talkBar ? Self.howTo(settings) : nil)
             if settings.talkBar {
                 CardSection("The bar") {
                     SettingRow(title: "Ask with \(keys)", detail: "Off, Otto works for your agents only.", isOn: $settings.talkBar)
                     if SpeechInput.isOffered {
                         RowDivider()
                         SettingRow(
-                            title: "Hold it to speak",
-                            detail: voiceProblem ?? "What you say becomes text on this Mac. The microphone is on only while you hold the keys.", isOn: $settings.talkVoice
+                            title: "Speak to it", detail: voiceProblem ?? "What you say becomes text on this Mac.", isOn: $settings.talkVoice
                         )
                     }
                     if SpeechInput.isOffered, settings.talkVoice {
+                        RowDivider()
+                        SettingRow(
+                            title: "Always listening",
+                            detail: settings.talkAlways
+                                ? "Press \(keys) to start and again to stop. The microphone stays on in between, and all you say that isn't a simple request goes to your AI. With a Bluetooth headset, music plays in call quality meanwhile."
+                                : "Off, the microphone is on only while you hold \(keys).",
+                            isOn: $settings.talkAlways
+                        )
                         RowDivider()
                         MicrophoneRow(settings: settings).padding(12)
                     }

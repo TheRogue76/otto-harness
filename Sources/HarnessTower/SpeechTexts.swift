@@ -1,4 +1,5 @@
 import Foundation
+import HarnessClient
 import HarnessProtocol
 
 /// What the window says about speaking to the bar.
@@ -43,10 +44,19 @@ enum SpeechTexts {
         return nil
     }
 
+    /// What to know about the microphone that listens; nil unless it is a Bluetooth headset's.
+    static func note(_ inputs: SoundInputs, picked: String) -> String? {
+        guard inputs.wanted(picked)?.isHeadset == true else { return nil }
+        return "A Bluetooth headset takes a few seconds to turn its microphone on. Hold the keys, and talk when it says “\(TalkSound.arrived.prompt)”. Until you let go, what it plays sounds worse."
+    }
+
+    /// What to tell a user who let the keys go before the microphone was on.
+    static func tooEarly(_ source: TalkSound.Source) -> String { "\(source.tooEarly) Keep holding the keys until then." }
+
     /// The microphones to pick from, by id and name, the desktop's own first.
     static func choices(_ inputs: SoundInputs, picked: String) -> [MicrophoneDevice] {
         let missing = picked.isEmpty || inputs.devices.contains { $0.id == picked } ? [] : [MicrophoneDevice(id: picked, name: "Not connected")]
-        return [MicrophoneDevice(id: "", name: "The one your desktop uses")] + inputs.devices + missing
+        return [MicrophoneDevice(id: "", name: "The one your desktop uses")] + inputs.devices.map { MicrophoneDevice(id: $0.id, name: $0.name) } + missing
     }
 
     /// The lines that give the bar its keys in Sway's settings.

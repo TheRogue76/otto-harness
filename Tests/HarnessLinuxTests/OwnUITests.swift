@@ -72,6 +72,29 @@ struct OwnUITests {
         }
     }
 
+    @Test func nothingThatStartsOttoIsLaunched() throws {
+        let refused: [(String, [String], [String])] = [
+            ("/usr/libexec/otto-harness/otto-helper", ["--window"], []), ("/opt/otto-dev/otto-tower", [], []),
+            ("/usr/bin/env", ["OTTO_VARIANT=release", "/opt/otto/otto-helper"], []), ("/usr/bin/gtk-launch", [], ["io.github.therogue76.Otto"]),
+            ("/usr/bin/gio", [], ["launch", "/usr/share/applications/io.github.therogue76.OttoDev.desktop"]),
+        ]
+        for (program, own, given) in refused {
+            #expect(throws: RPCError.self, "\(program)") { try OwnUI.refuse(starting: .init(executable: program, arguments: own), arguments: given) }
+        }
+        try OwnUI.refuse(starting: .init(executable: "/usr/bin/ottoman", arguments: ["--window"]), arguments: ["otto", "/home/sam/otto-notes.txt"])
+    }
+
+    @Test func theWindowStaysShutAfterAnAgentsStepInTheAppMenu() throws {
+        let now = ContinuousClock.now
+        OwnUI.noteStep(in: "/usr/bin/plasmashell", owner: CallerIdentity.personKey, at: now)
+        OwnUI.noteStep(in: "/usr/bin/gnome-calculator", owner: "agent", at: now)
+        OwnUI.noteStep(in: nil, owner: "agent", at: now)
+        try OwnUI.refuseWindowAfterShellStep(at: now)
+        OwnUI.noteStep(in: "/usr/bin/plasmashell", owner: "agent", at: now)
+        #expect(throws: RPCError.self) { try OwnUI.refuseWindowAfterShellStep(at: now + .seconds(4)) }
+        try OwnUI.refuseWindowAfterShellStep(at: now + .seconds(5))
+    }
+
     @Test func theTopmostWindowAtAPointCounts() {
         let spot = CGPoint(x: 50, y: 50)
         #expect(release.cover(at: spot, in: [editor, panel(stack: 2)])?.title == "Otto")

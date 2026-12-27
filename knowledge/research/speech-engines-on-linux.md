@@ -17,6 +17,14 @@ sources:
   - id: nemotron
     resource: https://huggingface.co/nvidia/nemotron-speech-streaming-en-0.6b
     title: NVIDIA's Nemotron speech model for English
+  - id: starts
+    resource: "“Scroll up”, “scroll down”, “go back” and “close the window” in 24 synthetic voices each (piper's libritts_r), and with what a headset does to them made by hand: only up to 3.4 kHz, a quarter of the volume and quiet noise; the first 0.15 or 0.3 s cut off; 2.5 s of silence before them. 27 December 2026. No real headset"
+    title: Short commands as a headset gives them
+    author: claude-code/claude-opus-5-6
+  - id: commands
+    resource: "31 commands in 6 voices, 54 other requests in 4 and 24 sentences made to sound like commands in 4, each as it is, as a headset gives it, with noise at a signal to noise ratio of 7 dB and with the first 0.15 s cut off, with 50 names of apps and labels and with 7 commands and 43 names, 27 December 2026"
+    title: Commands among the names
+    author: claude-code/claude-opus-5-6
 ---
 
 # Requests understood word for word
@@ -74,4 +82,53 @@ processors too.
 - They count as they are written: “kourosh” does nothing where “Kourosh” helps.
 - They can't be added once a request has begun.
 
+# What a headset does to short commands
+
+The thin sound of a headset costs little, and silence before the words nothing.
+**What ruins them is a lost beginning**: of 24 “scroll up”s, with no names
+told, 5 were right with the first 0.15 s cut off and none with 0.3 s (“roll up”,
+“pull up” or nothing).[^starts] So the bar says
+[when a headset can hear](/design/talk-linux.md#a-bluetooth-headset).
+
+# Otto's own commands among the names
+
+Told beside the names, seven beginnings of commands are heard better: “Scroll
+up”, “Scroll down”, “Next tab”, “New tab”, “Open”, “Press” and “Switch to”. They
+take the place of the last names, so there are still 50.[^commands]
+Telling 57 gained nothing.
+
+| Right word for word | As it is | Headset | Noise | 0.15 s cut off |
+|---|---|---|---|---|
+| 31 commands, names alone | 150 of 186 | 115 | 113 | 28 |
+| with the commands | 150 | 119 | 119 | 38 |
+| 54 other requests, names alone | 176 of 216 | 142 | 134 | 23 |
+| with the commands | 175 | 142 | 131 | 31 |
+| “Scroll up” and “scroll down” in 24 voices, names alone | 46 of 48 | 36 | 37 | 19 |
+| with the commands | 47 | 41 | 41 | 39 |
+| 24 that sound like commands, names alone | 77 of 96 | 62 | 50 | 5 |
+| with the commands | 76 | 61 | 50 | 5 |
+
+- **They have to be written as the model writes them**: “scroll up” hardly helps
+  where “Scroll up” does.
+- **What it costs is what nearly is a command.** Of 48 sentences with
+  “stroll” or “crawl” 18 began with “Scroll”, against 5 with names alone.
+- **A few others got worse too**: “open Maps” came out once with four “Open”,
+  “scroll to the top” 1 time in 24 as “Scroll down to the top”, and with a cut
+  beginning “type open the door slowly” lost its “Type” twice, and “send this to…” and “type
+  a new…” began with “Open” once each.
+- **“Close the window” is left out.** In a list with it, “close the tab” came out
+  as “Close the” in 12 of 24, against 1, and “close the winter report”, “close the
+  wind chart” and “clothes the winter collection” began with “Close the window”
+  in 25 of 48, against none. Otto does such a part while the user still speaks.
+- **“Undo”, “Reload”, “Go back” and “Select all” are left out** for the same
+  reason. With the first two “and do the dishes” became “Undo the dishes” in 4 of
+  16, against none, and “we load the truck” “Reload the truck” in 5, against 1. The
+  price is that “undo” alone is still lost in 13 of 24.
+- **“Roll up” isn't taken for “scroll up”.** Of the scrolls 10 came out as “roll”,
+  “brawl”, “crawl” or “pull” with names alone, and 1 with the commands. What else
+  was wrong was “Scroll” without its direction, “Go up”, or nothing, which can't
+  be guessed.
+
 [^runs]: The runs
+[^starts]: Short commands as a headset gives them
+[^commands]: Commands among the names

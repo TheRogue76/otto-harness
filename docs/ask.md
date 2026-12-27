@@ -50,7 +50,18 @@ go only says that you have finished. You can change your mind on the way, as in 
 Safari”. When a name may go on, it waits: with both **Send** and **Send Later** on screen, “press send”
 is only done once you say something else after it or let go. What you say becomes text on your Mac, with the system's own speech recognition, and is
 never sent anywhere. The microphone is on only while you hold the keys; pick which one under **Talk**.
-If Otto hears nothing, **Try it** there shows whether any sound comes.
+If Otto hears nothing, **Try it** there shows whether any sound comes. A Bluetooth headset needs a
+moment to turn its microphone on: speak once the bar says “Speak now”.
+
+**To speak without holding the keys**, turn on **Always listening** under **Talk**. Press ⌃Space once and
+say one request after another. Each is done as you say it, for the app that is in front by then, and a
+short pause ends it. What you say while Otto is still busy is done after that; “stop” ends what it's
+doing. Press ⌃Space again or Escape to stop listening; Escape still reaches your app too. The bar stays on
+screen as long as the microphone is on. All you say that isn't a simple request goes to the AI you
+picked, if you did.
+
+**Answers** of a sentence show in the bar. A longer one comes on a card with **Copy**, which stays until
+you close it, and when the answer is about something on screen, Otto points at it.
 
 - It's off until you turn it on. Requests it knows never leave your Mac.
 - **For other requests**, pick an AI provider, in the setup or under **Talk**. It starts as none.
@@ -81,15 +92,15 @@ If Otto hears nothing, **Try it** there shows whether any sound comes.
 - What you ask is your own doing: it needs no pairing, stopping the agents doesn't stop it, and it
   doesn't wait for an agent that is working in the same window. The policy file applies to it, and
   the journal lists it under “You”, without what you type into apps.
-- If you use several keyboard layouts, macOS may use ⌃Space to switch between them. Otto's
-  shortcut can't be changed yet.
+- If you use several keyboard layouts, macOS may use ⌃Space to switch between them. Pick other keys
+  under **Talk**.
 
 ## The bar, on Linux
 
 The same bar. It needs GNOME with the Otto extension, KDE Plasma or Sway, since Otto has to know which
 window you're in and give it the keyboard back.
 
-Open Otto's window (from its tray icon, **Open Otto**) and press **Set up** beside **Talk to Otto**, on
+Open Otto's window (**Otto** in your app menu, or **Open Otto** from its tray icon) and press **Set up** beside **Talk to Otto**, on
 **Home** or under **Talk**. It has four short steps: you send “scroll down” to a practice page, pick your
 AI or none, pick the keys, and try a request. GNOME and KDE show their own dialog for the keys, where
 you can pick others than Ctrl+Alt+Space. You can leave at any step, and change everything later under
@@ -112,6 +123,11 @@ under **Speaking** on the page **Talk**:
 - **Your voice stays on your computer**, where it becomes text. If you picked an AI, it gets that text
   for requests Otto doesn't know, as when you type. The microphone is on only while you hold the keys;
   pick which one under **Speaking**.
+- **With a Bluetooth headset**, keep holding the keys until the bar says “Speak now”. While a headset plays
+  music its microphone is off, and it takes a few seconds to turn on; what you say before that is lost. The
+  bar says “Getting your headset ready…” meanwhile. Until about two seconds after you let go, music
+  on the headset sounds worse. A built-in, USB or wired microphone hears you at once; to use one, pick it
+  under **Speaking**.
 - **It hears English**, one voice at a time: when somebody else talks beside you, it often mishears.
 - **To remove it**, press **Remove…** beside **Speech files**. That deletes the engine and the model and
   turns speaking off.

@@ -38,6 +38,7 @@ final class TalkBarController {
     private let queue = DispatchQueue(label: "otto.talk", qos: .userInitiated)
     private let panel: TalkPanel
     private let hosting: NSHostingView<TalkBarView>
+    private let place = CardPlace()
     private var shortcut: (keys: TalkShortcut, hotkey: Hotkey)?
     private let practising: Practising
     private var closing: Task<Void, Never>?
@@ -67,8 +68,9 @@ final class TalkBarController {
             }
         }
         model.apps = { await InstalledApps.shared.known() }
+        model.hasCards = true
         InstalledApps.shared.refresh()
-        hosting = NSHostingView(rootView: TalkBarView(model: model, settings: settings))
+        hosting = NSHostingView(rootView: TalkBarView(model: model, settings: settings, place: place))
         panel = TalkPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isOpaque = false
         panel.backgroundColor = .clear
@@ -155,7 +157,7 @@ final class TalkBarController {
     /// can't.
     func demonstrate(_ request: String) -> String {
         let front = NSWorkspace.shared.frontmostApplication
-        guard front?.localizedName == "Harness Fixture" || front?.processIdentifier == getpid() else { return "the bar is only tried in Harness Fixture, which isn't in front" }
+        guard ["Harness Fixture", "Safari"].contains(front?.localizedName) || front?.processIdentifier == getpid() else { return "the bar is only tried in Harness Fixture, which isn't in front" }
         let named = SpokenRequest.understood(request)?.app
         let asksWhich = named.map { KnownApp.matching($0, in: InstalledApps.shared.all).count > 1 } ?? false
         guard named == nil || named == "Safari" || asksWhich else { return "the bar is only tried in Harness Fixture and Safari; that request names another app" }
@@ -169,8 +171,13 @@ final class TalkBarController {
         withObservationTracking {
             setShortcut()
             if settings.talkBar, settings.talkVoice { SpeechInput.warmUp() }
+            _ = settings.talkAlways
         } onChange: { [weak self] in
-            Task { @MainActor in self?.watchSettings() }
+            Task { @MainActor in
+                guard let self else { return }
+                if !(self.settings.talkBar && self.settings.talkVoice && self.settings.talkAlways) { self.stopAlways() }
+                self.watchSettings()
+            }
         }
     }
 
@@ -188,6 +195,7 @@ final class TalkBarController {
     /// Opens the bar or closes it, and when the user speaks to it starts listening, which holding
     /// the shortcut goes on with.
     private func pressed() {
+        if model.isAlwaysListening || settings.talkVoice && settings.talkAlways && practice == nil && SpeechInput.isOffered { return toggleAlways() }
         guard settings.talkVoice || practice != nil, !model.isWorking, let speech = SpeechInput.make() else { return toggle() }
         let wasOpen = panel.isVisible && panel.isKeyWindow
         if !wasOpen {
@@ -203,10 +211,81 @@ final class TalkBarController {
             guard !Task.isCancelled, let self else { return }
             self.isHeld = true
             self.model.listen()
+            if MicrophoneDevice.wanted(self.settings.talkMicrophone)?.kind == "bluetooth", !Self.hears(speech.state) { self.model.awaitSound(from: .headset) }
+            self.awaiting = Task { [weak self] in await self?.awaitSound(from: { speech.state }, while: { self?.speech === speech }) }
             await self.watchForSilence(speech)
         }
         closesOnPress = wasOpen
     }
+
+    /// Starts listening to one request after another, or stops it.
+    private func toggleAlways() { model.isAlwaysListening ? stopAlways() : startAlways() }
+
+    private func startAlways(playing recording: URL? = nil) {
+        guard #available(macOS 26, *), !model.isWorking else { return }
+        closing?.cancel()
+        place.isAlone = false
+        let front = Self.appInFront()
+        model.open(app: front.app, named: front.name)
+        model.front = Self.appInFront
+        model.listenAlways()
+        guard model.isAlwaysListening else { return }
+        let id = settings.talkMicrophone
+        let listener = AlwaysListener { [weak self] in self?.heard($0) } paused: { [weak self] in
+            self?.settling?.cancel()
+            self?.model.submit(heard: $0)
+        }
+        if let recording { listener.start(playing: recording) } else { listener.start(microphone: id) }
+        always = (listener, { listener.stop() })
+        if recording == nil, MicrophoneDevice.wanted(id)?.kind == "bluetooth" { model.awaitSound(from: .headset) }
+        awaiting = Task { [weak self] in
+            await self?.awaitSound(from: { listener.state }, while: { self?.model.isAlwaysListening == true })
+            try? await Task.sleep(for: Self.silence)
+            guard !Task.isCancelled, let state = listener.state, state.pieces == 0 else { return }
+            self?.stopAlways(because: SpeechProblem.noSound(from: state.device).localizedDescription)
+        }
+        escape = [
+            NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                if event.keyCode == Self.escapeKey { Task { @MainActor in self?.stopAlways() } }
+            },
+            NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                if event.keyCode == Self.escapeKey { self?.stopAlways() }
+                return event
+            },
+        ].compactMap { $0 }
+        layout()
+        panel.orderFrontRegardless()
+        InstalledApps.shared.refresh()
+        let session = session
+        DispatchQueue.global(qos: .userInitiated).async { session.prepare() }
+    }
+
+    /// Stops listening to one request after another, and says why when there is a reason.
+    private func stopAlways(because reason: String? = nil) {
+        guard model.isAlwaysListening else { return }
+        escape.forEach(NSEvent.removeMonitor)
+        escape = []
+        awaiting?.cancel()
+        settling?.cancel()
+        always?.stop()
+        always = nil
+        model.stopAlwaysListening(because: reason)
+        model.front = nil
+        place.isAlone = reason == nil
+        if reason == nil, model.card == nil { panel.orderOut(nil) }
+    }
+
+    /// The process of the app in front and its name; nothing for Otto itself.
+    private static func appInFront() -> (app: String?, name: String?) {
+        guard let front = NSWorkspace.shared.frontmostApplication, front.processIdentifier != getpid() else { return (nil, nil) }
+        return (String(front.processIdentifier), front.localizedName)
+    }
+
+    /// What listens to one request after another, and how it is stopped.
+    private var always: (listener: Any, stop: () -> Void)?
+    /// What watches for Escape while it listens, which still reaches the app in front.
+    private var escape: [Any] = []
+    private static let escapeKey: UInt16 = 53
 
     /// Notes a time of the press, in seconds from its start.
     private func time(_ note: (inout Diagnosis.Press, Double) -> Void) {
@@ -214,12 +293,37 @@ final class TalkBarController {
         note(&press!.kept, (ContinuousClock.now - begun) / .seconds(1))
     }
 
+    /// Tells the model when the microphone can hear: at the first sound that isn't pure silence, or once it has
+    /// given nothing but that for a while, as some headsets do when nobody speaks. One that takes long to give
+    /// any is said to be turned on meanwhile.
+    private func awaitSound(from state: () -> Microphone.State?, while isWanted: () -> Bool) async {
+        let begun = ContinuousClock.now
+        var silentSince: ContinuousClock.Instant?
+        while !Task.isCancelled, isWanted() {
+            let now = ContinuousClock.now
+            if Self.hears(state()) { return model.soundCame() }
+            if let state = state(), state.pieces > 0 { silentSince = silentSince ?? now }
+            if let silentSince, now - silentSince > Self.mostSilence { return model.soundCame() }
+            if now - begun > Self.slowStart { model.awaitSound(from: .microphone) }
+            try? await Task.sleep(for: .milliseconds(30))
+        }
+    }
+
+    /// Whether anything but pure silence has come.
+    private static func hears(_ state: Microphone.State?) -> Bool { (state?.peak ?? 0) > 0 }
+
+    /// How long a microphone may take before the bar says that it's being turned on.
+    private static let slowStart: Duration = .milliseconds(700)
+    /// How long pure silence counts as a microphone that isn't on yet.
+    private static let mostSilence: Duration = .milliseconds(2_500)
+    private var awaiting: Task<Void, Never>?
+
     /// Ends the listening when the microphone still gives nothing after all its starts.
     private func watchForSilence(_ speech: any Listening) async {
         try? await Task.sleep(for: Self.silence)
         guard !Task.isCancelled, self.speech === speech, let state = speech.state, state.pieces == 0 else { return }
         self.speech = nil
-        finish(speech)
+        finish(speech, gaveUp: true)
     }
 
     /// How long a microphone may give nothing while the user speaks.
@@ -250,6 +354,7 @@ final class TalkBarController {
         guard let speech else { return }
         self.speech = nil
         holding?.cancel()
+        awaiting?.cancel()
         time { $0.heldFor = $1 }
         guard isHeld else {
             settling?.cancel()
@@ -260,7 +365,9 @@ final class TalkBarController {
         finish(speech)
     }
 
-    private func finish(_ speech: any Listening) {
+    /// Has the rest of what was said turned into words and takes it. A microphone that gave nothing by then was
+    /// let go of too early, unless Otto `gaveUp` on it.
+    private func finish(_ speech: any Listening, gaveUp: Bool = false) {
         Task { [weak self] in
             do {
                 let all = try await speech.finish()
@@ -268,6 +375,7 @@ final class TalkBarController {
                 self?.model.submit(heard: all)
                 self?.keepPress(speech, words: all.split(separator: " ").count)
             } catch {
+                if !gaveUp, case .awaited = self?.model.sound { self?.model.submit(heard: "") }
                 self?.model.stopListening(because: error.localizedDescription)
                 self?.keepPress(speech, failure: error.localizedDescription)
             }
@@ -297,10 +405,26 @@ final class TalkBarController {
         return "playing \(path) to the bar"
     }
 
+    /// Plays a recording of several requests to the bar as if it always listened, for checking it in the test app,
+    /// and stops after `seconds`; says why when it can't.
+    func demonstrateAlways(recording path: String, for seconds: Double) -> String {
+        guard NSWorkspace.shared.frontmostApplication?.localizedName == "Harness Fixture" else {
+            return "the bar is only tried in Harness Fixture, which isn't in front"
+        }
+        startAlways(playing: URL(fileURLWithPath: path))
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(seconds))
+            self?.stopAlways()
+        }
+        return "playing \(path) to the bar, which always listens for \(seconds) s"
+    }
+
     private func toggle() {
         guard practice == nil else { return openForPractice() }
+        guard !model.isAlwaysListening else { return panel.orderFrontRegardless() }
         if panel.isVisible, panel.isKeyWindow { return close() }
         closing?.cancel()
+        place.isAlone = false
         let front = NSWorkspace.shared.frontmostApplication
         let isOwn = front?.processIdentifier == getpid()
         model.open(app: isOwn ? nil : front.map { String($0.processIdentifier) }, named: isOwn ? nil : front?.localizedName)
@@ -312,6 +436,8 @@ final class TalkBarController {
     }
 
     private func close() {
+        stopAlways()
+        model.closeCard()
         closing?.cancel()
         holding?.cancel()
         speech?.cancel()
@@ -323,7 +449,7 @@ final class TalkBarController {
 
     private func watchPhase() {
         withObservationTracking {
-            _ = (model.phase, model.steps)
+            _ = (model.phase, model.steps, model.sound, model.tooEarly, model.card, model.isAlwaysListening)
         } onChange: { [weak self] in
             Task { @MainActor in
                 self?.phaseChanged()
@@ -337,6 +463,7 @@ final class TalkBarController {
     private func phaseChanged() {
         guard panel.isVisible else { return }
         layout()
+        if model.isAlwaysListening { return showAlways() }
         switch model.phase {
         case .waiting: break
         case .listening, .working, .thinking:
@@ -350,8 +477,25 @@ final class TalkBarController {
             closing?.cancel()
             closing = Task { [weak self] in
                 try? await Task.sleep(for: lingers)
-                if !Task.isCancelled { self?.panel.orderOut(nil) }
+                if !Task.isCancelled, self?.model.card == nil { self?.panel.orderOut(nil) }
             }
+        }
+    }
+
+    /// Keeps the bar in sight while it always listens, without ever taking the keyboard, and shows that it listens
+    /// again a while after a request.
+    private func showAlways() {
+        panel.orderFrontRegardless()
+        closing?.cancel()
+        let told: String? = switch model.phase {
+        case .done: ""
+        case .answered(let said), .failed(let said), .unknown(let said): said
+        default: nil
+        }
+        guard let told else { return }
+        closing = Task { [weak self] in
+            try? await Task.sleep(for: Self.lingers + .milliseconds(60 * told.count))
+            if !Task.isCancelled { self?.model.rest() }
         }
     }
 
@@ -364,10 +508,18 @@ final class TalkBarController {
     }
 }
 
+/// Whether the bar's window shows a longer answer and nothing else, once listening has been stopped.
+@MainActor
+@Observable
+final class CardPlace {
+    var isAlone = false
+}
+
 /// The bar: a field to ask in, the lines while they run, and what came of them.
 struct TalkBarView: View {
     @Bindable var model: TalkModel
     var settings: HelperSettings
+    var place = CardPlace()
     @FocusState private var isAsking: Bool
 
     private static let surface = Color(nsColor: NSColor(hex: 0x111111))
@@ -377,19 +529,40 @@ struct TalkBarView: View {
     private static let wrong = Color(nsColor: NSColor(hex: 0xFF8866))
 
     var body: some View {
+        VStack(spacing: 8) {
+            if !isInCard { bar }
+            if let card = model.card { AnswerCard(card: card, hint: model.isAlwaysListening ? "Go on talking to ask more" : "\(settings.talkShortcut.display) to ask more", close: model.closeCard) }
+        }
+        .fixedSize()
+    }
+
+    /// Whether the card says all that the bar would.
+    private var isInCard: Bool {
+        guard model.card != nil, !model.isAlwaysListening else { return false }
+        return if case .answered = model.phase { true } else { place.isAlone }
+    }
+
+    /// What the bar shows: the phase, but not a sentence that the card has too.
+    private var shown: TalkModel.Phase {
+        if let card = model.card, model.isAlwaysListening, model.phase == .answered(card.headline) { .listening("") } else { model.phase }
+    }
+
+    private var bar: some View {
         VStack(alignment: .leading, spacing: 8) {
-            switch model.phase {
+            switch shown {
             case .waiting: field
             case .listening(let heard):
                 HStack(spacing: 10) {
                     Image(systemName: "waveform").symbolEffect(.variableColor.iterative).accessibilityHidden(true)
-                    Text(heard.isEmpty ? "Listening…" : heard).lineLimit(1).truncationMode(.head)
+                    Text(heard.isEmpty ? listeningPrompt : heard).lineLimit(1).truncationMode(.head)
                     Spacer(minLength: 8)
+                    if model.isAlwaysListening { Text("\(settings.talkShortcut.display) to stop").font(.system(size: 12)).foregroundStyle(Self.quiet).lineLimit(1).fixedSize() }
                 }
                 .frame(height: 26)
                 stepLines
             case .choosing(let apps):
                 Text("Which one?").fontWeight(.semibold).padding(.top, 4)
+                if let tooEarly = model.tooEarly { note(tooEarly.tooEarly) }
                 ForEach(Array(apps.enumerated()), id: \.element) { index, app in
                     Button { model.choose(app) } label: {
                         HStack(spacing: 10) {
@@ -472,7 +645,18 @@ struct TalkBarView: View {
         if case .thinking = model.phase { true } else { false }
     }
 
-    private var field: some View {
+    /// What the bar says before any words have come.
+    private var listeningPrompt: String {
+        if model.isAlwaysListening, model.sound == .expected || model.sound == .arrived { return "Always listening" }
+        return model.sound.prompt
+    }
+
+    /// Where the user types, which they can't while it always listens and the keyboard is their app's.
+    @ViewBuilder private var field: some View {
+        if !model.isAlwaysListening { typing }
+    }
+
+    private var typing: some View {
         HStack(spacing: 10) {
             Image(nsImage: Glyphs.statusItem()).accessibilityHidden(true)
             TextField(prompt, text: $model.text, prompt: Text(verbatim: ""))

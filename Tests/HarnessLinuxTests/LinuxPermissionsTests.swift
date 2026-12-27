@@ -178,6 +178,29 @@ struct LinuxShortcutsTests {
         #expect(written.contains("NoDisplay=true"))
         #expect(try await !shortcuts.installDesktopEntry(environment: environment))
     }
+
+    @Test func removesTheHiddenDesktopEntryOnlyOnceOneIsInstalled() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("entry-\(UUID())").path
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        let shortcuts = LinuxShortcuts()
+        await shortcuts.configure(appID: "io.example.Harness", appName: "Example Harness", command: "/opt/example/macos-harness")
+        let user = "\(root)/user/applications/io.example.Harness.desktop", installed = "\(root)/system/applications/io.example.Harness.desktop"
+        let environment = ["XDG_DATA_HOME": "\(root)/user", "XDG_DATA_DIRS": "\(root)/user:\(root)/system"]
+        #expect(try await shortcuts.installDesktopEntry(environment: environment))
+        #expect(await !shortcuts.removeDesktopEntry(environment: environment))
+        try FileManager.default.createDirectory(atPath: "\(root)/system/applications", withIntermediateDirectories: true)
+        try Data("[Desktop Entry]\nName=Example Harness\n".utf8).write(to: URL(fileURLWithPath: installed))
+        let written = try String(contentsOfFile: user, encoding: .utf8)
+        for changed in [written + "Icon=mine\n", written.replacingOccurrences(of: "NoDisplay=true\n", with: ""), written.replacingOccurrences(of: " doctor", with: ""), "\n" + written] {
+            try Data(changed.utf8).write(to: URL(fileURLWithPath: user))
+            #expect(await !shortcuts.removeDesktopEntry(environment: environment), "\(changed)")
+        }
+        try Data(written.replacingOccurrences(of: "/opt/example/macos-harness", with: "/home/sam/old bin/otto").utf8).write(to: URL(fileURLWithPath: user))
+        #expect(await shortcuts.removeDesktopEntry(environment: environment))
+        #expect(!FileManager.default.fileExists(atPath: user))
+        #expect(FileManager.default.fileExists(atPath: installed))
+        #expect(await !shortcuts.removeDesktopEntry(environment: environment))
+    }
 }
 
 struct GnomeShortcutsTests {

@@ -1263,9 +1263,12 @@ entry starts the old helper on its own socket.
   the helper, so the tarball installs under any prefix: `~/.local` puts
   `share` in `$XDG_DATA_HOME`, where GNOME, the icon theme and systemd's
   user units (`share/systemd/user`) look. `install.sh` rewrites the desktop
-  entry's `Exec` and the unit's `ExecStart` to the prefix, since KWin
-  matches the desktop entry's `Exec` against the helper before allowing
-  `ScreenShot2`.
+  entry's `Exec`, without its argument, and the unit's `ExecStart` to the
+  prefix, since KWin matches the program in the desktop entry's `Exec` against
+  the helper before allowing `ScreenShot2`.
+- **GLib and the portal pass over a desktop entry whose program isn't there**,
+  as if there were none, so an app ID can't be registered with it and no
+  shortcut bound.
 - **The headless desktop keeps the real HOME** except under `gnome-shell`:
   it only points the XDG folders and `$XDG_RUNTIME_DIR` at private ones. A
   test that installs into `~/.local` needs

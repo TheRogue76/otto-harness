@@ -39,11 +39,15 @@ public final class SocketServer: Sendable {
         self.identify = identify
     }
 
+    /// Listens on the socket, unless another helper does; of several that start at once one gets it.
     public func start() throws {
         let directory = (path as NSString).deletingLastPathComponent
         try FileManager.default.createDirectory(
             atPath: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]
         )
+        let turn = unsafe open(directory, O_RDONLY | O_CLOEXEC)
+        defer { if turn >= 0 { close(turn) } }
+        if turn >= 0 { while flock(turn, LOCK_EX) != 0, errno == EINTR {} }
         if FileManager.default.fileExists(atPath: path) {
             if (try? LineSocket.connect(path: path)) != nil {
                 throw StartError.alreadyRunning(path)

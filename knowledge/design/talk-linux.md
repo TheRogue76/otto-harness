@@ -4,7 +4,7 @@ title: Talking to Otto on Linux
 description: How the Mac's talk bar, speech, question card and window come to Linux, and in what order.
 tags: [design, linux, voice, talk]
 status: draft
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-27T10:00:00Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-27T21:01:44Z }
 stale_after: 2027-06-27T00:00:00Z
 sources:
   - id: portal
@@ -57,6 +57,13 @@ sources:
     resource: "Speaking to the bar and to the setup's practice page through a virtual microphone fed with recordings, and the files fetched from a server on 127.0.0.1, in private desktops with Sway, KWin 6.6.7 and GNOME Shell 50.1, debug build, 27 December 2026"
     title: Speaking, tried and timed
     author: claude-code/claude-opus-5-6
+  - id: headset
+    resource: "Speaking to the bar and to the practice page through a stand-in for a headset, in private desktops with Sway, KWin 6.6.7 and GNOME Shell 50.1 and PipeWire 1.6.2: the source WirePlumber shows, silent until its own microphone is added 0 to 2 s after something records, and sound 0 to 2 s after that; also one with zeros between words, one that comes on and stays silent, and one that never comes on. Debug build, 27 December 2026. No Bluetooth was involved"
+    title: The stand-in for a headset
+    author: claude-code/claude-opus-5-6
+  - id: autoswitch
+    resource: https://gitlab.freedesktop.org/pipewire/wireplumber/-/blob/0.5.13/src/scripts/device/autoswitch-bluetooth-profile.lua
+    title: WirePlumber 0.5.13, how a headset's microphone is turned on
   - id: claude
     resource: https://code.claude.com/docs/en/setup
     title: How Claude Code is installed
@@ -263,7 +270,7 @@ another app:[^keys]
 | The dialog when another app has the keys | Offers them and says nothing, unless they are typed in there | Shows a warning sign beside them |
 | Accepted all the same | Both apps keep them stored, the first one gets the presses, and the portal tells both that they have them | The first answer says that Otto has them; from the next session on it has none |
 | Keys changed in the settings | `ShortcutsChanged`, at once | The same |
-| Where the user finds Otto's keys | Nowhere: Settings lists only apps that menus show, and Otto's desktop entry is hidden | System Settings, under Shortcuts |
+| Where the user finds Otto's keys | Settings, under Apps, Otto, Global Shortcuts, when Otto is installed from a package or with `install.sh`; nowhere with the hidden entry `grant` writes, since Settings lists only apps that menus show | System Settings, under Shortcuts |
 
 - **The answer of the last session counts**, not that of the one that asked,
   which is what makes KDE's right. An entry changed with `dconf` alone is told by
@@ -276,9 +283,11 @@ another app:[^keys]
 - **It is read with the permissions**, every 30 s and for `doctor`, and at most
   every 10 s while the panel is open. The panel shows what was read last, and
   opening the bar waits for none of it.
-- **The way out on GNOME is to be asked again**, by turning the bar off and on,
-  or with `otto permissions grant` for the stop shortcut, since GNOME's own
-  words, that keys can be changed in Settings, aren't true for a hidden app.
+- **The way out on GNOME that always works is to be asked again**, by turning
+  the bar off and on, or with `otto permissions grant` for the stop shortcut.
+  Keys can be changed in Settings too, but only for an app that menus show. A
+  change there was told at once: the new keys worked, the old ones didn't, Otto
+  showed the new ones, and so it stayed after a restart of the helper.
   Being asked again starts with letting go of the keys, so an agent that runs
   `grant` is refused while the stop shortcut has any.
 - **At the start both shortcuts are tried five times over** before the stop
@@ -412,8 +421,12 @@ how it has to be used, are in
   first and by its path, so nothing is linked at build time. `CSpeech` declares
   the structures of exactly version 2.0.4, and refuses any other before it
   hands one over: they have changed between versions.
-- **Names it may hear** are the app in front, the running ones, what can be
-  pressed in the window in front, and the other apps, 50 at most. The labels can
+- **What it may hear** are seven beginnings of Otto's own commands, the app in
+  front, the running ones, what can be pressed in the window in front, and the
+  other apps, 50 at most. The commands are only ones that do no harm when they
+  are heard by mistake, since
+  [some are](/research/speech-engines-on-linux.md) and parts are done while they
+  are said. The labels can
   be private: the helper reads them only when the user speaks and only in apps
   the rules let agents see, they go to that process alone, and its output and
   errors go nowhere, since the engine prints names it can't spell. Listening
@@ -439,7 +452,48 @@ Measured with PipeWire 1.6.2:[^speech]
   WirePlumber's default source is an output, so inputs are told by their class.
 - `setpriv --pdeathsig TERM` ends it with the bar, whatever becomes of that.
 - **No sound is not silence.** With no sound the engine isn't waited for, and
-  the bar says which microphone gave none.
+  the bar says which microphone gave none. It says the same when there was
+  nothing but zeros and no words came.
+
+## A Bluetooth headset
+
+While a headset plays music its microphone is off. WirePlumber shows a source
+for it all the same, which gives zeros (`bluez5.loopback`). Once something
+records from that, it waits 0.5 s, turns the microphone on, and turns it off
+again 2 s after the recording ends;[^autoswitch] the connection takes a second
+or so more. What is said before is lost, and
+[a lost beginning is what makes words wrong](/research/speech-engines-on-linux.md).
+
+- **The bar says when to speak.** `TalkModel.sound` says whether the microphone
+  gives sound yet, beside the phase, so an open question can wait for it too:
+  “Getting your headset ready…” until then, and “Speak now” after. What is
+  recorded meanwhile goes to the engine all the same.
+- **Only that source is waited for**, told by its property when the inputs are
+  read, before anything records. Every other microphone counts as on from the
+  start, so nothing flashes up, and nothing got slower.
+- **It is on with the first sample that isn't zero.** Some headsets may give
+  zeros while nobody speaks, so Otto also asks
+  `pw-dump` every 0.25 s whether the headset's own microphone runs, a source of
+  the class `Audio/Source/Internal` with the same `device.id`, and takes the
+  silence for the headset's own once that has run for 1.5 s. Running alone is
+  not enough, since the connection may still be on its way.
+- **After 6 s without it** the bar gives up and names the headset.
+- **Keys let go before it was on** are neither an empty request nor silence: the
+  bar says that it was too early, and an open question stays open. That the
+  keys have to be held is said on Linux only, in `SpeechTexts.tooEarly`.
+- **Any other microphone that gives nothing for 0.75 s** is said to be being
+  turned on.
+- **The headset's own microphone isn't listed** where a microphone is picked.
+  While it is on it would be there as a second one, and gone right after.
+- **Not told apart**: a headset behind a filter of the user's, such as one that
+  removes noise, and one read through `parec`. Those are listened to as before.
+- **The microphone isn't kept on, and no setting of the desktop's is changed.**
+  Both would make it faster, and worsen what the headset plays meanwhile.
+
+With the stand-in on 1.5 s after it was asked for, a user who spoke when the bar
+said “Listening…” was heard in 0 of 8 requests before, and one who speaks at
+“Speak now” in 8 of 8.[^headset] The bar said so 0.05 to 0.1 s after the first
+sound.
 
 ## Holding the keys
 
@@ -515,6 +569,8 @@ begins to open the calculator a second before the keys are let go.
 [^bar]: The bar, tried and timed
 [^window]: The providers, tried
 [^speech]: Speaking, tried and timed
+[^headset]: The stand-in for a headset
+[^autoswitch]: WirePlumber 0.5.13, how a headset's microphone is turned on
 [^claude]: How Claude Code is installed
 [^card]: The question card, tried
 [^keys]: Whose keys they are

@@ -13,6 +13,9 @@ final class HoldToSpeak {
         var settles: Duration = .milliseconds(60)
         /// How long a microphone may give nothing while the user speaks.
         var silence: Duration = .seconds(5)
+        /// How long the microphone may give nothing before the user is told that it is being turned on, longer
+        /// than one takes that is on at once.
+        var slow: Duration = .milliseconds(500)
         /// How long the microphone is on at most, in case the desktop never says that the keys came up.
         var longest: Duration = .seconds(120)
     }
@@ -74,19 +77,26 @@ final class HoldToSpeak {
         model.stopListening(because: error.localizedDescription)
     }
 
-    /// Ends the listening when the microphone still gives nothing after all its starts or can't be started,
-    /// and when the keys are down for too long.
+    /// Tells the model whether there is sound to be heard yet.
+    private func noteSound(_ state: Microphone.State, after passed: Duration = .zero) {
+        if state.isGettingReady { return model.awaitSound(from: .headset) }
+        state.pieces > 0 ? model.soundCame() : passed >= times.slow ? model.awaitSound(from: .microphone) : ()
+    }
+
+    /// Follows the microphone, and ends the listening when it still gives nothing after all its starts, can't
+    /// be started or never comes on, and when the keys are down for too long.
     private func watch(_ speech: any Listening) async {
         let started = ContinuousClock.now
         var (hadModifier, without) = (false, 0)
         while !Task.isCancelled, self.speech === speech {
             let (state, passed) = (speech.state, ContinuousClock.now - started)
+            noteSound(state, after: passed)
             switch isModifierHeld() {
             case true?: (hadModifier, without) = (true, 0)
             case false? where hadModifier: without += 1
             default: without = 0
             }
-            if without > 2 || state.failure != nil || (state.pieces == 0 && passed >= times.silence) || passed >= times.longest {
+            if without > 2 || state.failure != nil || state.neverCameOn || (state.pieces == 0 && !state.isGettingReady && passed >= times.silence) || passed >= times.longest {
                 _ = letGo()
                 return
             }
@@ -99,6 +109,7 @@ final class HoldToSpeak {
     func letGo() -> Bool {
         guard let speech else { return false }
         let wasHeld = isHeld
+        if wasHeld { noteSound(speech.state) }
         end()
         guard wasHeld else {
             speech.cancel()
@@ -113,12 +124,16 @@ final class HoldToSpeak {
             switch said {
             case .success(let all): self.model.submit(heard: all)
             case .failure(is CancellationError): break
+            case .failure(SpeechProblem.noSound) where self.isAnswering && speech.state.pieces > 0: self.model.stopListening()
             case .failure(let error): self.model.stopListening(because: error.localizedDescription)
             }
         }
         finishing = speech
         return false
     }
+
+    /// Whether the user speaks to answer which app was meant.
+    private var isAnswering: Bool { if case .choosing = model.phase { true } else { false } }
 
     /// What was said last, whose words may still be to come.
     private weak var finishing: (any Listening)?

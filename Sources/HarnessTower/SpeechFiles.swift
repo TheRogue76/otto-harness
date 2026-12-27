@@ -144,6 +144,7 @@ final class SpeechRows {
         Gtk.set(problem, wrong ?? "")
         Gtk.show(problem, isReady && wrong != nil)
         list(speech.microphone)
+        PageParts.name(microphones, "Microphone", inputs.flatMap { SpeechTexts.note($0, picked: speech.microphone) })
     }
 
     /// Shows the microphones there are, with the picked one.

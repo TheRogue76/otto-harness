@@ -14,6 +14,10 @@ final class Microphone: @unchecked Sendable {
         /// The loudest sample so far, from 0 to 1.
         var peak: Float = 0
         var starts = 0
+        /// Whether it is a headset's that is still being turned on, and gives silence until then.
+        var isGettingReady = false
+        /// Whether the headset was waited for long enough and its microphone never came on.
+        var neverCameOn = false
         /// Why it can't record at all.
         var failure: String?
     }
@@ -21,19 +25,31 @@ final class Microphone: @unchecked Sendable {
     /// How often it is started before it is given up.
     static let mostStarts = 4
 
+    /// How a headset is waited for, whose microphone the desktop turns on once something records.
+    struct Waiting: Sendable {
+        /// How often the sound server is asked whether it is on.
+        var asks: Duration = .milliseconds(250)
+        /// How long it is on and silent before the silence is taken for the headset's own: some give nothing
+        /// but zeros while nobody speaks.
+        var silence: Duration = .milliseconds(1_500)
+        /// How long it may take to come on.
+        var longest: Duration = .seconds(6)
+    }
+
     private let state = Mutex(State())
     private let isOn = Mutex(true)
     private let wanted: String
     private let read: @Sendable () -> SoundInputs
     private let patience: Duration
+    private let waiting: Waiting
     private let hear: @Sendable (Data) -> Void
     private let wake: (read: Int32, write: Int32)
     private let done = DispatchSemaphore(value: 0)
 
     /// Turns on the input with the id `wanted`, or the usual one, and hands on each piece of sound: 16-bit
     /// samples, 16,000 a second. `patience` is how long it may give no sound before it is started again.
-    init(_ wanted: String, patience: Duration = .milliseconds(1_500), read: @escaping @Sendable () -> SoundInputs = { .read() }, hear: @escaping @Sendable (Data) -> Void) {
-        (self.wanted, self.patience, self.read, self.hear) = (wanted, patience, read, hear)
+    init(_ wanted: String, patience: Duration = .milliseconds(1_500), waiting: Waiting = Waiting(), read: @escaping @Sendable () -> SoundInputs = { .read() }, hear: @escaping @Sendable (Data) -> Void) {
+        (self.wanted, self.patience, self.waiting, self.read, self.hear) = (wanted, patience, waiting, read, hear)
         var ends: [Int32] = [-1, -1]
         _ = ChildProcess.join(&ends)
         wake = (ends[0], ends[1])
@@ -81,6 +97,7 @@ final class Microphone: @unchecked Sendable {
             let device = inputs.wanted(wanted)
             state.withLock { ($0.device, $0.starts, $0.failure) = (device?.name ?? "", start, inputs.recorder == nil ? SoundInputs.missing : nil) }
             if inputs.recorder == nil { return }
+            if let device, device.isHeadset, !device.isOn { awaitHeadset() }
             if let device, let command = inputs.command(for: device), let child = Self.start(command) {
                 record(child)
                 child.end()
@@ -89,6 +106,29 @@ final class Microphone: @unchecked Sendable {
                 pause(patience)
             }
         }
+    }
+
+    /// Notes that the headset isn't on, and asks the sound server on a thread of its own until it is, unless its
+    /// sound comes before. Being on is not enough by itself, since the connection still has to be made then.
+    private func awaitHeadset() {
+        let isNew = state.withLock { state in
+            guard !state.isGettingReady, state.peak == 0 else { return false }
+            state.isGettingReady = true
+            return true
+        }
+        guard isNew else { return }
+        let started = ContinuousClock.now
+        let thread = Thread { [self] in
+            var since: ContinuousClock.Instant?
+            while goesOn, now.isGettingReady {
+                Thread.sleep(forTimeInterval: waiting.asks / .seconds(1))
+                since = read().wanted(wanted)?.isOn == true ? since ?? .now : nil
+                if let since, .now - since >= waiting.silence { state.withLock { $0.isGettingReady = false } }
+                if since == nil, .now - started >= waiting.longest { return state.withLock { $0.neverCameOn = $0.isGettingReady } }
+            }
+        }
+        thread.name = "otto.headset"
+        thread.start()
     }
 
     /// Starts the program so that it writes at once and ends with this thread, where the tools for that are
@@ -124,6 +164,7 @@ final class Microphone: @unchecked Sendable {
         state.withLock {
             $0.pieces += 1
             $0.peak = max($0.peak, peak)
+            if peak > 0 { ($0.isGettingReady, $0.neverCameOn) = (false, false) }
         }
         hear(whole)
     }

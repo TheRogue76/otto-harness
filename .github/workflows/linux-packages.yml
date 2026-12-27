@@ -78,7 +78,10 @@ jobs:
           done
           prefix=$(dirname "$(dirname "$(dirname "$helper")")")
           ls "$prefix/share/gnome-shell/extensions/otto@therogue76.github.io/metadata.json" "$prefix/share/otto-harness/skills/otto/SKILL.md" "$prefix/share/otto-harness/providers/claude.svg"
-          grep -x "Exec=$helper" "$prefix/share/applications/io.github.therogue76.Otto.desktop"
+          entry="$prefix/share/applications/io.github.therogue76.Otto.desktop"
+          grep -x "Exec=$helper --window" "$entry"
+          if grep "^NoDisplay" "$entry"; then echo "menus would leave Otto out"; exit 1; fi
+          ls "$prefix/share/icons/hicolor/scalable/apps/io.github.therogue76.Otto.svg"
           ls "$prefix"/lib/systemd/user/otto.socket "$prefix"/share/systemd/user/otto.socket 2>/dev/null | grep -q otto.socket
           otto setup --help > /dev/null
 
