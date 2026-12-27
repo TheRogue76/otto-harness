@@ -550,8 +550,9 @@ starts and ends it, and `AlwaysListener` in the bar's process owns the pause.
   Mac watches it; no Wayland desktop lets an app do that, so the app in front
   doesn't get that press. GNOME's extension grabs it, a script of KWin's
   registers it, and Sway gets a binding for its mode `default`. All three are given back when
-  listening ends, and on Sway and KWin when the bar's process dies too. While Otto itself
-  presses Escape for a request, the key is let through.
+  listening ends, and also when the helper is killed while it listens, which was
+  tried on each. While Otto itself presses Escape for a request, the key is let
+  through.
 - **The bar never gets the keyboard**: 540 letters typed without a break while it
   opened, did three requests, showed a card and closed, and 1,332 while it was
   opened and closed 12 times, all reached the app, on each desktop.[^always]
