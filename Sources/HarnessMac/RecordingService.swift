@@ -44,6 +44,11 @@ public actor RecordingService {
             throw RPCError(code: RPCErrorCode.permissionMissing, message: "\(HarnessProduct.displayName) doesn't have Screen Recording permission. Ask the user to run `\(HarnessProduct.commandName) doctor` and grant what it says is missing.")
         }
         let app = try await MainActor.run { try AppResolver.resolve(params.target.app) }
+        if SettingsStore.shared.hidesPasswords, Secrets.isKept(by: app.bundleIdentifier) {
+            throw RPCError(
+                code: RPCErrorCode.failed, message: "\(app.name) keeps passwords, so it isn't filmed. The user can turn that off in \(HarnessProduct.displayName)'s rules."
+            )
+        }
         let window = try WindowService.resolve(params.target, app: app)
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         guard let scApp = content.applications.first(where: { $0.processID == app.pid }) else {

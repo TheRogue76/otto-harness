@@ -65,7 +65,7 @@ final class TalkBarController {
         }
         model.apps = { await InstalledApps.shared.known() }
         InstalledApps.shared.refresh()
-        hosting = NSHostingView(rootView: TalkBarView(model: model))
+        hosting = NSHostingView(rootView: TalkBarView(model: model, settings: settings))
         panel = TalkPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isOpaque = false
         panel.backgroundColor = .clear
@@ -330,6 +330,7 @@ final class TalkBarController {
 /// The bar: a field to ask in, the lines while they run, and what came of them.
 struct TalkBarView: View {
     @Bindable var model: TalkModel
+    var settings: HelperSettings
     @FocusState private var isAsking: Bool
 
     private static let surface = Color(nsColor: NSColor(hex: 0x111111))
@@ -393,7 +394,7 @@ struct TalkBarView: View {
                     Image(systemName: "checkmark").foregroundStyle(Self.good).accessibilityLabel("Done")
                     Text(lines.joined(separator: ", ")).lineLimit(1).truncationMode(.middle)
                     Spacer(minLength: 8)
-                    Text("\(seconds.formatted(.number.precision(.fractionLength(1)))) s").font(.system(size: 12)).foregroundStyle(Self.quiet)
+                    Text(settings.dryRun ? "Dry run, nothing done" : "\(seconds.formatted(.number.precision(.fractionLength(1)))) s").font(.system(size: 12)).foregroundStyle(Self.quiet)
                 }
                 .frame(height: 26)
             case .failed(let why):

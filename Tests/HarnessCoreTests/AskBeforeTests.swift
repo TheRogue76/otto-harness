@@ -66,6 +66,25 @@ import Testing
         }
     }
 
+    @Test func aDryRunSaysWhatWouldBeDoneAndDoesNothing() async throws {
+        var context = ActionContext.unattended
+        context.isDryRun = true
+        context.asking = { _ in Issue.record("nobody is asked in a dry run"); return .yes }
+        let still = context
+        let result = try await DryRunStop.result {
+            try await still.ask(before: AskedStep(.press, label: "Save", app: Self.notes))
+            Issue.record("it went on")
+            return ActionResult(app: Self.notes, window: nil, element: nil, performed: "", via: "")
+        }
+        #expect(result.notices.map(\.message) == ["Dry run: this would press “Save” in Notes. Nothing was done."])
+        let error = await #expect(throws: RPCError.self) {
+            try await DryRunStop.refusal { try await still.ask(before: AskedStep(.other("Open Notes?"), app: Self.notes)) }
+        }
+        #expect(error?.message.hasPrefix("Dry run: this would open Notes.") == true)
+        #expect(AskedStep(.look, label: "List", app: Self.notes).intent == "go to “List” in Notes")
+        #expect(AskedStep(.text("secret"), isSecure: true, app: Self.notes).intent == "fill in the password in Notes")
+    }
+
     @Test func theRulesAreKept() throws {
         let name = "ask-before-tests-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: name))

@@ -34,6 +34,10 @@ public enum ScreenshotService {
             size = onePixelAPoint ? (params.maxSize > 0 ? min(params.maxSize, longest) : longest) : params.maxSize
         }
         var image = try await image(of: window, app: app, maxSize: size)
+        if SettingsStore.shared.hidesPasswords, !window.isSimulator, let hidden = hidingPasswords(in: image, of: window, app: app) {
+            image = hidden.image
+            notices.append(hidden.notice)
+        }
         var scale = CGFloat(image.width) / max(space.size.width, 1)
 
         if !window.isSimulator, window.info.minimized || !window.info.onScreen, isBlank(image) {
@@ -70,6 +74,31 @@ public enum ScreenshotService {
             window: window.info, pngBase64: try png(image).base64EncodedString(), width: image.width,
             height: image.height, scale: (Double(scale) * 1000).rounded() / 1000, crop: crop, notices: notices
         )
+    }
+
+    /// The picture with its password fields blacked out, or all of it for an app that keeps
+    /// passwords; nil when there is nothing to hide.
+    static func hidingPasswords(in image: CGImage, of window: WindowService.Window, app: AppRef) -> (image: CGImage, notice: Notice)? {
+        let size = CGSize(width: image.width, height: image.height)
+        if Secrets.isKept(by: app.bundleIdentifier), let black = covering([CGRect(origin: .zero, size: size)], of: image) {
+            return (black, Notice(kind: "hidden", message: "\(app.name) keeps passwords, so its picture is black. The user can turn that off in \(HarnessProduct.displayName)'s rules."))
+        }
+        let fields = Secrets.fields(in: ElementResolver.read(window))
+        let areas = Secrets.areas(of: fields, in: window.space.frame, pixels: size)
+        guard !areas.isEmpty, let covered = covering(areas, of: image) else { return nil }
+        return (covered, Notice(kind: "hidden", message: areas.count == 1 ? "The password field is blacked out." : "\(areas.count) password fields are blacked out."))
+    }
+
+    /// `image` with `areas` of it, measured from its top left, painted black.
+    static func covering(_ areas: [CGRect], of image: CGImage) -> CGImage? {
+        guard let context = CGContext(
+            data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        context.setFillColor(CGColor(gray: 0, alpha: 1))
+        for area in areas { context.fill(CGRect(x: area.minX, y: CGFloat(image.height) - area.maxY, width: area.width, height: area.height)) }
+        return context.makeImage()
     }
 
     /// The refusal for an element with no part showing in the window.

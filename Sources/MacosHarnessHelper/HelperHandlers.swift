@@ -148,6 +148,7 @@ enum HelperHandlers {
             let backgroundOnly = PolicyEnforcer.isBackgroundOnly(store: policy, restrictions: request.connection.restrictions)
             var acting = ActionContext(owner: caller.instanceKey, ownerName: name, backgroundOnly: backgroundOnly) { await activity.isStopped(caller) }
             acting.unsettled = request.unsettled
+            acting.isDryRun = SettingsStore.shared.dryRun || request.connection.restrictions.dryRun == true
             acting.asking = { await asking.ask(before: $0, for: name, isPerson: caller.isPerson) }
             return acting
         }
@@ -164,7 +165,7 @@ enum HelperHandlers {
                 var acting = actionContext(context)
                 acting.early = early
                 let done = acting
-                return try await Aftermath.of { try await ActionService.act(params, context: done) }
+                return try await DryRunStop.result { try await Aftermath.of { try await ActionService.act(params, context: done) } }
             }
         }
         router.register(NavigateMethod.self) { params, context in
@@ -172,8 +173,10 @@ enum HelperHandlers {
                 var acting = actionContext(context)
                 acting.early = early
                 let done = acting
-                try await askToo("Go to \(params.url)?", in: params.target.app, context: done)
-                return try await Aftermath.of { try await BrowserNavigation.navigate(params, context: done) }
+                return try await DryRunStop.result {
+                    try await askToo("Go to \(params.url)?", in: params.target.app, context: done)
+                    return try await Aftermath.of { try await BrowserNavigation.navigate(params, context: done) }
+                }
             }
         }
         router.register(CloseTabMethod.self) { params, context in
@@ -181,8 +184,10 @@ enum HelperHandlers {
                 var acting = actionContext(context)
                 acting.early = early
                 let done = acting
-                try await askToo("Close the tab “\(params.tab)”?", in: params.target.app, context: done)
-                return try await Aftermath.of { try await TabClosing.close(params, context: done) }
+                return try await DryRunStop.result {
+                    try await askToo("Close the tab “\(params.tab)”?", in: params.target.app, context: done)
+                    return try await Aftermath.of { try await TabClosing.close(params, context: done) }
+                }
             }
         }
         router.register(CollectMethod.self) { params, context in try await CollectService.collect(params, context: actionContext(context)) }
@@ -192,7 +197,7 @@ enum HelperHandlers {
                 var acting = actionContext(context)
                 acting.early = early
                 let done = acting
-                return try await Aftermath.of { try await PointerService.pointer(params, context: done) }
+                return try await DryRunStop.result { try await Aftermath.of { try await PointerService.pointer(params, context: done) } }
             }
         }
         router.register(MenuMethod.self) { params, context in try await MenuService.menu(params, context: actionContext(context)) }
@@ -201,7 +206,7 @@ enum HelperHandlers {
                 var acting = actionContext(context)
                 acting.early = early
                 let done = acting
-                return try await Aftermath.of { try await AppControl.menuSelect(params, context: done) }
+                return try await DryRunStop.result { try await Aftermath.of { try await AppControl.menuSelect(params, context: done) } }
             }
         }
         router.register(RecordStartMethod.self) { params, context in
@@ -214,13 +219,19 @@ enum HelperHandlers {
             try await EarlyReply.run(context: context) { early in
                 var acting = actionContext(context)
                 acting.early = early
-                if params.action == .close { try await askToo("Close the window?", in: params.target.app, context: acting) }
-                return try await AppControl.window(params, context: acting)
+                let done = acting
+                return try await DryRunStop.result {
+                    if params.action == .close || done.isDryRun {
+                        let what = params.action == .close ? "Close" : params.action.rawValue.capitalized
+                        try await askToo("\(what) the window of \(appName(params.target.app))?", in: params.target.app, context: done)
+                    }
+                    return try await AppControl.window(params, context: done)
+                }
             }
         }
         router.register(LaunchMethod.self) { params, context in
             let restrictions = context.connection.restrictions
-            try await askToo("Open \(appName(params.app))?", in: params.app, context: actionContext(context))
+            try await DryRunStop.refusal { try await askToo("Open \(appName(params.app))?", in: params.app, context: actionContext(context)) }
             let launched = try await AppControl.launch(params, context: actionContext(context)) {
                 await PolicyEnforcer.refusalToAct(in: params.app, store: policy, restrictions: restrictions)
             }
@@ -229,12 +240,23 @@ enum HelperHandlers {
         }
         router.register(QuitMethod.self) { params, context in
             let app = AppRef(name: appName(params.app), bundleIdentifier: nil, pid: 0)
-            try await actionContext(context).ask(before: AskedStep(params.force ? .quitForced : .other("Quit \(app.name)?"), app: app))
+            let context = actionContext(context)
+            try await DryRunStop.refusal { try await context.ask(before: AskedStep(params.force ? .quitForced : .other("Quit \(app.name)?"), app: app)) }
             return try await AppControl.quit(params)
         }
         router.register(WaitMethod.self) { params, _ in try await AppControl.wait(params) }
-        router.register(SimulatorMethod.self) { params, context in try await SimulatorService.run(params, context: actionContext(context)) }
-        router.register(AndroidMethod.self) { params, context in try await AndroidControl.run(params, context: actionContext(context)) }
+        router.register(SimulatorMethod.self) { params, context in
+            if params.action != .list {
+                try await DryRunStop.refusal { try await askToo("Do “\(params.action.rawValue)” on a simulator?", in: "Simulator", context: actionContext(context)) }
+            }
+            return try await SimulatorService.run(params, context: actionContext(context))
+        }
+        router.register(AndroidMethod.self) { params, context in
+            if params.action != .list {
+                try await DryRunStop.refusal { try await askToo("Do “\(params.action.rawValue)” on an Android device?", in: "Android", context: actionContext(context)) }
+            }
+            return try await AndroidControl.run(params, context: actionContext(context))
+        }
 
         router.register(SpikeMethod.self) { params, context in
             switch params.name {

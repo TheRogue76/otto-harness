@@ -128,6 +128,27 @@ Kinds are known by what a button or menu item is called, in English (“Send”,
 “Sign in”), and by a few keys: Return in chat apps, ⌘⌫ in Finder. A button with another name, or
 with only a picture, isn't recognised. Use **Every step** when that matters.
 
+## Dry run
+
+A dry run says what each step would do, and does nothing. Add `--dry-run` for one command:
+
+```bash
+otto do --dry-run -a Notes 'press "New Note"' 'type hello'
+```
+
+`OTTO_DRY_RUN=1` does it for a whole agent or script, and on the Mac, **Rules** in Otto's window for
+everyone. The window stays as it is, so a step that needs what an earlier one would have opened
+says it can't find it. On Linux a dry run isn't there yet, and says so.
+
+## Passwords in pictures
+
+On the Mac, pictures have their password fields blacked out, and a picture of a password manager is
+all black. Otto finds the fields through accessibility, so one in an app that doesn't say its field
+is for a password still shows, as does a password that the app itself shows as plain text. Films
+leave out password managers only; simulators and Android devices are pictured as they are. Turn it
+off under **Rules** in Otto's window. To keep agents out of an app altogether, block it in the
+policy file.
+
 ## What this doesn't protect against
 
 - **It's not a security boundary.** The guard rails protect you from agents' mistakes, not
@@ -150,8 +171,10 @@ reads windows through short KWin scripts, which report back over that same bus.
 
 ## Private interfaces and the network
 
-Otto makes no network connections of its own. The one exception is yours to turn on: when you
-pick a model for [the talk bar](ask.md), your request, the names of your open apps and the text of the window in front go to the
+Otto makes one network connection of its own, on the Mac: when you open its window, and once a day at
+most, it asks GitHub for the list of Otto's releases, to tell you about a newer one. Nothing about
+you or your Mac is in that request. Turn it off with **Look for a newer version** in the settings.
+Another is yours to turn on: when you pick a model for [the talk bar](ask.md), your request, the names of your open apps and the text of the window in front go to the
 address you gave, or to Claude Code on your computer, which sends them to Anthropic. Agents can't
 use the bar or change its settings. (On GNOME, `permissions grant` asks GNOME
 Shell to install the extension, and GNOME downloads it from extensions.gnome.org.) Background clicks and scrolls use private

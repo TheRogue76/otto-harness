@@ -11,6 +11,7 @@ import SwiftUI
 final class OverlayController {
     private var marker: WindowMarker?
     private var hud: NSPanel?
+    private var pointing: NSPanel?
     private var radii: [UInt32: CGFloat] = [:]
     private var measuring: Set<UInt32> = []
 
@@ -45,6 +46,29 @@ final class OverlayController {
         }
         Task {
             try? await Task.sleep(for: .seconds(0.9))
+            panel.orderOut(nil)
+        }
+    }
+
+    /// Rings `frame`, in global coordinates from the top left, with `note` below or above it, for as
+    /// long as the note takes to read.
+    func point(at frame: CGRect, note: String) {
+        let ring = frame.insetBy(dx: -6, dy: -6)
+        let hosting = NSHostingView(rootView: PointerNote(ring: ring.size, note: note, isBelow: true))
+        let size = hosting.fittingSize
+        let screen = NSScreen.screens.first { $0.frame.intersects(Self.cocoaRect(ring)) }?.frame ?? .zero
+        let below = Self.cocoaRect(ring).maxY - size.height > screen.minY + 8
+        hosting.rootView = PointerNote(ring: ring.size, note: note, isBelow: below)
+        let place = Self.cocoaRect(ring)
+        let panel = Self.makePanel(clickThrough: true)
+        panel.level = .statusBar
+        panel.contentView = hosting
+        panel.setFrame(NSRect(x: place.midX - size.width / 2, y: below ? place.maxY - size.height : place.minY, width: size.width, height: size.height), display: true)
+        pointing?.orderOut(nil)
+        pointing = panel
+        panel.orderFrontRegardless()
+        Task {
+            try? await Task.sleep(for: .seconds(min(12, 4 + Double(note.count) * 0.06)))
             panel.orderOut(nil)
         }
     }
@@ -375,5 +399,32 @@ private struct DrivingHUD: View {
         .frame(width: 250)
         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.surface))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
+    }
+}
+
+/// A ring of the size of what it points at, with a note under or over it.
+private struct PointerNote: View {
+    var ring: CGSize
+    var note: String
+    var isBelow: Bool
+
+    var body: some View {
+        VStack(spacing: 8) {
+            if !isBelow { label }
+            RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Theme.accent, lineWidth: 3)
+                .shadow(color: Theme.accent.opacity(0.6), radius: 6)
+                .frame(width: ring.width, height: ring.height)
+            if isBelow { label }
+        }
+        .fixedSize()
+    }
+
+    @ViewBuilder private var label: some View {
+        if !note.isEmpty {
+            Text(note).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white).multilineTextAlignment(.center)
+                .frame(maxWidth: 300).fixedSize()
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.accentStrong))
+        }
     }
 }

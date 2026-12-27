@@ -318,6 +318,7 @@ public enum Lines {
             guard !path.isEmpty else { return .problem("choose-file needs the file's whole path, like choose-file ~/Pictures/photo.png") }
             return .command(.chooseFile(path))
         case "focus": return element(trimmed, for: "focus").map { .command(.act(.focus, element: $0, text: nil)) }
+        case "point": return point(argument ?? "")
         case "scroll-to": return element(trimmed, for: "scroll-to").map { .command(.act(.scrollTo, element: $0, text: nil)) }
         case "set": return set(argument ?? "")
         case "type":
@@ -586,6 +587,15 @@ public enum Lines {
             return .command(.choose(target, option: unquoted(after.trimmingCharacters(in: .whitespaces))))
         }
         return element(argument.trimmingCharacters(in: .whitespaces), for: "select").map { .command(.act(.select, element: $0, text: nil)) }
+    }
+
+    /// `point <el> [<note>]`, from what follows the command word.
+    private static func point(_ argument: String) -> Parsed {
+        if let (target, after) = elementPrefix(argument.drop { $0.isWhitespace }), after.first?.isWhitespace == true, !after.allSatisfy(\.isWhitespace) {
+            if let problem = unclosed(after, for: "point") { return .problem(problem) }
+            return .command(.act(.point, element: target, text: unquoted(after.trimmingCharacters(in: .whitespaces))))
+        }
+        return element(argument.trimmingCharacters(in: .whitespaces), for: "point").map { .command(.act(.point, element: $0, text: nil)) }
     }
 
     /// `set <el> <value>`, from what follows the command word.

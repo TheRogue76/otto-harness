@@ -13,6 +13,9 @@ public final class SettingsStore: @unchecked Sendable {
         public static let talkBar = "talkBar"
         public static let talkVoice = "talkVoice"
         public static let talkShortcut = "talkShortcut"
+        public static let hidesPasswords = "hidePasswords"
+        public static let dryRun = "dryRun"
+        public static let looksForUpdates = "lookForUpdates"
         public static let askMode = "askBefore"
         public static let askKinds = "askBeforeKinds"
         public static let talkThinker = "talkThinker"
@@ -88,6 +91,33 @@ public final class SettingsStore: @unchecked Sendable {
         get { defaults.string(forKey: Key.talkShortcut).flatMap(TalkShortcut.init) ?? .controlSpace }
         set {
             defaults.set(newValue.rawValue, forKey: Key.talkShortcut)
+            defaults.persist()
+        }
+    }
+
+    /// Pictures leave out password fields and the windows of apps that keep passwords.
+    public var hidesPasswords: Bool {
+        get { value(Key.hidesPasswords) }
+        set {
+            defaults.set(newValue, forKey: Key.hidesPasswords)
+            defaults.persist()
+        }
+    }
+
+    /// Every action says what it would do and does nothing; off until the user turns it on.
+    public var dryRun: Bool {
+        get { defaults.bool(forKey: Key.dryRun) }
+        set {
+            defaults.set(newValue, forKey: Key.dryRun)
+            defaults.persist()
+        }
+    }
+
+    /// The app's window looks for a newer version, once a day at most.
+    public var looksForUpdates: Bool {
+        get { value(Key.looksForUpdates) }
+        set {
+            defaults.set(newValue, forKey: Key.looksForUpdates)
             defaults.persist()
         }
     }

@@ -18,7 +18,7 @@ flowchart LR
     mcp["MCP server<br/>3 tools:<br/>look, do, see"]:::way
     cli["Command line<br/>12 commands: look, do, see<br/>and 9 beside them"]:::way
     flows["Flows<br/>YAML files whose<br/>steps are lines"]:::way
-    lines["One line language<br/>38 words, such as<br/>press #quot;Save#quot;"]:::core
+    lines["One line language<br/>39 words, such as<br/>press #quot;Save#quot;"]:::core
     helper["Otto helper<br/>pairing, policy,<br/>window claims,<br/>Stop, journal"]:::core
     mac["Mac apps"]:::target
     web["Chromium and<br/>Electron apps"]:::target
@@ -81,7 +81,7 @@ flowchart TB
     end
     subgraph g2["Act on an element"]
         direction TB
-        n7["press, select, set,<br/>focus, type, choose-file,<br/>scroll-to<br/>commands: ask"]:::acts
+        n7["press, select, set,<br/>focus, type, choose-file,<br/>scroll-to, point<br/>commands: ask"]:::acts
         n8["key, paste, menu"]:::takes
     end
     subgraph g3["Use the pointer"]
@@ -143,6 +143,7 @@ The names are the lines `do` takes, and the commands beside `look`, `do` and `se
 |  | [`paste`](lines.md#paste) | Takes | Your clipboard, put back afterwards; an app that isn't in front comes forward for the paste, and the front goes back. |
 |  | [`choose-file`](lines.md#choose-file) | Acts | The app's open file dialog, which it answers and closes; the real keyboard only for a dialog that ignores background keys. |
 |  | [`scroll-to`](lines.md#scroll-to) | Acts | The scroll position, to bring the element into view; the real mouse only where neither accessibility nor a background scroll moves it. |
+|  | [`point`](lines.md#point) | Acts | The scroll position, to bring the element into view; then a ring and a note are drawn over the screen. |
 |  | [`menu`](lines.md#menu) | Takes | The front: the app comes forward first, unless the item is in a menu bar extra. |
 | **Use the pointer** | [`click`](lines.md#click) | Acts | A click sent to the window in the background; the context menu of a right click holds the keyboard until it closes. |
 |  | [`hover`](lines.md#hover) | Takes | The real mouse: the app comes to the front and your cursor moves, and both are put back afterwards. |

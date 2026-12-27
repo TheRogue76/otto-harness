@@ -86,7 +86,9 @@ enum LinuxHandlers {
         }
 
         router.register(RestrictMethod.self) { params, context in
-            RestrictMethod.Result(restrictions: context.connection.restrict(params))
+            var params = params
+            params.dryRun = nil
+            return RestrictMethod.Result(restrictions: context.connection.restrict(params))
         }
 
         router.register(AndroidMethod.self) { params, context in try await AndroidControl.run(params, context: actionContext(context)) }

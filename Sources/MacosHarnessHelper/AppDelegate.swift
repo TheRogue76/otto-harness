@@ -73,7 +73,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         let mainWindow = MainWindowController(models: WindowModels(
             activity: activity, pairing: pairing, permissions: permissions, settings: settings, navigation: navigation, thumbnails: thumbnails,
-            policy: policy, journalDirectory: journal.directory, talk: talkBar, title: variant.appName, actions: actions
+            policy: policy, journalDirectory: journal.directory, talk: talkBar, update: UpdateNotice(settings: settings),
+            title: variant.appName, actions: actions
         ))
         self.mainWindow = mainWindow
         let view = ControlTowerView(
@@ -106,6 +107,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             try? await Task.sleep(for: .milliseconds(180))
         }
+        Pointing.shared.draw = { frame, note in await overlay.point(at: frame, note: note) }
         hotkey = Hotkey(.stop) { [weak self] in
             self?.activity.stopAll()
             self?.talkBar?.stop()

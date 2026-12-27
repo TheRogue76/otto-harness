@@ -90,6 +90,29 @@ of step (`send`, `delete`, `pay`, `signIn`), or every step. `AskRules` and
 - `otto spike ask-demo chosen` asks for 20 s and answers every question no
   after 3 s. It can only be stricter than the user's rules, never answer yes.
 
+# Dry run
+
+- **A dry run stops each action where it would ask the user first**: the
+  element is found, and nothing has been done to it. So it says what the real
+  one would press, and a line that would fail to find its element fails.
+- It is a setting (off), `--dry-run` on `do`, `OTTO_DRY_RUN=1`, or `dryRun` on
+  the connection's `restrict`. Like the other restrictions, a connection can
+  turn it on and never off.
+- Its reply is a success with a `dryRun` notice for what gives a changed
+  window, so the lines after it go on. `launch`, `quit` and `device` fail
+  instead: what comes after them can't be told.
+- Reading a list to its end still scrolls it.
+
+# Passwords in pictures
+
+- **On from the start.** It takes nothing from anybody: a field shows dots
+  anyway, and it stops no action.
+- The fields are found by reading the window's elements once more after the
+  picture, as the search for an element does.
+- Password managers are known by a list of bundle IDs (`Secrets`). The policy
+  is what keeps agents out of an app; this is only about pictures, and `look`
+  still lists such an app.
+
 # Journal
 
 Every request the helper handles for an agent, except `hello`, `doctor`

@@ -1,11 +1,13 @@
 import Foundation
 import HarnessProtocol
+import Synchronization
 
 public enum HarnessClientError: Error, CustomStringConvertible {
     case helperNotFound
     case launchFailed(String)
     case helperUnreachable(path: String, underlying: String)
     case protocolError(String)
+    case noDryRun
 
     public var description: String {
         switch self {
@@ -19,6 +21,8 @@ public enum HarnessClientError: Error, CustomStringConvertible {
             "Couldn't start the \(HarnessProduct.displayName) helper: \(detail)"
         case .helperUnreachable(let path, let underlying):
             "Couldn't reach the helper at \(path) (\(underlying)). If your agent runs commands in a sandbox, allow this socket path or run outside the sandbox."
+        case .noDryRun:
+            "The \(HarnessProduct.displayName) helper that is running can't do a dry run, so nothing was started. It needs the Mac, and a helper as new as this command."
         case .protocolError(let detail):
             "Unexpected reply from the helper: \(detail)"
         }
@@ -62,6 +66,19 @@ public final class HarnessConnection {
         ["1", "true", "yes"].contains(HarnessProduct.environmentValue("BACKGROUND_ONLY")?.lowercased() ?? "")
     }
 
+    /// The variable that makes every action of this process say what it would do and do nothing.
+    public static let dryRunVariable = HarnessProduct.environmentVariable("DRY_RUN")
+
+    private static let dryRun = Mutex(false)
+
+    /// Makes the actions of this process's later connections only say what they would do.
+    public static func startDryRun() { dryRun.withLock { $0 = true } }
+
+    /// Whether this process's actions only say what they would do.
+    public static var isDryRun: Bool {
+        dryRun.withLock { $0 } || ["1", "true", "yes"].contains(HarnessProduct.environmentValue("DRY_RUN")?.lowercased() ?? "")
+    }
+
     /// Connects to the helper, starting it if it isn't running, and restricts the connection to the
     /// background when this process works in the background only.
     public static func open(
@@ -70,8 +87,10 @@ public final class HarnessConnection {
         timeout: TimeInterval = 10
     ) throws -> HarnessConnection {
         let connection = try connect(location: location, launchIfNeeded: launchIfNeeded, timeout: timeout)
-        if isBackgroundOnly {
-            _ = try connection.call(RestrictMethod.self, PolicyRestrictions(backgroundOnly: true), timeout: 130)
+        let restrictions = PolicyRestrictions(backgroundOnly: isBackgroundOnly ? true : nil, dryRun: isDryRun ? true : nil)
+        if !restrictions.isEmpty {
+            let kept = try connection.call(RestrictMethod.self, restrictions, timeout: 130).restrictions
+            if isDryRun, kept.dryRun != true { throw HarnessClientError.noDryRun }
         }
         return connection
     }

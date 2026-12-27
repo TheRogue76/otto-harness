@@ -251,6 +251,8 @@ Of a window that was read:
 | `minimized` | The window is minimized |
 | `otherSpace` | The window is on a Space (desktop) that isn't showing: reading and background input work, real input doesn't |
 | `secureInput` | Secure Input is on; typed keys will be blocked |
+| `hidden` | Password fields, or all of a password manager's window, are blacked out in the picture |
+| `dryRun` | What the action would do; nothing was done |
 | `truncated` | Limits left elements out |
 | `offscreen` | Elements are scrolled out of view |
 | `rowsOutOfView` | A table shows only its rows on screen; `read` gives the rest |

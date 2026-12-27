@@ -4,7 +4,7 @@
 
 What `do` takes, over MCP, on the command line and as the steps of a [flow](../flows.md), one a line, with what the line `help <command>` says of each. `<el>` is an element: a ref, a label in double quotes, a role and a label, or an identifier, as a listing prints it. What each line touches on your Mac is in the [API at a glance](api.md).
 
-[`look`](#look), [`find`](#find), [`see`](#see), [`read`](#read), [`wait`](#wait), [`expect`](#expect), [`press`](#press), [`select`](#select), [`set`](#set), [`focus`](#focus), [`type`](#type), [`key`](#key), [`paste`](#paste), [`choose-file`](#choose-file), [`scroll-to`](#scroll-to), [`click`](#click), [`hover`](#hover), [`long-press`](#long-press), [`scroll`](#scroll), [`swipe`](#swipe), [`drag`](#drag), [`menu`](#menu), [`menus`](#menus), [`windows`](#windows), [`window`](#window), [`tabs`](#tabs), [`tab`](#tab), [`close-tab`](#close-tab), [`reload`](#reload), [`go`](#go), [`open`](#open), [`launch`](#launch), [`quit`](#quit), [`clipboard`](#clipboard), [`device`](#device), [`build`](#build), [`record`](#record), [`help`](#help)
+[`look`](#look), [`find`](#find), [`see`](#see), [`read`](#read), [`wait`](#wait), [`expect`](#expect), [`press`](#press), [`select`](#select), [`set`](#set), [`focus`](#focus), [`type`](#type), [`key`](#key), [`paste`](#paste), [`choose-file`](#choose-file), [`scroll-to`](#scroll-to), [`point`](#point), [`click`](#click), [`hover`](#hover), [`long-press`](#long-press), [`scroll`](#scroll), [`swipe`](#swipe), [`drag`](#drag), [`menu`](#menu), [`menus`](#menus), [`windows`](#windows), [`window`](#window), [`tabs`](#tabs), [`tab`](#tab), [`close-tab`](#close-tab), [`reload`](#reload), [`go`](#go), [`open`](#open), [`launch`](#launch), [`quit`](#quit), [`clipboard`](#clipboard), [`device`](#device), [`build`](#build), [`record`](#record), [`help`](#help)
 
 ## look
 
@@ -168,6 +168,16 @@ It scrolls whatever holds the element, in the background where the window takes 
 
 ```text
 scroll-to "Privacy"
+```
+
+## point
+
+- `point <el> [<note>]`: show the user where it is, with a note; it presses nothing
+
+It scrolls the element into view and draws a ring around it with the note beside it, for a few seconds. The window has to be one the user can see. Mac apps only.
+
+```text
+point "Export" "It's this button"
 ```
 
 ## click

@@ -79,6 +79,10 @@ review with the owner yet.
   keyboard without its app being in front. The window gives the keyboard up
   when the agent's app comes forward.
 
+- **It says when a newer version is out**, on its home page. It asks GitHub's
+  list of releases when the window opens, once a day at most, and can be
+  turned off. A pre-release is offered only to someone who has one.
+
 # Rules
 
 - **Sessions.** One agent process's run of activity; it ends after 120 s of

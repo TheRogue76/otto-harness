@@ -53,6 +53,21 @@ package final class HelperSettings {
         didSet { store.talkModel = talkModel }
     }
 
+    /// Pictures leave out password fields and the windows of apps that keep passwords.
+    package var hidesPasswords: Bool {
+        didSet { store.hidesPasswords = hidesPasswords }
+    }
+
+    /// Every action says what it would do and does nothing.
+    package var dryRun: Bool {
+        didSet { store.dryRun = dryRun }
+    }
+
+    /// The app's window looks for a newer version.
+    package var looksForUpdates: Bool {
+        didSet { store.looksForUpdates = looksForUpdates }
+    }
+
     /// Which steps the user is asked about first.
     package var askRules: AskRules {
         didSet { store.askRules = askRules }
@@ -69,6 +84,9 @@ package final class HelperSettings {
         talkShortcut = store.talkShortcut
         talkThinker = store.talkThinker
         askRules = store.askRules
+        dryRun = store.dryRun
+        looksForUpdates = store.looksForUpdates
+        hidesPasswords = store.hidesPasswords
         talkModel = store.talkModel
     }
 }

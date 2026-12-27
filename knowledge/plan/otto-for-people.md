@@ -111,8 +111,10 @@ The comparison is in [voice agents compared](/research/voice-agents-compared.md)
    a model at an address).
 4. The app window and the setup (done on the Mac).
 5. The options: hidden passwords in pictures, dry run, the pointing
-   line, the update notice, rules by kind of action (the last is done).
-6. Linux. X11 comes after: it is one more backend of about a thousand
+   line, the update notice, rules by kind of action (done).
+6. An alpha of 3.1, as a pre-release, with all of the above on the Mac.
+7. Linux, straight after: the bar, speaking, the thinking, the rules and the
+   window. X11 comes after: it is one more backend of about a thousand
    lines beside 14,000 shared ones, and a virtual X screen makes it easy
    to test, but GNOME and KDE have left it.
 
@@ -120,9 +122,7 @@ The design as it stands is in [talking to Otto](/design/talk.md).
 
 # Open
 
-- The names of the lines for a dry run and for pointing. The command for a
-  plain request is `ask`.
-- Which version carries it.
+- What goes into 3.1 after its alpha.
 
 [^owner]: The owner's decisions, 26 December 2026
 [^canvas]: The design canvas

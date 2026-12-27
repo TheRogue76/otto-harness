@@ -93,7 +93,7 @@ line back: = says what changed, ! why it failed, and the lines after a failure a
 
   otto do -a Calculator 'press "7"' 'press "Multiply"' 'press "6"' 'press "Equals"' look
 
-USAGE: otto do [<lines> ...] [--app <app>] [--window <window>] [--json]
+USAGE: otto do [<lines> ...] [--app <app>] [--window <window>] [--dry-run] [--json]
 
 ARGUMENTS:
   <lines>                 The lines, one an argument.
@@ -102,6 +102,7 @@ OPTIONS:
   -a, --app <app>         App name, bundle ID or pid; sim:<device> for an iOS Simulator,
                           android:<device> for Android.
   -w, --window <window>   Window ID or part of its title; by default the focused window.
+  --dry-run               Say what each line would do, and do nothing.
   --json                  Print JSON instead of text.
   --version               Show the version.
   -h, --help              Show help information.

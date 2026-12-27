@@ -31,6 +31,8 @@ public enum ElementAction: String, Codable, Sendable, CaseIterable {
     case focus
     case select
     case scrollTo = "scroll-to"
+    /// Shows the user where the element is, with a note of the caller's, and presses nothing.
+    case point
     /// Inserts text at the focused element's cursor (or the selected element's).
     case type
     /// A key combination such as cmd+s or return, sent to the app without moving the cursor.

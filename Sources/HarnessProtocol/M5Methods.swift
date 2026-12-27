@@ -6,21 +6,25 @@ public struct PolicyRestrictions: Codable, Sendable, Equatable {
     public var readOnly: [String]
     /// Agents work in the background only: no real mouse or keyboard, and no bringing apps forward.
     public var backgroundOnly: Bool?
+    /// Every action says what it would do and does nothing.
+    public var dryRun: Bool?
 
-    public init(blocked: [String] = [], readOnly: [String] = [], backgroundOnly: Bool? = nil) {
+    public init(blocked: [String] = [], readOnly: [String] = [], backgroundOnly: Bool? = nil, dryRun: Bool? = nil) {
         self.blocked = blocked
         self.readOnly = readOnly
         self.backgroundOnly = backgroundOnly
+        self.dryRun = dryRun
     }
 
-    public var isEmpty: Bool { blocked.isEmpty && readOnly.isEmpty && backgroundOnly != true }
+    public var isEmpty: Bool { blocked.isEmpty && readOnly.isEmpty && backgroundOnly != true && dryRun != true }
 
     /// Both sets of restrictions together; nothing is ever removed.
     public func adding(_ other: PolicyRestrictions) -> PolicyRestrictions {
         PolicyRestrictions(
             blocked: blocked + other.blocked.filter { !blocked.contains($0) },
             readOnly: readOnly + other.readOnly.filter { !readOnly.contains($0) },
-            backgroundOnly: backgroundOnly == true || other.backgroundOnly == true ? true : nil
+            backgroundOnly: backgroundOnly == true || other.backgroundOnly == true ? true : nil,
+            dryRun: dryRun == true || other.dryRun == true ? true : nil
         )
     }
 }

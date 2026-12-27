@@ -1,3 +1,4 @@
+import AppKit
 import HarnessCore
 import HarnessHelperCore
 import HarnessProtocol
@@ -42,6 +43,25 @@ struct HomePage: View {
                     }
                     .foregroundStyle(Theme.accentText).padding(.horizontal, 14).frame(height: 32).background(Capsule().fill(Theme.accentTint))
                 }
+            }
+            if let newer = models.update.newer {
+                HStack {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Otto \(newer.version) is ready").fontWeight(.semibold)
+                        Text("You have \(HarnessVersion.string)").font(.system(size: 13)).foregroundStyle(Theme.textMuted)
+                    }
+                    Spacer()
+                    Button("See it") { NSWorkspace.shared.open(newer.page) }.buttonStyle(.tower(.primary, height: 34))
+                }
+                .padding(.horizontal, 18).padding(.vertical, 14).background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.card))
+            }
+            if models.settings.dryRun {
+                HStack {
+                    Text("Dry run is on: every step says what it would do, and does nothing.").foregroundStyle(Theme.accentText)
+                    Spacer()
+                    Button("Turn it off") { models.settings.dryRun = false }.buttonStyle(.tower(.outline, height: 32))
+                }
+                .padding(.horizontal, 18).padding(.vertical, 12).background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.card))
             }
             SessionList(activity: models.activity, thumbnails: models.thumbnails)
             HStack(spacing: 14) {
@@ -201,9 +221,19 @@ struct RulesPage: View {
     var models: WindowModels
 
     var body: some View {
+        @Bindable var settings = models.settings
         VStack(alignment: .leading, spacing: 20) {
             PageTitle(title: "Rules", detail: "Otto has none unless you add them. They hold for your AI and for every agent.")
             CardSection("Ask me before", note: "Buttons are known by their names in English.") { AskRulesRows(settings: models.settings) }
+            CardSection("Dry run") {
+                SettingRow(title: "Only say what would be done", detail: "Each step says what it would do, and does nothing. For your AI and for agents.", isOn: $settings.dryRun)
+            }
+            CardSection("Pictures") {
+                SettingRow(
+                    title: "Hide passwords in pictures", detail: "Password fields and password managers are blacked out. Films leave out password managers only.",
+                    isOn: $settings.hidesPasswords
+                )
+            }
             CardSection("Apps") {
                 switch models.policy.current() {
                 case .success(let policy):
@@ -256,6 +286,11 @@ struct SettingsPage: View {
             PageTitle(title: "Settings")
             CardSection("General") {
                 SettingRow(title: "Start at login", detail: "Open \(models.title) when you log in, so its icon is in the menu bar from the start.", isOn: $startsAtLogin)
+                RowDivider()
+                SettingRow(
+                    title: "Look for a newer version", detail: "Asks GitHub when this window opens, once a day at most, and tells you here. Nothing about you is sent.",
+                    isOn: $settings.looksForUpdates
+                )
             }
             CardSection("Input") {
                 SettingRow(

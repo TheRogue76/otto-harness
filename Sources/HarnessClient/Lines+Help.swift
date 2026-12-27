@@ -133,6 +133,12 @@ extension Lines {
             examples: [#"scroll-to "Privacy""#]
         ),
         Verb(
+            word: "point",
+            forms: [CommandHelp(form: "point <el> [<note>]", meaning: "show the user where it is, with a note; it presses nothing")],
+            detail: "It scrolls the element into view and draws a ring around it with the note beside it, for a few seconds. Nothing may cover it, so activate its window first if something does. Mac apps only.",
+            examples: [#"point "Export" "It's this button""#]
+        ),
+        Verb(
             word: "click",
             forms: [
                 CommandHelp(
