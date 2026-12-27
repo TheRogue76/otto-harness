@@ -1,5 +1,9 @@
 # Knowledge log
 
+## 2026-12-28
+
+* **Update**: [Actions](/design/actions.md): which part of a window a scroll is meant for and what is said when nothing moved, what keys the user holds do on each Linux desktop and when Otto waits for them, and points on no screen; [Talking to Otto on Linux](/design/talk-linux.md): how the end of a hold is noticed on GNOME; [Platform quirks](/research/implementation-notes.md): the first wheel event in X11 windows and scrolling Chrome through accessibility.
+
 ## 2026-12-27
 
 * **Creation**: [Asking a running Chromium app for its tree on Linux](/research/waking-chromium-on-linux.md): the call that wakes one, how long it lasts and what it costs; [Chromium apps](/design/chromium-and-canvas.md): how Otto uses it, what `treeHidden` means now, and that the screen reader flag doesn't wake Chrome 159; [Going to an address](/design/browser-addresses.md): `go` in Chrome on GNOME and KDE.

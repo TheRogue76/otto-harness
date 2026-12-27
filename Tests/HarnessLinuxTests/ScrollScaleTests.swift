@@ -26,12 +26,15 @@ struct ScrollScaleTests {
         #expect((parts.dy * 31 - 121).magnitude < 0.001)
     }
 
-    @Test(arguments: [(0.0, -25.0), (12, 0), (0, 0.05)])
-    func aTinyPartGoesFirstAndCountsIn(dx: Double, dy: Double) {
+    @Test(arguments: [(0.0, -25.0), (12, 0), (0, 3.4), (-2.5, 25)])
+    func aTinyPartGoesFirstAndTheRestAreWholeUnits(dx: Double, dy: Double) {
         let parts = ScrollScale.primed(dx: dx, dy: dy)
-        #expect(hypot(parts[0].dx, parts[0].dy) <= ScrollScale.primer + 0.001)
-        #expect((parts.map(\.dx).reduce(0, +) - dx).magnitude < 0.001)
-        #expect((parts.map(\.dy).reduce(0, +) - dy).magnitude < 0.001)
+        #expect(hypot(parts[0].dx, parts[0].dy) < 0.02)
+        for (part, distance) in [(parts.map(\.dx), dx), (parts.map(\.dy), dy)] {
+            #expect((part.reduce(0, +) - distance).magnitude < 0.05)
+            #expect(part.allSatisfy { $0 * distance >= 0 })
+            #expect(part.dropFirst().dropLast().allSatisfy { ($0 - $0.rounded()).magnitude < 0.005 && $0.magnitude >= $0.rounded().magnitude })
+        }
     }
 
     @Test func aLongScrollStillEnds() {

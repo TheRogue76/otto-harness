@@ -472,6 +472,17 @@ the API facts behind it, checked on macOS 27 with the installed layouts
     each step as the view's height to the power ⅔ (1,684 points for a
     `scroll down 300` once), and Chrome moves at most one page for each event.
     So on Sway the virtual pointer scrolls as two fingers do.
+  - **An X11 window loses the first wheel event** after the pointer enters it
+    (Xwayland on GNOME, 2026-12-27): it only tells the app where the wheel
+    stands, so 300 points came out as 252. A first event of 0.008 units is lost
+    in its place. Chrome also cuts each event down to whole points there, which
+    lost 6 of 300, so the others are whole units and a hair (0.004) more. 300
+    then comes out as 300 in X11 and Wayland windows.
+  - **Chrome's `ScrollToPoint`** (coordinates of the window) moves the box around
+    an element until the element is there, to the point, without wheel events and
+    whatever keys are down. On the document itself it does nothing, on an element
+    with a fixed position it scrolls anywhere, and an element that scrolls by
+    itself is scrolled instead.
   - **KDE's portal gets wheel steps.** KWin sends each on as one unit, which
     the same factors fit, except that Firefox reads them as lines, 13.8
     points each. Its smooth scrolling (`NotifyPointerAxis`) goes the other

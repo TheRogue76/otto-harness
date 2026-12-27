@@ -261,6 +261,10 @@ what Otto suggests, since Ctrl+Space completes code in many editors.
 - **GNOME says “pressed” again and again while the keys are held**, about 0.5 s
   after the first and then every 30 ms. All but the first count for nothing
   until the shortcut is let go.[^held]
+- **GNOME never says “let go” when Ctrl or Alt goes up before the last key**; it
+  only stops saying “pressed”. The bar went on listening and the next hold was
+  taken for typing. From version 10 of the extension Otto looks at the modifiers
+  every 50 ms while the shortcut is held and ends the hold once they are up.
 - **KDE says each once**, and the time between them was right to 1 ms. The bug
   with shortcuts that are held[^kdehold] didn't show, with KWin 6.6.7.[^held]
 - **Sway has no such portal**; there it is a binding in its configuration that
@@ -570,6 +574,12 @@ starts and ends it, and `AlwaysListener` in the bar's process owns the pause.
 - **15 minutes of it**, with a request every half minute, did 30 of 30 and left
   memory, open files and processes as they were. The engine needed 63 s of
   processor time for all of it.[^always]
+
+- **What needs the mouse or keyboard waits while the shortcut is held** on GNOME
+  and KDE, and scrolls find another way; see
+  [Actions](/design/actions.md#keys-the-user-holds-on-linux). The bar's words for
+  it come from the helper (`awaitsKeys` in what the bar is told), not from the
+  shared model.
 
 ## The card for longer answers
 

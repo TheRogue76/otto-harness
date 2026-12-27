@@ -18,6 +18,10 @@ sources:
   - id: one-timing
     resource: "Step 4 of 3.0 on the development Mac (macOS 27.2), on mains, 26 December 2026: the dev helper built from 2707387 and then from the step's branch; each call 20 times, 1.2 s apart, on the test app and on a page in a throwaway Chrome, as commands and through one open `otto mcp`; `flows/fixture` three times each; real clicks as separate commands with the app in front read every 20 ms"
     title: The one timing, before and after
+  - id: heldlinux
+    resource: "Steps and spoken requests with Ctrl, Alt and Space held on a stand-in keyboard, and scrolls in a made-up chat page, in private desktops with GNOME Shell 50.1, KWin 6.6.7 and Sway, Chrome 159, 27 and 28 December 2026"
+    title: Held keys and scrolls on Linux
+    author: claude-code/claude-opus-5-6
   - id: linux-timing
     resource: "The Linux half of step 4 of 3.0, 26 December 2026: debug builds of 07a5707 and of the finished change, each with its own helper, in a private headless Sway desktop on Ubuntu; the GTK 4 fixture and a local page in a throwaway Chrome; `otto` as commands and one open `otto mcp`"
     title: Linux, before and after
@@ -922,6 +926,91 @@ first event. Coordinates are window-relative like everywhere else; Chess's
 board reports AX frames mirrored vertically (it's drawn with OpenGL), so use
 AX presses or screenshot coordinates there.[^m3]
 
+## Scrolling a window
+
+`scroll <direction>` without an element is meant for the window's main
+content. The rule fits both platforms; Linux has it, in `ScrollArea` (geometry
+only) and `LinuxScrolling`; the Mac has yet to take it over.
+
+1. **The area:** of everything in the window that scrolls along the asked way,
+   the one with the largest visible part. A smaller one inside it that covers
+   more than three quarters of it takes its place, since a page that moves by a
+   few points around a pane is not what is meant.
+2. **The point:** in that part, the one nearest the middle that is over no
+   smaller box that scrolls along the same way, and over no slider, stepper or
+   pop-up, which take the wheel as well. Only the part on a screen counts. When
+   all of it is covered, its middle.
+3. **Whether it moved:** by the scroll bar's value where there is one, else by
+   where up to six elements from all over the area are, looked at for up to
+   0.4 s. A move counts only in the asked direction, so a page that plays by
+   itself is not taken for one that was scrolled, nor for one that wasn't:
+   something else changing means it can't tell.
+4. **When nothing moved:** at its end already there is nothing more to try.
+   Otherwise one other point follows, at least a quarter of the area's height
+   away.
+5. **What is said:** “Nothing moved: it is at the end already.”, “… at the top
+   already.”, “… all of it shows already.”, or that something under the mouse
+   seems to have taken it. The first three end a spoken request without asking
+   the AI; the last goes to the AI, which can pick an element. When it can't
+   tell, it says what it always said.
+
+Two pictures of the window aren't compared where there is no tree: one takes
+0.4 to 0.5 s, about as long as the whole scroll, and few apps are left without
+one since Chromium's are asked for theirs. Such a scroll says what it always
+said.
+
+A chat is why: a list of messages with long code boxes in its middle took 8 of
+13 scrolls into a box, and each was reported as done.[^heldlinux] What scrolls
+is told on the web by content that reaches out of an element's frame, which
+AT-SPI gives for the first and last children, and in GTK by the scroll bar.
+
+## Keys the user holds, on Linux
+
+Otto acts while the user speaks, so the shortcut's Ctrl and Alt are down. The
+events the Mac sends carry flags of their own; on Linux the compositor adds
+the state of the whole seat. Without care a scroll zoomed the page, a click was
+a Ctrl+Alt+click, and typed text, `key pageup` and `key ctrl+t` did nothing.
+
+Can the modifiers be up just for the moment of the input?[^heldlinux]
+
+| Desktop | What was tried | What it did |
+|---|---|---|
+| Sway | the virtual keyboard sets another modifier and then none before a button or the wheel | works; the user's next key sets the real state again, and the shortcut's release still arrives |
+| GNOME | another remote-desktop device releases Ctrl, presses and releases it, or the right one, or the keysym | refused as an invalid key event, or no change: Mutter counts a key over all devices |
+| GNOME | a virtual device inside the Shell, reapplying the keymap | ignored; a press too many leaves Ctrl stuck |
+| KDE | a second fake-input device releases Ctrl, or presses and releases it; reloading the keyboard's settings | Ctrl stays down |
+
+So the order is:
+
+- **What needs no keys or mouse goes on at once**: presses, `tab next`, opening
+  apps, and also **scrolls** where the window's tree offers another way: a GTK
+  scroll bar's value, or AT-SPI's `ScrollToPoint` for a page. That one is given
+  an element and where it is to go. It has to be one that reaches out of the
+  area: an element that stays put as the page moves sent Chrome 2,304 points
+  away, and one that scrolls by itself is moved in place of the page.
+- **On Sway the modifiers are lifted** and nothing waits.
+- **Everything else on GNOME and KDE waits until the keys are up** (`HeldKeys`,
+  every 10 ms), and the element is found anew after that. What the user asked
+  for waits up to two minutes, and after 0.6 s the bar says “Let go of the keys
+  to go on.” Its stop button, the stop shortcut and closing the bar drop it.
+  Escape doesn't while Ctrl and Alt are down: that is another shortcut. An
+  agent's step waits 2 s and is then refused, having done nothing.
+
+Which keys are down is told by GNOME's extension from version 10 on
+(`Modifiers`, 0.1 ms) and by KWin's `org_kde_kwin_keystate`. KWin 6.6.7 gives
+that to every app; Otto's desktop entry asks for it by name, since versions that
+restrict it go by that. Where neither tells, as after an update of the extension
+until the next login, Otto goes by its own shortcut: held until the desktop says
+otherwise, and 0.3 s more for the modifiers.
+
+## Points on no screen
+
+The desktops stop the pointer at the nearest edge, so a click at a point beyond
+it landed on something else, which a picture of a window larger than the screen
+invites. Real input to a point on no screen is refused, also in a gap between
+two screens. A drag may cross such a gap; only its ends count. A press through
+accessibility needs no pointer and goes on working.
+
 ## Otto's own windows on Linux
 
 The panel allows, resumes and sets up agents, so no agent may operate it. The
@@ -1317,3 +1406,4 @@ Real input shows them before it starts, not after.
 [^m3]: M3 acceptance run
 [^s4]: "S4: background input"
 [^one-timing]: The one timing, before and after
+[^heldlinux]: Held keys and scrolls on Linux

@@ -31,7 +31,15 @@ with [the seventh's](https://github.com/TheRogue76/otto-harness/releases/tag/v3.
 - **Your AI reads the whole page when you ask about one.** It only got the first 600 characters, so it could
   say a page had no comments when they were further down. It now gets up to 30,000.
 - **What Otto does while you still hold the shortcut is no longer mixed up with its keys.** With Control held, a
-  scroll zoomed the page or did nothing, and a click counted as a right click.
+  scroll zoomed the page or did nothing, and a click counted as a right click. On GNOME and KDE scrolls go on
+  while you hold the keys, and what needs the mouse or keyboard, such as a new tab, waits: the bar says “Let go of
+  the keys to go on.” On GNOME this is at its best once you have logged out and in after the update.
+- **On Linux a scroll does what it says.** “Scroll up” in a chat often moved nothing, since a box inside it took it,
+  and was still reported as done. Otto now picks a free spot in the main part of the window, tries another one when
+  nothing moved, and tells you when it is at the top or end already. In apps that still use X11 on GNOME, 300 points were 252.
+- **On GNOME, letting go of Ctrl or Alt first ends the listening too.** The bar used to go on.
+- **On Linux Otto no longer clicks beside the screen.** A click at a point outside it landed at the screen's edge, on
+  something else. Now it is refused, with what helps.
 - **On Linux Otto can work in the Chrome you already have open.** Until now a browser that Otto hadn't started
   itself showed it only a window with nothing in it, so “open a cat video” got as far as the page and no further.
   Now Otto asks it for the names of what it shows, which takes under a tenth of a second on an ordinary page, and

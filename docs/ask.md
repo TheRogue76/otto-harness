@@ -127,6 +127,9 @@ under **Speaking** on the page **Talk**:
 - **Your voice stays on your computer**, where it becomes text. If you picked an AI, it gets that text
   for requests Otto doesn't know, as when you type. The microphone is on only while you hold the keys, or
   as long as you have it always listening; pick which one under **Speaking**.
+- **“Let go of the keys to go on”** shows on GNOME and KDE when a request needs the mouse or keyboard, such
+  as a new tab or typing, which the keys you hold would get into. Scrolling, switching tabs and pressing
+  buttons go on while you hold them.
 - **With a Bluetooth headset**, keep holding the keys until the bar says “Speak now”. While a headset plays
   music its microphone is off, and it takes a few seconds to turn on; what you say before that is lost. The
   bar says “Getting your headset ready…” meanwhile. Until about two seconds after you let go, music
