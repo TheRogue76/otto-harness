@@ -325,7 +325,10 @@ large, and Otto's packages stay as small as they are.
    everyone or for no one. Built.
 3. The window: home, agents, talk, rules, journal and settings.
 4. Speech, and the setup that begins with it.
-5. Pointing something out, through what draws the window markers.
+5. Pointing something out, through what draws the window markers: a ring and
+   a note, in one more window of that app
+   ([Control Tower](/design/ui-control-tower.md#linux)). Built. The bar's AI
+   needs no word of its own for it, since `point` is in the help it is given.
 
 [^portal]: The GlobalShortcuts portal
 [^kdehold]: KDE bug on shortcuts that are held down

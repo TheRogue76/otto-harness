@@ -27,6 +27,10 @@ app with `-a`, unless the request names it.
 points at something (“click that”), does nothing and exits with 64. When nothing in the window has
 the name you gave, the reply says so.
 
+Ask your AI where something is, as in “where do I export this?”, and it can show you: a ring around the
+button and a note beside it for a few seconds. On Linux this needs GNOME with the Otto extension, KDE
+Plasma or Sway.
+
 It asks nothing before it acts, as `otto do` doesn't, unless you turn on [Ask me before](security-model.md#asking-you-first).
 
 ## The bar, on the Mac

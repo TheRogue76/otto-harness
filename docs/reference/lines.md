@@ -174,7 +174,7 @@ scroll-to "Privacy"
 
 - `point <el> [<note>]`: show the user where it is, with a note; it presses nothing
 
-It scrolls the element into view and draws a ring around it with the note beside it, for a few seconds. Nothing may cover it, so activate its window first if something does. Mac apps only.
+It scrolls the element into view and draws a ring around it with the note beside it, for a few seconds. Nothing may cover it, so activate its window first if something does. Not on a simulator or an Android device, nor above a full screen window in KDE or Sway.
 
 ```text
 point "Export" "It's this button"
