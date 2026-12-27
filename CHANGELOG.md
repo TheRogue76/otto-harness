@@ -14,6 +14,8 @@
   ring around it with a note beside it for a few seconds. Clicks go through both. It needs GNOME with
   the Otto extension, KDE Plasma or Sway. When you couldn't see the ring, because the window is behind
   another one, minimized or, on KDE and Sway, full screen, the agent is told so instead.
+- **On the Mac, a key you typed for one server is no longer sent to another** when you change the address
+  of a local model before you connect.
 
 ## 3.1.0-alpha.5
 
