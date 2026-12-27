@@ -2,6 +2,7 @@
 
 ## 2026-12-27
 
+* **Update**: [Control Tower](/design/ui-control-tower.md): the ring and note of `point` on Linux: how the window is placed, when it is refused, when it goes, and what differs from the Mac; [Actions](/design/actions.md) and [Talking to Otto on Linux](/design/talk-linux.md) point there; [Platform quirks](/research/implementation-notes.md): how to put a window at a point on GNOME with an extension that only knows edges, and what shows above a window kept above others.
 * **Update**: [Control Tower](/design/ui-control-tower.md): the app's window on Linux, how it runs, what differs from the Mac's and what listing Otto in menus would take; [Talking to Otto on Linux](/design/talk-linux.md): every AI provider, and where a key goes and doesn't.
 * **Update**: [Talking to Otto on Linux](/design/talk-linux.md): the question card, why only a click answers it, and what happens where it can't be shown; [Policy and journal](/design/journal-and-policy.md): asking first, dry run, and passwords in pictures and films on Linux; [Platform quirks](/research/implementation-notes.md): an input region only counts from the next frame.
 * **Update**: [Talking to Otto on Linux](/design/talk-linux.md): what GNOME and KDE do when another app has a shortcut's keys, when it has none and when the user changes them, and what Otto says then; [Permissions and setup](/design/permissions.md): when the stop shortcut counts as missing.

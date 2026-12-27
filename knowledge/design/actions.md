@@ -1296,8 +1296,9 @@ Real input shows them before it starts, not after.
 - It is drawn over everything, so it is refused while another window covers
   the element: the ring would be around the wrong thing.
 - It stays 4 s and a little more for a long note, and clicks go through it.
-- Mac apps only. A simulator and Android refuse it, and Linux until its bar is
-  there.
+- Desktop apps only, on the Mac and on Linux. A simulator and Android refuse
+  it. What differs on Linux is in
+  [Control Tower](/design/ui-control-tower.md#linux).
 
 [^acceptance]: M2 acceptance run
 [^m3]: M3 acceptance run

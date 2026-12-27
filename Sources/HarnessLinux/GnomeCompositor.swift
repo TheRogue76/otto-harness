@@ -198,7 +198,7 @@ struct GnomeCompositor: Compositor {
         let connection = try await SessionBus.shared.connection()
         let data: Data
         do {
-            data = try await Self.screenshot(on: connection)
+            data = try await PointingWindow.shared.cleared(in: window.frame) { try await Self.screenshot(on: connection) }
         } catch let error as RPCError where error.code == RPCErrorCode.permissionMissing {
             throw await LinuxPermissions.missing(
                 "screenshots", "GNOME didn't allow the picture. Run `\(HarnessProduct.commandName) permissions grant screenshots` and choose Allow."

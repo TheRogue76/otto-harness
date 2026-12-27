@@ -4,7 +4,7 @@ title: "Helper UI: Control Tower"
 description: The chosen menu bar design (direction B, refined in October 2026) in light and dark, what each surface shows, the settings page, and the rules behind sessions, stopping, pairing, settings and the on-screen window marker.
 tags: [design, ui, menu-bar, pairing, overlay, safety, settings]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-27T05:50:00Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-27T07:15:00Z }
 sources:
   - id: canvas
     resource: a private design canvas
@@ -279,6 +279,36 @@ helper down and servers and CI need no GTK.
   `KeepAbove` (version 7), which only takes the harness's own windows. The Mac's
   "is waiting" line for an agent waiting for the mouse and keyboard isn't
   shown yet.
+- **Pointing something out.** `point` draws the Mac's ring and note in one more
+  window of the marker app (titled "Pointing"), clear but for them, with an
+  empty input region, so real clicks of the user's and of agents go through.
+  - The steps go through `tower.mark` and are answered with `tower.pointed`:
+    the app lays the note out and says how large it is, the helper sizes the
+    clear window and puts it in place, and only then is it shown. `do` replies
+    once the app has painted it, in about 0.3 s, or 0.5 to 0.8 s for the first.
+  - It is refused, with what to do instead, when the element's middle is behind
+    another window or a menu the app has open, or the window is minimized or on
+    another workspace, and when the ring didn't come up. Otto's own windows
+    count as covering, unlike on the Mac, except those clicks go through.
+  - **Full screen and open menus.** KDE and Sway show nothing above a full
+    screen window, and menus above everything, so `point` is refused in both.
+    On KDE the window still counts as shown there, so only the refusal keeps
+    the reply true. GNOME shows the ring above both.
+  - The helper looks every 150 ms and takes the ring away when the window moved,
+    changed size, closed, was minimized or covered at that place, when the
+    element moved, and when agents are stopped. A newer ring replaces it; steps
+    of an older one are dropped.
+  - **When the window gets the focus it goes.** On GNOME, minimizing the window
+    in front hands the focus to the ring, and the extension's focus guard
+    activates the window before, which restores it. So the first minimizing only
+    takes the ring away and the next one works. The extension would have to
+    leave a minimized window alone to change that.
+  - The first ring blinks the focus on GNOME as its window maps; no letter typed
+    meanwhile was lost in several hundred.
+  - Agents' pictures of a window don't show it. Films do, since they record the
+    screen, as they do the marker.
+  - GNOME's extension doesn't say which workspace a window is on, so there a
+    window on another workspace isn't refused.
 - **Only the panel acts for the user.** The helper accepts `tower.state`
   and `tower.act` only from a panel process it started itself (the
   connection's peer pid, which it recorded when starting it, running the

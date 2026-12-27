@@ -32,6 +32,9 @@ final class Tower {
     /// The app ID the helper's autostart entry is named by.
     var appID: String { helper.variant.linuxAppID }
 
+    /// The last ring the marker app was told about.
+    private var ring = 0
+
     /// Whether the open panel has been put in place, so it can show itself.
     private(set) var placed = false
     /// The panel processes the helper started.
@@ -80,6 +83,12 @@ final class Tower {
         )
     }
 
+    /// The marker app, for pointing something out; nil when the panel app isn't installed.
+    var pointing: PointingWindow.Overlay? {
+        guard isInstalled else { return nil }
+        return PointingWindow.Overlay(appID: markerAppID) { step in await self.send(step) }
+    }
+
     /// Hands the marker app a marker, starting it first when it isn't running.
     func send(_ mark: TowerMarkMethod.Mark) {
         startMarker()
@@ -111,6 +120,16 @@ final class Tower {
         deliver()
     }
 
+    /// Hands the marker app a step of pointing something out; one of an older ring than the last counts for
+    /// nothing.
+    private func send(_ step: TowerMarkMethod.Pointing) {
+        guard step.id >= ring else { return }
+        ring = step.id
+        if step.stage == .lay { startMarker() }
+        pending.pointing = step
+        deliver()
+    }
+
     /// Forgets the marker app once it has ended, so another process with its number isn't taken for it.
     private func forgetMarker() {
         if !markerRuns { marker = nil }
@@ -133,7 +152,7 @@ final class Tower {
     /// What the marker app should show next, or nothing after `timeout`.
     func next(_ params: TowerMarkMethod.Params, caller: CallerIdentity, timeout: Duration = .seconds(20)) async throws -> TowerMarkMethod.Result {
         try check(params.token, caller: caller, from: marker.map { [$0] } ?? [])
-        if pending.mark != nil || pending.driving != nil || pending.ask != nil {
+        if pending.mark != nil || pending.driving != nil || pending.ask != nil || pending.pointing != nil {
             let ready = pending
             pending = TowerMarkMethod.Result()
             return ready

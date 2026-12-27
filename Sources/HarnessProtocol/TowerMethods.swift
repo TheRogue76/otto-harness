@@ -137,11 +137,13 @@ public enum TowerMarkMethod: RPCMethod {
         public var mark: Mark?
         public var driving: Driving?
         public var ask: Ask?
+        public var pointing: Pointing?
 
-        public init(mark: Mark? = nil, driving: Driving? = nil, ask: Ask? = nil) {
+        public init(mark: Mark? = nil, driving: Driving? = nil, ask: Ask? = nil, pointing: Pointing? = nil) {
             self.mark = mark
             self.driving = driving
             self.ask = ask
+            self.pointing = pointing
         }
     }
 }

@@ -84,6 +84,7 @@ struct OwnUITests {
         let spot = CGPoint(x: 50, y: 50)
         let outline = marker(TowerMarkMethod.markerTitle, stack: 3)
         #expect(release.cover(at: spot, in: [editor, outline]) == nil)
+        #expect(release.cover(at: spot, in: [editor, marker(TowerMarkMethod.pointingTitle, stack: 5)]) == nil)
         #expect(release.cover(at: spot, in: [editor, panel(stack: 2), outline])?.title == "Otto")
         #expect(release.cover(at: spot, in: [editor, outline, marker(TowerMarkMethod.drivingTitle, stack: 4)])?.title == TowerMarkMethod.drivingTitle)
     }

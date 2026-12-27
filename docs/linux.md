@@ -63,7 +63,7 @@ extension; log out and back in once so GNOME loads it.
 
 On desktop apps: `look`, `find`, `read` and `see`, `windows` and `window`, `launch` and `quit`,
 `wait` and `expect`, menus and status icons in the tray (`menu extras > …`), `press`, `set`,
-`focus`, `select`, `choose-file`, `type`, `paste` and `key`, the pointer (`click`, `hover`,
+`focus`, `select`, `choose-file`, `type`, `paste` and `key`, `point`, the pointer (`click`, `hover`,
 `drag`, `scroll`), text recognition, `record`, `clipboard`, and flows. Android emulators and
 phones work as on the Mac (see [Android](android.md)).
 
@@ -94,6 +94,10 @@ Some things differ from the Mac:
   and brings the window forward, so it needs the permission for input on GNOME and KDE, isn't
   available to an agent kept to the background, and needs a Chrome that shows its accessibility
   tree. Use `open` there instead.
+- **Pointing something out** (`point`) needs GNOME with the Otto extension, KDE Plasma or Sway. On KDE
+  and Sway it is refused in a full screen window and inside an open menu, which show above the ring.
+  On GNOME, minimizing a window while a ring is in it only takes the ring away; minimize it again.
+  Pictures agents take don't show the ring, but films do.
 - **Names of elements** are the app's own, so they can differ from the Mac's: GNOME's Calculator
   is worked with `otto do -a Calculator 'press "7"' 'press "×"' 'press "6"' 'press "="' look`.
 - **`launch` options** `appearance`, `language` and `locale` do nothing, nor does `activate` for an

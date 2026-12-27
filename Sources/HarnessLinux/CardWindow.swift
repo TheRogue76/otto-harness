@@ -55,10 +55,14 @@ public actor CardWindow {
 
     /// Readies the compositor for the card, and notes the window the user is in.
     public func prepare() async {
-        if Self.prepared.withLock({ $0 }) != appID, (try? await compositor.prepareMarker(appID: appID)) != nil {
-            Self.prepared.withLock { $0 = appID }
-        }
+        await Self.prepare(compositor, for: appID)
         front = (try? await compositor.windows())?.first { $0.focused && $0.appID != appID }
+    }
+
+    /// Readies the compositor for the windows of the marker app that show for more than a moment.
+    static func prepare(_ compositor: any Compositor, for appID: String) async {
+        guard prepared.withLock({ $0 }) != appID, (try? await compositor.prepareMarker(appID: appID)) != nil else { return }
+        prepared.withLock { $0 = appID }
     }
 
     private func window(in windows: [CompositorWindow]) -> CompositorWindow? {

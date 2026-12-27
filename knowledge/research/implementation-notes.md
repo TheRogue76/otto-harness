@@ -1094,6 +1094,18 @@ the API facts behind it, checked on macOS 27 with the installed layouts
   `scripts/headless-desktop.sh` leaves its mount out through
   `GVFS_MOUNTABLE_DIR`. It keeps the helper's log when its command fails.
 
+- **A window can be put at any point on GNOME with an extension that only knows
+  edges.** `PlaceNear` puts a window 8 pt from the sides and 6 pt from the top
+  or bottom of the work area. A window that is given the size from the wanted
+  corner to the bottom right, put there and then resized by its app keeps its
+  top-left corner, so it ends up exactly where it should. The two placements at
+  opposite ends also give the work area, which the extension doesn't tell.
+  Mutter centres a new window just after it maps, so both are measured again on
+  each try: an area measured too early is wrong by some 50 pt.
+- **A GTK popover has no role of its own.** Over AT-SPI it is an unnamed panel
+  inside its button that reaches out of the button's frame; only menus have a
+  role. That is how `point` tells what lies above the rest of a window.
+
 # The 2.0 folder rename
 
 3.0 removed the move, the old policy path and `migrateLegacyFolders`: 2.x
