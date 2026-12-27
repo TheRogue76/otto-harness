@@ -6,7 +6,7 @@ import Testing
 
 struct SoundFrameTests {
     @Test func framesAreReadHoweverTheyArrive() throws {
-        let sent: [SoundFrame] = [.sound(Data([1, 2, 3, 4])), .end, .drop, .sound(Data([5, 6]))]
+        let sent: [SoundFrame] = [.sound(Data([1, 2, 3, 4])), .end, .drop, .names(["Text Editor", "Trail"]), .names([]), .sound(Data([5, 6]))]
         let all = sent.reduce(Data()) { $0 + $1.data }
         for size in 1...all.count {
             var (bytes, read) = (Data(), [SoundFrame]())
@@ -33,6 +33,7 @@ struct SpeechServingTests {
         var silence = SpeechSilence()
         /// Every piece it was given: how many samples, and whether they were silent.
         var pieces: [String] = []
+        func expect(_ names: [String]) { pieces.append(names.joined(separator: ", ")) }
         func hear(_ samples: [Int16]) throws -> String {
             pieces.append("\(samples.count) \(samples.first == 0 ? "silent" : "loud") to \(samples.last == 0 ? "silent" : "loud")")
             count += samples.count
@@ -91,9 +92,20 @@ struct SpeechServingTests {
         #expect(throws: Counting.Broken.self) { try served([.sound(Data(count: 4_000))]) }
     }
 
-    @Test func thereIsNoEngineWithoutTheScript() {
-        #expect(throws: SpeechEngines.Missing.self) { try SpeechEngines.load(from: "/nowhere", environment: [:]) }
+    @Test func namesAreToldBeforeTheSoundOfTheirRequest() throws {
+        let engine = Counting()
+        let sound = SoundFrame.sound(Data([1, 1]))
+        _ = try served([.names(["Files"]), sound, .names(["Files", "Trail"]), sound, .end, .names(["Maps"]), sound, .end], by: engine)
+        #expect(engine.pieces == ["Files, Trail", "2 loud to loud", "Maps", "1 loud to loud"])
     }
+
+    @Test func anEngineThatIsntThereIsSaid() {
+        #expect(throws: SpeechEngines.Missing.self) { try SpeechEngines.load(from: "/nowhere", environment: [:]) }
+        #expect(throws: SpeechEngines.Missing.self) { try SpeechEngines.load(from: nil, environment: [:]) }
+        #expect(throws: SherpaEngine.Problem.self) { try SpeechEngines.load(from: "/", environment: [:]) }
+    }
+
+    @Test func itTakesHalfTheCores() { #expect([1, 2, 4, 6, 8, 32].map(SherpaEngine.threads) == [1, 1, 2, 3, 4, 4]) }
 }
 
 #if DEBUG

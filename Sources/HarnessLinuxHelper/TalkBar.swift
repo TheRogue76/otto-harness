@@ -335,6 +335,7 @@ final class TalkBar {
             $0.opening = TowerBarMethod.Opening(id: id, app: front?.pid.map(String.init), name: front?.name, isDryRun: settings.dryRun, request: request)
         }
         refreshApps()
+        if told != nil { readLabels() }
         guard await window.show(over: front) else {
             tell { $0.closes = true }
             letInputThrough()
@@ -497,6 +498,18 @@ final class TalkBar {
         }
         await before?.value
         return try await work()
+    }
+
+    /// Tells the bar what the window in front shows to be pressed, unless the user's rules keep it out of
+    /// that app.
+    private func readLabels() {
+        guard let pid = front?.pid, case .success(let policy) = helper.policy.current() else { return }
+        let opening = opening
+        Task {
+            guard policy.access(await AppLookup.names(for: String(pid)) + [self.front?.name]) != .blocked else { return }
+            let labels = await WindowLabels.short(of: pid)
+            if !labels.isEmpty, self.isUp, self.opening == opening { self.tell { $0.labels = labels } }
+        }
     }
 
     private func refreshApps() {

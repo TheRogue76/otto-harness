@@ -54,6 +54,12 @@ final class Bar {
     /// The press of the shortcut that is or was listened to.
     private var press: TowerBarMethod.Press?
     private var closing: Task<Void, Never>?
+    private weak var speech: SpeechListener?
+    /// What the window in front shows to be pressed, as far as the helper has told.
+    private var labels: [String] = []
+
+    /// The names that may come up in what is said now.
+    private var names: [String] { ExpectedNames.picked(apps: apps.all, front: model.appName, labels: labels) }
 
     /// How long the bar stays once a request is done.
     private static let lingers: Duration = .seconds(1.6)
@@ -119,6 +125,11 @@ final class Bar {
     /// Does what the helper wants.
     private func take(_ result: TowerBarMethod.Result) {
         if let known = result.apps { apps.all = known.map { KnownApp(name: $0.name, id: $0.id, isRunning: $0.isRunning) } }
+        if result.opening != nil { labels = [] }
+        if let labels = result.labels {
+            self.labels = labels
+            speech?.expect(names)
+        }
         if let thinker = result.thinker { choose(thinker) }
         if result.released != nil, result.released == press?.number { letGo() }
         if result.stops { model.stop() }
@@ -167,7 +178,10 @@ final class Bar {
         guard !model.isWorking else { return press.wasOpen ? close() : () }
         closing?.cancel()
         view.canListen = true
-        hold.press(SpeechListener(keeper, folder: press.folder), from: press.microphone, already: .milliseconds(press.ago))
+        let speech = SpeechListener(keeper, folder: press.folder)
+        self.speech = speech
+        hold.press(speech, from: press.microphone, already: .milliseconds(press.ago))
+        speech.expect(names)
     }
 
     /// The keys came up. A short press leaves the bar for typing, or closes it when it was open.

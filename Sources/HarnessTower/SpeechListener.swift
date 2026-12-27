@@ -88,6 +88,9 @@ final class SpeechWorker: @unchecked Sendable {
         ended(.ended(problem))
     }
 
+    /// Tells names that may come up in the request.
+    func expect(_ names: [String]) { send(.names(names)) }
+
     /// Hands on sound, without waiting until it is taken.
     func hear(_ sound: Data) { send(.sound(sound)) }
 
@@ -208,6 +211,12 @@ final class SpeechListener: Listening {
         } catch {
             failed(SpeechProblem.ended(error.localizedDescription))
         }
+    }
+
+    /// Tells it names that may come up in what is said. They can come later than the start, and then help only
+    /// while the first word is still being said.
+    func expect(_ names: [String]) {
+        if !hasEnded { worker?.expect(names) }
     }
 
     private func take(_ line: SpeechLine, _ heard: (String) -> Void) {

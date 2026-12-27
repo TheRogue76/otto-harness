@@ -54,6 +54,8 @@ final class StandInEngine: SpeechEngine {
 
     private var request: Request { requests[min(turn, requests.count - 1)] }
 
+    func expect(_ names: [String]) {}
+
     func hear(_ samples: [Int16]) throws -> String {
         self.samples += samples.count
         let now = Double(self.samples) / Double(Samples.rate)

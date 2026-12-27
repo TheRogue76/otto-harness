@@ -296,11 +296,15 @@ public enum TowerBarMethod: RPCMethod {
         public var press: Press?
         /// The press whose keys have come up again.
         public var released: Int?
+        /// The short names of what the window in front shows, to hear them right when one is said. They come
+        /// once they are read, and are kept nowhere.
+        public var labels: [String]?
 
         public init(
             opening: Opening? = nil, placed: Int? = nil, closes: Bool = false, stops: Bool = false, thinker: Thinker? = nil, apps: [App]? = nil,
-            press: Press? = nil, released: Int? = nil
+            press: Press? = nil, released: Int? = nil, labels: [String]? = nil
         ) {
+            self.labels = labels
             self.opening = opening
             self.placed = placed
             self.closes = closes

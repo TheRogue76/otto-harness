@@ -25,12 +25,17 @@ enum SpeechProcess {
             changed.signal()
         }
 
-        /// The next one, with all the sound that is there in one piece, waiting for it; nil at the end.
+        /// The next one, with all the sound that is there in one piece, waiting for it; nil at the end. Names
+        /// come before the sound of their request, however late they were told.
         func next() -> SoundFrame? {
             changed.lock()
             defer { changed.unlock() }
             while frames.isEmpty, !hasEnded { changed.wait() }
             guard !frames.isEmpty else { return nil }
+            if let names = frames.prefix(while: { $0 != .end && $0 != .drop }).lastIndex(where: \.isNames) {
+                defer { frames = frames.enumerated().filter { $0.offset > names || !$0.element.isNames }.map(\.element) }
+                return frames[names]
+            }
             var sound = Data()
             while case .sound(let more)? = frames.first {
                 sound += more
@@ -42,7 +47,8 @@ enum SpeechProcess {
 
     static func main() -> Never {
         let own = dup(1)
-        dup2(2, 1)
+        let nowhere = unsafe open("/dev/null", O_WRONLY | O_CLOEXEC)
+        for output in [Int32(1), 2] { dup2(nowhere, output) }
         let inbox = Inbox()
         Thread.detachNewThread {
             read(into: inbox)
@@ -78,6 +84,7 @@ enum SpeechProcess {
         var (request, words, hasBegun) = (1, "", false)
         while let frame = inbox.next() {
             switch frame {
+            case .names(let names): engine.expect(names)
             case .sound(let sound):
                 let before = hasBegun ? [] : SpeechSilence.samples(engine.silence.before)
                 hasBegun = true

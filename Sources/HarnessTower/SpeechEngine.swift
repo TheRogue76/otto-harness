@@ -5,6 +5,8 @@ import Foundation
 protocol SpeechEngine: AnyObject {
     /// The silence it needs around what is said, without which it loses the first or the last word.
     var silence: SpeechSilence { get }
+    /// Is told names that may come up in the request, before the first of its sound or soon after.
+    func expect(_ names: [String])
     /// Takes the next samples, 16,000 a second, and gives all the words of the request so far.
     func hear(_ samples: [Int16]) throws -> String
     /// Gives all the words of the request, now that no more sound comes, and is ready for the next one.
@@ -29,7 +31,7 @@ enum SpeechEngines {
     static let folderVariable = "SPEECH_FOLDER"
 
     struct Missing: LocalizedError {
-        var errorDescription: String? { "This version of Otto comes with no speech engine." }
+        var errorDescription: String? { "its files aren't there. Get them under Talk in Otto." }
     }
 
     /// Loads the engine whose files are in `folder`, which can take seconds.
@@ -37,13 +39,16 @@ enum SpeechEngines {
         #if DEBUG
         if let script = StandInEngine.script(in: environment) { return try StandInEngine(script: script) }
         #endif
-        throw Missing()
+        guard let folder, folder.hasPrefix("/"), FileManager.default.fileExists(atPath: folder) else { throw Missing() }
+        return try SherpaEngine(folder: folder)
     }
 }
 
 /// What the bar sends to the process that listens: a length and as many bytes of sound, or a length that
 /// says that a request has ended or isn't wanted any more.
 enum SoundFrame: Equatable, Sendable {
+    /// Names that may come up in the request.
+    case names([String])
     case sound(Data)
     /// The user has finished.
     case end
@@ -51,16 +56,23 @@ enum SoundFrame: Equatable, Sendable {
     case drop
 
     private static let dropped = UInt32.max
+    private static let named = UInt32.max - 1
+    var isNames: Bool { if case .names = self { true } else { false } }
+
     /// The most bytes in one.
     static let most = 1 << 20
 
     var data: Data {
         switch self {
-        case .sound(let sound): Self.length(UInt32(sound.count)) + sound
+        case .names(let names):
+            Self.length(Self.named) + Self.framed(Data(names.joined(separator: "\n").utf8))
+        case .sound(let sound): Self.framed(sound)
         case .end: Self.length(0)
         case .drop: Self.length(Self.dropped)
         }
     }
+
+    private static func framed(_ data: Data) -> Data { length(UInt32(data.count)) + data }
 
     private static func length(_ count: UInt32) -> Data { Data((0..<4).map { UInt8(truncatingIfNeeded: count >> ($0 * 8)) }) }
 
@@ -71,6 +83,19 @@ enum SoundFrame: Equatable, Sendable {
         if count == 0 || count == dropped {
             bytes = Data(bytes.dropFirst(4))
             return count == 0 ? .end : .drop
+        }
+        if count == named {
+            var rest = Data(bytes.dropFirst(4))
+            guard rest.count >= 4 else { return nil }
+            let names: String
+            switch try next(in: &rest) {
+            case .sound(let text)?: names = String(decoding: text, as: UTF8.self)
+            case .end?: names = ""
+            case nil: return nil
+            case .drop?, .names?: throw POSIXError(.EBADMSG)
+            }
+            bytes = rest
+            return .names(names.split(separator: "\n").map(String.init))
         }
         guard count <= most else { throw POSIXError(.EMSGSIZE) }
         guard bytes.count >= 4 + Int(count) else { return nil }
