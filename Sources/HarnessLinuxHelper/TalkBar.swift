@@ -69,6 +69,8 @@ final class TalkBar {
     private var presses = BarPresses()
     /// The press the bar was told of last.
     private var toldPress: Int?
+    /// Whether the bar listens to one request after another, or was just told to.
+    private var isListening = false
 
     private var unavailable: (reason: String?, asked: Date)?
 
@@ -126,6 +128,7 @@ final class TalkBar {
     private func ended() {
         pass = nil
         isUp = false
+        stoppedListening()
         letInputThrough()
         deliver(TowerBarMethod.Result())
         guard isWanted else { return }
@@ -212,9 +215,9 @@ final class TalkBar {
     /// Speaking as the window shows it; nil on a computer there is no engine for.
     private var speechState: TowerState.Talk.Speech? {
         guard let kit = speech.kit else {
-            return Self.isScripted ? .init(isOn: settings.talkVoice, microphone: settings.talkMicrophone, standing: .ready) : nil
+            return Self.isScripted ? .init(isOn: settings.talkVoice, microphone: settings.talkMicrophone, standing: .ready, isAlways: settings.talkAlways) : nil
         }
-        var state = TowerState.Talk.Speech(isOn: settings.talkVoice, microphone: settings.talkMicrophone, download: kit.download, room: kit.room, folder: speech.engine)
+        var state = TowerState.Talk.Speech(isOn: settings.talkVoice, microphone: settings.talkMicrophone, download: kit.download, room: kit.room, folder: speech.engine, isAlways: settings.talkAlways)
         switch speech.now {
         case .getting(let count): (state.standing, state.progress) = (.getting, Double(count) / Double(max(kit.download, 1)))
         case .checking: (state.standing, state.progress) = (.checking, 1)
@@ -237,6 +240,7 @@ final class TalkBar {
             return nil
         case .remove:
             settings.talkVoice = false
+            stopListening()
             tell { $0.closes = true }
             return await speech.remove()
         }
@@ -288,13 +292,68 @@ final class TalkBar {
     }
 
     /// Takes in that the keys of the shortcut went down: opens the bar, or closes it when it has the focus,
-    /// and has it listen while they are held if the user speaks to it. Keys an agent sent just now don't turn
-    /// on the microphone.
+    /// and has it listen while they are held if the user speaks to it. Where it is to listen all the time, one
+    /// press starts that and the next one stops it. Keys an agent sent just now don't turn on the microphone.
     func pressed(at time: Double? = nil) async throws {
         if practises(.pressed) { return }
         let press = presses.press(at: time ?? BarPresses.now)
+        if isListening { return stopListening() }
         let listens = settings.talkVoice && speechFolder != nil && !OwnUI.keyboard.hasTyped(within: .milliseconds(500))
+        if listens, settings.talkAlways { return try await listen() }
         try await toggle(press: listens ? press : nil)
+    }
+
+    /// Does what a key does of which only the press is told: starts or stops the listening where the bar listens
+    /// all the time, and opens the bar for typing or closes it otherwise.
+    func pressedOnce() async throws {
+        isListening || settings.talkVoice && settings.talkAlways ? try await pressed() : try await toggle()
+    }
+
+    /// Brings the bar up beside the window the user is in, without the keyboard, and has it listen to one request
+    /// after another.
+    private func listen() async throws {
+        try checkIsOn()
+        guard let folder = speechFolder else { return }
+        try await readyThinker()
+        try await inTurn {
+            guard let window = await BarWindow(appID: self.appID) else {
+                throw RPCError(code: RPCErrorCode.failed, message: await BarWindow.problem() ?? "The windows on this desktop can't be told.")
+            }
+            guard await self.isReady() else { throw RPCError(code: RPCErrorCode.failed, message: "The bar didn't start.") }
+            await self.prepare(window)
+            if let now = try await window.front() { self.front = now } else if !self.isUp { self.front = nil }
+            self.opening += 1
+            (self.isUp, self.isListening) = (true, true)
+            let (id, front, keys) = (self.opening, self.front, await LinuxShortcuts.shared.keys(of: .ask))
+            let catches = await EscapeKey.shared.take { Task { @MainActor in self.stopListening() } }
+            guard self.isListening else { return await EscapeKey.shared.release() }
+            self.tell {
+                ($0.closes, $0.stopsListening) = (false, false)
+                $0.opening = self.described(id, front, keys)
+                $0.listens = .init(microphone: self.settings.talkMicrophone, folder: folder, keys: keys ?? (catches ? "Escape" : nil))
+            }
+            self.refreshApps()
+            _ = await window.showAside(over: front)
+            self.tell { $0.placed = id }
+            self.letInputThrough()
+        }
+    }
+
+    /// Has the bar listen no longer.
+    private func stopListening() {
+        guard isListening else { return }
+        tell { ($0.listens, $0.stopsListening) = (nil, true) }
+        stoppedListening()
+    }
+
+    /// Takes in that the bar listens no longer.
+    private func stoppedListening() {
+        isListening = false
+        Task { await EscapeKey.shared.release() }
+    }
+
+    private func described(_ id: Int, _ front: BarWindow.Front?, _ keys: String?, request: String? = nil) -> TowerBarMethod.Opening {
+        .init(id: id, app: front?.pid.map(String.init), name: front?.name, isDryRun: settings.dryRun, request: request, keys: keys)
     }
 
     /// Takes in that they came up again.
@@ -322,17 +381,36 @@ final class TalkBar {
     /// Opens the bar over the window the user is in, or closes it when it has the focus, as a short press of
     /// its shortcut does. Says why when it can't.
     func toggle(fromPanel: Bool = false, press: Int? = nil, request: String? = nil) async throws {
+        try checkIsOn()
+        guard !isUnlocking else { return }
+        guard !isListening else {
+            if request == nil { return }
+            throw RPCError(code: RPCErrorCode.failed, message: "The bar is listening. Say it, or stop the listening first.")
+        }
+        try await readyThinker()
+        try await inTurn { try await self.open(fromPanel: fromPanel, press: press, request: request) }
+    }
+
+    /// Throws while the user has the bar turned off, and sees to it that it runs.
+    private func checkIsOn() throws {
         guard settings.talkBar else {
             throw RPCError(code: RPCErrorCode.failed, message: "The bar is turned off. Turn it on in \(HarnessProduct.displayName)'s window, on the page Talk.")
         }
         update()
-        guard !isUnlocking else { return }
-        if thinkerProblem != nil, !isUp {
-            isUnlocking = true
-            await refreshThinker(asks: !isLeftLocked)
-            isUnlocking = false
-        }
-        try await inTurn { try await self.open(fromPanel: fromPanel, press: press, request: request) }
+    }
+
+    /// Tries what works out other requests again when it couldn't be used, before the bar comes up.
+    private func readyThinker() async throws {
+        guard thinkerProblem != nil, !isUp, !isUnlocking else { return }
+        isUnlocking = true
+        await refreshThinker(asks: !isLeftLocked)
+        isUnlocking = false
+    }
+
+    private func prepare(_ window: BarWindow) async {
+        guard !isPrepared else { return }
+        await window.prepare()
+        isPrepared = true
     }
 
     private func open(fromPanel: Bool, press: Int?, request: String?) async throws {
@@ -344,16 +422,14 @@ final class TalkBar {
             return tell { press == nil ? ($0.closes = true) : ($0.press = press) }
         }
         guard await isReady() else { throw RPCError(code: RPCErrorCode.failed, message: "The bar didn't start.") }
-        if !isPrepared {
-            await window.prepare()
-            isPrepared = true
-        }
+        await prepare(window)
         let id = try await prepareOpening(window, fromPanel: fromPanel)
+        let keys = await LinuxShortcuts.shared.keys(of: .ask)
         let told = told(of: press, wasOpen: false)
         tell {
             $0.closes = false
             $0.press = told
-            $0.opening = TowerBarMethod.Opening(id: id, app: front?.pid.map(String.init), name: front?.name, isDryRun: settings.dryRun, request: request)
+            $0.opening = described(id, front, keys, request: request)
         }
         refreshApps()
         if told != nil { readLabels() }
@@ -392,11 +468,12 @@ final class TalkBar {
         return pass != nil && (waiter != nil || pass?.hasControl == true)
     }
 
-    /// Does what the bar says it needs, and answers once it is done, with whether real input is kept out.
-    func say(_ params: TowerBarSayMethod.Params, context: RequestContext) async throws -> Bool {
+    /// Does what the bar says it needs, and answers once it is done, with whether real input is kept out and the
+    /// window the user is in when it asked for that.
+    func say(_ params: TowerBarSayMethod.Params, context: RequestContext) async throws -> TowerBarSayMethod.Result {
         guard let pass else { throw BarPass.refusal }
         try pass.checkControl(context.caller, context.connection)
-        guard params.opening == opening else { return false }
+        guard params.opening == opening else { return .init(isGuarded: false) }
         switch params.event {
         case .gotFocus: await inTurn { await self.gotFocus() }
         case .lostFocus: await inTurn { await self.lostFocus() }
@@ -406,10 +483,30 @@ final class TalkBar {
             await inTurn { await self.takeFocus() }
         case .closed:
             isUp = false
+            stoppedListening()
             helper.questions.refuse(onlyPersons: true)
             await inTurn { await self.closed() }
+        case .speaks, .looks:
+            await lookAgain()
+            if params.event == .speaks { readLabels(always: true) }
+            return .init(isGuarded: isShut, app: front?.pid.map(String.init), name: front?.name)
+        case .stoppedListening: stoppedListening()
+        case .handsBack: await inTurn { await self.handBack() }
         }
-        return isShut
+        return .init(isGuarded: isShut)
+    }
+
+    /// Notes which window the user is in now, unless that is the bar.
+    private func lookAgain() async {
+        guard let window = await BarWindow(appID: appID), (try? await window.holder()) != .bar else { return }
+        front = try? await window.front()
+    }
+
+    /// Gives the window the user was in the focus back after a click in the bar.
+    private func handBack() async {
+        guard let window = await BarWindow(appID: appID), (try? await window.holder()) == .bar else { return }
+        if let front { _ = await window.giveFocus(to: front) }
+        letInputThrough()
     }
 
     /// Keeps real input out for a bar that the user went back to by themselves.
@@ -427,7 +524,7 @@ final class TalkBar {
             if (try? await window.holder()) != .bar { letInputThrough() }
             return
         }
-        guard isUp, takesBack(from: taker) else { return letInputThrough() }
+        guard isUp, !isListening, takesBack(from: taker) else { return letInputThrough() }
         if await !window.show(over: front, timeout: .milliseconds(500)) { letInputThrough() }
     }
 
@@ -522,14 +619,17 @@ final class TalkBar {
     }
 
     /// Tells the bar what the window in front shows to be pressed, unless the user's rules keep it out of
-    /// that app.
-    private func readLabels() {
-        guard let pid = front?.pid, case .success(let policy) = helper.policy.current() else { return }
+    /// that app. With `always` it is told too when there are none.
+    private func readLabels(always: Bool = false) {
+        guard let pid = front?.pid, case .success(let policy) = helper.policy.current() else {
+            if always { tell { $0.labels = [] } }
+            return
+        }
         let opening = opening
         Task {
-            guard policy.access(await AppLookup.names(for: String(pid)) + [self.front?.name]) != .blocked else { return }
-            let labels = await WindowLabels.short(of: pid)
-            if !labels.isEmpty, self.isUp, self.opening == opening { self.tell { $0.labels = labels } }
+            let isBlocked = policy.access(await AppLookup.names(for: String(pid)) + [self.front?.name]) == .blocked
+            let labels = isBlocked ? [] : await WindowLabels.short(of: pid)
+            if always || !labels.isEmpty, self.isUp, self.opening == opening { self.tell { $0.labels = labels } }
         }
     }
 
@@ -613,9 +713,11 @@ final class TalkBar {
             await refreshThinker()
         }
         if let speaks = params.speaks { settings.talkVoice = speaks }
+        if let always = params.always { settings.talkAlways = always }
         if let microphone = params.microphone { settings.talkMicrophone = microphone }
         if let step = params.speech, let why = await take(step) { problem = why }
         if let isOn = params.isOn { await turn(on: isOn, asksForKeys: params.asksForKeys ?? true) } else if params.asksForKeys == true { await askForKeys(anew: true) }
+        if !settings.talkBar || !settings.talkVoice || !settings.talkAlways { stopListening() }
         if params.opens || params.asks != nil {
             do {
                 try await toggle(fromPanel: true, request: params.asks)

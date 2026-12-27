@@ -143,10 +143,19 @@ struct GnomeCompositor: Compositor {
     }
 
     func placeBar(_ window: CompositorWindow, over front: CompositorWindow?) async throws {
+        try await putBar(window, over: front)
+        try await raise(window)
+    }
+
+    func placeBarAside(_ window: CompositorWindow, over front: CompositorWindow?) async throws {
+        try await putBar(window, over: front)
+        try await refocus(front, from: window)
+    }
+
+    private func putBar(_ window: CompositorWindow, over front: CompositorWindow?) async throws {
         let top = Self.topCentre(ofMonitor: (front ?? window).output, in: try await json("Layout") as? [String: Any] ?? [:])
         _ = try await call("PlaceNear", [.uint64(UInt64(clamping: window.id)), .int32(Int32(bounded: top.x)), .int32(Int32(bounded: top.y))])
         _ = try await call("KeepAbove", [.uint64(UInt64(clamping: window.id))])
-        try await raise(window)
     }
 
     /// The middle of the top edge of the monitor numbered `index`, or of the first one.

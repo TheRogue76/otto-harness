@@ -99,20 +99,34 @@ struct KWinCompositor: Compositor {
     }
 
     func placeBar(_ window: CompositorWindow, over front: CompositorWindow?) async throws {
+        try await putBar(window, over: front, isAside: false)
+    }
+
+    func placeBarAside(_ window: CompositorWindow, over front: CompositorWindow?) async throws {
+        try await putBar(window, over: front, isAside: true)
+    }
+
+    /// Puts the bar in place, with the focus, or beside the window the user is in. It is in the window switcher
+    /// then, for users who go to it with the keyboard.
+    private func putBar(_ window: CompositorWindow, over front: CompositorWindow?, isAside: Bool) async throws {
         func key(_ window: CompositorWindow?) -> String { (window?.key ?? "").replacingOccurrences(of: "\"", with: "") }
         let source = """
             const find = key => workspace.windowList().find(w => w.internalId.toString() === key);
             const bar = find("\(key(window))"), front = find("\(key(front))");
             if (bar) {
                 bar.skipTaskbar = true;
-                bar.skipSwitcher = true;
+                bar.skipSwitcher = \(!isAside);
                 bar.skipPager = true;
                 bar.onAllDesktops = true;
                 bar.keepAbove = true;
                 const area = workspace.clientArea(KWin.PlacementArea, front || bar);
                 const frame = bar.frameGeometry;
                 bar.frameGeometry = {x: Math.round(area.x + (area.width - frame.width) / 2), y: area.y + \(Int(BarWindow.gap)), width: frame.width, height: frame.height};
-                workspace.activeWindow = bar;
+                if (\(!isAside)) {
+                    workspace.activeWindow = bar;
+                } else if (front && !front.minimized && workspace.activeWindow === bar) {
+                    workspace.activeWindow = front;
+                }
             }
             reply(Boolean(bar));
             """
@@ -369,6 +383,18 @@ actor KWinScripts {
         loading[name] = mine
         defer { loading[name] = nil }
         try await mine.value
+    }
+
+    /// Loads a script that stays in KWin until `unload`, in place of one of that name.
+    func replace(_ source: String, name: String) async throws {
+        await unload(name)
+        try await load(source, name: name)
+    }
+
+    /// Takes a script that stays in KWin out of it.
+    func unload(_ name: String) async {
+        guard let connection = try? await SessionBus.shared.connection() else { return }
+        _ = try? await connection.call("org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting", "unloadScript", [.string(name)])
     }
 
     private func load(_ source: String, name: String) async throws {

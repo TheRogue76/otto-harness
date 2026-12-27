@@ -69,6 +69,18 @@ struct BarWindowTests {
         #expect(try await window.holder() == .other)
     }
 
+    @Test func aBarBesideTheUsersAppLeavesItTheFocus() async throws {
+        let fake = FakeCompositor([Self.editor, Self.bar])
+        let window = BarWindow(appID: Self.barID, compositor: fake)
+        let front = try #require(try await window.front())
+        #expect(await window.showAside(over: front))
+        #expect(try await window.holder() == .other)
+        try await fake.raise(Self.bar)
+        #expect(await window.showAside(over: front))
+        #expect(try await window.holder() == .other)
+        #expect(await window.showAside(over: nil))
+    }
+
     @Test func aWindowThatIsGoneIsNoFailureButTheBarKeepsTheFocus() async throws {
         let fake = FakeCompositor([Self.editor, Self.bar])
         let window = BarWindow(appID: Self.barID, compositor: fake)

@@ -6,6 +6,7 @@ import GObject from 'gi://GObject';
 import Graphene from 'gi://Graphene';
 import Meta from 'gi://Meta';
 import Mtk from 'gi://Mtk';
+import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
@@ -26,6 +27,8 @@ const INTERFACE = `<node>
     <method name="KeepAbove"><arg type="t" direction="in" name="id"/><arg type="b" direction="out" name="done"/></method>
     <method name="CaptureWindow"><arg type="t" direction="in" name="id"/><arg type="s" direction="out" name="path"/></method>
     <method name="Ripple"><arg type="t" direction="in" name="id"/><arg type="i" direction="in" name="x"/><arg type="i" direction="in" name="y"/><arg type="b" direction="out" name="done"/></method>
+    <method name="CatchEscape"><arg type="b" direction="in" name="on"/><arg type="b" direction="out" name="done"/></method>
+    <signal name="EscapePressed"/>
     <signal name="IconClicked"><arg type="i" name="x"/><arg type="i" name="y"/></signal>
     <property name="Version" type="u" access="read"/>
   </interface>
@@ -53,7 +56,7 @@ class WindowService {
     }
 
     get Version() {
-        return 8;
+        return 9;
     }
 
     List() {
@@ -209,6 +212,15 @@ class WindowService {
             return false;
         ripple(window, x, y);
         return true;
+    }
+
+    /**
+     * Has Escape, pressed without other keys, emit `EscapePressed` and reach no app, until the helper that asked
+     * says otherwise or is gone. Otto asks for it only while it listens all the time.
+     */
+    CatchEscapeAsync([on], invocation) {
+        const done = on ? this._extension.catchEscape(invocation.get_sender()) : this._extension.releaseEscape();
+        invocation.return_value(new GLib.Variant('(b)', [done]));
     }
 
     HideIconAsync(_parameters, invocation) {
@@ -396,6 +408,35 @@ export default class OttoExtension extends Extension {
         }
     }
 
+    /** Takes Escape while no menu, dialog or overview is open, until `releaseEscape` or until `sender` leaves the bus. */
+    catchEscape(sender) {
+        this.releaseEscape();
+        const action = global.display.grab_accelerator('Escape', Meta.KeyBindingFlags.IGNORE_AUTOREPEAT);
+        if (action === Meta.KeyBindingAction.NONE)
+            return false;
+        Main.wm.allowKeybinding(Meta.external_binding_name_for_action(action), Shell.ActionMode.NORMAL);
+        const pressed = global.display.connect('accelerator-activated', (_display, activated) => {
+            if (activated === action)
+                this._object?.emit_signal('EscapePressed', null);
+        });
+        const watch = Gio.bus_watch_name_on_connection(Gio.DBus.session, sender, Gio.BusNameWatcherFlags.NONE,
+            null, () => this.releaseEscape());
+        this._escape = {action, pressed, watch};
+        return true;
+    }
+
+    /** Gives Escape back to the apps. */
+    releaseEscape() {
+        if (!this._escape)
+            return true;
+        const {action, pressed, watch} = this._escape;
+        this._escape = null;
+        Gio.bus_unwatch_name(watch);
+        global.display.disconnect(pressed);
+        global.display.ungrab_accelerator(action);
+        return true;
+    }
+
     /** Shows a window's marker, replacing the one it had. */
     outline(window, caption) {
         this._marks ??= new Map();
@@ -423,6 +464,7 @@ export default class OttoExtension extends Extension {
         for (const mark of [...(this._marks?.values() ?? [])])
             mark.destroy();
         this._marks = null;
+        this.releaseEscape();
         this.hideIcon();
         Gio.bus_unown_name(this._owner);
         this._object.unexport();

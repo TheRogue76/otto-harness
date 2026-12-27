@@ -45,13 +45,36 @@ enum SpeechTexts {
     }
 
     /// What to know about the microphone that listens; nil unless it is a Bluetooth headset's.
-    static func note(_ inputs: SoundInputs, picked: String) -> String? {
+    static func note(_ inputs: SoundInputs, picked: String, isAlways: Bool = false) -> String? {
         guard inputs.wanted(picked)?.isHeadset == true else { return nil }
+        if isAlways { return "A Bluetooth headset takes a few seconds to turn its microphone on. Talk once the bar says “Always listening”." }
         return "A Bluetooth headset takes a few seconds to turn its microphone on. Hold the keys, and talk when it says “\(TalkSound.arrived.prompt)”. Until you let go, what it plays sounds worse."
     }
 
     /// What to tell a user who let the keys go before the microphone was on.
     static func tooEarly(_ source: TalkSound.Source) -> String { "\(source.tooEarly) Keep holding the keys until then." }
+
+    /// What the switch for speaking does, under its name.
+    static func hears(isAlways: Bool) -> String {
+        "What you say becomes text on this computer." + (isAlways ? "" : " The microphone is on only while you hold the keys.")
+    }
+
+    /// What the switch for listening all the time does, under its name. The keys are the bar's, where they are known.
+    static func always(isOn: Bool, keys: String?, isHeadset: Bool) -> String {
+        let keys = keys ?? "the shortcut"
+        guard isOn else { return "Off, the microphone is on only while you hold \(keys)." }
+        return "Press \(keys) to start and again to stop. The microphone stays on in between, and all you say that isn’t a simple request goes to your AI."
+            + (isHeadset ? " Your Bluetooth headset plays music in call quality meanwhile." : " With a Bluetooth headset, music plays in call quality meanwhile.")
+    }
+
+    /// What stops the listening while the bar always listens, by its keys where they are known.
+    static func stops(_ keys: String?) -> String { keys.map { "\($0) to stop" } ?? "" }
+
+    /// How to ask more, on the card with a longer answer.
+    static func asksMore(isAlways: Bool, keys: String?) -> String {
+        if isAlways { return "Go on talking to ask more" }
+        return keys.map { "\($0) to ask more" } ?? ""
+    }
 
     /// The microphones to pick from, by id and name, the desktop's own first.
     static func choices(_ inputs: SoundInputs, picked: String) -> [MicrophoneDevice] {

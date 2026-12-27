@@ -57,6 +57,8 @@ public enum SwayIPC {
     static let getWorkspaces: UInt32 = 1
     static let getTree: UInt32 = 4
     static let getOutputs: UInt32 = 3
+    static let subscribe: UInt32 = 2
+    public static let getBindingState: UInt32 = 12
     public static let command: UInt32 = 0
 
     /// Sway's socket, from `SWAYSOCK`.
@@ -79,11 +81,15 @@ public enum SwayIPC {
         socket.setReadTimeout(5)
         let request = encode(type: type, payload: payload)
         try write(request, to: socket.fd)
-        let header = try read(14, from: socket.fd)
+        return try readMessage(from: socket.fd).body
+    }
+
+    /// Reads one message, with its type.
+    fileprivate static func readMessage(from fd: Int32) throws -> (type: UInt32, body: Any) {
+        let header = try read(14, from: fd)
         guard Array(header.prefix(6)) == magic else { throw WaylandError.malformed("Sway's reply has no i3-ipc header") }
-        let length = Int(WaylandWire.word(header[...], at: 6))
-        let body = try read(length, from: socket.fd)
-        return try JSONSerialization.jsonObject(with: Data(body))
+        let body = try read(Int(WaylandWire.word(header[...], at: 6)), from: fd)
+        return (WaylandWire.word(header[...], at: 10), try JSONSerialization.jsonObject(with: Data(body), options: .fragmentsAllowed))
     }
 
     /// The windows in Sway's tree, with their content rectangles.
@@ -159,7 +165,7 @@ public enum SwayIPC {
         }
     }
 
-    private static func write(_ bytes: [UInt8], to fd: Int32) throws {
+    fileprivate static func write(_ bytes: [UInt8], to fd: Int32) throws {
         var offset = 0
         while offset < bytes.count {
             let sent = bytes.withUnsafeBytes { raw in unsafe POSIX.send(fd, raw.baseAddress! + offset, raw.count - offset) }
@@ -180,4 +186,39 @@ public enum SwayIPC {
         }
         return bytes
     }
+}
+
+/// What Sway tells as it happens, over a connection of its own.
+public final class SwayEvents: Sendable {
+    /// Something that happened: the kind Sway calls it, such as `binding`, and what it says of it.
+    public struct Event: @unchecked Sendable {
+        public let kind: String
+        public let body: [String: Any]
+    }
+
+    /// The kinds, by their numbers.
+    private static let kinds: [UInt32: String] = [0: "workspace", 2: "mode", 5: "binding"]
+
+    private let socket: LineSocket
+
+    /// Asks for events of `kinds`.
+    public init(_ kinds: [String], socket path: String) throws {
+        socket = try LineSocket.connect(path: path)
+        socket.setReadTimeout(5)
+        let asked = String(decoding: try JSONSerialization.data(withJSONObject: kinds), as: UTF8.self)
+        try SwayIPC.write(SwayIPC.encode(type: SwayIPC.subscribe, payload: asked), to: socket.fd)
+        guard (try SwayIPC.readMessage(from: socket.fd).body as? [String: Any])?["success"] as? Bool == true else { throw WaylandError.closed }
+        socket.setReadTimeout(nil)
+    }
+
+    /// Waits for the next one; throws once the connection has ended.
+    public func next() throws -> Event {
+        while true {
+            let message = try SwayIPC.readMessage(from: socket.fd)
+            if let kind = Self.kinds[message.type & 0x7FFF_FFFF] { return Event(kind: kind, body: message.body as? [String: Any] ?? [:]) }
+        }
+    }
+
+    /// Ends the connection, and with it a `next` that waits.
+    public func close() { shutdown(socket.fd, Int32(SHUT_RDWR)) }
 }
