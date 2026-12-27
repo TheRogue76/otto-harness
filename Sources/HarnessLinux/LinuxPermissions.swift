@@ -62,6 +62,18 @@ public enum LinuxPermissions {
         return RPCError(code: RPCErrorCode.permissionMissing, message: message)
     }
 
+    /// Refuses an agent's request to set up `item`, or every item when that is nil, where the user would be
+    /// asked anew for a stop shortcut that has keys: it is let go of first, and those keys may well work.
+    public static func checkStopKeysStay(_ item: String?, command: String) async throws {
+        guard item == nil || item == "stop-shortcut", [.gnome, .kde].contains(Desktop.current()) else { return }
+        let (keys, trouble) = await LinuxShortcuts.shared.stopState()
+        guard let keys, trouble != nil else { return }
+        throw RPCError(
+            code: RPCErrorCode.failed,
+            message: "Another app has \(keys) too, and only the user can pick other keys to stop agents with. Ask them to run `\(command) permissions grant stop-shortcut` in their own terminal."
+        )
+    }
+
     public static func run(_ params: PermissionsMethod.Params) async throws -> PermissionsMethod.Result {
         let before = await status()
         if let wanted = params.item, !before.contains(where: { $0.id == wanted }) {

@@ -198,6 +198,10 @@ another app:[^keys]
 - **The way out on GNOME is to be asked again**, by turning the bar off and on,
   or with `otto permissions grant` for the stop shortcut, since GNOME's own
   words, that keys can be changed in Settings, aren't true for a hidden app.
+  Being asked again starts with letting go of the keys, so an agent that runs
+  `grant` is refused while the stop shortcut has any.
+- **At the start both shortcuts are bound twice over** before the stop shortcut
+  is bound alone, since that makes the desktop forget the bar's keys.
 - **A stop shortcut that may not work counts as missing**, so that `doctor`, the
   icon and the panel say so. The buttons that stop agents name its keys only
   when nothing is wrong with them.

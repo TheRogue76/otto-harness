@@ -173,7 +173,8 @@ public actor LinuxShortcuts {
     }
 
     /// Starts listening for the shortcuts: binds again those the user allowed before, which the desktop
-    /// remembers, so it doesn't ask; with none it only looks, asking nothing. With `asks` off the one for
+    /// remembers, so it doesn't ask; with none it only looks, asking nothing. The stop shortcut is bound
+    /// alone only when both fail twice, since the desktop then forgets the other's keys. With `asks` off the one for
     /// the talk bar is left out. `onChange` is told when the user gives one other keys.
     public func start(
         asks: Bool, onPress: @escaping @Sendable (LinuxShortcut, LinuxShortcut.Press) -> Void, onChange: @escaping @Sendable () -> Void
@@ -189,8 +190,9 @@ public actor LinuxShortcuts {
         defer { isOffered = offered }
         guard offered, let connection = try? await registeredConnection() else { return }
         let allowed = LinuxShortcut.allCases.filter(isMarked)
-        for shortcuts in [allowed, allowed.filter { $0 == .stop }] where !shortcuts.isEmpty {
+        for shortcuts in [allowed, allowed, allowed.filter { $0 == .stop }] where !shortcuts.isEmpty {
             if (try? await settle(on: shortcuts, connection: connection)) != nil { return }
+            try? await Task.sleep(for: .seconds(1))
         }
         guard let session = try? await makeSession(on: connection) else { return }
         self.session = session
