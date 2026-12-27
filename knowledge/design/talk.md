@@ -58,9 +58,14 @@ flowchart TD
   When a line made something new appear, such as a sheet, the window is
   shown to the model again even if it said it was done: a small model often
   says so too soon ([measured](/research/talk-loop-timings.md)).
-- **A picture is sent only when it is asked for**, as an agent does
-  with `see` today. To be measured: how much sooner a model starts on a
-  listing than on a picture.
+- **A picture is sent when it is asked for**, as an agent does with `see`, and
+  by itself when a window lists next to nothing.
+- **Once the thinker has taken over, it keeps the request**: a part Otto
+  knows that comes later, such as “and scroll down”, goes to it too. That is
+  slower than doing it here, and keeps the order right.
+- **Each path a request can take is drawn** in
+  [how talking to Otto works](../../docs/how-talking-works.md), with what is
+  passed to the thinker in each round. A change to either belongs there too.
 - While the user speaks, the window can be read, so the listing is
   ready when the speech ends. To be measured.
 
