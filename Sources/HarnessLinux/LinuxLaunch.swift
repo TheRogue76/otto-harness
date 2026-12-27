@@ -69,6 +69,8 @@ extension LinuxApps {
             )
         }
         let (extra, treeNotice) = HiddenTrees.launchArguments(for: command.executable, given: command.arguments + params.arguments)
+        let named = InstalledApps.shared.called(target.query).first?.name ?? (target.query as NSString).lastPathComponent
+        try await context.ask(before: AskedStep(.other(LinuxOpening.question(opening: items, with: named)), in: AppRef(name: named, bundleIdentifier: nil, pid: 0)))
         try await context.throwIfStopped()
         let pid: pid_t
         do {

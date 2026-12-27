@@ -22,6 +22,8 @@ enum Portal {
         _ interface: String, _ method: String, _ arguments: [DBusValue], options: [String: DBusValue],
         on connection: DBusConnection, timeout: Duration = .seconds(60)
     ) async throws -> [String: DBusValue] {
+        let isAllowed = interface == "org.freedesktop.portal.Screenshot" ? await LinuxPermissions.screenshotsAllowed(connection) : false
+        if !isAllowed { try LinuxDryRun.check() }
         let token = "harness\(UInt32.random(in: 0...UInt32.max))"
         let sender = (connection.uniqueName ?? "").dropFirst().replacingOccurrences(of: ".", with: "_")
         let handle = "/org/freedesktop/portal/desktop/request/\(sender)/\(token)"

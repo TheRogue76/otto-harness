@@ -22,12 +22,14 @@ extension LinuxDesktop {
         let located = try await lookingAgain(in: params.target, context: context) { try await locate(params, context: context) }
         let (place, before, target, item, node, name) = (located.place, located.before, located.target, located.item, located.node, located.name)
         let element = Element(bus: place.app.bus, item: item, connection: place.connection, name: name)
-        let changes = await watch(place)
-        beginWait(context.early?.wait, in: place)
         let isSecure = isSecure(item.path, in: place.items)
         let putsText = params.action == .setValue || params.action == .type
         let isAddressBar = putsText && AddressBar.holds(item, in: place.window.path, of: place.items, pid: place.ref.pid)
         if isAddressBar, !item.interfaces.contains(Element.editableText) { throw AddressBar.refusal(of: params.value ?? "", name: name) }
+        if putsText { _ = try ActionService.required(params.value, params.action == .type ? "type needs text" : "set needs a value") }
+        try await context.ask(before: asked(params, located))
+        let changes = await watch(place)
+        beginWait(context.early?.wait, in: place)
         let performed: String
         var readBack: ReadBack?
         var setOutcome: SetValue.Outcome?

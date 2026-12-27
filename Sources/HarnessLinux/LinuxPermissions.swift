@@ -55,7 +55,7 @@ public enum LinuxPermissions {
 
     /// The error for a request that needed an item, telling the helper about it.
     static func missing(_ id: String, _ message: String) async -> RPCError {
-        if let item = await status().first(where: { $0.id == id }) {
+        if !LinuxDryRun.isOn, let item = await status().first(where: { $0.id == id }) {
             let handler = missingHandler.withLock { $0 }
             handler?(item)
         }
@@ -71,6 +71,7 @@ public enum LinuxPermissions {
             )
         }
         let chosen = before.filter { params.item == nil || $0.id == params.item }
+        if params.action != .status { try LinuxDryRun.check() }
         var performed: [String] = []
         var notices: [String] = []
         switch params.action {

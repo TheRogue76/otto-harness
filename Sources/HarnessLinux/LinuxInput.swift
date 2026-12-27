@@ -32,6 +32,9 @@ extension LinuxDesktop {
             let (compositor, place) = try await placedWindow(params.target, needs: params.action.rawValue, known: known?.place)
             if known == nil { try await claim(place, context: context) }
             let before = if let known { known.tree } else { try await tree(of: place, limit: 4000) }
+            if context.isDryRun, params.element?.ocr == true, !(await LinuxPermissions.canCaptureUnasked(compositor)) {
+                try await context.ask(before: asked(params, on: nil, in: place))
+            }
             let aim = if let known { try aim(at: known.node) } else { try await self.aim(params.element, or: params.point, in: place, tree: before) }
             let drop = params.action == .drag ? try await self.aim(params.to, or: params.toPoint, in: place, tree: before) : nil
             return PointerTarget.mouse((compositor, place, before, aim, drop))
@@ -44,6 +47,11 @@ extension LinuxDesktop {
             mouse = found
         }
         let (compositor, place, before, aim, drop) = mouse
+        let isOnto = switch aim {
+        case .element(let node): node
+        case .point(let point): control(at: point, in: before)
+        }
+        try await context.ask(before: asked(params, on: isOnto, in: place))
         var (start, node) = try await point(aim, in: place)
         let shaper = TreeShaper(window: place.frame, maxNodes: 1, maxDepth: 0, ref: registrar(place))
         let name = node.map { ActionService.describe(shaper.makeNode($0, visible: $0.frame)) } ?? "the point \(Int(bounded: start.x)),\(Int(bounded: start.y))"
@@ -192,6 +200,7 @@ extension LinuxDesktop {
         let value = try ActionService.required(
             params.value, params.action == .key ? "key needs a combination, e.g. enter" : "\(params.action.rawValue) needs text"
         )
+        try await context.ask(before: asked(params, keys: value, into: node, tree: before, in: place))
         let (token, waited) = try await context.takeTurn()
         let changes = await watch(place)
         beginWait(context.early?.wait, in: place, usingRealInput: true)

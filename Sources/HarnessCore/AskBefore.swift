@@ -151,6 +151,8 @@ public struct AskedStep: Equatable, Sendable {
 /// What the user answered.
 public enum AskAnswer: Equatable, Sendable {
     case yes, no, unanswered
+    /// Yes, but what it was about had changed by then.
+    case outdated
     /// The question couldn't be shown, with why.
     case unavailable(String)
 }
@@ -158,6 +160,8 @@ public enum AskAnswer: Equatable, Sendable {
 /// What ends an action in a dry run, once what it would do is known.
 public struct DryRunStop: Error, CustomStringConvertible {
     public var step: AskedStep
+    /// How the result of a dry run says it was done.
+    public static let route = "dry run"
 
     public var description: String { "Dry run: this would \(step.intent). Nothing was done." }
 
@@ -167,7 +171,7 @@ public struct DryRunStop: Error, CustomStringConvertible {
             return try await action()
         } catch let stop as DryRunStop {
             let notice = Notice(kind: "dryRun", message: stop.description)
-            return ActionResult(app: stop.step.app, window: nil, element: nil, performed: "would \(stop.step.intent)", via: "dry run", notices: [notice])
+            return ActionResult(app: stop.step.app, window: nil, element: nil, performed: "would \(stop.step.intent)", via: route, notices: [notice])
         }
     }
 
@@ -194,6 +198,8 @@ extension ActionContext {
             throw RPCError(code: RPCErrorCode.declined, message: "The user was asked “\(step.question)” and said no, so it wasn't done. Don't do the same another way.")
         case .unanswered:
             throw RPCError(code: RPCErrorCode.declined, message: "The user was asked “\(step.question)” and didn't answer, so it wasn't done. Ask them before trying again.")
+        case .outdated:
+            throw RPCError(code: RPCErrorCode.failed, message: "The user said yes to “\(step.question)”, but what it was about had changed by then, so it wasn't done. Look again.")
         case .unavailable(let reason):
             throw RPCError(code: RPCErrorCode.declined, message: "The user wants to be asked “\(step.question)” first, and that couldn't be done: \(reason) So it wasn't done. Tell them, and don't do the same another way.")
         }
