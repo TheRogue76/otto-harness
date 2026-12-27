@@ -32,6 +32,9 @@ final class Tower {
     /// The app ID the helper's autostart entry is named by.
     var appID: String { helper.variant.linuxAppID }
 
+    /// The last ring the marker app was told about.
+    private var ring = 0
+
     /// Whether the open panel has been put in place, so it can show itself.
     private(set) var placed = false
     /// The panel processes the helper started.
@@ -117,8 +120,11 @@ final class Tower {
         deliver()
     }
 
-    /// Hands the marker app a step of pointing something out.
+    /// Hands the marker app a step of pointing something out; one of an older ring than the last counts for
+    /// nothing.
     private func send(_ step: TowerMarkMethod.Pointing) {
+        guard step.id >= ring else { return }
+        ring = step.id
         if step.stage == .lay { startMarker() }
         pending.pointing = step
         deliver()
