@@ -110,10 +110,30 @@ struct GnomeCompositor: Compositor {
     }
 
     func activate(_ window: CompositorWindow) async throws {
+        try await raise(window)
+        try await Task.sleep(for: .milliseconds(120))
+    }
+
+    func raise(_ window: CompositorWindow) async throws {
         guard try await call("Activate", [.uint64(UInt64(clamping: window.id))]).first?.bool == true else {
             throw RPCError(code: RPCErrorCode.failed, message: "GNOME didn't bring the window to the front.")
         }
-        try await Task.sleep(for: .milliseconds(120))
+    }
+
+    func placeBar(_ window: CompositorWindow, over front: CompositorWindow?) async throws {
+        let top = Self.topCentre(ofMonitor: (front ?? window).output, in: try await json("Layout") as? [String: Any] ?? [:])
+        _ = try await call("PlaceNear", [.uint64(UInt64(clamping: window.id)), .int32(Int32(bounded: top.x)), .int32(Int32(bounded: top.y))])
+        _ = try await call("KeepAbove", [.uint64(UInt64(clamping: window.id))])
+        try await raise(window)
+    }
+
+    /// The middle of the top edge of the monitor numbered `index`, or of the first one.
+    static func topCentre(ofMonitor index: String?, in layout: [String: Any]) -> CGPoint {
+        let monitors = layout["monitors"] as? [[String: Any]] ?? []
+        let number = index.flatMap(Int.init) ?? 0
+        guard let monitor = monitors.indices.contains(number) ? monitors[number] : monitors.first else { return .zero }
+        func value(_ key: String) -> Double { (monitor[key] as? NSNumber)?.doubleValue ?? 0 }
+        return CGPoint(x: value("x") + (value("width") / 2).rounded(), y: value("y") + 1)
     }
 
     /// Through the Shell extension's `Arrange`, which version 6 added.

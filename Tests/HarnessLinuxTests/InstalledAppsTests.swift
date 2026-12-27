@@ -133,4 +133,18 @@ struct InstalledAppsTests {
         try fixture.entry("gone", name: "Gone", exec: "missing-program")
         #expect(Set(fixture.installed.all.filter(\.isShown).map(\.name)) == ["Text Editor", "Calculator"])
     }
+
+    @Test func theBarKnowsWhatMenusShowAndWhichOfItRuns() throws {
+        let fixture = Fixture()
+        defer { fixture.remove() }
+        try fixture.fill()
+        try fixture.entry("hidden", name: "Hidden", exec: "sums", more: "NoDisplay=true")
+        try fixture.program("homemade")
+        try fixture.process(999_999_009, program: "homemade")
+        let homemade = ATSPIApp(bus: ":1.3", name: "homemade", pid: 999_999_009)
+        let window = CompositorWindow(pid: 999_999_009, title: "", appID: "homemade", frame: .zero, focused: true, visible: true)
+        let known = AppLookup.known(installed: fixture.installed, running: [fixture.apps[0], homemade], windows: [window])
+        #expect(known.map(\.name).sorted() == ["Calculator", "Text Editor", "homemade"])
+        #expect(known.filter(\.isRunning).map(\.id).sorted() == ["homemade", "org.example.TextEditor"])
+    }
 }

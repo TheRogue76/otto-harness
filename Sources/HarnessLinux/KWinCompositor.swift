@@ -71,6 +71,11 @@ struct KWinCompositor: Compositor {
     }
 
     func activate(_ window: CompositorWindow) async throws {
+        try await raise(window)
+        try await Task.sleep(for: .milliseconds(120))
+    }
+
+    func raise(_ window: CompositorWindow) async throws {
         let key = (window.key ?? "").replacingOccurrences(of: "\"", with: "")
         let source = """
             const window = workspace.windowList().find(w => w.internalId.toString() === "\(key)");
@@ -80,7 +85,29 @@ struct KWinCompositor: Compositor {
         guard try await KWinScripts.shared.run(source) == "true" else {
             throw RPCError(code: RPCErrorCode.failed, message: "KWin didn't bring the window to the front.")
         }
-        try await Task.sleep(for: .milliseconds(120))
+    }
+
+    func placeBar(_ window: CompositorWindow, over front: CompositorWindow?) async throws {
+        func key(_ window: CompositorWindow?) -> String { (window?.key ?? "").replacingOccurrences(of: "\"", with: "") }
+        let source = """
+            const find = key => workspace.windowList().find(w => w.internalId.toString() === key);
+            const bar = find("\(key(window))"), front = find("\(key(front))");
+            if (bar) {
+                bar.skipTaskbar = true;
+                bar.skipSwitcher = true;
+                bar.skipPager = true;
+                bar.onAllDesktops = true;
+                bar.keepAbove = true;
+                const area = workspace.clientArea(KWin.PlacementArea, front || bar);
+                const frame = bar.frameGeometry;
+                bar.frameGeometry = {x: Math.round(area.x + (area.width - frame.width) / 2), y: area.y + \(Int(BarWindow.gap)), width: frame.width, height: frame.height};
+                workspace.activeWindow = bar;
+            }
+            reply(Boolean(bar));
+            """
+        guard try await KWinScripts.shared.run(source) == "true" else {
+            throw RPCError(code: RPCErrorCode.failed, message: "KWin didn't put the bar in place.")
+        }
     }
 
     func arrange(_ window: CompositorWindow, _ change: WindowChange) async throws {

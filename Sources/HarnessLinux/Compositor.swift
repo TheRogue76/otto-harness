@@ -58,8 +58,10 @@ protocol Compositor: Sendable {
     func windows() async throws -> [CompositorWindow]
     /// The window's pixels as a PNG, and how many pixels make a point.
     func capture(_ window: CompositorWindow) async throws -> (png: Data, scale: Double)
-    /// Brings the window to the front and gives it focus.
+    /// Brings the window to the front and gives it focus, which it has once the call returns.
     func activate(_ window: CompositorWindow) async throws
+    /// Asks for the window to come to the front with the focus, without waiting until it has.
+    func raise(_ window: CompositorWindow) async throws
     /// Moves, resizes, minimizes, restores, full-screens or closes a window.
     func arrange(_ window: CompositorWindow, _ change: WindowChange) async throws
     /// Real input devices, until they're closed.
@@ -86,6 +88,11 @@ protocol Compositor: Sendable {
     /// the work area, above other windows where the compositor allows, giving focus back to
     /// `focused` if it took it.
     func placeInCorner(_ window: CompositorWindow, focused: CompositorWindow?) async throws
+    /// Readies the compositor for the talk bar's window, before it first shows.
+    func prepareBar(appID: String) async throws
+    /// Puts the talk bar at the top of the screen `front` is on, in the middle of the work area, above
+    /// other windows, and gives it the focus.
+    func placeBar(_ window: CompositorWindow, over front: CompositorWindow?) async throws
 }
 
 extension Compositor {
@@ -96,6 +103,7 @@ extension Compositor {
     func cover(_ target: CompositorWindow, with marker: CompositorWindow, frame: CGRect, focused: CompositorWindow?) async throws {}
     func placeInCorner(_ window: CompositorWindow, focused: CompositorWindow?) async throws {}
     func covering(_ window: CompositorWindow) async -> [CompositorWindow] { [] }
+    func prepareBar(appID: String) async throws {}
 
     /// Gives focus back to `focused` when the harness's `window` took it on appearing, unless
     /// `focused` was closed or minimized since, which focusing it would undo.
@@ -420,11 +428,33 @@ struct SwayCompositor: Compositor {
     }
 
     func activate(_ window: CompositorWindow) async throws {
+        try await raise(window)
+        try await Task.sleep(for: .milliseconds(80))
+    }
+
+    func raise(_ window: CompositorWindow) async throws {
         let reply = try SwayIPC.request(SwayIPC.command, "[con_id=\(window.id)] focus", socket: socket)
         guard let results = reply as? [[String: Any]], results.allSatisfy({ $0["success"] as? Bool ?? false }) else {
             throw RPCError(code: RPCErrorCode.failed, message: "Sway didn't bring the window to the front.")
         }
-        try await Task.sleep(for: .milliseconds(80))
+    }
+
+    func prepareBar(appID: String) async throws {
+        let pattern = "^" + appID.replacingOccurrences(of: ".", with: "\\.") + "$"
+        for command in ["floating enable", "border none", "sticky enable"] {
+            _ = try SwayIPC.request(SwayIPC.command, "for_window [app_id=\"\(pattern)\"] \(command)", socket: socket)
+        }
+    }
+
+    func placeBar(_ window: CompositorWindow, over front: CompositorWindow?) async throws {
+        let areas = try SwayIPC.workAreas(socket: socket)
+        guard let area = areas.first(where: { $0.output == front?.output }) ?? areas.first(where: \.isFocused) ?? areas.first else { return }
+        let x = area.x + (area.width - window.frame.width) / 2, y = area.y + BarWindow.gap
+        _ = try SwayIPC.request(
+            SwayIPC.command,
+            "[con_id=\(window.id)] floating enable, border none, sticky enable, move absolute position \(Int(bounded: x.rounded())) \(Int(bounded: y.rounded())), focus",
+            socket: socket
+        )
     }
 
     func input() async throws -> any RealInput {
