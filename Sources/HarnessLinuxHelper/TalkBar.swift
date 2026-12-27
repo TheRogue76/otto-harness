@@ -65,6 +65,7 @@ final class TalkBar {
         ]
         pending = TowerBarMethod.Result()
         startedAt = Date()
+        _ = try? TrayIcon.writeIcons()
         guard let pid = try? Tools.launch(executable, environment: environment, onEnd: { [weak self] in Task { @MainActor in self?.ended() } }) else { return }
         pass = BarPass(pid: pid, executable: executable, token: token)
         refreshApps()

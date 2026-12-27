@@ -276,7 +276,7 @@ public final class TrayIcon: Sendable {
     }
 
     /// Writes the icons where the panel looks for them, as given by `IconThemePath`.
-    static func writeIcons(environment: [String: String] = ProcessInfo.processInfo.environment) throws -> String {
+    @discardableResult public static func writeIcons(environment: [String: String] = ProcessInfo.processInfo.environment) throws -> String {
         let runtime = environment["XDG_RUNTIME_DIR"].flatMap { $0.isEmpty ? nil : $0 } ?? NSTemporaryDirectory()
         let folder = "\(runtime)/\(HarnessProduct.folderName)/icons"
         let apps = "\(folder)/hicolor/scalable/apps"
