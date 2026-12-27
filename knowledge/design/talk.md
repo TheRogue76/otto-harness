@@ -371,6 +371,11 @@ the start is nothing.
 - **A key goes only where it was meant for**: kept in the login keychain by
   address, sent by https unless the server is on this computer or network,
   and no redirect is followed.
+- **It is told the three requests before**, for ten minutes: what was said, the
+  lines that were run and what the user was told, each cut short. Without them
+  “the second one” after a search meant nothing to it. They are passed as text
+  with each request, not kept in the program's own conversation, so that every
+  provider gets the same.
 - **What was asked to be read is passed on whole**, up to 30,000 characters,
   with a note when it was cut. Other replies end at 600. That limit held for
   everything at first, and a page with comments far down “had none”.

@@ -29,6 +29,9 @@ with [the seventh's](https://github.com/TheRogue76/otto-harness/releases/tag/v3.
   headset on Linux; not yet on the Mac.
 - **Your AI reads the whole page when you ask about one.** It only got the first 600 characters, so it could
   say a page had no comments when they were further down. It now gets up to 30,000.
+- **You can go on from what you asked before**: “open the second one” after a search, or a question about the
+  last answer. Your AI is told the last three requests, for ten minutes, with what was done and what it said.
+  “Some more”, “scroll more” and “further” after a scroll need no AI.
 - **Your AI knows which app is in front by name**, and is told that you may call an app by another one's name.
   Asked for something “in Chrome” that was open in another browser, it used to start Chrome.
 - **On Linux, Otto is in your app menu**, and choosing it opens its window, or brings the open one forward. That
