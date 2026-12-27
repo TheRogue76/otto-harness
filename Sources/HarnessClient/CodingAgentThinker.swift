@@ -25,8 +25,12 @@ public final class CodingAgentThinker: Thinker, @unchecked Sendable {
 
     /// Where the program may be, since an app doesn't have the shell's list of folders.
     public static func find(home: String = HarnessPaths.homeDirectory) -> URL? {
+        #if os(Linux)
+        UserPrograms.find("claude", home: home)
+        #else
         ["\(home)/.local/bin/claude", "/opt/homebrew/bin/claude", "/usr/local/bin/claude", "\(home)/.claude/local/claude", "/usr/bin/claude"]
             .first { FileManager.default.isExecutableFile(atPath: $0) }.map { URL(fileURLWithPath: $0) }
+        #endif
     }
 
     /// The agent at `program`, answering with `model` and working in the empty folder `directory`.
@@ -89,7 +93,11 @@ public final class CodingAgentThinker: Thinker, @unchecked Sendable {
             process.arguments = Self.arguments(model: model)
             process.currentDirectoryURL = directory
             var environment = ProcessInfo.processInfo.environment
+            #if os(Linux)
+            environment["PATH"] = UserPrograms.path(for: program, home: HarnessPaths.homeDirectory)
+            #else
             environment["PATH"] = "\(program.deletingLastPathComponent().path):/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+            #endif
             process.environment = environment
             let (input, output) = (Pipe(), Pipe())
             process.standardInput = input

@@ -23,8 +23,12 @@ public final class OpenCodeThinker: Thinker, @unchecked Sendable {
 
     /// Where the program may be, since an app doesn't have the shell's list of folders.
     public static func find(home: String = HarnessPaths.homeDirectory) -> URL? {
+        #if os(Linux)
+        UserPrograms.find("opencode", home: home)
+        #else
         ["\(home)/.opencode/bin", "\(home)/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", "\(home)/.bun/bin", "\(home)/.npm-global/bin", "/usr/bin"]
             .map { "\($0)/opencode" }.first { FileManager.default.isExecutableFile(atPath: $0) }.map { URL(fileURLWithPath: $0) }
+        #endif
     }
 
     /// The program at `program`, answering with `model`, or with its own choice when that is empty,
@@ -133,7 +137,11 @@ public final class OpenCodeThinker: Thinker, @unchecked Sendable {
         process.arguments = ["acp"]
         process.currentDirectoryURL = directory
         var environment = ProcessInfo.processInfo.environment
+        #if os(Linux)
+        environment["PATH"] = UserPrograms.path(for: program, home: HarnessPaths.homeDirectory)
+        #else
         environment["PATH"] = "\(program.deletingLastPathComponent().path):/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+        #endif
         environment["OPENCODE_CONFIG_CONTENT"] = String(decoding: try JSONEncoder().encode(Self.configuration), as: UTF8.self)
         process.environment = environment
         let (input, output) = (Pipe(), Pipe())
