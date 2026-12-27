@@ -99,7 +99,7 @@ public enum LinuxSecrets {
     static func untold(_ app: String) -> Notice {
         Notice(
             kind: "hidden",
-            message: "Where a password field of \(app) is couldn't be told, so the picture is black. The user can turn that off in \(HarnessProduct.displayName)'s rules."
+            message: "Whether the picture of \(app) shows passwords, and where, couldn't be told, so it is black. The user can turn that off in \(HarnessProduct.displayName)'s rules."
         )
     }
 
@@ -123,7 +123,7 @@ extension LinuxDesktop {
         }
         let before = await secretFields(in: place)
         let picture = try await compositor.capture(placed)
-        let windows = (try? await compositor.windows()) ?? []
+        guard let windows = try? await compositor.windows() else { return (try LinuxSecrets.blackened(picture, nil), LinuxSecrets.untold(place.ref.name)) }
         let now = windows.first { $0.id == placed.id && $0.key == placed.key }
         var fresh = place
         guard let items = try? await ATSPI.items(of: place.app.bus, on: place.connection) else {
