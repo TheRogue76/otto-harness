@@ -603,7 +603,9 @@ the API facts behind it, checked on macOS 27 with the installed layouts
   is empty, so the shortcut has to be bound again; the desktop remembers
   the user's approval and doesn't ask. The helper keeps a marker in its
   state folder once the user has allowed it, binds again at start only
-  then, and `permissions reset` removes the marker.
+  then, and `permissions reset` removes the marker. A binding is also gone,
+  without a word, when the portal, the desktop's part of it or the shell
+  restarts ([what Otto does then](/design/talk-linux.md)).
 - **Tray icons on Linux are StatusNotifierItem.** The helper owns
   `org.kde.StatusNotifierItem-<pid>-1`, answers `Properties.Get/GetAll`
   and `Introspect` itself, and registers with

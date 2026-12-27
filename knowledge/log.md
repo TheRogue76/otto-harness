@@ -2,6 +2,7 @@
 
 ## 2026-12-27
 
+* **Update**: [Talking to Otto on Linux](/design/talk-linux.md): when GNOME and KDE let go of the shortcuts without a word, how Otto binds them again, and what it says until then; [Permissions and setup](/design/permissions.md) and [Platform quirks](/research/implementation-notes.md) point there.
 * **Update**: [Control Tower](/design/ui-control-tower.md): how the icon on Linux comes back after a login or a restart of the panel, and how the helper moves on to a new session.
 * **Update**: [Platform quirks](/research/implementation-notes.md): how far each toolkit scrolls for the same event on Linux, and what crashes Sway.
 * **Update**: [Talking to Otto](/design/talk.md): why a name waits until it is whole, and what a short distance said after a scroll does.

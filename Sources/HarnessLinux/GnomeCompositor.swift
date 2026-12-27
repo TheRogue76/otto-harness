@@ -15,8 +15,8 @@ enum Portal {
     static let path = "/org/freedesktop/portal/desktop"
 
     /// Calls a portal method whose last argument is an options dictionary, adding a request
-    /// token, and returns the results of its response; throws when the user cancels or the
-    /// portal fails. Some portals reply to the call itself only once the user has answered, so
+    /// token, and returns the results of its response; throws when the user cancels, or the
+    /// portal fails or goes away. Some portals reply to the call itself only once the user has answered, so
     /// the call gets the whole timeout too.
     static func request(
         _ interface: String, _ method: String, _ arguments: [DBusValue], options: [String: DBusValue],
@@ -28,9 +28,14 @@ enum Portal {
         let sender = (connection.uniqueName ?? "").dropFirst().replacingOccurrences(of: ".", with: "_")
         let handle = "/org/freedesktop/portal/desktop/request/\(sender)/\(token)"
         let rule = "type='signal',interface='org.freedesktop.portal.Request',member='Response',path='\(handle)'"
+        let departure = BusNameWatch.rule(for: destination)
         try await connection.addMatch(rule)
+        try await connection.addMatch(departure)
         let answer = Mutex<CheckedContinuation<[DBusValue], any Error>?>(nil)
         let handler = connection.onSignal { message in
+            if BusNameWatch.change(in: message) == .init(name: destination, isOwned: false) {
+                answer.withLock { $0.take() }?.resume(throwing: DBusError.closed)
+            }
             guard message.path == handle, message.member == "Response" else { return }
             answer.withLock { $0.take() }?.resume(returning: message.body)
         }
@@ -52,6 +57,7 @@ enum Portal {
         } }
         connection.removeSignalHandler(handler)
         try? await connection.removeMatch(rule)
+        try? await connection.removeMatch(departure)
         let body = try reply.get()
         guard body.count == 2, let code = body[0].int else {
             throw RPCError(code: RPCErrorCode.failed, message: "The \(method) portal answered in a way the harness can't read.")

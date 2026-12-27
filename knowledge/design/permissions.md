@@ -83,7 +83,8 @@ entry: packages ship one, and `grant` writes a hidden one to
 `~/.local/share/applications` when none is installed. The item is missing too
 when the shortcut has no keys, or on GNOME when another app has the same ones;
 `grant` then has the desktop ask again
-([whose keys they are](/design/talk-linux.md)). Sway has no shortcuts
+([whose keys they are](/design/talk-linux.md)). It is missing as well while the
+desktop has let go of the shortcut, until Otto has bound it again. Sway has no shortcuts
 portal, so there the item says how to bind `otto stop` in its
 config. `stop` and `resume` (`StopMethod`) stop and resume every agent from
 a terminal on both platforms; agents are refused `resume`.

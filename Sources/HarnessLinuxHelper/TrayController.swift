@@ -67,9 +67,12 @@ final class TrayController {
         helper.tower.open(near: x, y)
     }
 
-    /// Moves on to the user's new session when the one the helper knew has ended, and starts the bar there.
-    private func followSession() async {
-        if await SessionEnvironment.renew() { helper.talk.update() }
+    /// Moves on to the user's new session when the one the helper knew has ended, and starts the bar and binds
+    /// the shortcuts there.
+    func followSession() async {
+        guard await SessionEnvironment.renew() else { return }
+        helper.talk.update()
+        await LinuxShortcuts.shared.tend()
     }
 
     private func observe() {

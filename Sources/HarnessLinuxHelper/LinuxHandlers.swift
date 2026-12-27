@@ -173,6 +173,7 @@ enum LinuxHandlers {
         }
         router.register(TalkOpenMethod.self) { params, context in
             try AgentClassifier.checkOpensTalkBar(caller: context.caller)
+            if params.key != .released { await helper.followSession() }
             switch params.key {
             case nil: try await helper.talk.toggle()
             case .pressed: try await helper.talk.pressed(at: params.at)
