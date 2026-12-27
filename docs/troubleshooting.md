@@ -80,6 +80,9 @@ has to happen first (a selection, a filled-in field).
 **Error 1011, timed out.** The client stopped waiting for the helper, but the request may
 still finish. Look at what happened before repeating it.
 
+**Error 1012, declined.** You were asked before the step, by the rules under **Ask me before** in
+the settings, and said no or didn't answer in a minute.
+
 **"The user moved the mouse" or "The user typed".** A step with the real mouse or keyboard
 stopped because you used yours. Keep your hands off for a moment and retry.
 

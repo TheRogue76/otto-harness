@@ -21,6 +21,9 @@
   match it asks which one.
 - **Otto acts while you speak.** Each part of what you say is done as soon as it is there, and a
   part Otto doesn't know goes to your AI with all that was said and done before it.
+- **Ask me before.** The Mac's settings can have Otto ask you before a step that sends, deletes, pays
+  or signs in, or before every step, whoever wants it: an agent, your AI or you. Off until you
+  [turn it on](https://github.com/TheRogue76/otto-harness/blob/main/docs/security-model.md#asking-you-first).
 - **What you ask for in the bar comes to the front**, and with “in the background” it stays behind,
   coming forward only for a step that has no other way.
 - **`scroll down` with no element** scrolls over the middle of the window.

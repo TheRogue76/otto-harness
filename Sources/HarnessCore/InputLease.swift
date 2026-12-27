@@ -14,6 +14,8 @@ public struct ActionContext: Sendable {
     /// The action before this one, when the window may still be changing because of it (see
     /// `RequestContext.unsettled`).
     public var unsettled: Unsettled?
+    /// Asks the user before a step when their rules say so; nil when nobody is ever asked.
+    public var asking: (@Sendable (AskedStep) async -> AskAnswer)?
 
     public init(
         owner: String, ownerName: String, backgroundOnly: Bool = false, shouldAbort: @escaping @Sendable () async -> Bool

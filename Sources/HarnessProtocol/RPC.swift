@@ -75,6 +75,8 @@ public enum RPCErrorCode {
     public static let disabled = 1010
     /// The helper didn't answer within the time the client waits.
     public static let timedOut = 1011
+    /// The user was asked before a step and said no, or didn't answer.
+    public static let declined = 1012
 }
 
 #if compiler(>=6.2)

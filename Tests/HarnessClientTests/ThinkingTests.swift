@@ -49,6 +49,9 @@ private final class Window {
             case "press w7", #"press "Done""#: sheet = false
             case let line where line.hasPrefix("set "): name = line.split(separator: " ").last.map { Lines.unquoted(String($0)) } ?? ""
             case "launch": break
+            case #"press "Delete""#:
+                let text = "The user was asked “Press “Delete” in Test?” and said no, so it wasn't done."
+                return .failure(text, of: line, error: RPCError(code: RPCErrorCode.declined, message: text))
             default: return .failure("Nothing matches that.", of: line, error: LineProblem("Nothing matches that."))
             }
             return .reply("done", to: line)
@@ -104,6 +107,15 @@ private final class Window {
         _ = try ThinkingLoop(openApps: window.openApps, run: window.run, isCancelled: { false }, step: { _ in })
             .work(LiveWords("open Safari, no, Notes", isFinished: true), done: ["open Safari: open Safari -> launched"], app: "a.safari", with: thinker)
         #expect(thinker.asked[0].hasPrefix("Request: open Safari, no, Notes\nAlready done for it:\nopen Safari: open Safari -> launched\nOpen apps: Safari, Notes\nWindow of a.safari: "))
+    }
+
+    @Test func aNoFromTheUserEndsIt() throws {
+        let (window, thinker) = (Window(), ScriptedThinker(["press \"Delete\"\npress w3", "press w3\ndone"]))
+        let outcome = try window.work("delete it", thinker)
+        #expect(outcome.wasDeclined)
+        #expect(outcome.reply == "You said no, so it stopped there.")
+        #expect(thinker.asked.count == 1)
+        #expect(window.count == 0)
     }
 
     @Test func wordsThatFollowArePassedOn() throws {

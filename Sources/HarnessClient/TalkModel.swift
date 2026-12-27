@@ -366,6 +366,7 @@ public final class TalkModel {
     private func ran(_ request: SpokenRequest, shown: [String], part: SpokenPart, outcome: TalkSession.Outcome) {
         guard outcome.succeeded else {
             steps.removeLast(min(shown.count, steps.count))
+            if outcome.wasDeclined { return end(.failed(outcome.reply)) }
             if outcome.foundNothing { return missed(part, because: outcome.reply) }
             handle(part.count)
             talk?.done.append("\(part.text): \(shown.joined(separator: ", ")) failed: \(outcome.reply)")

@@ -19,6 +19,7 @@ struct ErrorCodeTests {
         #expect(RPCErrorCode.ambiguous == 1009)
         #expect(RPCErrorCode.disabled == 1010)
         #expect(RPCErrorCode.timedOut == 1011)
+        #expect(RPCErrorCode.declined == 1012)
     }
 
     private func hit(_ key: String, _ label: String) -> ElementSearch.Hit {

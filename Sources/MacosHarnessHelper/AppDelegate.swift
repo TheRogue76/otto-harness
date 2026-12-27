@@ -21,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var onboarding: OnboardingWindowController?
     private var hotkey: Hotkey?
     private var talkBar: TalkBarController?
+    private lazy var asking = AskCenter(settings: settings)
     private let hooks = UIHooks()
     private let policy = PolicyStore.mac()
     private lazy var journal = Journal(directory: HarnessPaths.journalDirectory(for: variant))
@@ -32,7 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         HelperHandlers.register(
             on: router, pairing: pairing, activity: activity, overlay: overlay, ui: hooks, policy: policy,
-            journalDirectory: journal.directory
+            journalDirectory: journal.directory, asking: asking
         )
         let journal = self.journal
         Task { await journal.prune() }
@@ -108,6 +109,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hotkey = Hotkey(.stop) { [weak self] in
             self?.activity.stopAll()
             self?.talkBar?.stop()
+            self?.asking.refuseAll()
             self?.overlay.hideHUD()
             statusItem.show(activate: false)
         }

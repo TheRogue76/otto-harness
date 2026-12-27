@@ -693,7 +693,22 @@ extension ActionService {
         if needsEnabled.contains(params.action), target.raw.enabled == false {
             throw RPCError(code: RPCErrorCode.disabled, message: "\(describe(node)) is disabled, so nothing happened.")
         }
+        try await context.ask(before: asked(params, node: node, app: app))
         return Located(app: app, window: window, before: before, target: target, node: node, treeNotice: treeNotice, namedFocus: namedFocus)
+    }
+
+    /// The step an action is, for asking the user before it.
+    static func asked(_ params: ActMethod.Params, node: UINode, app: AppRef) -> AskedStep {
+        let label = node.label ?? ""
+        let isSecure = node.subrole == "AXSecureTextField"
+        let action: AskedStep.Action = switch params.action {
+        case .press: .press
+        case .type, .paste, .setValue: .text(params.value ?? "")
+        case .key: .key(params.value ?? "")
+        case .scrollTo, .focus: .look
+        default: .other("Choose \(params.value.map { "“\($0)”" } ?? "“\(label)”") in \(app.name)?")
+        }
+        return AskedStep(action, label: label, isSecure: isSecure, app: app)
     }
 
     /// An element as a result names it.

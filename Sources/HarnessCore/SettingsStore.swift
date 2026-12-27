@@ -2,7 +2,7 @@ import Foundation
 import HarnessProtocol
 
 /// The user's settings from the menu bar panel, kept in the helper's defaults (the dev and
-/// release helpers have their own). Every setting but the talk bar's is on until the user turns it off.
+/// release helpers have their own). Every setting but the talk bar's and what is asked about first is on until the user turns it off.
 public final class SettingsStore: @unchecked Sendable {
     /// The defaults keys, kept stable across releases.
     public enum Key {
@@ -12,6 +12,8 @@ public final class SettingsStore: @unchecked Sendable {
         public static let drivingPanel = "showDrivingPanel"
         public static let talkBar = "talkBar"
         public static let talkVoice = "talkVoice"
+        public static let askMode = "askBefore"
+        public static let askKinds = "askBeforeKinds"
         public static let talkThinker = "talkThinker"
         public static let talkModelAddress = "talkModelAddress"
         public static let talkModelName = "talkModelName"
@@ -76,6 +78,20 @@ public final class SettingsStore: @unchecked Sendable {
         get { defaults.bool(forKey: Key.talkVoice) }
         set {
             defaults.set(newValue, forKey: Key.talkVoice)
+            defaults.persist()
+        }
+    }
+
+    /// Which steps the user is asked about first: none until they say so.
+    public var askRules: AskRules {
+        get {
+            let mode = defaults.string(forKey: Key.askMode).flatMap(AskRules.Mode.init) ?? .nothing
+            let kinds = defaults.stringArray(forKey: Key.askKinds)?.compactMap(AskKind.init) ?? AskKind.allCases
+            return AskRules(mode: mode, kinds: Set(kinds))
+        }
+        set {
+            defaults.set(newValue.mode.rawValue, forKey: Key.askMode)
+            defaults.set(newValue.kinds.map(\.rawValue).sorted(), forKey: Key.askKinds)
             defaults.persist()
         }
     }

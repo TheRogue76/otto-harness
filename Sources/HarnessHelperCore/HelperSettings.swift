@@ -48,6 +48,11 @@ package final class HelperSettings {
         didSet { store.talkModel = talkModel }
     }
 
+    /// Which steps the user is asked about first.
+    package var askRules: AskRules {
+        didSet { store.askRules = askRules }
+    }
+
     package init(store: SettingsStore = .shared) {
         self.store = store
         backgroundRoute = store.backgroundRoute
@@ -57,6 +62,7 @@ package final class HelperSettings {
         talkBar = store.talkBar
         talkVoice = store.talkVoice
         talkThinker = store.talkThinker
+        askRules = store.askRules
         talkModel = store.talkModel
     }
 }
