@@ -122,7 +122,8 @@ final class SpeechKeeper {
         var environment = ProcessInfo.processInfo.environment
         environment[HarnessProduct.environmentVariable(SpeechProcess.variable)] = "1"
         environment[HarnessProduct.environmentVariable(SpeechEngines.folderVariable)] = folder
-        return try SpeechWorker(program: "/proc/self/exe", environment: environment)
+        let own = (try? FileManager.default.destinationOfSymbolicLink(atPath: "/proc/self/exe")) ?? ""
+        return try SpeechWorker(program: FileManager.default.isExecutableFile(atPath: own) ? own : "/proc/self/exe", environment: environment)
     }
 
     /// The process that listens with the files in `folder`, started if there is none.

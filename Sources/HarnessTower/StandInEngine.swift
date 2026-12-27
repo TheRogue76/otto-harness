@@ -35,6 +35,7 @@ final class StandInEngine: SpeechEngine {
         var errorDescription: String? { text }
     }
 
+    let silence = SpeechSilence()
     private let requests: [Request]
     private var turn = 0
     private var samples = 0

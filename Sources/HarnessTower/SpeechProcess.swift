@@ -75,20 +75,24 @@ enum SpeechProcess {
     /// Listens to one request after another until no more sound can come.
     static func serve(_ engine: any SpeechEngine, _ inbox: Inbox, _ say: (SpeechLine) -> Void) throws {
         say(SpeechLine(isReady: true))
-        var (request, words) = (1, "")
+        var (request, words, hasBegun) = (1, "", false)
         while let frame = inbox.next() {
             switch frame {
             case .sound(let sound):
-                let heard = try engine.hear(Samples.all(in: sound))
+                let before = hasBegun ? [] : SpeechSilence.samples(engine.silence.before)
+                hasBegun = true
+                let heard = try engine.hear(before + Samples.all(in: sound))
                 guard heard != words else { continue }
                 words = heard
                 say(SpeechLine(request: request, words: heard))
             case .end:
+                let after = hasBegun ? SpeechSilence.samples(engine.silence.after) : []
+                if !after.isEmpty { _ = try engine.hear(after) }
                 say(SpeechLine(request: request, words: try engine.finish(), isFinal: true))
-                (request, words) = (request + 1, "")
+                (request, words, hasBegun) = (request + 1, "", false)
             case .drop:
                 engine.reset()
-                (request, words) = (request + 1, "")
+                (request, words, hasBegun) = (request + 1, "", false)
             }
         }
     }

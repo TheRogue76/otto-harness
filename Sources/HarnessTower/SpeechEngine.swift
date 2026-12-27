@@ -3,12 +3,24 @@ import Foundation
 /// Turns sound into words, a request at a time. It is used from one thread, in a process of its own, so a
 /// fault in it doesn't take the bar along.
 protocol SpeechEngine: AnyObject {
+    /// The silence it needs around what is said, without which it loses the first or the last word.
+    var silence: SpeechSilence { get }
     /// Takes the next samples, 16,000 a second, and gives all the words of the request so far.
     func hear(_ samples: [Int16]) throws -> String
     /// Gives all the words of the request, now that no more sound comes, and is ready for the next one.
     func finish() throws -> String
     /// Forgets the request and is ready for the next one.
     func reset()
+}
+
+/// How much silence an engine is given before the first sound of a request and after the last, in seconds of
+/// sound. It is handed over at once, so it takes no such time.
+struct SpeechSilence: Equatable, Sendable {
+    var before = 0.0
+    var after = 0.0
+
+    /// As many samples as last `seconds`.
+    static func samples(_ seconds: Double) -> [Int16] { [Int16](repeating: 0, count: Int(max(0, seconds) * Double(Samples.rate))) }
 }
 
 /// The engines there are.
