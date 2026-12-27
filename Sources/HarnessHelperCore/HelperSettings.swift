@@ -68,6 +68,16 @@ package final class HelperSettings {
         didSet { store.looksForUpdates = looksForUpdates }
     }
 
+    /// The AI provider the user picked.
+    package var talkProvider: String? {
+        didSet { store.talkProvider = talkProvider }
+    }
+
+    /// The model the user's own tool is asked to use; empty for the one it uses anyway.
+    package var talkToolModel: String {
+        didSet { store.talkToolModel = talkToolModel }
+    }
+
     /// Which steps the user is asked about first.
     package var askRules: AskRules {
         didSet { store.askRules = askRules }
@@ -84,6 +94,8 @@ package final class HelperSettings {
         talkShortcut = store.talkShortcut
         talkThinker = store.talkThinker
         askRules = store.askRules
+        talkProvider = store.talkProvider
+        talkToolModel = store.talkToolModel
         dryRun = store.dryRun
         looksForUpdates = store.looksForUpdates
         hidesPasswords = store.hidesPasswords

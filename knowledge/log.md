@@ -3,6 +3,7 @@
 ## 2026-12-27
 
 * **Update**: [Actions](/design/actions.md): how agents are kept out of Otto's own windows on Linux, and what that doesn't see; [Platform quirks](/research/implementation-notes.md): where a pointer sent off the screen ends up, new windows without an app ID, and where the marker app's windows first show.
+* **Update**: [Talking to Otto](/design/talk.md): AI providers in place of tools, OpenCode, and why Codex and Gemini CLI are left out.
 * **Update**: [Policy and journal](/design/journal-and-policy.md): dry run and passwords in pictures; [actions](/design/actions.md): the line that points something out; [Control Tower](/design/ui-control-tower.md): the update notice.
 * **Update**: [Control Tower](/design/ui-control-tower.md): the app's window on the Mac, where the settings moved, and when it opens; [Talking to Otto](/design/talk.md): the setup and its practice page.
 * **Update**: [Policy and journal](/design/journal-and-policy.md): asking the user before chosen kinds of step: where it is asked, how a kind is known, and what a no does.

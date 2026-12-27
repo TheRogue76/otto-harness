@@ -16,10 +16,12 @@ public enum Secrets {
         bundleIdentifier.map { keepers.contains($0.lowercased()) } ?? false
     }
 
-    /// Where the password fields under `node` are.
-    public static func fields(in node: RawNode) -> [CGRect] {
-        let own = node.subrole == "AXSecureTextField" ? node.frame.map { [$0] } ?? [] : []
-        return own + node.children.flatMap(fields)
+    /// Where the password fields under `node` show, without what is scrolled out of view.
+    public static func fields(in node: RawNode, visible: CGRect? = nil) -> [CGRect] {
+        func shown(_ frame: CGRect) -> CGRect { visible.map(frame.intersection) ?? frame }
+        let own = node.subrole == "AXSecureTextField" ? [node.frame.map(shown)].compactMap(\.self).filter { !$0.isNull && !$0.isEmpty } : []
+        let inside = node.role == "AXScrollArea" ? node.frame.map(shown) ?? visible : visible
+        return own + node.children.flatMap { fields(in: $0, visible: inside) }
     }
 
     /// Where `fields` are in a picture of `window`, `pixels` large, with a pixel to spare on each

@@ -108,7 +108,8 @@ of step (`send`, `delete`, `pay`, `signIn`), or every step. `AskRules` and
 - **On from the start.** It takes nothing from anybody: a field shows dots
   anyway, and it stops no action.
 - The fields are found by reading the window's elements once more after the
-  picture, as the search for an element does.
+  picture, as the search for an element does. What a scroll area has scrolled
+  out of view is left alone.
 - Password managers are known by a list of bundle IDs (`Secrets`). The policy
   is what keeps agents out of an app; this is only about pictures, and `look`
   still lists such an app.

@@ -214,136 +214,25 @@ private struct VoiceStep: View {
 
 /// Choosing what works out the requests that aren't a simple command.
 private struct ThinkerStep: View {
-    /// What can be picked.
-    private enum Choice { case agent, company, local, none }
-
     var models: WindowModels
     var go: (TalkSetupStep?) -> Void
-    @State private var choice = Choice.none
-    @State private var hasAgent = false
-    @State private var hasModel = false
-
-    private static let companies = [
-        ("Anthropic", "https://api.anthropic.com/v1"), ("OpenAI", "https://api.openai.com/v1"),
-        ("Google", "https://generativelanguage.googleapis.com/v1beta/openai"), ("OpenRouter", "https://openrouter.ai/api/v1"),
-    ]
-    private static let servers = [("Ollama", "http://localhost:11434/v1"), ("LM Studio", "http://localhost:1234/v1")]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             StepTitle(title: "Who does the thinking?", detail: "Only for requests that aren’t a simple command. You can switch any time.")
-            ScrollView(.vertical) {
-                HStack(alignment: .top, spacing: 16) {
-                    agent
-                    VStack(spacing: 12) {
-                        card(.company, "An API key", "Anthropic, OpenAI, Google or OpenRouter. You pay that company.", places: Self.companies)
-                        card(.local, "A model on this Mac", "Ollama, LM Studio or your own server. Nothing leaves your computer.", places: Self.servers)
-                        card(.none, "No AI", "Otto runs the commands it knows and nothing else.")
-                    }
-                    .frame(width: 440)
-                }
-                .padding(2)
-            }
-            .scrollBounceBehavior(.basedOnSize)
-            .padding(.top, 22)
+            ScrollView(.vertical) { ProviderPicker(settings: models.settings, shows: models.navigation.provider.flatMap(AIProvider.init)).padding(2) }
+                .scrollBounceBehavior(.basedOnSize).padding(.top, 16).padding(.bottom, 12)
             HStack(alignment: .center, spacing: 24) {
-                Text(note).font(.system(size: 13)).foregroundStyle(Theme.textMuted).fixedSize(horizontal: false, vertical: true)
+                Text(ProviderPicker.note(for: models.settings)).font(.system(size: 13)).foregroundStyle(Theme.textMuted).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                StepButtons(step: .thinker, on: button, go: go, isReady: isReady) {
-                    models.settings.talkThinker = switch choice {
-                    case .agent: .claudeCode
-                    case .company, .local: .model
-                    case .none: .none
-                    }
-                }
-                .fixedSize()
+                StepButtons(step: .thinker, on: "Continue", go: go).fixedSize()
             }
         }
-        .padding(.top, 30)
+        .padding(.top, 20)
         .onAppear {
-            hasAgent = CodingAgentThinker.find() != nil
-            let address = models.settings.talkModel.address
-            hasModel = !address.isEmpty
-            choice = switch models.settings.talkThinker {
-            case .claudeCode: .agent
-            case .model: address.contains("localhost") || address.contains("127.0.0.1") ? .local : .company
-            case .none: hasAgent ? .agent : .none
-            }
+            guard models.settings.talkProvider == nil, models.settings.talkThinker == .none, CodingAgentThinker.find() != nil else { return }
+            (models.settings.talkProvider, models.settings.talkThinker) = (AIProvider.claude.rawValue, .claudeCode)
         }
-    }
-
-    private var button: String {
-        switch choice {
-        case .agent: "Use Claude Code"
-        case .company, .local: "Use this model"
-        case .none: "Go on without"
-        }
-    }
-
-    private var isReady: Bool {
-        switch choice {
-        case .agent: hasAgent
-        case .company, .local: hasModel
-        case .none: true
-        }
-    }
-
-    private var note: String {
-        switch choice {
-        case .agent: "Claude Code gets your request, the names of your open apps and the text of the window you’re in."
-        case .company: "The company gets your request, the names of your open apps and the text of the window you’re in. The key stays in your keychain."
-        case .local: "The model gets your request, the names of your open apps and the text of the window you’re in."
-        case .none: "Nothing leaves this Mac."
-        }
-    }
-
-    private var agent: some View {
-        Button { choice = .agent } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                if hasAgent {
-                    Text("Suggested").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.primaryText)
-                        .padding(.horizontal, 12).frame(height: 26).background(Capsule().fill(Theme.primaryFill)).padding(.bottom, 8)
-                }
-                Text("Your coding agent").font(.system(size: 24, weight: .bold))
-                Text("It uses the plan you already pay for. No API bill.").font(.system(size: 15)).foregroundStyle(Theme.textSecondary)
-                Spacer(minLength: 20)
-                HStack {
-                    Text("Claude Code").fontWeight(.semibold)
-                    Spacer()
-                    Text(hasAgent ? "✓ Found on this Mac" : "Not on this Mac").foregroundStyle(hasAgent ? Theme.successText : Theme.textMuted)
-                }
-                .padding(.horizontal, 14).frame(height: 44).background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.inset))
-            }
-            .padding(24)
-            .frame(maxWidth: .infinity, minHeight: 300, maxHeight: 300, alignment: .leading)
-            .background(outline(.agent))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(choice == .agent ? .isSelected : [])
-    }
-
-    private func card(_ kind: Choice, _ title: String, _ detail: String, places: [(name: String, address: String)] = []) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Button { choice = kind } label: {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(title).font(.system(size: 17, weight: .semibold))
-                    Text(detail).foregroundStyle(Theme.textSecondary).fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(choice == kind ? .isSelected : [])
-            if choice == kind, !places.isEmpty { ModelFields(settings: models.settings, places: places) { hasModel = true } }
-        }
-        .padding(.horizontal, 20).padding(.vertical, 16)
-        .background(outline(kind))
-    }
-
-    private func outline(_ kind: Choice) -> some View {
-        RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.card)
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(choice == kind ? Theme.textPrimary : Theme.border, lineWidth: choice == kind ? 2 : 1))
     }
 }
 

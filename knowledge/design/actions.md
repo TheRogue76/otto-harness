@@ -944,6 +944,9 @@ one long text, pop-ups that reach outside the window they belong to, and on
 GNOME, whose list doesn't say which workspace a window is on, a window kept
 above that is on another workspace and hides one of Otto's from the check.
 
+The desktop's own notification that asks whether to allow a new agent isn't one
+of Otto's windows, so its buttons aren't covered.
+
 # Drags into another window
 
 A drag ends in the window it starts in unless `in <place>` at its end names

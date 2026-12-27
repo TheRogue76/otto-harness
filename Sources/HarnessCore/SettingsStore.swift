@@ -21,6 +21,8 @@ public final class SettingsStore: @unchecked Sendable {
         public static let talkThinker = "talkThinker"
         public static let talkModelAddress = "talkModelAddress"
         public static let talkModelName = "talkModelName"
+        public static let talkProvider = "talkProvider"
+        public static let talkToolModel = "talkToolModel"
     }
 
     /// The helper's own settings.
@@ -155,6 +157,24 @@ public final class SettingsStore: @unchecked Sendable {
         }
     }
 
+    /// The AI provider the user picked, by its name in the settings; nil before they picked one.
+    public var talkProvider: String? {
+        get { defaults.string(forKey: Key.talkProvider) }
+        set {
+            defaults.set(newValue, forKey: Key.talkProvider)
+            defaults.persist()
+        }
+    }
+
+    /// The model the user's own tool is asked to use; empty for the one it uses anyway.
+    public var talkToolModel: String {
+        get { defaults.string(forKey: Key.talkToolModel) ?? "" }
+        set {
+            defaults.set(newValue, forKey: Key.talkToolModel)
+            defaults.persist()
+        }
+    }
+
     /// The settings as `doctor` reports them.
     public var summary: DoctorMethod.Settings {
         DoctorMethod.Settings(
@@ -183,6 +203,8 @@ public enum TalkThinkerKind: String, Sendable, CaseIterable {
     case none
     /// The user's own Claude Code.
     case claudeCode
+    /// The user's own OpenCode.
+    case openCode
     /// A model at an address, with the user's key or on their own computer.
     case model
 }
