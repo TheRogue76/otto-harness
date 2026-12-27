@@ -115,6 +115,9 @@ python3 scripts/check_examples.py         # read every command, line and flow th
   `.build/debug/otto doctor` starts that helper and talks to it;
   `look` and `do` work on desktop apps through AT-SPI (try
   GNOME Calculator, not apps showing the owner's files or terminals).
+  Never start a compositor's program (KWin, Sway, GNOME Shell, mutter) outside
+  `scripts/headless-desktop.sh`, not even with `--help`
+  ([why](knowledge/research/implementation-notes.md)).
   `scripts/headless-desktop.sh .build/debug/otto flow run
   flows/fixture` runs the fixture flows in a private headless desktop (needs
   mutter and libgtk-4-dev), as CI does; `HEADLESS_DESKTOP_COMPOSITOR=sway`

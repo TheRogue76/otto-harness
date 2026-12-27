@@ -16,7 +16,6 @@ enum LinuxHandlers {
         let journalDirectory = helper.journal.directory
         let bundleIdentifier = helper.variant.bundleIdentifier
         let executable = CommandLine.arguments.first ?? HarnessProduct.helperName
-        let status = helper.linuxStatus()
         let commandName = helper.variant.commandName
         let agentSteps = helper.talk.agentSteps
         let store = helper.store
@@ -80,9 +79,10 @@ enum LinuxHandlers {
                 permissions: .init(accessibility: false, screenRecording: false), secureInputEnabled: false,
                 caller: await callerInfo(context), policy: policy.status, journalDirectory: journalDirectory
             )
-            report.linux = status
+            let permissions = await LinuxPermissions.status()
+            report.linux = await helper.linuxStatus()
+            report.linux?.permissions = permissions
             if await !DesktopNotifications.available() { report.linux?.pairingPrompt = nil }
-            report.linux?.permissions = await LinuxPermissions.status()
             if await LinuxSession.isLocked() { report.screenLocked = true }
             if context.connection.restrictions.backgroundOnly == true { report.policy?.backgroundOnly = true }
             return report

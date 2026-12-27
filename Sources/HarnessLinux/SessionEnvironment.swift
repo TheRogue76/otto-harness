@@ -15,12 +15,18 @@ public enum SessionEnvironment {
     ]
 
     /// Takes over the variables of the session the user is in now, as systemd's user manager has them, when
-    /// the one this process knows has ended; says whether it did.
+    /// the one this process knows has ended; says whether it did. Where systemd names no display that answers
+    /// either, the display is looked for.
     @discardableResult
     public static func renew() async -> Bool {
         let current = ProcessInfo.processInfo.environment
-        guard hasEnded(current), let offered = await offered() else { return false }
-        let changes = changes(from: current, to: offered)
+        guard hasEnded(current) else { return false }
+        let offered = await offered() ?? [:]
+        var changes = changes(from: current, to: offered)
+        if changes.isEmpty, !hasDisplay(current, answers: answers) {
+            let known = current.merging(offered.filter { names.contains($0.key) }) { $1 }
+            if let found = await DisplaySearch.look().session(from: known) { changes = self.changes(from: current, to: found) }
+        }
         for (name, value) in changes {
             if let value { unsafe setenv(name, value, 1) } else { unsafe unsetenv(name) }
         }
