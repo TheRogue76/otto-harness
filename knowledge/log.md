@@ -2,6 +2,7 @@
 
 ## 2026-12-27
 
+* **Update**: [Actions](/design/actions.md): why every event sets its flags, and what keys the user holds did to them.
 * **Update**: [Talking to Otto](/design/talk.md): the paths of a request are drawn in the user guide; when a picture is sent, and that the thinker keeps a request it has taken over.
 * **Update**: [Talking to Otto](/design/talk.md): pictures of a window for the thinker, and what it isn't told twice.
 * **Update**: [Talking to Otto](/design/talk.md): what the thinker is told of earlier requests.
