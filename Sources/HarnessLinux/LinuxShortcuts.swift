@@ -55,7 +55,7 @@ public enum ShortcutTrouble: Equatable, Sendable {
         case .unbound: isStop ? "No shortcut stops agents yet." : "The desktop didn't give it a shortcut. \(again) to be asked again."
         case .keyless where desktop == .gnome: "GNOME has no keys for it. \(again), then pick some in GNOME's dialog."
         case .keyless where desktop == .kde:
-            "KDE has no keys for it; another app may have \(shortcut.suggestedKeys). Pick some in System Settings, under Shortcuts."
+            "KDE has no keys for it, maybe since another app has \(shortcut.suggestedKeys) already. Pick some in System Settings, under Shortcuts."
         case .keyless: "The desktop names no keys for it; its own settings have them."
         case .shared(let app):
             "\(app) has \(keys ?? "its keys") too, so \(isStop ? "they may not stop agents" : "the bar may not open"). \(again), then pick other keys in GNOME's dialog."
@@ -285,15 +285,16 @@ public actor LinuxShortcuts {
         return (keys(of: .stop), Self.trouble(with: bound[.stop], among: owners?.list ?? []))
     }
 
-    /// Whether this desktop can bind shortcuts for Otto at all.
+    /// Whether this desktop can bind shortcuts for Otto at all. Sway can't, even where the portal of another
+    /// desktop runs beside it.
     public static func canBind() async -> Bool {
-        guard let connection = try? await SessionBus.shared.connection() else { return false }
+        guard LinuxPermissions.Desktop.current() != .sway, let connection = try? await SessionBus.shared.connection() else { return false }
         return await available(on: connection)
     }
 
     /// Binds a shortcut beside those that are bound, which the desktop asks the user about; says
     /// whether it wrote the desktop entry first. One that is bound already is let go of before, so that
-    /// GNOME asks again. When the user refuses, the others stay as they were.
+    /// the desktop asks again. When the user refuses, the others stay as they were.
     @discardableResult
     public func bind(_ shortcut: LinuxShortcut = .stop) async throws -> Bool {
         let installed = try await inTurn { this in
@@ -361,7 +362,8 @@ public actor LinuxShortcuts {
     }
 
     /// Has one new session bind `shortcuts`, all of which the desktop knows, in place of the one there
-    /// was, whose end would take its keys from the new one. Binding none has GNOME forget the last ones.
+    /// was, whose end would take its keys from the new one. The desktop forgets those
+    /// it leaves out.
     private func settle(on shortcuts: [LinuxShortcut], connection: DBusConnection) async throws {
         if let session { await end(session, on: connection) }
         (session, bound, held) = (nil, [:], HeldShortcuts())

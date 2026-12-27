@@ -78,7 +78,7 @@ struct LinuxShortcutsTests {
         #expect(text(.shared("Notes Quick"), .stop, .gnome, keys: "Ctrl+Alt+Super+.")
             == "Notes Quick has Ctrl+Alt+Super+. too, so they may not stop agents. Add it again, then pick other keys in GNOME's dialog.")
         #expect(text(.keyless, .ask, .gnome) == "GNOME has no keys for it. Turn this off and on, then pick some in GNOME's dialog.")
-        #expect(text(.keyless, .ask, .kde) == "KDE has no keys for it; another app may have Ctrl+Alt+Space. Pick some in System Settings, under Shortcuts.")
+        #expect(text(.keyless, .ask, .kde) == "KDE has no keys for it, maybe since another app has Ctrl+Alt+Space already. Pick some in System Settings, under Shortcuts.")
         #expect(text(.unavailable, .ask, .sway) == "This desktop hands out no shortcuts; bind a key to otto ask in its settings.")
     }
 
