@@ -1,6 +1,22 @@
 # Changelog
 
-## Unreleased
+## 3.1.0-alpha.3
+
+The third early version of 3.1, for everyone whose microphone gave trouble. **If you have an earlier
+alpha**, update with:
+
+```bash
+brew update
+brew upgrade --cask otto-harness@rc
+```
+
+Or download `Otto-3.1.0-alpha.3.zip` below and put Otto in your Applications folder in place of the
+old one. New to Otto's talking? Start with [the first alpha's
+notes](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-alpha.1).
+
+**Please test your headset**: open Otto, go to **Tester's checks**, press **Test** beside each
+microphone and say the sentence. Then use Otto for a while as usual, come back and press **Export…**.
+Nothing is sent by itself: you get a file to pass on.
 
 ### New
 
