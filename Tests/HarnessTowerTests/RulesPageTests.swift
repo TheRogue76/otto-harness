@@ -3,10 +3,10 @@ import HarnessProtocol
 import Testing
 @testable import HarnessTower
 
-struct RulesSettingsTests {
+struct RulesPageTests {
     @Test func theChoicesAreTheOnesInTheSettings() {
-        #expect(RulesSettings.modes.map(\.id) == ["nothing", "chosen", "everything"])
-        #expect(RulesSettings.kinds.map(\.id) == ["send", "delete", "pay", "signIn"])
+        #expect(RulesPage.modes.map(\.id) == ["nothing", "chosen", "everything"])
+        #expect(RulesPage.kinds.map(\.id) == ["send", "delete", "pay", "signIn"])
     }
 
     @Test func aPanelReadsAHelperWithoutRules() throws {

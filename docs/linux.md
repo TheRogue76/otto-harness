@@ -35,8 +35,8 @@ sudo dnf install gtk4-devel libadwaita-devel at-spi2-core tesseract          # F
 sudo pacman -S gtk4 libadwaita at-spi2-core tesseract tesseract-data-eng     # Arch
 ```
 
-GTK 4 and libadwaita are for the Control Tower panel; without them the helper builds and
-runs with a tray menu instead. Tesseract is for text recognition (`find ocr`, `wait ocr`). Recording
+GTK 4 and libadwaita are for the Control Tower panel and Otto's window; without them the helper builds
+and runs with a tray menu instead. Tesseract is for text recognition (`find ocr`, `wait ocr`). Recording
 needs GStreamer (`gstreamer1.0-tools` and its good plugins, and `gstreamer1.0-pipewire`
 on GNOME and KDE).
 
@@ -45,6 +45,8 @@ swift build -c release
 mkdir -p ~/.local/bin
 cp .build/release/otto .build/release/otto-helper ~/.local/bin/
 cp .build/release/otto-tower ~/.local/bin/    # when GTK 4 and libadwaita were there to build it
+mkdir -p ~/.local/share/otto-harness/providers
+cp Resources/branding/providers/* ~/.local/share/otto-harness/providers/    # the logos in Otto's window
 otto doctor
 ```
 
@@ -68,6 +70,9 @@ phones work as on the Mac (see [Android](android.md)).
 `build` and simulators need macOS: Xcode only runs there.
 
 You can [ask Otto yourself](ask.md#the-bar-on-linux) too, in a bar you type into.
+
+Otto's window has the rest: agents at work and paired, the bar and its AI, your rules, the last steps
+and the settings. Open it with **Open Otto**, in the panel or in the tray icon's menu.
 
 Some things differ from the Mac:
 

@@ -8,6 +8,9 @@ import HarnessProtocol
 /// notification, and drives desktop apps (through AT-SPI and the compositor) and Android devices.
 @MainActor
 final class LinuxHelper {
+    /// The argument that opens the app's window, in the helper that runs already when there is one.
+    nonisolated static let windowArgument = "--window"
+
     let variant: HarnessVariant
     let activity: ActivityCenter
     let pairing: PairingCoordinator
@@ -22,6 +25,7 @@ final class LinuxHelper {
     let store: SettingsStore
     private(set) lazy var questions = Questions(card: MarkerCard(tower: tower))
     private(set) lazy var tower = Tower(helper: self)
+    private(set) lazy var window = AppWindow(helper: self)
     private(set) lazy var talk = TalkBar(helper: self, executable: tower.executable)
 
     /// The permissions as the tray last checked them.

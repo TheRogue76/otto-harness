@@ -77,7 +77,7 @@ jobs:
             if ldd "$program" | grep "not found"; then echo "$program is missing libraries"; exit 1; fi
           done
           prefix=$(dirname "$(dirname "$(dirname "$helper")")")
-          ls "$prefix/share/gnome-shell/extensions/otto@therogue76.github.io/metadata.json" "$prefix/share/otto-harness/skills/otto/SKILL.md"
+          ls "$prefix/share/gnome-shell/extensions/otto@therogue76.github.io/metadata.json" "$prefix/share/otto-harness/skills/otto/SKILL.md" "$prefix/share/otto-harness/providers/claude.svg"
           grep -x "Exec=$helper" "$prefix/share/applications/io.github.therogue76.Otto.desktop"
           ls "$prefix"/lib/systemd/user/otto.socket "$prefix"/share/systemd/user/otto.socket 2>/dev/null | grep -q otto.socket
           otto setup --help > /dev/null

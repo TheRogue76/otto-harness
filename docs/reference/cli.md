@@ -144,8 +144,8 @@ answered as `do` answers. A request it doesn't know runs nothing and exits with 
   otto ask -a Safari scroll down a bit
   otto ask -a Notes "type hello and press return"
 
-On Linux, with no request it opens the bar the user asks in, once that is turned on in the panel's
-settings: for a desktop, such as Sway, where a key starts a command. Only the user can open it, not
+On Linux, with no request it opens the bar the user asks in, once that is turned on in Otto's
+window: for a desktop, such as Sway, where a key starts a command. Only the user can open it, not
 an agent.
 
 USAGE: otto ask [<request> ...] [--app <app>] [--window <window>] [--json]

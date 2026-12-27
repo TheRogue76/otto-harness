@@ -58,11 +58,11 @@ public final class ModelThinker: Thinker, @unchecked Sendable {
         } else if !key.isEmpty {
             request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         }
-        let name = address.host ?? name
+        let (name, key) = (address.host ?? name, key)
         let answer = Answer(request)
         defer { answer.cancel() }
         return try await Task.detached {
-            if let status = try answer.status(name: name), status != 200 { throw Self.problem(status: status, body: answer.rest(), name: name) }
+            if let status = try answer.status(name: name), status != 200 { throw Self.problem(status: status, body: answer.rest(), name: name, key: key) }
             return answer.rest()
         }.value
     }
@@ -131,10 +131,13 @@ public final class ModelThinker: Thinker, @unchecked Sendable {
         return choices.first?["delta"]?["content"]?.stringValue
     }
 
+    /// What a server said, without the key it was sent.
+    static func hiding(_ key: String, in text: String) -> String { key.isEmpty ? text : text.replacingOccurrences(of: key, with: "…") }
+
     /// What a refusal says, for the user.
-    static func problem(status: Int, body: Data, name: String) -> ThinkerProblem {
+    static func problem(status: Int, body: Data, name: String, key: String = "") -> ThinkerProblem {
         let said = (try? JSONDecoder().decode(JSONValue.self, from: body))?["error"]
-        let why = said?["message"]?.stringValue ?? said?.stringValue
+        let why = (said?["message"]?.stringValue ?? said?.stringValue).map { hiding(key, in: $0) }
         switch status {
         case 401, 403: return ThinkerProblem("\(name): the key wasn't accepted.")
         case 404: return ThinkerProblem("\(name): there is no such model, or nothing answers at that address.")
@@ -150,10 +153,10 @@ public final class ModelThinker: Thinker, @unchecked Sendable {
             if canCancel { lock.withLock { self.answer = nil } }
             answer.cancel()
         }
-        if let status = try answer.status(name: name), status != 200 { throw Self.problem(status: status, body: answer.rest(), name: name) }
+        if let status = try answer.status(name: name), status != 200 { throw Self.problem(status: status, body: answer.rest(), name: name, key: key) }
         while let line = try answer.next(name: name) {
             guard line.starts(with: Data("data:".utf8)), let event = try? JSONDecoder().decode(JSONValue.self, from: line.dropFirst(5)) else { continue }
-            if let said = event["error"]?["message"]?.stringValue { throw ThinkerProblem("\(name): \(said.prefix(200))") }
+            if let said = event["error"]?["message"]?.stringValue { throw ThinkerProblem("\(name): \(Self.hiding(key, in: said).prefix(200))") }
             if let text = Self.text(in: event), !text.isEmpty { try hear(text) }
         }
     }

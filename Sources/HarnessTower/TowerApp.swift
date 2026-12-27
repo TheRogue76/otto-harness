@@ -5,7 +5,8 @@ import HarnessProtocol
 /// The Control Tower panel on Linux, started by the helper when its tray icon is clicked. A
 /// second start brings the open panel forward; it closes when it loses focus, as the Mac's does.
 /// Started for setup, it shows only the setup window, as the Mac's helper does when a permission
-/// is missing; started as the bar, it is the one the user asks Otto things in.
+/// is missing; started as the bar, it is the one the user asks Otto things in; started for a page, it
+/// is the app's window.
 enum TowerApp {
     /// The open windows, kept by GTK's thread.
     final class Open {
@@ -25,6 +26,10 @@ enum TowerApp {
         }
         if HarnessProduct.environmentValue("TOWER_MARKER") == "1" {
             Marker.main(client: client)
+            return
+        }
+        if let page = HarnessProduct.environmentValue("TOWER_WINDOW") {
+            MainWindow.main(client: client, page: TowerPage(rawValue: page) ?? .home)
             return
         }
         let id = "\(client.variant.linuxAppID).Tower"
@@ -69,13 +74,7 @@ enum TowerApp {
             unsafe Gtk.onChange(of: "is-active", on: window.raw) {
                 if unsafe gtk_window_is_active(window.cast()) == 0 { unsafe gtk_window_close(window.cast()) }
             }
-            let escape = unsafe gtk_shortcut_controller_new()!
-            let trigger = unsafe gtk_shortcut_trigger_parse_string("Escape")
-            let close = unsafe gtk_named_action_new("window.close")
-            let shortcut = unsafe gtk_shortcut_new(trigger, close)
-            let controller: OpaquePointer = unsafe OpaquePointer(UnsafeMutableRawPointer(escape))
-            unsafe gtk_shortcut_controller_add_shortcut(controller, shortcut)
-            unsafe gtk_widget_add_controller(window.pointer, escape)
+            Gtk.shortcut("Escape", "window.close", on: window)
             unsafe gtk_widget_set_opacity(window.pointer, 0)
             unsafe gtk_window_present(window.cast())
         }
