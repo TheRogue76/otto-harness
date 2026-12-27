@@ -23,7 +23,8 @@ fourth's](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-alpha.4
   panel's settings for everyone. Each step says what it would do, and does nothing.
 - **Passwords are blacked out in pictures on Linux**, from the start: password fields, and all of a
   password manager, which isn't filmed either. Turn it off with **Hide passwords in pictures** in the
-  panel's settings.
+  panel's settings. On GNOME and KDE, a film can still show a password manager for about a tenth of a
+  second before it ends.
 - **On Linux, Otto says when its shortcuts can't work.** On GNOME, when another app has the same keys,
   the panel's settings name it for the bar, and `otto doctor` and the panel for the stop shortcut. Turn
   **Ask Otto** off and on, or run `otto permissions grant`, to pick other keys.
