@@ -2,6 +2,7 @@ import Foundation
 import HarnessProtocol
 import HarnessDBus
 @testable import HarnessLinux
+import Synchronization
 import Testing
 
 struct LinuxPermissionsTests {
@@ -112,6 +113,12 @@ struct LinuxShortcutsTests {
         let start = ContinuousClock.now
         #expect(held.activated(.ask, at: start) == [.pressed])
         #expect(held.activated(.ask, at: start + .seconds(5)) == [.released, .pressed])
+    }
+
+    @Test(arguments: [([true, true, false], true), ([false, true, false], false), ([nil], false), ([true, nil], false)])
+    func modifiersThatGoUpEndAPress(told: [Bool?], isLetGo: Bool) async {
+        let left = Mutex(told)
+        #expect(await LinuxShortcuts.areLetGo(every: .milliseconds(1)) { left.withLock { $0.isEmpty ? nil : $0.removeFirst() } } == isLetGo)
     }
 
     @Test func modifiersMayBeDownForAMomentAfterAShortcut() {

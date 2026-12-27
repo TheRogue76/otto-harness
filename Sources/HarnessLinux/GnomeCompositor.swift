@@ -289,9 +289,11 @@ struct GnomeCompositor: Compositor {
 
     /// Through the Shell extension's `Modifiers`, which version 10 added; before that only Otto's own shortcuts are known.
     func holdsModifiers() async -> Bool {
-        guard let held = try? await call("Modifiers").first?.int else { return await LinuxShortcuts.shared.isHeld() }
-        return held & Self.modifiers != 0
+        if let held = await tellsModifiers() { held } else { await LinuxShortcuts.shared.isHeld() }
     }
+
+    /// Whether a modifier is down; nil where the extension doesn't say.
+    func tellsModifiers() async -> Bool? { try? await call("Modifiers").first?.int.map { $0 & Self.modifiers != 0 } }
 
     /// The Shell's bits for Shift, Control, Alt, Super and AltGr.
     static let modifiers = 1 | 1 << 2 | 1 << 3 | 1 << 6 | 1 << 7

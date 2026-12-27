@@ -9,3 +9,4 @@ Keywords=agent;AI;assistant;automation;ask;talk;voice;
 StartupNotify=false
 SingleMainWindow=true
 X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2
+X-KDE-Wayland-Interfaces=org_kde_kwin_keystate
