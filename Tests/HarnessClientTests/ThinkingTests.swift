@@ -177,6 +177,14 @@ private final class Window {
         #expect(ThinkingLoop.cleaned("press #save", listing: "w1 window") == "press #save")
     }
 
+    @Test func aServersAnswerIsShownWithoutTheKeyItWasSent() {
+        let body = Data(#"{"error":{"message":"Bad header Bearer sk-trail-1"}}"#.utf8)
+        let shown = ModelThinker.problem(status: 500, body: body, name: "example.com", key: "sk-trail-1").localizedDescription
+        #expect(shown.contains("Bad header Bearer …"))
+        #expect(!shown.contains("sk-trail-1"))
+        #expect(ModelThinker.hiding("", in: "nothing to hide") == "nothing to hide")
+    }
+
     @Test func aModelsKeyGoesOnlyWhereItIsSafe() throws {
         for near in ["localhost", "127.0.0.1", "192.168.1.20", "10.0.0.2", "172.16.0.1", "studio.local"] { #expect(ModelThinker.isNear(near), "\(near)") }
         for far in ["api.openai.com", "172.32.0.1", "8.8.8.8", "127.0.0.1.example.com", "local"] { #expect(!ModelThinker.isNear(far), "\(far)") }

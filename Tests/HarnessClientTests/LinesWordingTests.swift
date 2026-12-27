@@ -151,7 +151,7 @@ private func messages() throws -> [(file: String, text: String)] {
     @Test func aCallerWithNoPicturesIsntToldToLookAtOne() throws {
         let drawing: Set<String> = [
             "ScreenshotService.swift", "ScreenImaging.swift", "AndroidService.swift", "LinuxScreenshot.swift", "GnomeCompositor.swift", "KWinCompositor.swift", "ActionEffect.swift", "Policy.swift", "LinuxSecrets.swift",
-            "RulesSettings.swift",
+            "RulesPage.swift",
         ]
         Lines.$offersPictures.withValue(false) {
             for (file, text) in (try? messages()) ?? [] where !drawing.contains(file) {

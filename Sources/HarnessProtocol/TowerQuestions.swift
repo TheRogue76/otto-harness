@@ -74,7 +74,7 @@ extension TowerMarkMethod {
 }
 
 extension TowerState {
-    /// The user's rules for what is done on their computer, as the panel's settings show them.
+    /// The user's rules for what is done on their computer, as the page Rules shows them.
     public struct Rules: Codable, Sendable, Equatable {
         /// How much the user is asked about first: `nothing`, `chosen` or `everything`.
         public var mode: String

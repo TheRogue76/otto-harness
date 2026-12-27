@@ -4,7 +4,7 @@ title: "Helper UI: Control Tower"
 description: The chosen menu bar design (direction B, refined in October 2026) in light and dark, what each surface shows, the settings page, and the rules behind sessions, stopping, pairing, settings and the on-screen window marker.
 tags: [design, ui, menu-bar, pairing, overlay, safety, settings]
 status: stable
-generated: { by: claude-code/claude-opus-5-5, at: 2026-10-06T19:10:00Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-27T05:50:00Z }
 sources:
   - id: canvas
     resource: a private design canvas
@@ -54,8 +54,7 @@ review with the owner yet.
 |---|---|
 | Menu bar icon | Template glyph (window with a cursor). An orange dot appears when agents are active or stopped, a pairing request waits, or a permission is missing |
 | Panel (click the icon) | Header: the app mark, the name, an `Idle` / `● N driving` / `Stopped` pill and a 28 pt gear button (settings, set up permissions, edit policy, show journal, restart, quit). Session cards: window thumbnail (orange ring while the agent acted in the last 10 s), `agent in app`, last step, `now · step N · mm:ss` or `38 s ago · …`, Stop or Resume. Rows for stopped agents that are idle. A readiness line (`Screen Recording and Accessibility are on` and the paired count); chips that open setup only while a permission is missing. The last 5 activities under a divider. Summaries leave element refs out. `Stop all agents ⌃⌥⌘.`, or `Resume all agents` while stopped. Every page is as tall as its content, up to the room between the icon and the bottom of the screen; past that it scrolls |
-| The app's window (Mac) | A list of pages at the side with `Stop all agents` below it. **Home**: whether the permissions are on, the session cards, three numbers (paired agents, steps today from the journal's files, rules) that open their pages, and the offer to set up talking until it is. **Agents**: the session cards and the paired agents with Revoke. **Talk**: the bar, speaking, the keys and the AI (see [talking to Otto](/design/talk.md)). **Rules**: ask me before, and the policy's apps. **Journal**: the last steps, and the files. **Settings**: start at login, input, what shows on screen. Native small switches in the system accent: they're the user's own controls, so blue, not orange |
-| Settings (inside the panel, Linux) | A back button and the same switches on cards, with the rules: what is asked about first, dry run and hidden passwords |
+| The app's window | A list of pages at the side with `Stop all agents` below it. **Home**: whether the permissions are on, the session cards, three numbers (paired agents, steps today from the journal's files, rules) that open their pages, a card while a dry run is on, and the offer to set up talking until it is. **Agents**: the session cards and the paired agents with Revoke. **Talk**: the bar, speaking, the keys and the AI (see [talking to Otto](/design/talk.md)). **Rules**: ask me before, dry run, hidden passwords, and the policy's apps. **Journal**: the last steps, and the files. **Settings**: start at login, input, what shows on screen. Native small switches in the system accent: they're the user's own controls, so blue, not orange |
 | Pairing card (inside the panel, opens by itself) | Monogram, name and the session's folder, "Signed by <organization> · team <ID>" (or a warning when unsigned), what an allowed agent can do, a "Started from" chain ending in the command, then Deny / This session only / Allow |
 | Setup window | Progress ring, a card per permission with a picture of its switch, "Open System Settings", a restart note while Screen Recording is off, and Done once both are on. Opens at launch when a permission is missing |
 | Window marker | A 2 pt orange ring just outside the edge of the window an agent read, captured or acted in, with the window's own corner radius and a soft glow, and a tab on its top edge (`Codex · pressed button “Save” · step 14`; inside the title bar, clear of its buttons, when there's no room above). Fades after ~1.6 s; never on our own windows; can be switched off in Settings, for reads alone or altogether |
@@ -144,7 +143,7 @@ review with the owner yet.
 The owner's decision: the macOS experience as closely as Linux allows. The
 helper stays headless and serves the tray icon itself over D-Bus
 (`TrayIcon`: StatusNotifierItem for the icon, DBusMenu for its menu); the
-windows (the panel, pairing card, settings and setup) come from a separate
+windows (the panel, the app's window, pairing card and setup) come from a separate
 GTK 4 and libadwaita app the helper starts, so a UI crash can't take the
 helper down and servers and CI need no GTK.
 
@@ -192,10 +191,28 @@ helper down and servers and CI need no GTK.
   stopped agents with Resume; the readiness line (`Ready · N paired
   agents`, or what's missing with Set up…); the last five activities; and
   the orange Stop all agents with the bound shortcut, or Resume all
-  agents. The gear opens Settings inside the panel: General first (Start
-  at login, Show journal, Quit; the last two are in the gear's menu on the
-  Mac), then recent activity with Clear and paired agents with Revoke. It closes when it loses focus or
+  agents. `Open Otto` opens the app's window and the gear opens it at
+  Settings; the panel has no settings of its own and closes itself then, since a session
+  without a keyboard never tells it that the focus went. It closes when it loses focus or
   on Escape, and a second click brings the open one forward.
+- **The app's window.** The same pages, order and words as the Mac's, in a
+  process of `otto-tower` of its own (app ID `io.github.therogue76.Otto`, the
+  desktop entry's, so the desktop shows Otto's name and icon). So it outlives
+  the panel, which ends when it loses the focus, and closing it leaves the
+  helper running. It reads one state (`tower.window`) every second while open.
+  A state asked for before the user's last change is dropped, or a switch
+  would jump back. It opens from the panel, from the tray icon's menu, and
+  with `otto-helper --window`, which asks the helper that already runs
+  (`tower.open`). That is refused to agents, as opening the bar is.
+- **What differs from the Mac's window.** Settings has only what Linux honours:
+  start at login, the outline, the outline for reads, and the driving panel.
+  It also has Quit, since the top-bar icon on GNOME has no menu. There is no
+  notice of a newer version; packages update themselves. Switches and buttons
+  are libadwaita's, in the user's accent colour.
+- **The desktop entry stays hidden** (`NoDisplay`), so menus don't list Otto.
+  Its `Exec` is the helper, which KWin also checks before it lets Otto use the
+  interfaces it restricts. To list it, `NoDisplay` would go and `Exec` would get
+  `--window`; the check for `Exec` in the packages' workflow would change too.
 - **Placing the panel.** Wayland doesn't let an app place its own window,
   so the helper does, as on the Mac the panel hangs under the icon: the
   tray's `Activate(x, y)` says where the icon was clicked, the helper waits

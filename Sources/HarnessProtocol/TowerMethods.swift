@@ -31,6 +31,10 @@ public enum TowerActionMethod: RPCMethod {
         case grant
         /// Says the setup window the helper asked for is open.
         case setupShown
+        /// Opens the app's window, at the page the key names.
+        case openWindow
+        /// Opens the file with the apps agents are kept out of.
+        case editPolicy
     }
 
     public struct Params: Codable, Sendable {
@@ -235,6 +239,26 @@ public enum TowerBarMethod: RPCMethod {
         }
     }
 
+    /// What works out the requests Otto doesn't know.
+    public struct Thinker: Codable, Sendable, Equatable {
+        /// Its name in the settings, and for a model at an address, where that is, with the user's key.
+        public var kind: String
+        public var address: String
+        /// The model at the address, or the one the user's tool is asked to use.
+        public var model: String
+        public var key: String
+        /// Why it can't answer now, such as a keyring that stayed locked.
+        public var problem: String?
+
+        public init(kind: String, address: String = "", model: String = "", key: String = "", problem: String? = nil) {
+            self.kind = kind
+            self.address = address
+            self.model = model
+            self.key = key
+            self.problem = problem
+        }
+    }
+
     public struct Result: Codable, Sendable, Equatable {
         /// Get ready and come up, still clear while the helper puts the window in place.
         public var opening: Opening?
@@ -243,11 +267,10 @@ public enum TowerBarMethod: RPCMethod {
         public var closes: Bool
         /// Stop the request that is running, as the stop shortcut does.
         public var stops: Bool
-        /// What works out the requests Otto doesn't know, by its name in the settings.
-        public var thinker: String?
+        public var thinker: Thinker?
         public var apps: [App]?
 
-        public init(opening: Opening? = nil, placed: Int? = nil, closes: Bool = false, stops: Bool = false, thinker: String? = nil, apps: [App]? = nil) {
+        public init(opening: Opening? = nil, placed: Int? = nil, closes: Bool = false, stops: Bool = false, thinker: Thinker? = nil, apps: [App]? = nil) {
             self.opening = opening
             self.placed = placed
             self.closes = closes
@@ -294,8 +317,8 @@ public enum TowerBarSayMethod: RPCMethod {
     }
 }
 
-/// Changes the talk bar's settings or opens it from the panel. Only the panel the helper started may
-/// call it.
+/// Changes the talk bar's settings or opens it, from the panel or the app's window. Only those the helper
+/// started may call it.
 public enum TowerTalkMethod: RPCMethod {
     public static let name = "tower.talk"
     public static let requiresPairing = false
@@ -304,15 +327,37 @@ public enum TowerTalkMethod: RPCMethod {
         public var token: String
         /// Turns the bar on or off.
         public var isOn: Bool?
-        /// What works out other requests: `none` or `claudeCode`.
-        public var thinker: String?
+        /// What works out other requests.
+        public var pick: Pick?
+        /// The address whose key is to be forgotten.
+        public var forgets: String?
         /// Opens the bar.
         public var opens: Bool
 
-        public init(token: String, isOn: Bool? = nil, thinker: String? = nil, opens: Bool = false) {
+        /// What the user picked to work out the requests Otto doesn't know.
+        public struct Pick: Codable, Sendable, Equatable {
+            /// How it is reached: `none`, `claudeCode`, `openCode` or `model`.
+            public var thinker: String
+            /// The provider, by its name in the settings; nil for none.
+            public var provider: String?
+            /// Where the model is, for `model`.
+            public var address: String
+            /// The model there, or the one the tool is asked to use; empty for the tool's own choice.
+            public var model: String
+
+            public init(thinker: String, provider: String? = nil, address: String = "", model: String = "") {
+                self.thinker = thinker
+                self.provider = provider
+                self.address = address
+                self.model = model
+            }
+        }
+
+        public init(token: String, isOn: Bool? = nil, pick: Pick? = nil, forgets: String? = nil, opens: Bool = false) {
             self.token = token
             self.isOn = isOn
-            self.thinker = thinker
+            self.pick = pick
+            self.forgets = forgets
             self.opens = opens
         }
     }
@@ -421,7 +466,7 @@ public struct TowerState: Codable, Sendable, Equatable {
         }
     }
 
-    /// The talk bar as the panel's settings show it.
+    /// The talk bar as the window shows it.
     public struct Talk: Codable, Sendable, Equatable {
         public var isOn: Bool
         /// The shortcut's keys as people write them, when it is bound and has any.
@@ -436,12 +481,18 @@ public struct TowerState: Codable, Sendable, Equatable {
         public var provider: String?
         /// Where the model is, for one that was picked by its address.
         public var address: String
+        /// The model there, or the one the user's tool is asked to use.
+        public var model: String
+        /// The addresses a key is kept for, never the keys.
+        public var keptKeys: [String]
+        /// Why a key can't be kept here.
+        public var keyProblem: String?
         /// What is wrong with the shortcut of a bar that is on, and what to do about it.
         public var shortcutProblem: String?
 
         public init(
             isOn: Bool, keys: String? = nil, suggestedKeys: String, unavailable: String? = nil, thinker: String = "none", provider: String? = nil,
-            address: String = "", shortcutProblem: String? = nil
+            address: String = "", model: String = "", keptKeys: [String] = [], keyProblem: String? = nil, shortcutProblem: String? = nil
         ) {
             self.isOn = isOn
             self.keys = keys
@@ -450,6 +501,9 @@ public struct TowerState: Codable, Sendable, Equatable {
             self.thinker = thinker
             self.provider = provider
             self.address = address
+            self.model = model
+            self.keptKeys = keptKeys
+            self.keyProblem = keyProblem
             self.shortcutProblem = shortcutProblem
         }
     }

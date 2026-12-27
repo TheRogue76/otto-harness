@@ -16,14 +16,18 @@ extension PointerService {
         params.hold = min(params.hold, longestGesture)
         params.duration = min(params.duration, longestGesture)
         let flags = try modifierFlags(params.modifiers)
-        let located = try await Settle.lookingAgain(in: params.target, context: context) { try await locate(params, context: context) }
+        var located = try await Settle.lookingAgain(in: params.target, context: context) { try await locate(params, context: context) }
+        if params.action == .click, let choosing = choosesFromMenu(params, target: located.target, window: located.window) {
+            return try await ActionService.act(choosing, context: context)
+        }
+        let step = asked(params, node: located.target.node, app: located.app)
+        if try await context.ask(before: step) {
+            located = try await locate(params, context: context.answered)
+            guard asked(params, node: located.target.node, app: located.app) == step else { throw ActionContext.outdated(step) }
+        }
         let (app, window, drop, treeNotice, dropNotice) = (located.app, located.window, located.drop, located.treeNotice, located.dropNotice)
         var (before, dropBefore, target) = (located.before, located.dropBefore, located.target)
         let early = answersEarly(params.action, dropsElsewhere: drop != nil, onSimulator: window.isSimulator) ? context.early : nil
-        if params.action == .click, let choosing = choosesFromMenu(params, target: target, window: window) {
-            return try await ActionService.act(choosing, context: context)
-        }
-        try await context.ask(before: asked(params, node: target.node, app: app))
         if window.isSimulator, params.action == .scroll,
            let paged = await scrollSimulatorPages(params, target: target, window: window, app: app, before: before) {
             return paged

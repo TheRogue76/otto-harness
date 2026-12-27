@@ -696,7 +696,12 @@ extension ActionService {
         if needsEnabled.contains(params.action), target.raw.enabled == false {
             throw RPCError(code: RPCErrorCode.disabled, message: "\(describe(node)) is disabled, so nothing happened.")
         }
-        try await context.ask(before: asked(params, node: node, app: app))
+        let step = asked(params, node: node, app: app)
+        if try await context.ask(before: step) {
+            let again = try await locate(params, context: context.answered, scrollDeadline: scrollDeadline)
+            guard asked(params, node: again.node, app: again.app) == step else { throw ActionContext.outdated(step) }
+            return again
+        }
         return Located(app: app, window: window, before: before, target: target, node: node, treeNotice: treeNotice, namedFocus: namedFocus)
     }
 

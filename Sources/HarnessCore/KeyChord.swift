@@ -63,6 +63,7 @@ public struct KeyChord: Hashable, Sendable {
         ]
         let functionKeys: [NamedKey] = [.f1, .f2, .f3, .f4, .f5, .f6, .f7, .f8, .f9, .f10, .f11, .f12]
         for (index, key) in functionKeys.enumerated() { table["f\(index + 1)"] = (key, "F\(index + 1)") }
+        for (key, symbol) in Array(table.values) where symbol.count == 1 { table[symbol] = (key, symbol) }
         return table
     }()
 

@@ -14,6 +14,7 @@ final class SetupWindow {
     let footer: Widget
     private var state: TowerState?
     private var closed = false
+    private var failures = 0
     private var asking: String?
 
     init(app: UnsafeMutablePointer<AdwApplication>, client: TowerClient) {
@@ -33,10 +34,7 @@ final class SetupWindow {
         unsafe gtk_window_set_default_size(window.cast(), 640, -1)
         unsafe gtk_window_set_resizable(window.cast(), 0)
         let root = Gtk.box(vertical: true, spacing: 20)
-        unsafe gtk_widget_set_margin_top(root.pointer, 28)
-        unsafe gtk_widget_set_margin_bottom(root.pointer, 28)
-        unsafe gtk_widget_set_margin_start(root.pointer, 32)
-        unsafe gtk_widget_set_margin_end(root.pointer, 32)
+        Gtk.margins(root, top: 28, bottom: 28, start: 32, end: 32)
         let top = Gtk.box(vertical: false, spacing: 18)
         let words = Gtk.box(vertical: true, spacing: 4)
         unsafe gtk_widget_set_hexpand(words.pointer, 1)
@@ -60,6 +58,11 @@ final class SetupWindow {
         guard !closed else { return }
         client.state { [weak self] state in
             guard let self, !self.closed else { return }
+            self.failures = state == nil ? self.failures + 1 : 0
+            if self.failures > 3 {
+                unsafe gtk_window_destroy(self.window.cast())
+                return
+            }
             if let state, state != self.state {
                 let first = self.state == nil
                 self.state = state

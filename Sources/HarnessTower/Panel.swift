@@ -3,8 +3,8 @@ import Foundation
 import HarnessProtocol
 
 /// The Control Tower panel, as on the Mac: a header with the state, pairing requests, a card
-/// per session, the readiness line, recent activity and Stop all; the gear opens the settings
-/// page inside the panel.
+/// per session, the readiness line, recent activity and Stop all; the gear opens the app's window at its
+/// settings.
 final class Panel {
     let client: TowerClient
     let window: Widget
@@ -12,17 +12,13 @@ final class Panel {
     let content: Widget
     let footer: Widget
     private var state: TowerState?
-    private var showingSettings = false
     private var shown = false
     private let opened = ContinuousClock.now
-    private lazy var talkSettings = TalkSettings(client: client)
-    private lazy var rulesSettings = RulesSettings(client: client)
+    private lazy var sessions = SessionList { [weak self] in self?.act($0, key: $1) }
     /// Why the bar didn't open when it was asked for here.
     private var askProblem: String? {
         didSet { if askProblem != oldValue { render() } }
     }
-    /// What the settings page was drawn from, but for the parts of the talk bar and the rules, which follow by themselves.
-    private var drawnSettings: TowerState?
 
     /// Opens the setup window.
     let openSetup: () -> Void
@@ -45,12 +41,11 @@ final class Panel {
         unsafe gtk_image_set_pixel_size(mark.opaque, 20)
         let title = Gtk.label(client.variant.appName, classes: ["tower-title"])
         let gear = Gtk.iconButton("emblem-system-symbolic", tooltip: "Settings", classes: ["flat", "circular"]) { [weak self] in
-            guard let self else { return }
-            self.showingSettings.toggle()
-            self.render()
+            self?.openWindow(at: .settings)
         }
         Gtk.append(header, mark, title, pill, Gtk.spacer(), gear)
         Gtk.append(root, header, Gtk.scrolled(content), footer)
+        Gtk.keep(sessions.widget)
         refresh()
         return root
     }
@@ -89,15 +84,6 @@ final class Panel {
 
     func render() {
         guard let state else { return }
-        if showingSettings {
-            talkSettings.update(state.talk)
-            rulesSettings.update(state.rules)
-            let drawn = Self.settingsPart(of: state)
-            guard drawn != drawnSettings else { return }
-            drawnSettings = drawn
-        } else {
-            drawnSettings = nil
-        }
         Gtk.empty(content)
         Gtk.empty(footer)
         let driving = state.sessions.filter { !$0.stopped }.count
@@ -105,24 +91,18 @@ final class Panel {
         unsafe gtk_label_set_text(pill.opaque, status)
         for name in ["driving", "stopped"] { unsafe gtk_widget_remove_css_class(pill.pointer, name) }
         if state.allStopped { Gtk.style(pill, ["stopped"]) } else if driving > 0 { Gtk.style(pill, ["driving"]) }
-        if showingSettings {
-            renderSettings(state)
-            return
-        }
         for request in state.requests { Gtk.append(content, pairingCard(request)) }
-        if let rules = state.rules, rules.dryRun { Gtk.append(content, dryRunCard(rules)) }
-        for session in state.sessions { Gtk.append(content, sessionCard(session)) }
-        for stopped in state.stopped {
-            let row = Gtk.box(vertical: false, spacing: 8, classes: ["card", "tower-row"])
-            Gtk.append(row, Gtk.label("\(stopped.name) · stopped", classes: ["tower-dim"], ellipsize: true), Gtk.spacer(),
-                       Gtk.button("Resume", classes: ["tower-small"]) { [weak self] in self?.act(.resume, key: stopped.key) })
-            Gtk.append(content, row)
+        if let rules = state.rules, rules.dryRun {
+            Gtk.append(content, DryRun.card { [weak self] in self?.client.set(DryRun.off(rules)) { [weak self] in self?.refresh() } })
         }
+        sessions.update(state.sessions, stopped: state.stopped)
+        Gtk.append(content, sessions.widget)
+        Gtk.show(sessions.widget, !state.sessions.isEmpty || !state.stopped.isEmpty)
         Gtk.append(content, readiness(state))
         if !state.recent.isEmpty {
             Gtk.append(content, Gtk.separator(), Gtk.label("Recent activity", classes: ["tower-section"]))
             for entry in state.recent {
-                Gtk.append(content, Gtk.label("\(entry.agent) · \(entry.summary) · \(Self.ago(entry.secondsAgo))", classes: ["tower-dim"], ellipsize: true))
+                Gtk.append(content, Gtk.label("\(entry.agent) · \(entry.summary) · \(PageTexts.ago(entry.secondsAgo))", classes: ["tower-dim"], ellipsize: true))
             }
         }
         let shortcut = state.stopShortcut.map { "    \($0)" } ?? ""
@@ -137,15 +117,13 @@ final class Panel {
             })
             if let askProblem { Gtk.append(footer, Gtk.label(askProblem, classes: ["tower-warning"], wrap: true)) }
         }
-        Gtk.append(footer, button)
+        let open = Gtk.button("Open \(state.appName)", classes: ["flat", "tower-open"]) { [weak self] in self?.openWindow() }
+        Gtk.append(footer, button, open)
     }
 
-    /// The parts of the state the settings page shows.
-    static func settingsPart(of state: TowerState) -> TowerState {
-        TowerState(
-            appName: state.appName, allStopped: state.allStopped, sessions: [], stopped: [], recent: [], requests: [], paired: state.paired, missing: state.missing,
-            stopShortcut: nil, startsAtLogin: state.startsAtLogin
-        )
+    /// Opens the app's window, at `page` when one is given, and closes the panel, which would lie over it.
+    private func openWindow(at page: TowerPage? = nil) {
+        client.act(.openWindow, key: page?.rawValue) { [window] in unsafe gtk_window_close(window.cast()) }
     }
 
     func pairingCard(_ request: TowerState.Request) -> Widget {
@@ -164,38 +142,6 @@ final class Panel {
         return card
     }
 
-    /// Says that nothing is done, with a way to end that.
-    func dryRunCard(_ rules: TowerState.Rules) -> Widget {
-        let card = Gtk.box(vertical: false, spacing: 8, classes: ["card", "tower-card"])
-        let said = Gtk.label("Dry run is on: every step says what it would do, and does nothing.", classes: ["tower-warning"], wrap: true)
-        unsafe gtk_widget_set_hexpand(said.pointer, 1)
-        let off = Gtk.button("Turn it off", classes: ["tower-small"]) { [weak self] in
-            var now = rules
-            now.dryRun = false
-            self?.client.set(now) { [weak self] in self?.refresh() }
-        }
-        unsafe gtk_widget_set_valign(off.pointer, GTK_ALIGN_CENTER)
-        Gtk.append(card, said, off)
-        return card
-    }
-
-    func sessionCard(_ session: TowerState.Session) -> Widget {
-        let acting = session.quietFor < 10 && !session.stopped
-        let card = Gtk.box(vertical: true, spacing: 4, classes: ["card", "tower-card"] + (acting ? ["acting"] : []))
-        let top = Gtk.box(vertical: false, spacing: 8)
-        let place = session.app.map { " in \($0)" } ?? ""
-        Gtk.append(top, Gtk.label("\(session.name)\(place)", classes: ["tower-title"], ellipsize: true))
-        Gtk.append(top, Gtk.spacer())
-        Gtk.append(top, session.stopped
-            ? Gtk.button("Resume", classes: ["tower-small"]) { [weak self] in self?.act(.resume, key: session.key) }
-            : Gtk.button("Stop", classes: ["tower-small", "tower-stop"]) { [weak self] in self?.act(.stop, key: session.key) })
-        Gtk.append(card, top)
-        Gtk.append(card, Gtk.label(session.lastStep, ellipsize: true))
-        let when = session.stopped ? "stopped" : acting ? "now" : Self.ago(session.quietFor)
-        Gtk.append(card, Gtk.label("\(when) · step \(session.steps) · \(Self.clock(session.runningFor))", classes: ["tower-dim"]))
-        return card
-    }
-
     func readiness(_ state: TowerState) -> Widget {
         let row = Gtk.box(vertical: false, spacing: 8, classes: ["tower-readiness"])
         if state.missing.isEmpty {
@@ -208,72 +154,6 @@ final class Panel {
         return row
     }
 
-    func renderSettings(_ state: TowerState) {
-        let back = Gtk.box(vertical: false, spacing: 6)
-        Gtk.append(back, Gtk.iconButton("go-previous-symbolic", tooltip: "Back", classes: ["flat", "circular"]) { [weak self] in
-            self?.showingSettings = false
-            self?.render()
-        }, Gtk.label("Settings", classes: ["tower-title"]))
-        Gtk.append(content, back)
-
-        Gtk.append(content, Gtk.label("General", classes: ["tower-section"]))
-        let general = Gtk.box(vertical: true, spacing: 8, classes: ["card", "tower-card"])
-        let login = Gtk.box(vertical: false, spacing: 8)
-        let toggle = unsafe Widget(gtk_switch_new()!)
-        unsafe gtk_switch_set_active(toggle.opaque, state.startsAtLogin ? 1 : 0)
-        unsafe gtk_widget_set_valign(toggle.pointer, GTK_ALIGN_CENTER)
-        unsafe Gtk.onChange(of: "active", on: toggle.raw) { [weak self] in
-            let on = unsafe gtk_switch_get_active(toggle.opaque) != 0
-            self?.act(on ? .startAtLogin : .dontStartAtLogin)
-        }
-        Gtk.append(login, Gtk.label("Start at login", ellipsize: true), Gtk.spacer(), toggle)
-        Gtk.append(general, login)
-        let buttons = Gtk.box(vertical: false, spacing: 8)
-        Gtk.append(buttons, Gtk.button("Show journal", classes: ["tower-small"]) { [weak self] in self?.act(.showJournal) }, Gtk.spacer(),
-                   Gtk.button("Quit \(state.appName)", classes: ["tower-small"]) { [weak self] in self?.act(.quit) })
-        Gtk.append(general, buttons)
-        Gtk.append(content, general)
-        Gtk.append(content, talkSettings.widget, rulesSettings.widget)
-
-        Gtk.append(content, Gtk.label("Recent activity", classes: ["tower-section"]))
-        let recent = Gtk.box(vertical: false, spacing: 8, classes: ["card", "tower-card"])
-        Gtk.append(recent, Gtk.label("The panel shows the last five actions.", classes: ["tower-dim"], wrap: true), Gtk.spacer(),
-                   Gtk.button("Clear", classes: ["tower-small"]) { [weak self] in self?.act(.clearRecent) })
-        Gtk.append(content, recent)
-
-        Gtk.append(content, Gtk.label("Paired agents", classes: ["tower-section"]))
-        let paired = Gtk.box(vertical: true, spacing: 8, classes: ["card", "tower-card"])
-        if state.paired.isEmpty { Gtk.append(paired, Gtk.label("No agents are paired.", classes: ["tower-dim"])) }
-        for agent in state.paired {
-            let row = Gtk.box(vertical: false, spacing: 8)
-            let formatter = DateFormatter()
-            formatter.dateFormat = Calendar.current.isDate(agent.allowedAt, equalTo: Date(), toGranularity: .year) ? "d MMM" : "d MMM yyyy"
-            let text = Gtk.box(vertical: true, spacing: 0)
-            Gtk.append(text, Gtk.label(agent.name, ellipsize: true), Gtk.label("Allowed \(formatter.string(from: agent.allowedAt))", classes: ["tower-dim"]))
-            Gtk.append(row, text, Gtk.spacer(), Gtk.button("Revoke", classes: ["tower-small"]) { [weak self] in self?.act(.revoke, key: agent.key) })
-            Gtk.append(paired, row)
-        }
-        Gtk.append(content, paired)
-        if !state.missing.isEmpty {
-            Gtk.append(content, Gtk.button("Set up permissions…", classes: ["tower-wide"]) { [weak self] in self?.openSetup() })
-        }
-    }
-
-    /// "now", "12 s ago", "3 min ago".
-    static func ago(_ seconds: Double) -> String {
-        if seconds < 5 { return "now" }
-        if seconds < 60 { return "\(Int(seconds)) s ago" }
-        if seconds < 3600 { return "\(Int(seconds / 60)) min ago" }
-        return "\(Int(seconds / 3600)) h ago"
-    }
-
-    /// "mm:ss", or "h:mm:ss" past an hour.
-    static func clock(_ seconds: Double) -> String {
-        let total = Int(seconds)
-        let (hours, minutes, rest) = (total / 3600, total % 3600 / 60, total % 60)
-        return hours > 0 ? String(format: "%d:%02d:%02d", hours, minutes, rest) : String(format: "%02d:%02d", minutes, rest)
-    }
-
     static let css = """
         .tower-root { min-width: 340px; }
         .tower-title { font-weight: 700; }
@@ -284,12 +164,12 @@ final class Panel {
         .tower-card.acting { box-shadow: inset 0 0 0 2px #FF450F; }
         .tower-row { padding: 8px 12px; border-radius: 12px; }
         .tower-dim { opacity: 0.65; font-size: 0.9em; }
-        .tower-indented { margin-left: 28px; }
         .tower-mono { font-family: monospace; font-size: 0.8em; }
         .tower-warning { color: #D93100; font-weight: 600; }
         .tower-section { font-size: 0.8em; font-weight: 700; opacity: 0.55; margin-top: 4px; }
         button.tower-stop { background: #D93100; color: white; }
         button.tower-ask { margin-bottom: 8px; }
+        button.tower-open { margin-top: 6px; font-weight: 400; }
         button.tower-wide { padding: 10px; border-radius: 10px; font-weight: 600; }
         button.tower-small { padding: 2px 12px; min-height: 26px; border-radius: 999px; font-size: 0.9em; }
         """
