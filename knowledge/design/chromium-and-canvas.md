@@ -179,8 +179,7 @@ the Linux Control Tower has a setting) the helper turns AT-SPI's
 `ScreenReaderEnabled` flag, which every app sees, on for at
 most 3 s, once per app, and back off (`treeEnabled`). It does that only for a
 window that gave nothing when it was asked, so for Chrome and Electron it has
-nothing left to do. It wouldn't help Chrome 159 and Electron 39.8.8 either:
-their programs don't hold the flag's name, only that of its interface.[^waking] Setting the flag through `org.a11y.Status` doesn't change
+nothing left to do. It doesn't wake Chrome 159 or Electron 39.8.8 either.[^waking] Setting the flag through `org.a11y.Status` doesn't change
 GNOME's saved `screen-reader-enabled` setting; `IsEnabled` alone doesn't wake
 Chromium. GNOME Shell announces each change of the flag aloud ("Screen
 reader on", "off"), and there's no quiet way to set it, which is why it's
@@ -405,3 +404,4 @@ element that holds it (`see <el>`) is the way to more pixels.
 
 [^roadmap]: Roadmap, M6 decisions
 [^acceptance]: M6 acceptance run
+[^waking]: Asking a running Chromium app for its tree on Linux

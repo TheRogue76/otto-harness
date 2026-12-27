@@ -84,9 +84,9 @@ Some things differ from the Mac:
   the screen area the window covers, and a notice names any other app's window in front.
 - **Some apps build their accessibility tree only when asked**, Chromium and Electron
   among them. `launch` starts them with it switched on, and Otto asks one that you started
-  yourself the first time an agent reads or acts in it. It stays on until you quit the app, which
-  uses a little more memory and does more work when a long page loads. An app that gives none even so can still be
-  worked in from pictures (`see`, then `click <x>,<y>`).
+  yourself the first time an agent reads or acts in it. The tree then stays on until you quit the
+  app, which uses more memory with it and takes longer over very long pages. An app that gives none
+  even so can still be worked in from pictures (`see`, then `click <x>,<y>`).
 - **Addresses and files for a running browser** open in the window you used last. Another one
   can't be chosen without bringing it forward first. Browsers from snap or Flatpak can't be
   given any.

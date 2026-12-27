@@ -38,6 +38,9 @@ with [the seventh's](https://github.com/TheRogue76/otto-harness/releases/tag/v3.
   presses links and reads pages in it like anywhere else. Your browser isn't restarted, nor are its settings
   changed. Apps made with Electron, such as VS Code, work the same way.
 - **On Linux `go <url>` works in Chrome on GNOME and KDE.** It said the address bar didn't take the keyboard.
+- **Otto says when it waited for your permission.** The first click on GNOME or KDE has the desktop ask you
+  whether Otto may use the mouse and keyboard. When nobody answered, your AI was told only that something
+  “didn't answer in time”.
 - **Your AI can look at the window.** Where an app or a page has no names Otto could read, as in a drawing or
   a browser that shares nothing, it gets a picture of that window and says where to click. A model that takes no
   pictures is told so. Passwords are hidden in it when you turned that on under **Rules**.

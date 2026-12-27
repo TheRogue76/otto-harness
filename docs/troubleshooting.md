@@ -152,9 +152,9 @@ Chrome and other Chromium browsers that it starts. On Linux Otto asks a running 
 app for its tree, and `treeHidden` means that it gave none even so. Work from pictures there: take
 one with `see`, then click a point of it with `click <x>,<y>`.
 
-**On GNOME or KDE the first click takes long and then fails.** The desktop asks you once whether
-Otto may use the mouse and keyboard, and the click waits for your answer. Allow it in that window.
-Pressing, reading and opening pages by name need no such permission.
+**On GNOME or KDE the first click takes two minutes and then fails.** The desktop asks you whether
+Otto may use the mouse and keyboard, and the click waits that long for your answer. Allow it in the
+desktop's window and ask again. `press`, `read` and `open` need no such permission.
 
 **Chrome's toolbar and tabs show up but not the page.** Otto switches the page's part on
 when it is missing, or says with `treeHidden` that the page has shown nothing for two
