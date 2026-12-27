@@ -237,6 +237,8 @@ sequenceDiagram
   said, a value (“set the name to…”) for the end of its part, and a name that
   finds nothing for more words. A name is never matched by a slip of a letter
   while the user is speaking.
+- **How far to scroll may come after the scroll has begun**, as in “scroll down
+  two pages”: then only the rest of the way is left to go.
 - **From the first part Otto doesn't know, everything goes to the thinker**,
   with all the words, what was done for them and what came of it, the open
   apps, and every word that follows. It acts on what is complete and writes

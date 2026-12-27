@@ -21,6 +21,8 @@ fourth's](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-alpha.4
   the disk and about 1 GB of memory while Otto listens. It hears English, and your voice never leaves your
   computer. **Remove…** in the same place takes it all away again. It needs `pw-record` or `parec`. Sway needs
   [two lines in its settings](docs/ask.md#the-bar-on-linux) for it.
+- When you speak to Otto, “quit” waits for the name of the app and no longer quits the one in front
+  before you have said it, and “scroll down two pages” goes all the way when the scroll has begun by then.
 - **On Linux, a short setup shows you the bar**: a page to practise on, your AI, the keys, and a request
   to try. Press **Set up** beside **Talk to Otto**.
 - **On Linux, Otto has a window like the Mac's**, with Home, Agents, Talk, Rules, Journal and Settings.

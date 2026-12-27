@@ -97,7 +97,8 @@ public struct SpokenRequest: Equatable, Sendable {
     }
 
     /// The lines for `text` when it asks for more of `last`, the request before it: “again” is the
-    /// same once more, and “a little more” a short way on after a scroll; otherwise what
+    /// same once more, “a little more” a short way on after a scroll, and “two pages” or “to the bottom”
+    /// what is left of that way after a scroll that was begun before it was said; otherwise what
     /// `understood` gives.
     public static func understood(_ text: String, after last: SpokenRequest?) -> SpokenRequest? {
         let said = withoutEnd(plain(text)).lowercased()
@@ -106,13 +107,23 @@ public struct SpokenRequest: Equatable, Sendable {
         if words.count >= 2, words[0] == "scroll" {
             if ["more", "keep going", "keep scrolling"].contains(said) { return SpokenRequest("scroll \(words[1])") }
             if ["a little more", "a bit more", "a little bit more"].contains(said) { return SpokenRequest("scroll \(words[1]) \(Distance.little)") }
+            if words.count == 2, let rest = restOfScroll(String(words[1]), said) { return rest }
         }
         return understood(text)
+    }
+
+    /// What is left to scroll when `far` is how far a scroll `way` should have gone that went the usual way.
+    private static func restOfScroll(_ way: String, _ far: String) -> SpokenRequest? {
+        guard let whole = scrolling("scroll \(way) \(far)"), let last = whole.lines[0].split(separator: " ").last, let distance = Int(last) else { return nil }
+        guard whole.lines[0].hasPrefix("scroll \(way) ") else { return whole }
+        return SpokenRequest("scroll \(way) \(max(distance - Distance.usual, Distance.little))")
     }
 
     /// How far each way of saying it scrolls, in points.
     enum Distance {
         static let little = 120
+        /// As far as a scroll goes that says nothing of it.
+        static let usual = 300
         static let much = 1_200
         static let page = 600
         static let end = 100_000

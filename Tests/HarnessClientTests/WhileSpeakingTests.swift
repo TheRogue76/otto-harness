@@ -19,6 +19,16 @@ private func parts(_ said: String, isFinished: Bool = true) -> [String] {
 }
 
 @Suite struct SpokenPartTests {
+    /// The scroll is under way before it is said how far, so only the rest is left to do.
+    @Test func howFarToScrollCanComeAfterTheScroll() {
+        for (said, line) in [("two pages", "scroll down 900"), ("to the bottom", "scroll down 99700"), ("a bit", "scroll down 120"), ("to the top.", "scroll up 100000")] {
+            #expect(SpokenRequest.understood(said, after: SpokenRequest("scroll down"))?.lines == [line], "\(said)")
+        }
+        for said in ["two", "two pages of notes", ""] { #expect(SpokenRequest.understood(said, after: SpokenRequest("scroll down")) == nil, "\(said)") }
+        #expect(SpokenRequest.understood("two pages", after: SpokenRequest("scroll down 600")) == nil)
+        #expect(SpokenRequest.understood("two pages", after: SpokenRequest("next tab")) == nil)
+    }
+
     /// Alone it quits the app in front, so it is only that once it is clear that no name follows.
     @Test func quittingWaitsForTheNameOfTheApp() {
         for said in ["quit", "Quit.", "scroll down and quit", "close this app"] {
@@ -110,6 +120,18 @@ private func parts(_ said: String, isFinished: Bool = true) -> [String] {
         #expect(kept.tasks.withLock { $0.isEmpty })
         guard case .done(let steps, _) = model.phase else { Issue.record("\(model.phase)"); return }
         #expect(steps.first == "open Google Chrome")
+    }
+
+    @Test func aScrollThatHasBegunGoesTheRestOfTheWay() async {
+        let kept = Kept()
+        let model = model(kept)
+        model.hear("Scroll down")
+        await settle(kept, until: 1)
+        model.hear("Scroll down two")
+        model.submit(heard: "Scroll down two pages.")
+        await model.finish()
+        #expect(kept.lines.map { $0.split(separator: ":").last } == [" scroll down", " scroll down 900"])
+        guard case .done = model.phase else { Issue.record("\(model.phase)"); return }
     }
 
     @Test func theThinkerGetsAllThatWasSaidAndDoneAndHearsTheRest() async {

@@ -394,8 +394,9 @@ with the engine loaded:[^speech]
 | From the first sound to the first words | 1.0 s | 0.85 to 1.5 s |
 | From letting go to the last words and what comes of them | 0.19 s | 0.13 to 0.3 s |
 
-The three desktops don't differ. Of 48 requests, a third each clean, fast and
-with noise, 43 were understood. “Open calculator and type seven times eight”
+The three desktops don't differ. Of 96 requests, a third each clean, fast and
+with noise, 81 were understood; 8 of the 15 others named an app that wasn't on
+the computer, so the engine wasn't told its name. “Open calculator and type seven times eight”
 begins to open the calculator a second before the keys are let go.
 
 # Order
