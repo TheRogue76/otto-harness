@@ -416,7 +416,9 @@ extension ActionService {
                 node = elementNode(target, window: window, app: app)
                 performed = "scrolled \(name) into view"
             }
-        case .scrollTo:
+        case .point where window.isSimulator:
+            throw RPCError(code: RPCErrorCode.invalidParams, message: "point shows things in Mac apps only.")
+        case .scrollTo, .point:
             let scrolled = AX.scrollIntoView(target.element)
             if scrolled != .actionUnsupported { try check(scrolled, doing: "scroll to \(name)", notices: &notices) }
             if await comesIntoView(target.element, window: window) {
@@ -429,7 +431,8 @@ extension ActionService {
                 foreground = wheel.session
                 notices += wheel.notices + (wheel.session?.notices ?? [])
             }
-            performed = "scrolled \(name) into view"
+            if params.action == .point { try await Pointing.shared.show(target.element, name: name, note: params.value, in: window) }
+            performed = params.action == .point ? "pointed at \(name)" : "scrolled \(name) into view"
         case .type where window.isSimulator:
             let text = try required(params.value, "type needs text")
             if !params.real, isSettable(target.element, "AXValue") {
@@ -675,7 +678,7 @@ extension ActionService {
             )
         }
         let allowFocused = [.type, .key, .paste].contains(params.action)
-        let namedFocus = allowFocused && params.element == nil && !params.real && !window.isSimulator
+        let namedFocus = allowFocused && params.element == nil && !params.real && !window.isSimulator && !context.isDryRun
             ? try await focusNamedWindow(window, of: app, named: params.target.window != nil, context: context) : nil
         let target: ResolvedElement
         if window.isSimulator, let selector = params.element, selector.ref == nil, !selector.isEmpty {
@@ -705,10 +708,10 @@ extension ActionService {
         case .press: .press
         case .type, .paste, .setValue: .text(params.value ?? "")
         case .key: .key(params.value ?? "")
-        case .scrollTo, .focus: .look
+        case .scrollTo, .focus, .point: .look
         default: .other("Choose \(params.value.map { "“\($0)”" } ?? "“\(label)”") in \(app.name)?")
         }
-        return AskedStep(action, label: label, isSecure: isSecure, app: app)
+        return AskedStep(action, label: label, name: describe(node), isSecure: isSecure, app: app)
     }
 
     /// An element as a result names it.

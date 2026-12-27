@@ -1234,6 +1234,19 @@ Each action shows a ripple where it acted, the window outline with
 that agent; Stop stops everyone (see [the UI design](/design/ui-control-tower.md)).
 Real input shows them before it starts, not after.
 
+# Pointing something out
+
+`point <el> [<note>]` shows the user where something is and presses nothing.
+
+- It goes through `act` as the action `point`, so finding the element, claims
+  and the policy are the same as for a press, and it scrolls the element into
+  view as `scroll-to` does.
+- It is drawn over everything, so it is refused while another window covers
+  the element: the ring would be around the wrong thing.
+- It stays 4 s and a little more for a long note, and clicks go through it.
+- Mac apps only. A simulator and Android refuse it, and Linux until its bar is
+  there.
+
 [^acceptance]: M2 acceptance run
 [^m3]: M3 acceptance run
 [^s4]: "S4: background input"

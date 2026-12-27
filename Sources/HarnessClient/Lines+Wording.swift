@@ -107,7 +107,7 @@ extension Lines {
         switch error {
         case .helperNotFound, .launchFailed, .helperUnreachable:
             " Ask the user to run `\(HarnessProduct.commandName) doctor`, which checks how \(HarnessProduct.displayName) is set up."
-        case .protocolError: nil
+        case .protocolError, .noDryRun: nil
         }
     }
 

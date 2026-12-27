@@ -27,6 +27,14 @@
 - **Ask me before.** The Mac's settings can have Otto ask you before a step that sends, deletes, pays
   or signs in, or before every step, whoever wants it: an agent, your AI or you. Off until you
   [turn it on](https://github.com/TheRogue76/otto-harness/blob/main/docs/security-model.md#asking-you-first).
+- **Dry run.** `otto do --dry-run`, `OTTO_DRY_RUN=1` or a switch under **Rules** makes every step say
+  what it would do, and do nothing.
+- **Passwords are blacked out in pictures** on the Mac: password fields, and the whole window of a
+  password manager. A switch under **Rules** turns that off.
+- **`point`: a line that shows you something.** `point "Export" "It's this button"` draws a ring and
+  a note around an element, and presses nothing. In the bar, your AI can use it to answer “where is…”.
+- **Otto's window tells you when a newer version is out.** It asks GitHub when you open it, once a day
+  at most; a switch in the settings turns that off.
 - **What you ask for in the bar comes to the front**, and with “in the background” it stays behind,
   coming forward only for a step that has no other way.
 - **`scroll down` with no element** scrolls over the middle of the window.

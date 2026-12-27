@@ -181,7 +181,7 @@ private struct VoiceStep: View {
 
     private var page: some View {
         VStack(spacing: 16) {
-            TalkBarView(model: models.talk.model)
+            TalkBarView(model: models.talk.model, settings: models.settings)
             VStack(alignment: .leading, spacing: 10) {
                 Text("Trails · practice page").font(.system(size: 13)).foregroundStyle(Theme.textMuted)
                 GeometryReader { room in

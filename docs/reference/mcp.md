@@ -49,6 +49,7 @@ key <keys>        send a key or shortcut: return, tab, escape, cmd+s
 paste <text>      paste at the keyboard focus; the clipboard is put back
 choose-file <path> answer the open file dialog with a file or folder
 scroll-to <el>    bring it into view
+point <el> [<note>] show the user where it is, with a note; it presses nothing
 click <el>        click it with the mouse when press can't reach it; click twice <el>; click right <el> opens a menu whose items come back to press
 click <x>,<y>     click a point as it is in the last picture; the lines below take one too
 hover <el>        hold the mouse over it

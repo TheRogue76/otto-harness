@@ -359,7 +359,6 @@ Drawn on the design canvas and accepted as the direction.[^canvas]
 
 # Not settled
 
-- The names of the lines for a dry run and for pointing.
 - Speech to text on Linux, where the system has none.
 - Codex as a coding agent, which wasn't at hand to try.
 - Which of Claude's models to use, a choice the settings don't offer yet.

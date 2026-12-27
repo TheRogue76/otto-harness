@@ -146,7 +146,7 @@ package enum ActionEffect {
             return ("unverifiable", "Menu commands can change things the tree doesn't show, like the clipboard or files; check another way if it matters.")
         case .pointer(.hover):
             return ("unverifiable", "Hover effects such as tooltips are often not in the tree; take a picture to see them.")
-        case .element(.scrollTo), .pointer(.scroll), .pointer(.swipe):
+        case .element(.scrollTo), .element(.point), .pointer(.scroll), .pointer(.swipe):
             return ("unverifiable", "Scrolling moves elements without changing them, so the tree can't show it; look lists what is in view now.")
         case .element(.press) where !realMouse:
             return ("noChange", "The app took the press but nothing in the window changed. Look for a sheet or another window (windows lists them), check it's the right element, or try click on it.")

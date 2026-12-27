@@ -48,12 +48,17 @@ public struct AskedStep: Equatable, Sendable {
     public var action: Action
     /// The name of the control, the field or the menu item.
     public var label: String
+    /// What to call the element when it has no label, such as its role and identifier.
+    public var name: String
     public var isSecure: Bool
     public var app: AppRef
 
-    public init(_ action: Action, label: String = "", isSecure: Bool = false, app: AppRef) {
-        (self.action, self.label, self.isSecure, self.app) = (action, label, isSecure, app)
+    public init(_ action: Action, label: String = "", name: String = "", isSecure: Bool = false, app: AppRef) {
+        (self.action, self.label, self.name, self.isSecure, self.app) = (action, label, name, isSecure, app)
     }
+
+    /// The element as the user is told of it; nil when there is nothing to call it.
+    private var element: String? { label.isEmpty ? (name.isEmpty ? nil : name) : "“\(label)”" }
 
     public var changesSomething: Bool { action != .look }
 
@@ -108,13 +113,24 @@ public struct AskedStep: Equatable, Sendable {
     public var question: String {
         let name = app.name
         switch action {
-        case .press: return label.isEmpty ? "Click in \(name)?" : "Press “\(label)” in \(name)?"
+        case .press: return element.map { "Press \($0) in \(name)?" } ?? "Click in \(name)?"
         case .menu: return "Choose “\(label)” in \(name)'s menus?"
         case .quitForced: return "Quit \(name) without saving?"
-        case .text: return isSecure ? "Fill in the password in \(name)?" : "Type into \(label.isEmpty ? name : "“\(label)” in \(name)")?"
+        case .text: return isSecure ? "Fill in the password in \(name)?" : "Type into \(element.map { "\($0) in \(name)" } ?? name)?"
         case .key(let keys): return "Press \(keys) in \(name)?"
         case .other(let question): return question
         case .look: return "Go on in \(name)?"
+        }
+    }
+
+    /// What it would do, for a dry run: “press “Save” in Notes”.
+    public var intent: String {
+        switch action {
+        case .look: return element.map { "go to \($0) in \(app.name)" } ?? "move what shows in \(app.name)"
+        case .text(let text) where !isSecure: return "type “\(text.prefix(60))” into \(element.map { "\($0) in \(app.name)" } ?? app.name)"
+        default:
+            let asked = question.hasSuffix("?") ? String(question.dropLast()) : question
+            return asked.prefix(1).lowercased() + asked.dropFirst()
         }
     }
 
@@ -130,9 +146,38 @@ public enum AskAnswer: Sendable {
     case yes, no, unanswered
 }
 
+/// What ends an action in a dry run, once what it would do is known.
+public struct DryRunStop: Error, CustomStringConvertible {
+    public var step: AskedStep
+
+    public var description: String { "Dry run: this would \(step.intent). Nothing was done." }
+
+    /// What `action` gives, or for a dry run a result that says what it would do.
+    public static func result(of action: () async throws -> ActionResult) async throws -> ActionResult {
+        do {
+            return try await action()
+        } catch let stop as DryRunStop {
+            let notice = Notice(kind: "dryRun", message: stop.description)
+            return ActionResult(app: stop.step.app, window: nil, element: nil, performed: "would \(stop.step.intent)", via: "dry run", notices: [notice])
+        }
+    }
+
+    /// What `action` gives; for a dry run it fails, saying what it would do, since what follows it
+    /// can't be told.
+    public static func refusal<T>(of action: () async throws -> T) async throws -> T {
+        do {
+            return try await action()
+        } catch let stop as DryRunStop {
+            throw RPCError(code: RPCErrorCode.failed, message: stop.description + " What comes after it can't be told.")
+        }
+    }
+}
+
 extension ActionContext {
-    /// Asks the user before `step` when their rules say so; throws when they say no or don't answer.
+    /// Ends the action here in a dry run. Otherwise asks the user before `step` when their rules say
+    /// so; throws when they say no or don't answer.
     public func ask(before step: AskedStep) async throws {
+        if isDryRun { throw DryRunStop(step: step) }
         guard let asking else { return }
         switch await asking(step) {
         case .yes: try await throwIfStopped()

@@ -46,9 +46,12 @@ struct DoLines: ParsableCommand {
     var app: String?
     @Option(name: .shortAndLong, help: windowHelp)
     var window: String?
+    @Flag(help: "Say what each line would do, and do nothing.")
+    var dryRun = false
     @OptionGroup var output: OutputOptions
 
     func run() throws {
+        if dryRun { HarnessConnection.startDryRun() }
         let given = lines.isEmpty ? CommandLineVerbs.lines(in: String(decoding: FileHandle.standardInput.readDataToEndOfFile(), as: UTF8.self)) : lines
         guard !given.isEmpty else {
             throw ValidationError("Give the lines to run, each an argument or a line of standard input; `\(HarnessProduct.commandName) do 'help'` lists them.")

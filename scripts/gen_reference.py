@@ -105,6 +105,9 @@ LINES = {
         "The scroll position, to bring the element into view; the real mouse only where neither accessibility nor a "
         "background scroll moves it.",
     ),
+    "point": (
+        "Act on an element", "acts", "The scroll position, to bring the element into view; then a ring and a note are drawn over the screen.",
+    ),
     "menu": (
         "Act on an element", "takes",
         "The front: the app comes forward first, unless the item is in a menu bar extra.",

@@ -79,6 +79,19 @@ review with the owner yet.
   keyboard without its app being in front. The window gives the keyboard up
   when the agent's app comes forward.
 
+- **Agents can't click Otto's own windows.** A real click goes to whatever is
+  on top, so before one Otto looks for a window of its own there that takes
+  clicks (`OwnWindows`) and refuses. Its rings and ripples let clicks through
+  and don't count. This is what makes a yes on the question card the user's.
+- **Its own elements are read on the main thread.** Accessibility calls on an
+  element of the calling process run the interface's code right there, on the
+  calling thread. Off the main thread SwiftUI can throw there with its lock
+  held; the exception is swallowed, the lock stays taken and the app hangs
+  for good. It happened within a few looks at the window while it drew.
+- **It says when a newer version is out**, on its home page. It asks GitHub's
+  list of releases when the window opens, once a day at most, and can be
+  turned off. A pre-release is offered only to someone who has one.
+
 # Rules
 
 - **Sessions.** One agent process's run of activity; it ends after 120 s of

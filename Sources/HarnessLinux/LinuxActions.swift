@@ -75,6 +75,8 @@ extension LinuxDesktop {
             if case .refused(let held)? = done.outcome { throw SetValue.failure(name: name, role: target.role, held: held) }
             (readBack, setOutcome) = (done.readBack, done.outcome)
             performed = SetValue.performed(name: name, value: value, isSecure: isSecure, outcome: setOutcome) + (done.wasSo ? ", as it was already" : "")
+        case .point:
+            throw RPCError(code: RPCErrorCode.invalidParams, message: "point shows things in Mac apps only.")
         case .scrollTo:
             if isInView(item.path, in: before, of: place) {
                 setOutcome = .took

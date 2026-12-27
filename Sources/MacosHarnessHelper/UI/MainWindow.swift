@@ -16,6 +16,7 @@ struct WindowModels {
     var policy: PolicyStore
     var journalDirectory: String
     var talk: TalkBarController
+    var update: UpdateNotice
     var title: String
     var actions: TowerActions
 }
@@ -113,6 +114,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
+        models.update.look()
         refresh()
         poll?.invalidate()
         poll = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in

@@ -23,7 +23,7 @@ extension PointerService {
         if params.action == .click, let choosing = choosesFromMenu(params, target: target, window: window) {
             return try await ActionService.act(choosing, context: context)
         }
-        try await context.ask(before: asked(params, label: target.node?.label ?? "", app: app))
+        try await context.ask(before: asked(params, node: target.node, app: app))
         if window.isSimulator, params.action == .scroll,
            let paged = await scrollSimulatorPages(params, target: target, window: window, app: app, before: before) {
             return paged
@@ -185,13 +185,14 @@ extension PointerService {
     }
 
     /// The step a pointer action is, for asking the user before it.
-    static func asked(_ params: PointerMethod.Params, label: String, app: AppRef) -> AskedStep {
+    static func asked(_ params: PointerMethod.Params, node: UINode?, app: AppRef) -> AskedStep {
+        let label = node?.label ?? ""
         let action: AskedStep.Action = switch params.action {
         case .click, .doubleClick, .longPress: .press
         case .drag: .other("Drag \(label.isEmpty ? "something" : "“\(label)”") in \(app.name)?")
         case .hover, .scroll, .rightClick, .swipe: .look
         }
-        return AskedStep(action, label: label, app: app)
+        return AskedStep(action, label: label, name: node.map(ActionService.describe) ?? "", app: app)
     }
 
     /// The press that a plain click on an item of an open menu is done as: a click in the window the
