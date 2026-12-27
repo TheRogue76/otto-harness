@@ -2,6 +2,8 @@
 
 ## 2026-12-27
 
+* **Update**: [Talking to Otto](/design/talk.md): the paths of a request are drawn in the user guide; when a picture is sent, and that the thinker keeps a request it has taken over.
+* **Update**: [Talking to Otto](/design/talk.md): pictures of a window for the thinker, and what it isn't told twice.
 * **Update**: [Talking to Otto](/design/talk.md): what the thinker is told of earlier requests.
 * **Update**: [Talking to Otto on Linux](/design/talk-linux.md): how the bar knows when a Bluetooth headset can hear, what it says until then, and which of Otto's commands the engine is told.
 * **Update**: [Speech engines on Linux, timed](/research/speech-engines-on-linux.md): what a lost beginning does to short commands, and what telling the engine Otto's own commands gains and costs.

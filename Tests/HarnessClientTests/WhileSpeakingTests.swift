@@ -231,7 +231,7 @@ private func parts(_ said: String, isFinished: Bool = true) -> [String] {
         }
         let tasks = kept.tasks.withLock { $0 }
         #expect(tasks.first?.earlier == [EarlierRequest(words: "Scroll up.", steps: ["scroll up"], outcome: "")])
-        #expect(tasks[1].earlier.last == EarlierRequest(words: "Find a video about cats.", steps: [], outcome: "Find a video about cats."))
+        #expect(tasks[1].earlier.last == EarlierRequest(words: "Find a video about cats.", steps: [], outcome: "Find a video about cats.", wasThought: true))
         #expect(tasks.last?.earlier.map(\.words) == ["Find a video about cats.", "Open the second one.", "Is it long?"])
     }
 
