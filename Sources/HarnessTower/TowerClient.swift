@@ -9,6 +9,7 @@ final class TowerClient: @unchecked Sendable {
     let socket: String
     let variant: HarnessVariant
     private let queue = DispatchQueue(label: "tower.client")
+    private let talking = DispatchQueue(label: "tower.talk", attributes: .concurrent)
     private var connection: HarnessConnection?
 
     init?(environment: [String: String] = ProcessInfo.processInfo.environment) {
@@ -56,6 +57,23 @@ final class TowerClient: @unchecked Sendable {
         queue.async {
             _ = try? self.call(TowerActionMethod.self, .init(token: self.token, action: action, key: key))
             Gtk.onMain { callback.value() }
+        }
+    }
+}
+
+extension TowerClient {
+    /// Changes the talk bar's settings or opens it, on a connection of its own since the desktop may ask
+    /// the user first, then hands on what went wrong, if anything, on GTK's thread.
+    func talk(_ params: TowerTalkMethod.Params, _ done: @escaping (String?) -> Void = { _ in }) {
+        let callback = GtkThread(done)
+        talking.async { [socket, variant] in
+            var problem: String?
+            do {
+                problem = try HarnessConnection.connect(socketPath: socket, variant: variant).call(TowerTalkMethod.self, params, timeout: 320).problem
+            } catch {
+                problem = "\(HarnessProduct.displayName) didn't answer, so nothing was changed."
+            }
+            Gtk.onMain { [problem] in callback.value(problem) }
         }
     }
 }

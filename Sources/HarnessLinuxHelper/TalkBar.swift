@@ -141,7 +141,6 @@ final class TalkBar {
 
     /// Notes which window the user is in before the panel comes up.
     func noteFront() {
-        guard isWanted else { return }
         Task {
             if let found = try? await BarWindow(appID: appID)?.front() { self.beforePanel = found }
         }
@@ -295,6 +294,7 @@ final class TalkBar {
         var problem: String?
         if let thinker = params.thinker {
             guard let kind = TalkThinkerKind(rawValue: thinker), kind == .none || kind == .claudeCode else { return "That can't be used on this computer yet." }
+            if kind == .claudeCode { (settings.talkToolModel, settings.talkProvider) = ("", "claude") }
             settings.talkThinker = kind
             if pass != nil { tell { $0.thinker = kind.rawValue } }
         }
@@ -323,6 +323,7 @@ final class TalkBar {
         }
         do {
             try await LinuxShortcuts.shared.bind(.ask)
+            if !settings.talkBar { await LinuxShortcuts.shared.drop(.ask) }
         } catch {
             shortcutProblem = "The desktop didn't give it a shortcut."
         }
@@ -335,7 +336,7 @@ final class TalkBar {
         return TowerState.Talk(
             isOn: settings.talkBar, keys: await LinuxShortcuts.shared.currentTrigger(.ask), suggestedKeys: LinuxShortcut.ask.suggestedKeys,
             unavailable: isInstalled ? unavailable?.reason : "The panel app isn't installed.", thinker: settings.talkThinker.rawValue,
-            address: settings.talkModel.address, shortcutProblem: settings.talkBar ? shortcutProblem : nil
+            provider: settings.talkProvider, address: settings.talkModel.address, shortcutProblem: settings.talkBar ? shortcutProblem : nil
         )
     }
 }
