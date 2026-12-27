@@ -141,13 +141,13 @@ struct OwnUITests {
         #expect(release.holder(ofKeyboardIn: [window("Notes", appID: "org.example.Editor", focused: true), panel(stack: 2)]) == nil)
     }
 
-    @Test func aPointOffTheScreensEndsAtTheNearestEdge() {
-        let screens = [CGRect(x: 0, y: 0, width: 1280, height: 800), CGRect(x: 1280, y: 0, width: 800, height: 600)]
+    @Test func aPointIsOnAScreenOrInAGapBetweenThem() {
+        let screens = [CGRect(x: 0, y: 0, width: 1280, height: 800), CGRect(x: 1400, y: 200, width: 800, height: 600)]
         let scene = Scene(windows: [], screens: screens)
-        #expect(scene.landing(of: CGPoint(x: 1300, y: 20)) == CGPoint(x: 1300, y: 20))
-        #expect(scene.landing(of: CGPoint(x: 600, y: 900)) == CGPoint(x: 600, y: 799))
-        #expect(scene.landing(of: CGPoint(x: 3000, y: 20)) == CGPoint(x: 2079, y: 20))
-        #expect(Scene(windows: [], screens: []).landing(of: CGPoint(x: 3000, y: 20)) == CGPoint(x: 3000, y: 20))
+        #expect([(1279.0, 799.0), (1300, 300), (1400, 100), (1500, 300), (-1, 5), (600, 800)].map { scene.isOnScreen(CGPoint(x: $0.0, y: $0.1)) } == [true, false, false, true, false, false])
+        #expect(Scene(windows: [], screens: []).isOnScreen(CGPoint(x: -50, y: 5)))
+        #expect(scene.part(onScreen: CGRect(x: 1000, y: 700, width: 1000, height: 400)) == CGRect(x: 1400, y: 700, width: 600, height: 100))
+        #expect(scene.part(onScreen: CGRect(x: 0, y: 900, width: 100, height: 100)) == nil)
     }
 
     @Test func compositorsSayWhatIsOnTopAndWhatIsElsewhere() throws {

@@ -57,7 +57,7 @@ extension LinuxDesktop {
         }
         try await context.ask(before: asked(params, on: isOnto, in: place))
         var (start, node) = try await point(aim, in: place)
-        let scroll = await windowScroll(params, on: node, in: place, tree: before)
+        let scroll = await windowScroll(params, on: node, in: place, tree: before, on: compositor)
         var outcome = WindowScroll.Outcome.unknown
         if let scroll { start = scroll.points[0] }
         let shaper = TreeShaper(window: place.frame, maxNodes: 1, maxDepth: 0, ref: registrar(place))

@@ -164,15 +164,19 @@ extension LinuxDesktop {
     }
 
     /// The scroll of a window that `params` asks for, when `node` is the window and its tree shows what scrolls; nil otherwise.
-    static func windowScroll(_ params: PointerMethod.Params, on node: RawNode?, in place: Place, tree: RawNode) async -> WindowScroll? {
+    /// The mouse goes to a part that is on a screen of `compositor`'s.
+    static func windowScroll(_ params: PointerMethod.Params, on node: RawNode?, in place: Place, tree: RawNode, on compositor: (any Compositor)? = nil) async -> WindowScroll? {
         guard params.action == .scroll, params.modifiers.isEmpty, params.dx != 0 || params.dy != 0,
               let key = node?.key?.base as? ATSPIKey, key.path == place.window.path else { return nil }
         let way = ScrollArea.Way(dx: params.dx, dy: params.dy)
         let map = await scrollMap(of: tree, in: place)
         guard let area = map.main(along: way) else { return nil }
         let boxes = map.boxes(in: area, along: way)
+        var reach = area.visible
+        if let origin = place.placed?.frame.origin, let scene = try? await compositor?.scene(),
+           let part = scene.part(onScreen: reach.offsetBy(dx: origin.x, dy: origin.y)) { reach = part.offsetBy(dx: -origin.x, dy: -origin.y) }
         return WindowScroll(
-            way: way, area: area, boxes: boxes, points: ScrollArea.points(in: area.visible, avoiding: boxes),
+            way: way, area: area, boxes: boxes, points: ScrollArea.points(in: reach, avoiding: boxes),
             bar: area.isInPage ? nil : LinuxLists.verticalBar(of: area.path, in: place.items),
             parts: WindowScroll.parts(of: area, outside: boxes, in: tree), place: place
         )

@@ -88,7 +88,7 @@ struct GnomeCompositor: Compositor {
     }
 
     /// The version of the extension that comes with this helper.
-    static let newestExtension = 9
+    static let newestExtension = 10
 
     /// Whether GNOME runs an extension from before the one that comes with this helper, as it does after an
     /// update until the next login.

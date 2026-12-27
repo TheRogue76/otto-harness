@@ -64,15 +64,12 @@ struct Scene: Sendable, Equatable {
     var windows: [CompositorWindow]
     var screens: [CGRect]
 
-    /// Where the pointer ends up when it's sent to `point`: there, or at the nearest edge when that
-    /// is on no screen.
-    func landing(of point: CGPoint) -> CGPoint {
-        let edges = screens.map { screen in
-            CGPoint(x: min(max(point.x, screen.minX), screen.maxX - 1), y: min(max(point.y, screen.minY), screen.maxY - 1))
-        }
-        let distance = { (edge: CGPoint) in hypot(edge.x - point.x, edge.y - point.y) }
-        let isOnScreen = screens.contains { $0.contains(point) }
-        return isOnScreen ? point : edges.min { distance($0) < distance($1) } ?? point
+    /// Whether the pointer can be at `point`; true when the screens aren't known.
+    func isOnScreen(_ point: CGPoint) -> Bool { screens.isEmpty || screens.contains { $0.contains(point) } }
+
+    /// The largest part of `area` that is on one screen; nil when none is, and all of it when the screens aren't known.
+    func part(onScreen area: CGRect) -> CGRect? {
+        screens.isEmpty ? area : screens.compactMap(area.visiblePart).max { $0.area < $1.area }
     }
 }
 
