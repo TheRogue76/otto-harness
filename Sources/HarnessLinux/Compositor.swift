@@ -124,6 +124,16 @@ protocol Compositor: Sendable {
     /// windows and without the focus, unless it is there already. The card has `space` above it in its
     /// window; returns the room it is to have.
     func placeCard(_ window: CompositorWindow, space: Double, over front: CompositorWindow?, clearOf bar: CGRect?) async throws -> Double
+    /// Whether the compositor shows no window above `window`, as some do while it is full screen.
+    func hidesPointing(over window: CompositorWindow) -> Bool
+    /// Whether menus and popovers of apps lie above the ring's window.
+    var showsPopUpsAbovePointing: Bool { get }
+    /// The part of `screen`, which `window` is on, that windows go in; `own` is the ring's window, which
+    /// isn't seen yet.
+    func pointingArea(on window: CompositorWindow, screen: CGRect, with own: CompositorWindow) async throws -> CGRect
+    /// Puts the ring's window at `frame`, above other windows and on every workspace. `resize` gives it a
+    /// size and returns it once the compositor has it so.
+    func putPointing(at frame: CGRect, in area: CGRect, resize: @Sendable (CGSize) async throws -> CompositorWindow) async throws
 }
 
 extension Compositor {
@@ -284,7 +294,9 @@ actor MarkerWindow {
             try? await compositor.prepareMarker(appID: overlay.appID)
             prepared = overlay.appID
         }
-        let focused = (try? await compositor.windows())?.first { $0.focused && $0.appID != overlay.appID }
+        let listed = (try? await compositor.windows()) ?? []
+        guard await !hidesWhatIsPointedAt(among: listed, on: compositor) else { return }
+        let focused = listed.first { $0.focused && $0.appID != overlay.appID }
         var step = driving
         step.id = id
         step.placed = false
@@ -299,6 +311,16 @@ actor MarkerWindow {
         try? await compositor.placeInCorner(settled, focused: Self.keeper(of: focused, on: compositor))
         step.placed = true
         await overlay.drive(step)
+    }
+
+    /// Whether the driving panel, which isn't up, would come up over something the user is being shown.
+    private func hidesWhatIsPointedAt(among windows: [CompositorWindow], on compositor: any Compositor) async -> Bool {
+        guard !windows.contains(where: { $0.title == TowerMarkMethod.drivingTitle && OwnUI.current.owns($0) }), let scene = try? await compositor.scene() else { return false }
+        for screen in scene.screens {
+            let corner = CGRect(x: screen.maxX - 340, y: screen.maxY - 260, width: 340, height: 260)
+            if await PointingWindow.shared.isUp(in: corner) { return true }
+        }
+        return false
     }
 
     /// The window that is to have the focus once the marker app's window is in place.
@@ -428,6 +450,7 @@ struct SwayCompositor: Compositor {
     /// windows in front of it are made clear for the moment of the capture.
     func capture(_ window: CompositorWindow) async throws -> WindowPicture {
         await MarkerWindow.shared.settled()
+        await PointingWindow.shared.settled()
         let area = window.outer ?? window.frame
         let own = ((try? await windows()) ?? []).filter {
             ($0.appID ?? "").hasPrefix(HarnessProduct.linuxAppID) && $0.visible && $0.frame.intersects(area)

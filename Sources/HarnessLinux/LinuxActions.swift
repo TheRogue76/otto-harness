@@ -27,6 +27,7 @@ extension LinuxDesktop {
         let isAddressBar = putsText && AddressBar.holds(item, in: place.window.path, of: place.items, pid: place.ref.pid)
         if isAddressBar, !item.interfaces.contains(Element.editableText) { throw AddressBar.refusal(of: params.value ?? "", name: name) }
         if putsText { _ = try ActionService.required(params.value, params.action == .type ? "type needs text" : "set needs a value") }
+        if params.action == .point { try await checkPointing(at: element, in: place) }
         try await context.ask(before: asked(params, located))
         let changes = await watch(place)
         beginWait(context.early?.wait, in: place)
@@ -78,16 +79,13 @@ extension LinuxDesktop {
             (readBack, setOutcome) = (done.readBack, done.outcome)
             performed = SetValue.performed(name: name, value: value, isSecure: isSecure, outcome: setOutcome) + (done.wasSo ? ", as it was already" : "")
         case .point:
-            throw RPCError(code: RPCErrorCode.invalidParams, message: "point shows things in Mac apps only.")
+            try await point(at: element, note: params.value ?? "", before: before, in: place, context: context)
+            setOutcome = .took
+            performed = "pointed at \(name)"
         case .scrollTo:
-            if isInView(item.path, in: before, of: place) {
-                setOutcome = .took
-                performed = "\(name) was already in view"
-            } else {
-                try await element.scrollIntoView(in: place)
-                if await comesIntoView(element, in: place) { setOutcome = .took }
-                performed = "scrolled \(name) into view"
-            }
+            let view = try await bringIntoView(element, before: before, in: place)
+            if view != .unseen { setOutcome = .took }
+            performed = view == .already ? "\(name) was already in view" : "scrolled \(name) into view"
         case .type:
             let text = try ActionService.required(params.value, "type needs text")
             try await element.insert(text)

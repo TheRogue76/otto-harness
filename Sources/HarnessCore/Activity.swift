@@ -85,7 +85,7 @@ public enum ActivityDescriber {
         case HelloMethod.name, DoctorMethod.name, TowerStateMethod.name, TowerActionMethod.name, TowerMarkMethod.name,
              TowerTalkMethod.name, TowerBarJoinMethod.name, TowerBarTicketMethod.name, TowerBarMethod.name, TowerBarSayMethod.name, TalkOpenMethod.name,
              TowerWindowMethod.name, TowerOnScreenMethod.name, TowerModelsMethod.name, TowerOpenMethod.name,
-             TowerAnswerMethod.name, TowerRulesMethod.name:
+             TowerAnswerMethod.name, TowerRulesMethod.name, TowerPointedMethod.name:
             return nil
         case AppsMethod.name:
             summary = "listed running apps"

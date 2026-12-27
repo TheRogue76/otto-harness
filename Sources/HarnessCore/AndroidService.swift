@@ -414,7 +414,7 @@ public enum AndroidService {
         let performed: String
         switch params.action {
         case .point:
-            throw RPCError(code: RPCErrorCode.invalidParams, message: "point shows things in Mac apps only.")
+            throw RPCError(code: RPCErrorCode.invalidParams, message: "point shows things in this computer's own apps, not on an Android device; tell the user in words where it is.")
         case .paste, .chooseFile:
             throw RPCError(code: RPCErrorCode.invalidParams, message: "\(params.action.rawValue) isn't available on Android; use type, or set on a text field.")
         case .press, .select, .focus:

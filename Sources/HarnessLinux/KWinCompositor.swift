@@ -266,7 +266,7 @@ struct KWinCompositor: Compositor {
         let connection = try await SessionBus.shared.connection()
         let data: Data
         do {
-            data = try await GnomeCompositor.screenshot(on: connection)
+            data = try await PointingWindow.shared.cleared(in: window.frame) { try await GnomeCompositor.screenshot(on: connection) }
         } catch let error as RPCError where error.code == RPCErrorCode.permissionMissing {
             throw await LinuxPermissions.missing(
                 "screenshots", "KDE didn't allow the picture. Run `\(HarnessProduct.commandName) permissions grant screenshots` and allow it."
