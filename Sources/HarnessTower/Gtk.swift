@@ -216,10 +216,11 @@ enum Gtk {
         return made
     }
 
-    /// Small text with links in it, as Pango writes them.
-    static func links(_ markup: String) -> Widget {
-        let made = label("", classes: ["tower-dim"], wrap: true)
-        unsafe gtk_label_set_markup(made.opaque, markup)
+    /// A link to a page on the web, which opens in the user's browser.
+    static func link(_ text: String, _ address: String) -> Widget {
+        let made = unsafe Widget(gtk_link_button_new_with_label(address, text)!)
+        style(made, ["otto-link"])
+        unsafe gtk_widget_set_halign(made.pointer, GTK_ALIGN_START)
         return made
     }
 

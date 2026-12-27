@@ -268,6 +268,7 @@ final class MainWindow {
         .otto-detail { opacity: 0.8; }
         .otto-number { font-size: 1.5em; font-weight: 700; font-feature-settings: "tnum"; }
         .otto-time { font-feature-settings: "tnum"; }
+        button.otto-link { padding: 0; min-height: 22px; font-size: 0.9em; font-weight: 400; }
         .otto-dot { background-color: #2E7D32; border-radius: 999px; min-width: 9px; min-height: 9px; }
         .otto-dot.missing { background-color: #FF450F; }
         .otto-good { color: #2E7D32; font-weight: 600; }

@@ -7,7 +7,7 @@ import HarnessProtocol
 final class SpeechFiles {
     let widget = Gtk.box(vertical: true, spacing: 10)
     private let question = Gtk.label("", classes: ["otto-detail"], wrap: true)
-    private let agreement = Gtk.links(SpeechTexts.agreement)
+    private let agreement = Gtk.box(vertical: true)
     private let bar: Widget
     private let line = Gtk.label("", classes: ["tower-dim"], wrap: true)
     private let problem = Gtk.label("", classes: ["tower-warning"], wrap: true)
@@ -19,6 +19,7 @@ final class SpeechFiles {
         get = Gtk.button("Download", classes: ["suggested-action"]) { actions.speech(.get) }
         cancel = Gtk.button("Cancel") { actions.speech(.cancel) }
         Gtk.name(bar, "Download")
+        Gtk.append(agreement, PageParts.note(SpeechTexts.agreement), Gtk.link("Read the license", SpeechTexts.license))
         let buttons = Gtk.box(vertical: false, spacing: 8)
         Gtk.append(buttons, get, cancel)
         Gtk.append(widget, question, agreement, problem, line, bar, buttons)
@@ -45,7 +46,7 @@ final class SpeechRows {
     private var toggle: SwitchRow?
     private let microphones: Widget
     private let problem = Gtk.label("", classes: ["tower-warning"], wrap: true)
-    private let credit = Gtk.links(SpeechTexts.credit)
+    private let credit = Gtk.box(vertical: true)
     private let removal: Widget
     private let remove: Widget
     private let (sure, keep): (Widget, Widget)
@@ -75,6 +76,9 @@ final class SpeechRows {
         self.toggle = toggle
         for row in [toggle.widget, microphones, removal] { PageParts.add(row, to: rows) }
         Gtk.append(filesCard, files.widget)
+        let licenses = Gtk.box(vertical: false, spacing: 16)
+        Gtk.append(licenses, Gtk.link(SpeechTexts.licenseName, SpeechTexts.license), Gtk.link(SpeechTexts.engineLicenseName, SpeechTexts.engineLicense))
+        Gtk.append(credit, PageParts.note(SpeechTexts.credit), licenses)
         Gtk.append(widget, Gtk.label("Speaking", classes: ["tower-section"]), filesCard, rows, problem, credit)
         Gtk.show(widget, false)
         press = { [weak self] in self?.askToRemove($0) }

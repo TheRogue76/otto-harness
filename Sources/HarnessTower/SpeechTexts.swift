@@ -13,14 +13,14 @@ enum SpeechTexts {
             + "\(size(speech.download)) to download and \(size(speech.room, up: true)) on the disk. It uses about 1 GB of memory while it listens. Nothing you say leaves this computer."
     }
 
-    /// What the user agrees to by downloading, with a link.
-    static let agreement = "By downloading you agree to the \(link("NVIDIA Open Model License", license))."
+    /// What the user agrees to by downloading.
+    static let agreement = "By downloading you agree to the \(licenseName)."
+    static let licenseName = "NVIDIA Open Model License"
+    static let engineLicenseName = "Apache License 2.0"
 
     /// Whose work it is, once it is there.
-    static let credit = "Speech model: Nemotron, licensed by NVIDIA Corporation under the \(link("NVIDIA Open Model License", license)). "
-        + "Speech engine: sherpa-onnx, under the \(link("Apache License 2.0", engineLicense))."
-
-    private static func link(_ text: String, _ address: String) -> String { "<a href=\"\(address)\">\(text)</a>" }
+    static let credit = "Speech model: Nemotron, licensed by NVIDIA Corporation under the \(licenseName). "
+        + "Speech engine: sherpa-onnx, under the \(engineLicenseName)."
 
     static func size(_ bytes: Int, up: Bool = false) -> String { TowerState.Talk.Speech.about(bytes, up: up) }
 
