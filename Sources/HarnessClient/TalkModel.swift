@@ -66,6 +66,12 @@ public final class TalkModel {
     public private(set) var appName: String?
     /// What has been done or is being done for the request, for the bar to show.
     public private(set) var steps: [String] = []
+    /// Whether the microphone can hear yet, while the user is to speak: also while a question is open, whose
+    /// phase stays as it is.
+    public private(set) var sound = TalkSound.expected
+    /// Set when the user had finished before the microphone gave any sound, which is no empty request: with
+    /// what it was that wasn't ready. It goes with the next request.
+    public private(set) var tooEarly: TalkSound.Source?
 
     @ObservationIgnored private var app: String?
     @ObservationIgnored private let run: Runner
@@ -123,6 +129,7 @@ public final class TalkModel {
         talk = nil
         steps = []
         text = ""
+        (sound, tooEarly) = (.expected, nil)
         phase = .waiting
     }
 
@@ -130,6 +137,7 @@ public final class TalkModel {
     public func submit() {
         let asked = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !asked.isEmpty, !isWorking else { return }
+        (sound, tooEarly) = (.expected, nil)
         if talk?.open == nil { begin() }
         take(asked, isFinished: true)
     }
@@ -139,40 +147,64 @@ public final class TalkModel {
     public func listen() {
         guard !isWorking else { return }
         isHearing = true
+        (sound, tooEarly) = (.expected, nil)
         if talk?.open == nil {
             begin()
             phase = .listening("")
         }
     }
 
+    /// Takes in that the microphone that listens gives no real sound yet, only silence or nothing, since
+    /// `source` has to be turned on first. What has already been heard proves otherwise.
+    public func awaitSound(from source: TalkSound.Source) {
+        guard isHearing, sound == .expected, talk?.open != nil || talk?.words.isEmpty == true else { return }
+        sound = .awaited(from: source)
+    }
+
+    /// Takes in that the microphone gives real sound now.
+    public func soundCame() {
+        if case .awaited = sound { sound = .arrived }
+    }
+
     /// Takes the words heard so far. Once what they asked for has ended, more of them are nothing new.
     public func hear(_ heard: String) {
         guard isHearing, !heard.isEmpty else { return }
+        soundCame()
         take(heard, isFinished: false)
     }
 
-    /// Takes all that was heard, now that the user has finished; says so when it was nothing.
+    /// Takes all that was heard, now that the user has finished; says so when it was nothing, and when it was
+    /// nothing because the microphone wasn't on yet. A question that was to be answered then stays open.
     public func submit(heard: String) {
         guard isHearing, let talk else { return }
         let all = heard.trimmingCharacters(in: .whitespacesAndNewlines)
+        if all.isEmpty, case .awaited(let source) = sound {
+            tooEarly = source
+            stopHearing()
+            if let open = talk.open { phase = .choosing(open.apps) } else { end(.failed(source.tooEarly)) }
+            return
+        }
         if all.isEmpty, talk.open == nil, talk.words.isEmpty { return end(.failed("Nothing was heard.")) }
         take(all.isEmpty ? talk.whole : all, isFinished: true)
-        isHearing = false
+        stopHearing()
     }
 
     /// Ends listening without a request, and says why when there is a reason.
     public func stopListening(because reason: String? = nil) {
         guard isHearing else { return }
-        isHearing = false
+        stopHearing()
         guard let talk else { return }
         if talk.isBusy || talk.live != nil { stop() }
         if let reason { return end(.failed(reason)) }
         if let open = talk.open { phase = .choosing(open.apps) } else { end(.waiting) }
     }
 
+    private func stopHearing() { (isHearing, sound) = (false, .expected) }
+
     /// Goes on with the request that was waiting, with the app the user picked.
     public func choose(_ app: KnownApp) {
         guard let open = talk?.open else { return }
+        tooEarly = nil
         talk?.open = nil
         start(open.request, in: app, part: open.part)
     }
@@ -201,7 +233,7 @@ public final class TalkModel {
 
     private func end(_ phase: Phase) {
         talk = nil
-        isHearing = false
+        stopHearing()
         self.phase = phase
     }
 
@@ -239,7 +271,7 @@ public final class TalkModel {
     private func answer(_ said: String, isFinished: Bool) {
         guard let open = talk?.open else { return }
         if let app = KnownApp.picked(by: said, from: open.apps, mayGoOn: !isFinished) {
-            isHearing = false
+            stopHearing()
             return choose(app)
         }
         guard isFinished else { return }
