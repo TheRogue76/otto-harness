@@ -84,7 +84,7 @@ final class LinuxHelper {
             )
             Task {
                 var shown = driving
-                shown.stopShortcut = await LinuxShortcuts.shared.currentTrigger()
+                shown.stopShortcut = await LinuxShortcuts.shared.stopKeys
                 await WindowMarks.drive(shown, overlay: overlay)
             }
         }
@@ -158,6 +158,8 @@ final class LinuxHelper {
             await LinuxShortcuts.shared.configure(appID: appID, appName: appName, command: command)
             await LinuxShortcuts.shared.start(asks: asks) { shortcut, press in
                 Task { @MainActor in self?.took(shortcut, press) }
+            } onChange: {
+                Task { await tray.checkPermissions() }
             }
             await tray.start()
         }

@@ -17,6 +17,8 @@ final class TrayController {
     private var shown: Bool { icon != nil || topBar != nil }
     /// The permissions as last checked, every 30 s and after setting up.
     private(set) var permissions: [PermissionsMethod.Item] = []
+    /// The keys that stop every agent, as last checked with the permissions.
+    private var stopKeys: String?
     var permissionsMissing: Bool { permissions.contains { $0.state == .missing } }
 
     init(helper: LinuxHelper) {
@@ -65,8 +67,9 @@ final class TrayController {
     /// Checks the permissions again, and updates the icon when one changed.
     func checkPermissions() async {
         let checked = await LinuxPermissions.status()
-        if checked != permissions {
-            permissions = checked
+        let keys = await LinuxShortcuts.shared.stopKeys
+        if checked != permissions || keys != stopKeys {
+            (permissions, stopKeys) = (checked, keys)
             refresh()
         }
     }
@@ -107,7 +110,7 @@ final class TrayController {
             items.append(TrayIcon.Item("Resume all agents", action: "resume"))
         }
         if !activity.allStopped {
-            items.append(TrayIcon.Item("Stop all agents    Ctrl+Alt+Super+.", action: "stop"))
+            items.append(TrayIcon.Item("Stop all agents\(stopKeys.map { "    \($0)" } ?? "")", action: "stop"))
         }
         if permissionsMissing {
             items.append(TrayIcon.Item("Set up permissions…", action: "setup"))

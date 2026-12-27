@@ -76,7 +76,7 @@ enum LinuxHandlers {
 
         router.register(TowerStateMethod.self) { params, context in
             try await helper.tower.check(params.token, caller: context.caller)
-            let shortcut = await LinuxShortcuts.shared.currentTrigger()
+            let shortcut = await LinuxShortcuts.shared.stopKeys
             let talk = await helper.talk.state()
             return await helper.tower.state(shortcut: shortcut, talk: talk)
         }

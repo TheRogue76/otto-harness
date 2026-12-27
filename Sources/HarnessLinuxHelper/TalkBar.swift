@@ -54,7 +54,6 @@ final class TalkBar {
     private var isPrepared = false
 
     private var unavailable: (reason: String?, asked: Date)?
-    private(set) var shortcutProblem: String?
 
     init(helper: LinuxHelper, executable: String) {
         self.helper = helper
@@ -385,29 +384,22 @@ final class TalkBar {
     private func turn(on isOn: Bool) async {
         settings.talkBar = isOn
         update()
-        shortcutProblem = nil
         guard isOn else { return await LinuxShortcuts.shared.drop(.ask) }
-        guard await LinuxShortcuts.shared.currentTrigger(.ask) == nil else { return }
-        guard await LinuxShortcuts.canBind() else {
-            shortcutProblem = "This desktop hands out no shortcuts; bind a key to \(helper.variant.commandName) ask in its settings."
-            return
-        }
-        do {
-            try await LinuxShortcuts.shared.bind(.ask)
-            if !settings.talkBar { await LinuxShortcuts.shared.drop(.ask) }
-        } catch {
-            shortcutProblem = "The desktop didn't give it a shortcut."
-        }
+        guard await !LinuxShortcuts.shared.isBound(.ask), await LinuxShortcuts.canBind() else { return }
+        _ = try? await LinuxShortcuts.shared.bind(.ask)
+        if !settings.talkBar { await LinuxShortcuts.shared.drop(.ask) }
     }
 
     /// The bar as the panel's settings show it.
     func state() async -> TowerState.Talk {
         if unavailable.map({ Date().timeIntervalSince($0.asked) > 5 }) ?? true { unavailable = (await BarWindow.problem(), Date()) }
         let isInstalled = FileManager.default.isExecutableFile(atPath: executable)
+        let problem = settings.talkBar ? await LinuxShortcuts.shared.askProblem(command: helper.variant.commandName) : nil
+        Task { await LinuxShortcuts.shared.readOwners() }
         return TowerState.Talk(
-            isOn: settings.talkBar, keys: await LinuxShortcuts.shared.currentTrigger(.ask), suggestedKeys: LinuxShortcut.ask.suggestedKeys,
+            isOn: settings.talkBar, keys: await LinuxShortcuts.shared.keys(of: .ask), suggestedKeys: LinuxShortcut.ask.suggestedKeys,
             unavailable: isInstalled ? unavailable?.reason : "The panel app isn't installed.", thinker: settings.talkThinker.rawValue,
-            provider: settings.talkProvider, address: settings.talkModel.address, shortcutProblem: settings.talkBar ? shortcutProblem : nil
+            provider: settings.talkProvider, address: settings.talkModel.address, shortcutProblem: problem
         )
     }
 }
