@@ -197,7 +197,7 @@ final class TalkBarController {
         isHeld = false
         press = (ContinuousClock.now, Diagnosis.Press(at: Date()))
         DispatchQueue.main.async { [weak self] in self?.time { $0.barShown = $1 } }
-        speech.start(from: .microphone(settings.talkMicrophone)) { [weak self] in self?.heard($0) }
+        speech.start(from: .microphone(settings.talkMicrophone, filtersNoise: settings.talkFiltersNoise)) { [weak self] in self?.heard($0) }
         holding = Task { [weak self] in
             try? await Task.sleep(for: Self.hold)
             guard !Task.isCancelled, let self else { return }

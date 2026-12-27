@@ -22,6 +22,7 @@ public final class SettingsStore: @unchecked Sendable {
         public static let talkModelAddress = "talkModelAddress"
         public static let talkModelName = "talkModelName"
         public static let talkMicrophone = "talkMicrophone"
+        public static let talkFiltersNoise = "talkFiltersNoise"
         public static let talkProvider = "talkProvider"
         public static let talkToolModel = "talkToolModel"
     }
@@ -163,6 +164,16 @@ public final class SettingsStore: @unchecked Sendable {
         get { defaults.string(forKey: Key.talkMicrophone) ?? "" }
         set {
             defaults.set(newValue, forKey: Key.talkMicrophone)
+            defaults.persist()
+        }
+    }
+
+    /// The microphone goes through the system's filter for voices, which leaves out other people and
+    /// noise.
+    public var talkFiltersNoise: Bool {
+        get { value(Key.talkFiltersNoise) }
+        set {
+            defaults.set(newValue, forKey: Key.talkFiltersNoise)
             defaults.persist()
         }
     }

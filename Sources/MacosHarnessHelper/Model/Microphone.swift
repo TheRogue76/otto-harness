@@ -101,6 +101,8 @@ final class Microphone: @unchecked Sendable {
     private var isOn = true
     private var starts = 0
 
+    /// How many of its starts may use the filter, since not every device works with it.
+    private static let filteredStarts = 2
     /// How often it is started again before it is given up.
     private static let mostStarts = 4
     /// How long it may give no sound before it is started again.
@@ -143,8 +145,14 @@ final class Microphone: @unchecked Sendable {
             let status = AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &number, UInt32(MemoryLayout<AudioDeviceID>.size))
             if status != noErr { note("choosing it failed: \(status)") }
         }
-        if filtersNoise {
-            do { try input.setVoiceProcessingEnabled(true) } catch { note("the noise filter failed: \(error.localizedDescription)") }
+        if filtersNoise, starts <= Self.filteredStarts {
+            do {
+                try input.setVoiceProcessingEnabled(true)
+                input.voiceProcessingOtherAudioDuckingConfiguration = .init(enableAdvancedDucking: false, duckingLevel: .min)
+                note("with the noise filter")
+            } catch {
+                note("the noise filter failed: \(error.localizedDescription)")
+            }
         }
         let format = input.outputFormat(forBus: 0)
         note("format: \(Int(format.sampleRate)) Hz, \(format.channelCount) channels")

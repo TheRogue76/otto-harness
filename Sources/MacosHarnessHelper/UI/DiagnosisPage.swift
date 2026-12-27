@@ -24,7 +24,7 @@ struct DiagnosisPage: View {
     var settings: HelperSettings
     @State private var microphones: [MicrophoneDevice] = []
     @State private var asked = Self.sentences[0]
-    @State private var filtersNoise = false
+    @State private var filtersNoise = true
     @State private var withRecordings = false
 
     private static let sentences = ["Scroll down", "Open the chat with Kourosh", "Open Safari and go to example.com"]
