@@ -38,6 +38,8 @@ struct TalkTextsTests {
         #expect(isOn.hasPrefix("Press Ctrl+Alt+Space to start and again to stop."))
         #expect(isOn.hasSuffix("Your Bluetooth headset plays music in call quality meanwhile."))
         #expect(SpeechTexts.always(isOn: true, keys: nil, isHeadset: false).hasSuffix("With a Bluetooth headset, music plays in call quality meanwhile."))
+        #expect(SpeechTexts.always(isOn: true, keys: nil, isHeadset: false, escapeWaits: true).hasSuffix("Escape stops it too once you have logged out and back in."))
+        #expect(!SpeechTexts.always(isOn: false, keys: nil, isHeadset: false, escapeWaits: true).contains("Escape"))
         #expect(!SpeechTexts.hears(isAlways: true).contains("hold"))
     }
 

@@ -15,6 +15,18 @@ struct LinuxPermissionsTests {
         #expect(LinuxPermissions.Desktop.current(["WAYLAND_DISPLAY": "wayland-0"]) == .other("this desktop"))
     }
 
+    @Test func saysWhenGnomeStillRunsTheExtensionFromBeforeAnUpdate() throws {
+        let newest = GnomeCompositor.newestExtension
+        #expect(GnomeCompositor.isOutdated(newest - 1))
+        #expect(!GnomeCompositor.isOutdated(newest))
+        #expect(!GnomeCompositor.isOutdated(nil))
+        #expect(LinuxPermissions.runningDetail(isOutdated: true).contains("Log out and back in"))
+        #expect(LinuxPermissions.runningDetail(isOutdated: false) == "The \(HarnessProduct.displayName) extension is running.")
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(contentsOf: root.appendingPathComponent("packaging/linux/gnome-extension/otto@therogue76.github.io/extension.js"), encoding: .utf8)
+        #expect(source.contains(try Regex(#"get Version\(\) \{\s+return \#(newest);"#)))
+    }
+
     @Test func findsTheExtensionInstalledForTheUserOrEveryone() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("extension-\(UUID())").path
         defer { try? FileManager.default.removeItem(atPath: root) }

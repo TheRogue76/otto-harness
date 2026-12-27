@@ -232,13 +232,19 @@ public enum LinuxPermissions {
         return Item(id: "accessibility", name: name, state: .notNeeded, detail: "Apps publish their elements on the accessibility bus without asking.")
     }
 
+    /// What is said of GNOME's extension while it runs.
+    static func runningDetail(isOutdated: Bool) -> String {
+        let runs = "The \(HarnessProduct.displayName) extension is running"
+        return isOutdated ? "\(runs), but still the one from before the update. Log out and back in once to finish the update." : "\(runs)."
+    }
+
     static func windowsItem(_ connection: DBusConnection) async -> Item {
         let item = { (state: PermissionsMethod.State, detail: String, prompt: String) in
             Item(id: "windows", name: "Windows", state: state, detail: detail, prompt: prompt)
         }
         let turnOn = "The harness turns its GNOME extension on; GNOME doesn't ask."
         if await GnomeCompositor.available(on: connection) {
-            return item(.granted, "The \(HarnessProduct.displayName) extension is running.", turnOn)
+            return item(.granted, runningDetail(isOutdated: GnomeCompositor.isOutdated(await GnomeCompositor.runningVersion())), turnOn)
         }
         let info = await extensionInfo(connection)
         if info.isEmpty {
