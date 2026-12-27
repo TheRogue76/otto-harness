@@ -192,7 +192,7 @@ final class TalkBarController {
         }
         self.speech = speech
         isHeld = false
-        speech.start(from: .microphone) { [weak self] in self?.heard($0) }
+        speech.start(from: .microphone(settings.talkMicrophone)) { [weak self] in self?.heard($0) }
         holding = Task { [weak self] in
             try? await Task.sleep(for: Self.hold)
             guard !Task.isCancelled, let self else { return }

@@ -21,6 +21,7 @@ public final class SettingsStore: @unchecked Sendable {
         public static let talkThinker = "talkThinker"
         public static let talkModelAddress = "talkModelAddress"
         public static let talkModelName = "talkModelName"
+        public static let talkMicrophone = "talkMicrophone"
         public static let talkProvider = "talkProvider"
         public static let talkToolModel = "talkToolModel"
     }
@@ -153,6 +154,15 @@ public final class SettingsStore: @unchecked Sendable {
         set {
             defaults.set(newValue.address, forKey: Key.talkModelAddress)
             defaults.set(newValue.name, forKey: Key.talkModelName)
+            defaults.persist()
+        }
+    }
+
+    /// The microphone to listen with, by its lasting name; empty for the one the system uses.
+    public var talkMicrophone: String {
+        get { defaults.string(forKey: Key.talkMicrophone) ?? "" }
+        set {
+            defaults.set(newValue, forKey: Key.talkMicrophone)
             defaults.persist()
         }
     }

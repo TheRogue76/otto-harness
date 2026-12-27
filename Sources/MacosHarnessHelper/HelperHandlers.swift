@@ -315,6 +315,15 @@ enum HelperHandlers {
                 return SpikeMethod.Result(report: KnownApp.matching(said, in: await InstalledApps.shared.known()).map { "\($0.name) (\($0.id))" }.joined(separator: "\n"))
             case "talk-recording":
                 return SpikeMethod.Result(report: await ui.playToTalk(params.arguments.first ?? ""))
+            case "speech-trial":
+                let given = params.arguments
+                let file = given.dropFirst().first.map { URL(fileURLWithPath: $0) }
+                let source: SpeechInput.Source = switch (given.first, file) {
+                case ("file", let file?): .file(file)
+                case ("cut", let file?): .cut(file, after: given.dropFirst(2).first.flatMap(Double.init) ?? 1)
+                default: .nothing
+                }
+                return SpikeMethod.Result(report: await SpeechInput.trial(source, for: given.last.flatMap(Double.init) ?? 2))
             case "paired-demo":
                 await pairing.addDemoPairing()
                 return SpikeMethod.Result(report: "paired a made-up Demo Agent; revoke it from the panel's settings")

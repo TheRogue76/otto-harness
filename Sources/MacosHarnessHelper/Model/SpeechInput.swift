@@ -6,6 +6,8 @@ import Speech
 /// Turns what is said into text, on this Mac.
 @MainActor
 protocol Listening: AnyObject {
+    /// What has come from the microphone; nil when there is none, as for a recording.
+    var state: Microphone.State? { get }
     /// Starts listening, passing on the words heard so far each time they change.
     func start(from source: SpeechInput.Source, heard: @escaping @MainActor (String) -> Void)
     /// Ends listening and gives all that was said.
@@ -18,9 +20,13 @@ protocol Listening: AnyObject {
 enum SpeechInput {
     /// Where the sound comes from.
     enum Source: Sendable {
-        case microphone
+        case microphone(String)
         /// A recording, played at the speed it was made.
         case file(URL)
+        /// A microphone that gives no sound at all.
+        case nothing
+        /// A recording that stops coming after some seconds, as when a headset drops out.
+        case cut(URL, after: Double)
     }
 
     /// Whether this macOS can do it.
@@ -49,6 +55,30 @@ enum SpeechInput {
         Locale.current.language.languageCode == .english ? .current : Locale(identifier: "en-US")
     }
 
+    /// Listens to `source` for `seconds` and says when each word came and how it ended, for finding out
+    /// what a kind of sound does.
+    @MainActor static func trial(_ source: Source, for seconds: Double) async -> String {
+        guard let speech = make() else { return "needs macOS 26" }
+        let start = ContinuousClock.now
+        func time() -> String { ((ContinuousClock.now - start) / .seconds(1)).formatted(.number.precision(.fractionLength(2)).locale(Locale(identifier: "en_US"))) }
+        var lines: [String] = []
+        speech.start(from: source) { lines.append("\(time()) heard: \($0)") }
+        lines.append("\(time()) started")
+        try? await Task.sleep(for: .seconds(seconds))
+        lines.append("\(time()) let go")
+        let ending = Task { @MainActor in
+            do { return "ended with: \(try await speech.finish())" } catch { return "failed: \(error.localizedDescription)" }
+        }
+        let limit = Task {
+            try? await Task.sleep(for: .seconds(8))
+            if !Task.isCancelled { await MainActor.run { lines.append("\(time()) STILL LISTENING 8 s after letting go") }; await MainActor.run { speech.cancel() } }
+        }
+        let how = await ending.value
+        limit.cancel()
+        lines.append("\(time()) \(how)")
+        return lines.joined(separator: "\n")
+    }
+
     /// Asks for the microphone and gets the system's speech model if it is missing; says what is
     /// wrong when speaking can't be used.
     static func getReady() async -> String? {
@@ -66,6 +96,20 @@ enum SpeechInput {
     }
 }
 
+/// Why nothing was understood.
+enum SpeechProblem: LocalizedError, Equatable {
+    /// The microphone gave no sound at all.
+    case noSound(from: String)
+    case tooSlow
+
+    var errorDescription: String? {
+        switch self {
+        case .noSound(let name): "No sound came from \(name.isEmpty ? "the microphone" : name). Pick another microphone under Talk in \(HarnessProduct.displayName)."
+        case .tooSlow: "The words took too long to come. Try again."
+        }
+    }
+}
+
 /// Changes sound into the form the recognizer takes and passes it on.
 @available(macOS 26, *)
 private final class SoundFeed: @unchecked Sendable {
@@ -78,6 +122,10 @@ private final class SoundFeed: @unchecked Sendable {
     private var converter: AVAudioConverter?
     /// The piece the converter hasn't taken yet.
     private var pending: AVAudioPCMBuffer?
+    private var heard = false
+
+    /// Whether any sound has come.
+    var hasHeard: Bool { lock.withLock { heard } }
 
     init(input: AsyncStream<AnalyzerInput>.Continuation) {
         self.input = input
@@ -87,6 +135,7 @@ private final class SoundFeed: @unchecked Sendable {
     /// time.
     func take(_ sound: AVAudioPCMBuffer) {
         lock.withLock {
+            heard = true
             guard let format else { return waiting.append(sound) }
             pass(sound, as: format)
         }
@@ -128,7 +177,7 @@ private final class SoundFeed: @unchecked Sendable {
 @available(macOS 26, *)
 @MainActor
 private final class SpeechListener: Listening {
-    private var engine: AVAudioEngine?
+    private var microphone: Microphone?
     private var feed: SoundFeed?
     private var setup: Task<Void, any Error>?
     private var hearing: Task<String, any Error>?
@@ -148,14 +197,13 @@ private final class SpeechListener: Listening {
         let (sounds, input) = AsyncStream<AnalyzerInput>.makeStream()
         let feed = SoundFeed(input: input)
         self.feed = feed
-        let started = Result {
-            switch source {
-            case .microphone: try listen(with: feed)
-            case .file(let url): playing = Task.detached { try await Self.play(url, to: feed) }
-            }
+        switch source {
+        case .microphone(let id): microphone = Microphone(id) { feed.take($0) }
+        case .file(let url): playing = Task.detached { try await Self.play(url, to: feed) }
+        case .nothing: break
+        case .cut(let url, let seconds): Task.detached { try? await Self.play(url, to: feed, until: seconds) }
         }
         setup = Task {
-            try started.get()
             guard let transcriber = await Self.transcriber(),
                   let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else {
                 throw RPCError(code: RPCErrorCode.failed, message: "This Mac has no speech to text for English.")
@@ -177,52 +225,58 @@ private final class SpeechListener: Listening {
         }
     }
 
+    var state: Microphone.State? { microphone?.now }
+
     func finish() async throws -> String {
         if playing == nil {
             try? await Task.sleep(for: Self.lastPiece)
-            stopEngine()
+            microphone?.stop()
         }
         try await playing?.value
         feed?.end()
+        guard feed?.hasHeard == true else {
+            cancel()
+            throw SpeechProblem.noSound(from: microphone?.now.device ?? "")
+        }
         try await setup?.value
-        try await analyzer?.finalizeAndFinishThroughEndOfInput()
-        return try await hearing?.value ?? ""
+        let (analyzer, hearing) = (analyzer, hearing)
+        return try await Self.within(Self.lastWords) {
+            try await analyzer?.finalizeAndFinishThroughEndOfInput()
+            return try await hearing?.value ?? ""
+        }
+    }
+
+    /// How long the recognizer may take for the last words.
+    private static let lastWords: Duration = .seconds(5)
+
+    /// What `body` gives, or an error when it takes longer than `limit`.
+    private nonisolated static func within(_ limit: Duration, _ body: @escaping @Sendable () async throws -> String) async throws -> String {
+        try await withThrowingTaskGroup(of: String.self) { group in
+            group.addTask(operation: body)
+            group.addTask {
+                try await Task.sleep(for: limit)
+                throw SpeechProblem.tooSlow
+            }
+            defer { group.cancelAll() }
+            return try await group.next() ?? ""
+        }
     }
 
     func cancel() {
         setup?.cancel()
         playing?.cancel()
         hearing?.cancel()
-        stopEngine()
+        microphone?.stop()
         feed?.end()
         let analyzer = analyzer
         Task { await analyzer?.cancelAndFinishNow() }
     }
 
-    private func listen(with feed: SoundFeed) throws {
-        let engine = AVAudioEngine()
-        self.engine = engine
-        let microphone = engine.inputNode
-        microphone.installTap(onBus: 0, bufferSize: 2_048, format: microphone.inputFormat(forBus: 0), block: Self.tap(feed))
-        try engine.start()
-    }
-
-    /// What the microphone calls, on its own thread, with each piece of sound.
-    private nonisolated static func tap(_ feed: SoundFeed) -> AVAudioNodeTapBlock {
-        { sound, _ in feed.take(sound) }
-    }
-
-    private func stopEngine() {
-        engine?.stop()
-        engine?.inputNode.removeTap(onBus: 0)
-        engine = nil
-    }
-
     /// Passes on a recording a tenth of a second at a time, as it would be said.
-    private nonisolated static func play(_ url: URL, to feed: SoundFeed) async throws {
+    private nonisolated static func play(_ url: URL, to feed: SoundFeed, until end: Double = .infinity) async throws {
         let file = try AVAudioFile(forReading: url)
         let piece = AVAudioFrameCount(file.processingFormat.sampleRate / 10)
-        while file.framePosition < file.length, let sound = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: piece) {
+        while file.framePosition < file.length, Double(file.framePosition) / file.processingFormat.sampleRate < end, let sound = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: piece) {
             try file.read(into: sound, frameCount: piece)
             feed.take(sound)
             try await Task.sleep(for: .milliseconds(100))
