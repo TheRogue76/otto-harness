@@ -347,6 +347,7 @@ public actor LinuxShortcuts {
         }
         return found
     }
+
     /// A shortcut as people write it: GNOME's "Press <Control><Alt><Super>period" and the
     /// portal's "CTRL+ALT+LOGO+period" both become "Ctrl+Alt+Super+.".
     static func readable(_ trigger: String) -> String {
