@@ -2,6 +2,7 @@
 
 ## 2026-12-27
 
+* **Update**: [Talking to Otto](/design/talk.md): the shorter wait for the person's own requests.
 * **Update**: [Talking to Otto on Linux](/design/talk-linux.md): the gate closed before the bar gets the focus, how the bar takes it back from windows agents open, what is done about full screen, the short wait for the user's own requests, and new times; [Actions](/design/actions.md): the same for steps; [Platform quirks](/research/implementation-notes.md): why KWin's scripts went unanswered, and a focus it doesn't let a script change.
 * **Update**: [Talking to Otto on Linux](/design/talk-linux.md): the bar as built: secrets that let in one connection each, one session for all shortcuts, why the main queue's descriptor has to be read, how Claude Code is found, and how fast it is.
 * **Update**: [Talking to Otto on Linux](/design/talk-linux.md): the portal's shortcut pressed and held on GNOME and KDE, the main actor in GTK's loop, how the focus goes and comes back, and how agents are kept out of Otto's own windows.
