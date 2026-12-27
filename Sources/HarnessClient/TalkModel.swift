@@ -234,10 +234,14 @@ public final class TalkModel {
 
     private static func plain(_ words: [String]) -> [String] { words.map { $0.lowercased().trimmingCharacters(in: .punctuationCharacters) } }
 
-    /// Takes what is said in reply to which app is meant.
+    /// Takes what is said in reply to which app is meant. An app that is picked while the user still speaks
+    /// ends the listening, or the words that picked it would be taken for more of the request.
     private func answer(_ said: String, isFinished: Bool) {
         guard let open = talk?.open else { return }
-        if let app = KnownApp.picked(by: said, from: open.apps, mayGoOn: !isFinished) { return choose(app) }
+        if let app = KnownApp.picked(by: said, from: open.apps, mayGoOn: !isFinished) {
+            isHearing = false
+            return choose(app)
+        }
         guard isFinished else { return }
         let bare = SpokenRequest.asTyped(said).lowercased()
         if ["cancel", "never mind", "nevermind", "neither", "none", "none of them", "no"].contains(bare) {

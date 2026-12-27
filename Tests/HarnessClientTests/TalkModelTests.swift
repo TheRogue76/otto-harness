@@ -140,6 +140,19 @@ import Testing
         #expect(runs.made.withLock { $0.last } == "a.dev: launch")
     }
 
+    @Test func anAnswerPickedWhileItIsSaidIsTheWholeOfIt() async {
+        let runs = Runs()
+        let model = choosing(runs)
+        await ask("open Trails", model)
+        model.listen()
+        model.hear("the dev")
+        model.hear("the dev one")
+        model.submit(heard: "The dev one.")
+        await model.finish()
+        #expect(runs.made.withLock { $0 } == ["a.dev: launch"])
+        guard case .done = model.phase else { Issue.record("\(model.phase)"); return }
+    }
+
     @Test func aQuestionCanBeAnsweredOtherwise() async {
         let runs = Runs()
         let model = choosing(runs)
