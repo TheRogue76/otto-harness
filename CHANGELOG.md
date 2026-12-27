@@ -1,6 +1,20 @@
 # Changelog
 
-## Unreleased
+## 3.1.0-alpha.2
+
+The second early version of 3.1. **If you have the first**, update with:
+
+```bash
+brew update
+brew upgrade --cask otto-harness@rc
+```
+
+Or download `Otto-3.1.0-alpha.2.zip` below and put Otto in your Applications folder in place of the
+old one. New to Otto's talking? Start with [the first alpha's
+notes](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-alpha.1).
+
+**Known problem**: speaking often doesn't work with a Bluetooth headset, and the bar can then stay on
+"Listening…". Until the next alpha, pick another microphone in System Settings › Sound.
 
 ### New
 
@@ -11,6 +25,10 @@
 ### Fixed
 
 - **A password field scrolled out of view no longer blacks out what is there instead** in pictures.
+- **On Linux, agents can no longer operate Otto's own windows.** An agent you had allowed could press
+  Allow for another agent, or Resume after you had stopped it, in Otto's panel. Such steps are now
+  refused, and so are real clicks and keys that would land in one of Otto's windows. Looking at them
+  still works.
 
 ## 3.1.0-alpha.1
 

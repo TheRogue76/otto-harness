@@ -22,6 +22,7 @@ extension LinuxApps {
             return try await start(target, params, opening: items, since: started, context: context)
         }
         let app = LinuxDesktop.ref(of: running)
+        try OwnUI.refuse(app)
         let windows: [WindowInfo]
         do {
             windows = try await self.windows(of: app)
