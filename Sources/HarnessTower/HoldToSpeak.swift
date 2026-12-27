@@ -60,11 +60,16 @@ final class HoldToSpeak {
     private func heard(_ words: String) {
         self.words = words
         settling?.cancel()
-        guard isHeld else { return }
+        guard isHeld, !Self.isCutOff(words) else { return }
         settling = Task { [weak self, times] in
             try? await Task.sleep(for: times.settles)
             if !Task.isCancelled { self?.model.hear(words) }
         }
+    }
+
+    /// Whether the words end before the app to quit has been named, which alone would quit the one in front.
+    static func isCutOff(_ words: String) -> Bool {
+        words.split(whereSeparator: \.isWhitespace).last?.trimmingCharacters(in: .punctuationCharacters).lowercased() == "quit"
     }
 
     /// Takes in that no more words will come, which is said once the keys have been held for long enough.

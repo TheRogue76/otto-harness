@@ -83,6 +83,19 @@ struct HoldToSpeakTests {
         #expect(speech.isFinished && !speech.isCancelled)
     }
 
+    @Test func quittingWaitsForTheNameOfTheApp() async throws {
+        hold.press(speech, from: "")
+        await until { model.phase == .listening("") }
+        speech.say("Quit.")
+        try await Task.sleep(for: .milliseconds(80))
+        #expect(ran.lines.isEmpty)
+        speech.last = .success("quit")
+        #expect(!hold.letGo())
+        await until { !ran.lines.isEmpty }
+        #expect(ran.lines == ["quit"])
+        #expect(HoldToSpeak.isCutOff("scroll down and quit") && !HoldToSpeak.isCutOff("quit Trails") && !HoldToSpeak.isCutOff(""))
+    }
+
     @Test func wordsFromBeforeItWasSpeakingCount() async {
         hold.press(speech, from: "")
         speech.say("scroll down")
