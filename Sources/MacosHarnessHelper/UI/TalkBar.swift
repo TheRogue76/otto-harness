@@ -203,6 +203,8 @@ final class TalkBarController {
             guard !Task.isCancelled, let self else { return }
             self.isHeld = true
             self.model.listen()
+            if MicrophoneDevice.wanted(self.settings.talkMicrophone)?.kind == "bluetooth", !Self.hears(speech) { self.model.awaitSound(from: .headset) }
+            self.awaiting = Task { [weak self] in await self?.awaitSound(of: speech) }
             await self.watchForSilence(speech)
         }
         closesOnPress = wasOpen
@@ -214,12 +216,37 @@ final class TalkBarController {
         note(&press!.kept, (ContinuousClock.now - begun) / .seconds(1))
     }
 
+    /// Tells the model when the microphone can hear: at the first sound that isn't pure silence, or once it has
+    /// given nothing but that for a while, as some headsets do when nobody speaks. One that takes long to give
+    /// any is said to be turned on meanwhile.
+    private func awaitSound(of speech: any Listening) async {
+        let begun = ContinuousClock.now
+        var silentSince: ContinuousClock.Instant?
+        while !Task.isCancelled, self.speech === speech {
+            let now = ContinuousClock.now
+            if Self.hears(speech) { return model.soundCame() }
+            if let state = speech.state, state.pieces > 0 { silentSince = silentSince ?? now }
+            if let silentSince, now - silentSince > Self.mostSilence { return model.soundCame() }
+            if now - begun > Self.slowStart { model.awaitSound(from: .microphone) }
+            try? await Task.sleep(for: .milliseconds(30))
+        }
+    }
+
+    /// Whether anything but pure silence has come.
+    private static func hears(_ speech: any Listening) -> Bool { (speech.state?.peak ?? 0) > 0 }
+
+    /// How long a microphone may take before the bar says that it's being turned on.
+    private static let slowStart: Duration = .milliseconds(700)
+    /// How long pure silence counts as a microphone that isn't on yet.
+    private static let mostSilence: Duration = .milliseconds(2_500)
+    private var awaiting: Task<Void, Never>?
+
     /// Ends the listening when the microphone still gives nothing after all its starts.
     private func watchForSilence(_ speech: any Listening) async {
         try? await Task.sleep(for: Self.silence)
         guard !Task.isCancelled, self.speech === speech, let state = speech.state, state.pieces == 0 else { return }
         self.speech = nil
-        finish(speech)
+        finish(speech, gaveUp: true)
     }
 
     /// How long a microphone may give nothing while the user speaks.
@@ -250,6 +277,7 @@ final class TalkBarController {
         guard let speech else { return }
         self.speech = nil
         holding?.cancel()
+        awaiting?.cancel()
         time { $0.heldFor = $1 }
         guard isHeld else {
             settling?.cancel()
@@ -260,7 +288,9 @@ final class TalkBarController {
         finish(speech)
     }
 
-    private func finish(_ speech: any Listening) {
+    /// Has the rest of what was said turned into words and takes it. A microphone that gave nothing by then was
+    /// let go of too early, unless Otto `gaveUp` on it.
+    private func finish(_ speech: any Listening, gaveUp: Bool = false) {
         Task { [weak self] in
             do {
                 let all = try await speech.finish()
@@ -268,6 +298,7 @@ final class TalkBarController {
                 self?.model.submit(heard: all)
                 self?.keepPress(speech, words: all.split(separator: " ").count)
             } catch {
+                if !gaveUp, case .awaited = self?.model.sound { self?.model.submit(heard: "") }
                 self?.model.stopListening(because: error.localizedDescription)
                 self?.keepPress(speech, failure: error.localizedDescription)
             }
@@ -323,7 +354,7 @@ final class TalkBarController {
 
     private func watchPhase() {
         withObservationTracking {
-            _ = (model.phase, model.steps)
+            _ = (model.phase, model.steps, model.sound, model.tooEarly)
         } onChange: { [weak self] in
             Task { @MainActor in
                 self?.phaseChanged()
@@ -383,13 +414,14 @@ struct TalkBarView: View {
             case .listening(let heard):
                 HStack(spacing: 10) {
                     Image(systemName: "waveform").symbolEffect(.variableColor.iterative).accessibilityHidden(true)
-                    Text(heard.isEmpty ? "Listening…" : heard).lineLimit(1).truncationMode(.head)
+                    Text(heard.isEmpty ? model.sound.prompt : heard).lineLimit(1).truncationMode(.head)
                     Spacer(minLength: 8)
                 }
                 .frame(height: 26)
                 stepLines
             case .choosing(let apps):
                 Text("Which one?").fontWeight(.semibold).padding(.top, 4)
+                if let tooEarly = model.tooEarly { note(tooEarly.tooEarly) }
                 ForEach(Array(apps.enumerated()), id: \.element) { index, app in
                     Button { model.choose(app) } label: {
                         HStack(spacing: 10) {

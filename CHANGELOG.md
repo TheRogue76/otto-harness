@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **With a Bluetooth headset, Otto says when you can speak.** Its microphone is off while it plays sound and
+  needs a moment to come on. The bar showed “Listening…” at once, so the first words were lost. Now it shows
+  “Getting your headset ready…” and then “Speak now”, and says so when you let go too early.
 - **Your AI reads the whole page when you ask about one.** It only got the first 600 characters, so it could
   say a page had no comments when they were further down. It now gets up to 30,000.
 - **Your AI knows which app is in front by name**, and is told that you may call an app by another one's name.

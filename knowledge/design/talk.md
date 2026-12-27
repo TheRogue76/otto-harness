@@ -278,6 +278,13 @@ realtime model hears the microphone all the time.
 - **It starts apart from the interface** (`Microphone`), so the bar shows within
   10 ms. The built-in one gives its first sound after 0.2 s; a headset can take
   longer.
+- **The bar says when it hears.** A Bluetooth headset has its microphone off
+  while it plays sound, and what is said before it is on is lost. So with one
+  the bar says that it's getting ready (`TalkSound`) until the first sample
+  that isn't zero, or until 2.5 s of pure silence, which some headsets give
+  when nobody speaks. Any other microphone is only named after 0.7 s without
+  sound, so the built-in one never is. Keys let go of before that count as too
+  early, not as an empty request. Not tried with a headset on a Mac yet.
 - **It is started again**, four times at most, when the system changes how a
   device is connected (`AVAudioEngineConfigurationChange` stops the engine), and
   when 1.5 s pass without a sound.
