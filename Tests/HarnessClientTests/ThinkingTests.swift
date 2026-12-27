@@ -150,6 +150,12 @@ private final class Window {
         #expect(thinker.asked[1].contains("All they said: add one and one more\nThey have finished."))
     }
 
+    @Test func aLongerAnswerHasPoints() throws {
+        let outcome = try Window().work("what is open?", ScriptedThinker(["say Two things are open.\nitem \"Notes\"\nitem Trails, with a sheet\ndone"]))
+        #expect(outcome.reply == "Two things are open.")
+        #expect(outcome.points == ["Notes", "Trails, with a sheet"])
+    }
+
     @Test func whatIsSaidIsTheReply() throws {
         #expect(try Window().work("what is the count?", ScriptedThinker(["say \"It is 0.\"\ndone"])) == .init(succeeded: true, reply: "It is 0."))
         #expect(try Window().work("what is the count?", ScriptedThinker(["say It is 0."])) == .init(succeeded: true, reply: "It is 0."))

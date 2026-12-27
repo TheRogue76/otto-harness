@@ -1,0 +1,148 @@
+@testable import HarnessClient
+import HarnessProtocol
+import Synchronization
+import Testing
+
+@MainActor
+@Suite struct AlwaysListeningTests {
+    /// Keeps what was run, and holds the thinker back until it is let go on.
+    private final class Kept: Sendable {
+        let ran = Mutex<[String]>([])
+        let thought = Mutex<[String]>([])
+        let mayAnswer = Mutex(false)
+        var lines: [String] { ran.withLock { $0 } }
+        var requests: [String] { thought.withLock { $0 } }
+    }
+
+    private static let apps = [KnownApp(name: "Safari", id: "a.safari"), KnownApp(name: "Trails", id: "a.trails"), KnownApp(name: "Trails Dev", id: "a.dev")]
+
+    private func model(_ kept: Kept, points: [String] = []) -> TalkModel {
+        let model = TalkModel { request, app, _ in
+            kept.ran.withLock { $0.append("\(app): " + request.lines.joined(separator: ", ")) }
+            return .init(succeeded: true, reply: "done")
+        }
+        model.apps = { Self.apps }
+        model.thinking = ("Claude Code", { task, _, isCancelled in
+            var heard = task.words.now
+            while !heard.isFinished || !kept.mayAnswer.withLock({ $0 }), !isCancelled() {
+                await Task.yield()
+                heard = task.words.now
+            }
+            if isCancelled() { return .init(succeeded: false, reply: "Stopped.") }
+            kept.thought.withLock { $0.append(heard.words) }
+            var outcome = TalkSession.Outcome(succeeded: true, reply: "It has two.")
+            outcome.points = points
+            return outcome
+        }, {})
+        model.open(app: "42", named: "Notes")
+        model.listenAlways()
+        return model
+    }
+
+    private func settle(until isDone: () -> Bool = { false }) async {
+        for _ in 0..<2_000 where !isDone() { await Task.yield() }
+        for _ in 0..<50 { await Task.yield() }
+    }
+
+    @Test func oneRequestFollowsAnother() async {
+        let kept = Kept()
+        let model = model(kept)
+        #expect(model.isAlwaysListening)
+        model.hear("Scroll down")
+        model.submit(heard: "Scroll down.")
+        await settle { kept.lines.count == 1 }
+        model.submit(heard: "")
+        model.hear("Next tab")
+        model.submit(heard: "Next tab.")
+        await settle { kept.lines.count == 2 }
+        #expect(kept.lines.count == 2)
+        #expect(kept.lines.first == "42: scroll down")
+        #expect(model.isAlwaysListening)
+    }
+
+    @Test func eachRequestIsForTheAppInFrontByThen() async {
+        let kept = Kept()
+        let model = model(kept)
+        model.front = { ("42", "Notes") }
+        model.submit(heard: "Scroll down.")
+        await settle { kept.lines.count == 1 }
+        model.front = { ("43", "Trails") }
+        model.submit(heard: "Scroll down.")
+        await settle { kept.lines.count == 2 }
+        #expect(kept.lines == ["42: scroll down", "43: scroll down"])
+    }
+
+    @Test func whatIsSaidWhileOneIsBeingDoneComesAfterIt() async {
+        let kept = Kept()
+        let model = model(kept)
+        model.submit(heard: "How many comments does it have?")
+        await settle()
+        model.hear("Scroll")
+        model.submit(heard: "Scroll down.")
+        model.hear("Next tab")
+        #expect(kept.lines.isEmpty)
+        kept.mayAnswer.withLock { $0 = true }
+        await settle { kept.lines.count == 2 }
+        #expect(kept.requests == ["How many comments does it have?"])
+        #expect(kept.lines.first == "42: scroll down")
+        #expect(kept.lines.count == 2)
+    }
+
+    @Test func stopEndsWhatIsBeingDoneAndGoesOnListening() async {
+        let kept = Kept()
+        let model = model(kept)
+        model.submit(heard: "How many comments does it have?")
+        await settle()
+        model.submit(heard: "Scroll up.")
+        model.submit(heard: "Stop.")
+        await settle()
+        #expect(model.phase == .failed("Stopped."))
+        #expect(kept.lines.isEmpty)
+        model.submit(heard: "Scroll down.")
+        await settle { kept.lines.count == 1 }
+        #expect(kept.lines == ["42: scroll down"])
+    }
+
+    @Test func theAnswerToAQuestionIsNoRequest() async {
+        let kept = Kept()
+        let model = model(kept)
+        model.submit(heard: "Open Trails.")
+        await settle()
+        guard case .choosing = model.phase else { Issue.record("\(model.phase)"); return }
+        model.hear("The dev one")
+        model.hear("The dev one please")
+        model.submit(heard: "The dev one please.")
+        await settle { kept.lines.count == 1 }
+        #expect(kept.lines == ["a.dev: launch"])
+        #expect(kept.requests.isEmpty)
+    }
+
+    @Test func aLongAnswerStaysUntilItIsClosed() async {
+        let kept = Kept()
+        kept.mayAnswer.withLock { $0 = true }
+        let model = model(kept, points: ["One from a bot", "One from Ada"])
+        model.submit(heard: "How many comments does it have?")
+        await settle { model.card != nil }
+        #expect(model.card == LongAnswer(headline: "It has two.", points: ["One from a bot", "One from Ada"]))
+        #expect(model.card?.text == "It has two.\n- One from a bot\n- One from Ada")
+        model.submit(heard: "Scroll down.")
+        await settle { kept.lines.count == 1 }
+        #expect(model.card != nil)
+        model.closeCard()
+        #expect(model.card == nil)
+    }
+
+    @Test func stoppingEndsTheListening() async {
+        let kept = Kept()
+        let model = model(kept)
+        model.submit(heard: "How many comments does it have?")
+        await settle()
+        model.stopAlwaysListening()
+        #expect(!model.isAlwaysListening)
+        model.hear("Scroll down")
+        model.submit(heard: "Scroll down.")
+        await settle()
+        #expect(kept.lines.isEmpty)
+        #expect(kept.requests.isEmpty)
+    }
+}

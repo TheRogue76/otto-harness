@@ -22,6 +22,19 @@ public struct ThinkingTask: Sendable {
     public var inBackground: Bool
 }
 
+/// An answer of more than one sentence: what sums it up, and its points.
+public struct LongAnswer: Equatable, Sendable {
+    public var headline: String
+    public var points: [String]
+
+    public init(headline: String, points: [String]) {
+        (self.headline, self.points) = (headline, points)
+    }
+
+    /// The whole of it as text, for the clipboard.
+    public var text: String { ([headline] + points.map { "- \($0)" }).filter { !$0.isEmpty }.joined(separator: "\n") }
+}
+
 /// What the talk bar shows and does: it takes a request, typed or as it is being said, does each part
 /// as soon as it is there, and says what came of it. A part Otto doesn't know goes, with all that
 /// follows it, to what does the thinking.
@@ -74,6 +87,20 @@ public final class TalkModel {
     /// Set when the user had finished before the microphone gave any sound, which is no empty request: with
     /// what it was that wasn't ready. It goes with the next request.
     public private(set) var tooEarly: TalkSound.Source?
+
+    /// Whether it goes on listening after a request, until the user stops it.
+    public private(set) var isAlwaysListening = false
+    /// The last longer answer, which stays until the user closes it or another comes.
+    public private(set) var card: LongAnswer?
+    /// The app in front and what it is called, asked for each request while it is always listening.
+    @ObservationIgnored public var front: (@MainActor () -> (app: String?, name: String?))?
+
+    /// What was said while an earlier request was still being done, each up to its pause.
+    @ObservationIgnored private var queue: [String] = []
+    /// What is being said meanwhile, whose pause hasn't come.
+    @ObservationIgnored private var following = ""
+    /// Whether the words up to the next pause have been used up, as an answer to a question.
+    @ObservationIgnored private var isPastAnswer = false
 
     @ObservationIgnored private var app: String?
     @ObservationIgnored private let run: Runner
@@ -156,6 +183,29 @@ public final class TalkModel {
         }
     }
 
+    /// Listens to one request after another until `stopAlwaysListening`. Each ends where the user pauses, which
+    /// `submit(heard:)` tells; what is said while one is still being done is done after it.
+    public func listenAlways() {
+        guard !isAlwaysListening else { return }
+        listen()
+        guard isHearing else { return }
+        isAlwaysListening = true
+        (queue, following, isPastAnswer) = ([], "", false)
+    }
+
+    /// Takes the longer answer away.
+    public func closeCard() { card = nil }
+
+    /// Ends listening to one request after another, and what is being done with it.
+    public func stopAlwaysListening() {
+        guard isAlwaysListening else { return }
+        isAlwaysListening = false
+        (queue, following, isPastAnswer) = ([], "", false)
+        let isDoing = talk.map { $0.isBusy || $0.live != nil } ?? false
+        stopHearing()
+        if isDoing { stop() } else { end(.waiting) }
+    }
+
     /// Takes in that the microphone that listens gives no real sound yet, only silence or nothing, since
     /// `source` has to be turned on first. What has already been heard proves otherwise.
     public func awaitSound(from source: TalkSound.Source) {
@@ -172,14 +222,19 @@ public final class TalkModel {
     public func hear(_ heard: String) {
         guard isHearing, !heard.isEmpty else { return }
         soundCame()
+        guard isAlwaysListening else { return take(heard, isFinished: false) }
+        guard !isPastAnswer else { return }
+        guard !isTaken else { return following = heard }
+        beginNext()
         take(heard, isFinished: false)
     }
 
     /// Takes all that was heard, now that the user has finished; says so when it was nothing, and when it was
     /// nothing because the microphone wasn't on yet. A question that was to be answered then stays open.
     public func submit(heard: String) {
-        guard isHearing, let talk else { return }
         let all = heard.trimmingCharacters(in: .whitespacesAndNewlines)
+        if isAlwaysListening { return takeUpToPause(all) }
+        guard isHearing, let talk else { return }
         if all.isEmpty, case .awaited(let source) = sound {
             tooEarly = source
             stopHearing()
@@ -201,7 +256,49 @@ public final class TalkModel {
         if let open = talk.open { phase = .choosing(open.apps) } else { end(.waiting) }
     }
 
-    private func stopHearing() { (isHearing, sound) = (false, .expected) }
+    private func stopHearing() {
+        sound = .expected
+        isHearing = isAlwaysListening
+    }
+
+    /// Whether an earlier request, all of which has been said, is still being done.
+    private var isTaken: Bool { talk.map { $0.isFinished && $0.open == nil } ?? false }
+
+    /// Gets ready for what is said next while it is always listening, for the app that is in front by then.
+    private func beginNext() {
+        guard talk == nil else { return }
+        if let now = front?() { (app, appName) = now }
+        begin()
+    }
+
+    /// Takes what was said up to a pause while it is always listening.
+    private func takeUpToPause(_ all: String) {
+        defer { (following, isPastAnswer) = ("", false) }
+        guard !all.isEmpty, !isPastAnswer else { return }
+        guard isTaken else {
+            beginNext()
+            return take(all, isFinished: true)
+        }
+        let bare = SpokenRequest.asTyped(all).lowercased().trimmingCharacters(in: .punctuationCharacters)
+        guard ["stop", "stop it", "cancel", "never mind", "nevermind"].contains(bare) else { return queue.append(all) }
+        queue = []
+        stop()
+    }
+
+    /// Goes on with what was said meanwhile, once a request has ended.
+    private func goOn() {
+        guard isAlwaysListening, talk == nil else { return }
+        if !queue.isEmpty {
+            let next = queue.removeFirst()
+            beginNext()
+            take(next, isFinished: true)
+        } else if !following.isEmpty {
+            let next = following
+            following = ""
+            beginNext()
+            take(next, isFinished: false)
+        }
+    }
 
     /// Goes on with the request that was waiting, with the app the user picked.
     public func choose(_ app: KnownApp) {
@@ -237,6 +334,7 @@ public final class TalkModel {
         talk = nil
         stopHearing()
         self.phase = phase
+        goOn()
     }
 
     /// Takes the words said so far and goes on. An answer to a question comes on its own; words that
@@ -274,6 +372,7 @@ public final class TalkModel {
         guard let open = talk?.open else { return }
         if let app = KnownApp.picked(by: said, from: open.apps, mayGoOn: !isFinished) {
             stopHearing()
+            isPastAnswer = isAlwaysListening && !isFinished
             return choose(app)
         }
         guard isFinished else { return }
@@ -475,6 +574,7 @@ public final class TalkModel {
             guard let self, !cancellation.isCancelled else { return }
             self.last = nil
             self.text = outcome.succeeded ? "" : asked
+            if outcome.succeeded, !outcome.points.isEmpty { self.card = LongAnswer(headline: outcome.reply, points: outcome.points) }
             self.end(outcome.succeeded ? .answered(outcome.reply) : .failed(outcome.reply))
         }
     }

@@ -9,6 +9,8 @@ public final class TalkSession: @unchecked Sendable {
         public var succeeded: Bool
         /// What the last line that ran answered, or why the one that failed did, without its mark.
         public var reply: String
+        /// What a longer answer says beside that, one point each.
+        public var points: [String] = []
         /// Whether nothing was done because nothing in the window has the name that was given.
         public var foundNothing = false
         /// Whether nothing was done yet because the name that was given may not be all of it.
