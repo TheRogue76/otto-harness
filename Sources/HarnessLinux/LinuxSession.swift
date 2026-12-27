@@ -11,10 +11,14 @@ public actor LinuxSession {
 
     /// How long the user must leave the input alone before an agent takes focus.
     static let quiet = Duration.milliseconds(1500)
+    /// The same for what the user asks for, whose last key was Return.
+    static let personsQuiet = Duration.milliseconds(200)
+    /// The one that holds for the request being handled.
+    static var wantedQuiet: Duration { RequestCaller.owner == CallerIdentity.personKey ? personsQuiet : quiet }
     /// How soon after the harness's own input the desktop counts it as activity.
     static let ownInputWindow = Duration.milliseconds(500)
 
-    private var idle: WaylandIdle?
+    private var idle: [Duration: WaylandIdle] = [:]
     private var lastOwnInput: ContinuousClock.Instant?
 
     /// Notes that the harness is sending input, so the activity it causes isn't taken for the
@@ -51,40 +55,42 @@ public actor LinuxSession {
 
     /// Whether the user has left the mouse and keyboard alone for `quiet`; nil when the desktop
     /// doesn't say.
-    func userQuiet() async -> Bool? {
+    func userQuiet(for quiet: Duration = LinuxSession.quiet) async -> Bool? {
         if LinuxPermissions.Desktop.current() == .gnome {
             guard let session = try? await SessionBus.shared.connection(),
                   let milliseconds = try? await session.call(
                       "org.gnome.Mutter.IdleMonitor", "/org/gnome/Mutter/IdleMonitor/Core", "org.gnome.Mutter.IdleMonitor", "GetIdletime"
                   ).first?.int else { return nil }
             let idle = Duration.milliseconds(milliseconds)
-            if idle >= Self.quiet { return true }
+            if idle >= quiet { return true }
             guard let own = lastOwnInput else { return false }
             return idle + Self.ownInputWindow >= ContinuousClock.now - own
         }
-        guard let watcher = await idleWatcher() else { return nil }
+        guard let watcher = await idleWatcher(for: quiet) else { return nil }
         let (isIdle, resumed) = watcher.status
         if isIdle { return true }
         guard let resumed, let own = lastOwnInput else { return false }
         return resumed >= own && resumed - own <= Self.ownInputWindow
     }
 
-    private func idleWatcher() async -> WaylandIdle? {
-        if let idle, !idle.isClosed { return idle }
+    private func idleWatcher(for quiet: Duration) async -> WaylandIdle? {
+        if let watching = idle[quiet], !watching.isClosed { return watching }
         guard let connection = try? WaylandConnection.connect() else { return nil }
-        let made = try? await WaylandIdle.make(on: connection, timeout: Self.quiet)
+        let made = try? await WaylandIdle.make(on: connection, timeout: quiet)
         if made == nil { connection.close() }
-        idle = made
+        idle[quiet] = made
         return made
     }
 
-    /// Waits until the user leaves the mouse and keyboard alone; false if they were still using
-    /// them when `timeout` ran out. True at once when the desktop doesn't say.
+    /// Waits until the user leaves the mouse and keyboard alone, only briefly for a request of their own;
+    /// false if they were still using them when `timeout` ran out. True at once when the desktop doesn't
+    /// say.
     func waitForPause(timeout: Duration = .seconds(8)) async -> Bool {
         let deadline = ContinuousClock.now + timeout
-        while let quiet = await userQuiet(), !quiet {
+        let wanted = Self.wantedQuiet
+        while let isQuiet = await userQuiet(for: wanted), !isQuiet {
             if ContinuousClock.now > deadline { return false }
-            try? await Task.sleep(for: .milliseconds(200))
+            try? await Task.sleep(for: min(.milliseconds(200), wanted / 5))
         }
         return true
     }
