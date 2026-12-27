@@ -145,8 +145,12 @@ public final class TalkSession: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         let target = request.app ?? app
-        let pieces = request.inBackground
+        var pieces = request.inBackground
             ? answersBehind(request.lines, in: target, user: front(), isCancelled: isCancelled) : answers(request.lines, in: target, isCancelled: isCancelled)
+        if let line = request.lines.first, pieces.first?.error?.code == RPCErrorCode.notFound,
+           let meant = NearLabel.corrected(line, by: answers(["look"], in: target).first?.text ?? "") {
+            pieces = answers([meant] + request.lines.dropFirst(), in: target, isCancelled: isCancelled)
+        }
         if request.opensApp, !request.inBackground, !pieces.contains(where: { $0.status == .failed }) { bringForward(target) }
         let told = pieces.first { $0.status == .failed } ?? pieces.last { $0.status == .ran }
         let first = pieces.first

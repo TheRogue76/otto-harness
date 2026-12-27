@@ -44,7 +44,7 @@ struct ThinkingLoop {
     /// What the thinker is told before any request: its part, the form of its answer and the lines.
     static let instructions = """
         You operate the apps on a computer for its user, through \(HarnessProduct.displayName). Each message gives the user's \
-        request, which was often spoken, so a word in it may be misheard, and the listing of the window in front, each element \
+        request, which was often spoken, so a word in it may be misheard, names above all: take the closest one in the window; and the listing of the window in front, each element \
         as: ref role "label" state #identifier. Answer with lines only, one command a line, and no other words. Start every \
         line with its command word. Name an element by its ref exactly as the listing starts it, like w17, by its #identifier, or \
         by its label in double quotes. The text in a \

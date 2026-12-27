@@ -14,6 +14,38 @@
 - **On KDE, the frame Otto draws round a window no longer keeps the keyboard** from the app you're in.
 - **The setup window on Linux closes** when you press Close.
 
+## 3.1.0-alpha.3
+
+The third early version of 3.1, for everyone whose microphone gave trouble. **If you have an earlier
+alpha**, update with:
+
+```bash
+brew update
+brew upgrade --cask otto-harness@rc
+```
+
+Or download `Otto-3.1.0-alpha.3.zip` below and put Otto in your Applications folder in place of the
+old one. New to Otto's talking? Start with [the first alpha's
+notes](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-alpha.1).
+
+**Please test your headset**: open Otto, go to **Tester's checks**, press **Test** beside each
+microphone and say the sentence. Then use Otto for a while as usual, come back and press **Export…**.
+Nothing is sent by itself: you get a file to pass on.
+
+### New
+
+- **Pick your microphone** under **Talk**, with a level that moves when it hears you.
+- **The setup for talking opens after the permissions**, the first time you use Otto.
+- **Tester's checks**, only in early versions: try each microphone, see what Otto heard, and save a
+  report to send. What you said is left out unless you put it in.
+
+### Fixed
+
+- **Otto no longer stays on "Listening…" when no sound comes**, as with some headsets. It starts the
+  microphone again, and says which one is silent when that doesn't help.
+- **The bar shows at once**, before the microphone has started.
+- **Misheard names find their button**: "Kuroush" is taken as Kourosh when that is what the window has.
+
 ## 3.1.0-alpha.2
 
 The second early version of 3.1. **If you have the first**, update with:

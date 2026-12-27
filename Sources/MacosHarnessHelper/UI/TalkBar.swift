@@ -41,6 +41,9 @@ final class TalkBarController {
     private var shortcut: (keys: TalkShortcut, hotkey: Hotkey)?
     private let practising: Practising
     private var closing: Task<Void, Never>?
+    /// What a tester's Mac did each time the keys were held.
+    let diagnosis = Diagnosis()
+    private var press: (begun: ContinuousClock.Instant, kept: Diagnosis.Press)?
     private var speech: (any Listening)?
     private var holding: Task<Void, Never>?
 
@@ -192,15 +195,35 @@ final class TalkBarController {
         }
         self.speech = speech
         isHeld = false
-        speech.start(from: .microphone) { [weak self] in self?.heard($0) }
+        press = (ContinuousClock.now, Diagnosis.Press(at: Date()))
+        DispatchQueue.main.async { [weak self] in self?.time { $0.barShown = $1 } }
+        speech.start(from: .microphone(settings.talkMicrophone)) { [weak self] in self?.heard($0) }
         holding = Task { [weak self] in
             try? await Task.sleep(for: Self.hold)
             guard !Task.isCancelled, let self else { return }
             self.isHeld = true
             self.model.listen()
+            await self.watchForSilence(speech)
         }
         closesOnPress = wasOpen
     }
+
+    /// Notes a time of the press, in seconds from its start.
+    private func time(_ note: (inout Diagnosis.Press, Double) -> Void) {
+        guard let begun = press?.begun else { return }
+        note(&press!.kept, (ContinuousClock.now - begun) / .seconds(1))
+    }
+
+    /// Ends the listening when the microphone still gives nothing after all its starts.
+    private func watchForSilence(_ speech: any Listening) async {
+        try? await Task.sleep(for: Self.silence)
+        guard !Task.isCancelled, self.speech === speech, let state = speech.state, state.pieces == 0 else { return }
+        self.speech = nil
+        finish(speech)
+    }
+
+    /// How long a microphone may give nothing while the user speaks.
+    private static let silence: Duration = .seconds(5)
 
     /// Whether a short press should close the bar, which was open already.
     private var closesOnPress = false
@@ -214,6 +237,7 @@ final class TalkBarController {
 
     /// Takes the words heard so far once a burst of them has ended.
     private func heard(_ words: String) {
+        time { $0.firstWord = $0.firstWord ?? $1 }
         settling?.cancel()
         settling = Task { [weak self] in
             try? await Task.sleep(for: Self.settles)
@@ -226,6 +250,7 @@ final class TalkBarController {
         guard let speech else { return }
         self.speech = nil
         holding?.cancel()
+        time { $0.heldFor = $1 }
         guard isHeld else {
             settling?.cancel()
             speech.cancel()
@@ -241,10 +266,21 @@ final class TalkBarController {
                 let all = try await speech.finish()
                 self?.settling?.cancel()
                 self?.model.submit(heard: all)
+                self?.keepPress(speech, words: all.split(separator: " ").count)
             } catch {
                 self?.model.stopListening(because: error.localizedDescription)
+                self?.keepPress(speech, failure: error.localizedDescription)
             }
         }
+    }
+
+    /// Keeps the times of the press for a tester's report.
+    private func keepPress(_ speech: any Listening, words: Int = 0, failure: String? = nil) {
+        time { kept, now in (kept.ended, kept.words, kept.failure) = (now, words, failure) }
+        guard var kept = press?.kept else { return }
+        if let state = speech.state { (kept.microphone, kept.peak, kept.events) = (state.device, state.peak, state.events) }
+        diagnosis.add(kept)
+        press = nil
     }
 
     /// Plays a recording to the bar as if it were said, for checking it in the test app; says why
