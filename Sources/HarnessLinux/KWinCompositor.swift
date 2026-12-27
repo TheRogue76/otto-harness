@@ -352,13 +352,26 @@ actor KWinScripts {
         func take(_ token: String) -> CheckedContinuation<String, any Error>? {
             byToken.withLock { $0.removeValue(forKey: token) }
         }
+
+        func isWaiting(for token: String) -> Bool { byToken.withLock { $0[token] != nil } }
     }
 
     private let waiting = Waiting()
     private var exported: DBusConnection?
+    /// The scripts being loaded, by name.
+    private var loading: [String: Task<Void, any Error>] = [:]
 
-    /// Loads a script that stays in KWin, unless one of that name is already loaded.
+    /// Loads a script that stays in KWin, unless one of that name is already loaded; two calls at once load
+    /// it once.
     func keep(_ source: String, name: String) async throws {
+        if let loading = loading[name] { return try await loading.value }
+        let mine = Task { try await load(source, name: name) }
+        loading[name] = mine
+        defer { loading[name] = nil }
+        try await mine.value
+    }
+
+    private func load(_ source: String, name: String) async throws {
         let connection = try await SessionBus.shared.connection()
         let kwin = (name: "org.kde.KWin", scripting: "org.kde.kwin.Scripting")
         if try await connection.call(kwin.name, "/Scripting", kwin.scripting, "isScriptLoaded", [.string(name)]).first?.bool == true { return }
@@ -393,6 +406,8 @@ actor KWinScripts {
     }
 
     static let silent = "KWin's script didn't answer."
+    /// How long a script gets to answer before KWin is asked to run all it has loaded.
+    static let patience = Duration.milliseconds(100)
 
     private func attempt(_ body: String, timeout: Duration) async throws -> String {
         let connection = try await SessionBus.shared.connection()
@@ -437,7 +452,9 @@ actor KWinScripts {
                         return
                     }
                 }
-                try? await Task.sleep(for: timeout)
+                try? await Task.sleep(for: Self.patience)
+                if waiting.isWaiting(for: token) { _ = try? await connection.call(kwin.name, "/Scripting", kwin.scripting, "start") }
+                try? await Task.sleep(for: timeout - Self.patience)
                 waiting.take(token)?.resume(throwing: RPCError(code: RPCErrorCode.failed, message: Self.silent))
             }
         }
