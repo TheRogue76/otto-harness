@@ -1,6 +1,19 @@
 # Changelog
 
-## Unreleased
+## 3.1.0-alpha.6
+
+The sixth early version of 3.1. **On Linux, Otto has its window now, with every AI provider.** **If you
+have an earlier alpha**, update on the Mac with:
+
+```bash
+brew update
+brew upgrade --cask otto-harness@rc
+```
+
+On Linux, install the package below over the one you have, or run `install.sh` from the tarball again,
+then `systemctl --user restart otto.service`. New to Otto's talking? Start with [the first alpha's
+notes](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-alpha.1), and on Linux with [the
+fourth's](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-alpha.4).
 
 - **On Linux, Otto has a window like the Mac's**, with Home, Agents, Talk, Rules, Journal and Settings.
   Open it with **Open Otto** in the panel or the tray icon's menu. The panel's settings have moved there,
