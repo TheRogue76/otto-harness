@@ -26,6 +26,7 @@ const INTERFACE = `<node>
     <method name="KeepAbove"><arg type="t" direction="in" name="id"/><arg type="b" direction="out" name="done"/></method>
     <method name="CaptureWindow"><arg type="t" direction="in" name="id"/><arg type="s" direction="out" name="path"/></method>
     <method name="Ripple"><arg type="t" direction="in" name="id"/><arg type="i" direction="in" name="x"/><arg type="i" direction="in" name="y"/><arg type="b" direction="out" name="done"/></method>
+    <method name="Modifiers"><arg type="u" direction="out" name="held"/></method>
     <signal name="IconClicked"><arg type="i" name="x"/><arg type="i" name="y"/></signal>
     <property name="Version" type="u" access="read"/>
   </interface>
@@ -53,7 +54,7 @@ class WindowService {
     }
 
     get Version() {
-        return 8;
+        return 9;
     }
 
     List() {
@@ -86,6 +87,10 @@ class WindowService {
             monitors.push({x: geometry.x, y: geometry.y, width: geometry.width, height: geometry.height, scale: display.get_monitor_scale(index)});
         }
         return JSON.stringify({width: global.stage.width, height: global.stage.height, monitors});
+    }
+
+    Modifiers() {
+        return global.get_pointer()[2];
     }
 
     Activate(id) {
