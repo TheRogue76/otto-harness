@@ -79,8 +79,9 @@ call, so the shortcut has its own session-bus connection, registered as
 `io.github.therogue76.Otto` (`…OttoDev` for the dev
 build); registering the shared connection would move the other grants to
 that ID and make the desktop ask for them again. The app ID needs a desktop
-entry: packages ship one, and `grant` writes a hidden one to
-`~/.local/share/applications` when none is installed. The item is missing too
+entry: packages ship one, which app menus list, and `grant` writes a hidden one
+to `~/.local/share/applications` when none is installed
+([which goes once one is](/design/ui-control-tower.md)). The item is missing too
 when the shortcut has no keys, or on GNOME when another app has the same ones;
 `grant` then has the desktop ask again
 ([whose keys they are](/design/talk-linux.md)). It is missing as well while the

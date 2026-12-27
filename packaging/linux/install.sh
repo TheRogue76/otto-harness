@@ -53,7 +53,7 @@ mkdir -p "$PREFIX/bin" "$PREFIX/libexec/$NAME" "$PREFIX/share/applications" "$PR
 install -m 755 bin/otto "$PREFIX/bin/otto"
 remove_old_link
 install -m 755 "libexec/$NAME/otto-helper" "libexec/$NAME/otto-tower" "$PREFIX/libexec/$NAME/"
-sed "s|^Exec=.*|Exec=$HELPER|" "share/applications/$APP_ID.desktop" > "$PREFIX/share/applications/$APP_ID.desktop"
+sed "s|^Exec=[^ ]*|Exec=$HELPER|" "share/applications/$APP_ID.desktop" > "$PREFIX/share/applications/$APP_ID.desktop"
 rm -rf "${PREFIX:?}/share/gnome-shell/extensions/$UUID" "${PREFIX:?}/share/$NAME" "${PREFIX:?}/share/doc/$NAME"
 cp -R "share/gnome-shell/extensions/$UUID" "$PREFIX/share/gnome-shell/extensions/"
 cp -R "share/$NAME" "$PREFIX/share/"

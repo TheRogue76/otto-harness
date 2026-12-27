@@ -12,6 +12,7 @@ public final class SettingsStore: @unchecked Sendable {
         public static let drivingPanel = "showDrivingPanel"
         public static let talkBar = "talkBar"
         public static let talkVoice = "talkVoice"
+        public static let talkAlways = "talkAlways"
         public static let talkShortcut = "talkShortcut"
         public static let hidesPasswords = "hidePasswords"
         public static let dryRun = "dryRun"
@@ -85,6 +86,15 @@ public final class SettingsStore: @unchecked Sendable {
         get { defaults.bool(forKey: Key.talkVoice) }
         set {
             defaults.set(newValue, forKey: Key.talkVoice)
+            defaults.persist()
+        }
+    }
+
+    /// Whether a press of the shortcut listens to one request after another until the next press.
+    public var talkAlways: Bool {
+        get { defaults.bool(forKey: Key.talkAlways) }
+        set {
+            defaults.set(newValue, forKey: Key.talkAlways)
             defaults.persist()
         }
     }

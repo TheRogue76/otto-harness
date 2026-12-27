@@ -2,10 +2,26 @@
 
 ## Unreleased
 
-- **On Linux, the bar tells you when a Bluetooth headset can hear you.** Its microphone is off while it plays
-  music and takes a few seconds to turn on, so the first words were lost: Otto heard nothing, or something
-  else. The bar now says “Getting your headset ready…” and then “Speak now”. If you let the keys go before
-  that, it says so. Other microphones hear you at once, as before.
+- **Otto can listen all the time.** Turn on **Always listening** under **Talk**, press the shortcut once, and say
+  one request after another, each done as you say it. A pause ends a request. What you say while Otto is busy is
+  done next, and “stop” ends what it's doing. Press the shortcut again or Escape to stop listening. The bar stays
+  on screen meanwhile. Everything that isn't a simple request goes to your AI. Holding the keys stays the default.
+  On the Mac for now.
+- **Longer answers are easier to read**: a card with a headline, a short list and **Copy**, which stays until you
+  close it. When the answer is about something on screen, Otto points at it.
+- **With a Bluetooth headset, Otto says when you can speak.** Its microphone is off while it plays sound and
+  needs a moment to come on. The bar showed “Listening…” at once, so the first words were lost. Now it shows
+  “Getting your headset ready…” and then “Speak now”, and says so when you let go too early.
+- **Your AI reads the whole page when you ask about one.** It only got the first 600 characters, so it could
+  say a page had no comments when they were further down. It now gets up to 30,000.
+- **Your AI knows which app is in front by name**, and is told that you may call an app by another one's name.
+  Asked for something “in Chrome” that was open in another browser, it used to start Chrome.
+- **On Linux, Otto is in your app menu**, and choosing it opens its window, or brings the open one forward. That
+  works too when Otto isn't running yet. It needs an installed Otto: a package, or `install.sh`. Your shortcuts
+  and their keys stay as they are.
+- **On GNOME, you can change Otto's keys in Settings** now, under **Apps › Otto › Global Shortcuts**.
+- On Linux, an agent that uses `launch` to open Otto's window, or chooses it in GNOME's or KDE's menu, is refused.
+- Starting Otto twice at the same moment no longer leaves two of it running.
 - On Linux, a microphone that gives only silence is named, in place of “Nothing was heard.”
 - On Linux, Otto hears some of its own commands better, such as “scroll up” and “next tab”, above all when
   their beginning is cut off.

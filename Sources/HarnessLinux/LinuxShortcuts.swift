@@ -51,7 +51,7 @@ public enum ShortcutTrouble: Equatable, Sendable {
     case shared(String)
 
     /// Says so, and what the user can do. GNOME's Settings leave out apps that menus hide, as they do
-    /// Otto, so its keys are picked in the dialog GNOME asks with.
+    /// Otto without a package, so its keys are picked in the dialog GNOME asks with.
     func text(for shortcut: LinuxShortcut, keys: String?, on desktop: LinuxPermissions.Desktop, command: String) -> String {
         let isStop = shortcut == .stop
         let again = isStop ? "Add it again" : "Turn this off and on"
@@ -127,9 +127,11 @@ public actor LinuxShortcuts {
         sessions = ShortcutSessions(path: statePath("shortcut-sessions"))
     }
 
-    /// The desktop entry the portal looks the app ID up in: a hidden one, which packages ship
-    /// and `grant` writes for the user when none is installed.
-    var desktopEntry: String {
+    /// The desktop entry the portal looks the app ID up in: a hidden one, which `grant` writes for the user
+    /// when none is installed.
+    var desktopEntry: String { Self.desktopEntry(appName: appName, command: command) }
+
+    private static func desktopEntry(appName: String, command: String) -> String {
         """
         [Desktop Entry]
         Type=Application
@@ -142,15 +144,32 @@ public actor LinuxShortcuts {
         """
     }
 
-    /// Writes the desktop entry to the user's applications folder when no data folder has one.
-    func installDesktopEntry(environment: [String: String] = ProcessInfo.processInfo.environment) throws -> Bool {
+    /// Where the app's desktop entry may be: the user's own, which comes first, and those that are installed.
+    private func entryPaths(_ environment: [String: String]) -> (user: String, installed: [String]) {
         let data = environment["XDG_DATA_HOME"].flatMap { $0.isEmpty ? nil : $0 } ?? "\(HarnessPaths.homeDirectory)/.local/share"
         let system = (environment["XDG_DATA_DIRS"].flatMap { $0.isEmpty ? nil : $0 } ?? "/usr/local/share:/usr/share").split(separator: ":").map(String.init)
-        let name = "applications/\(appID).desktop"
-        if ([data] + system).contains(where: { FileManager.default.fileExists(atPath: "\($0)/\(name)") }) { return false }
-        try FileManager.default.createDirectory(atPath: "\(data)/applications", withIntermediateDirectories: true)
-        try Data(desktopEntry.utf8).write(to: URL(fileURLWithPath: "\(data)/\(name)"))
+        let user = LaunchTarget.resolved(data)
+        return ("\(data)/applications/\(appID).desktop", system.filter { LaunchTarget.resolved($0) != user }.map { "\($0)/applications/\(appID).desktop" })
+    }
+
+    /// Writes the desktop entry to the user's applications folder when no data folder has one.
+    func installDesktopEntry(environment: [String: String] = ProcessInfo.processInfo.environment) throws -> Bool {
+        let paths = entryPaths(environment)
+        if ([paths.user] + paths.installed).contains(where: FileManager.default.fileExists) { return false }
+        try FileManager.default.createDirectory(atPath: (paths.user as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        try Data(desktopEntry.utf8).write(to: URL(fileURLWithPath: paths.user))
         return true
+    }
+
+    /// Removes the hidden desktop entry that `grant` wrote for the user once one is installed, which it would
+    /// keep out of the menus. One that anybody has changed stays. Says whether it removed it.
+    @discardableResult
+    public func removeDesktopEntry(environment: [String: String] = ProcessInfo.processInfo.environment) -> Bool {
+        let paths = entryPaths(environment)
+        guard paths.installed.contains(where: FileManager.default.fileExists), let text = try? String(contentsOfFile: paths.user, encoding: .utf8),
+              let command = text.firstMatch(of: /(?m)^Exec=(.+) doctor$/)?.output.1,
+              text == Self.desktopEntry(appName: appName, command: String(command)) else { return false }
+        return (try? FileManager.default.removeItem(atPath: paths.user)) != nil
     }
 
     private var connection: DBusConnection?

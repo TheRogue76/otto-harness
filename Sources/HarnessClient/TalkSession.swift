@@ -9,6 +9,8 @@ public final class TalkSession: @unchecked Sendable {
         public var succeeded: Bool
         /// What the last line that ran answered, or why the one that failed did, without its mark.
         public var reply: String
+        /// What a longer answer says beside that, one point each.
+        public var points: [String] = []
         /// Whether nothing was done because nothing in the window has the name that was given.
         public var foundNothing = false
         /// Whether nothing was done yet because the name that was given may not be all of it.
@@ -131,7 +133,7 @@ public final class TalkSession: @unchecked Sendable {
         guard let thinker = thinking.withLock({ self.thinker }) else { return Outcome(succeeded: false, reply: "Nothing is set up to work that out.") }
         let user = inBackground ? front() : nil
         let loop = ThinkingLoop(
-            openApps: apps().filter(\.isRunning).map(\.name), find: { try Self.find($0, in: self.apps()) }, run: { inBackground ? self.answersBehind($0, in: $1, user: user, isCancelled: isCancelled) : self.answers($0, in: $1, isCancelled: isCancelled) },
+            openApps: apps().filter(\.isRunning).map(\.name), startingName: task.appName, find: { try Self.find($0, in: self.apps()) }, run: { inBackground ? self.answersBehind($0, in: $1, user: user, isCancelled: isCancelled) : self.answers($0, in: $1, isCancelled: isCancelled) },
             bringForward: inBackground ? nil : { self.bringForward($0) }, isCancelled: isCancelled, step: step
         )
         do {

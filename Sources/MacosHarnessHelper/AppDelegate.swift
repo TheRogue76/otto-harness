@@ -118,7 +118,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             statusItem.show(activate: false)
         }
 
-        hooks.talkRecording = { [weak self] in self?.talkBar?.demonstrate(recording: $0) ?? "" }
+        hooks.talkRecording = { [weak self] path, seconds in
+            seconds.map { self?.talkBar?.demonstrateAlways(recording: path, for: $0) ?? "" } ?? self?.talkBar?.demonstrate(recording: path) ?? ""
+        }
         hooks.talk = { [weak self] in self?.talkBar?.demonstrate($0) ?? "" }
 
         if !permissions.allGranted {

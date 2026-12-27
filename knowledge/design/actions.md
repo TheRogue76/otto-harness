@@ -934,6 +934,14 @@ Mac refuses in its window service; Linux does the same in `OwnUI`:
   forward. Window markers let clicks through and don't count; the driving
   panel does, since its buttons stop agents. A step cut short lets go of the
   buttons and modifiers it holds.
+- **No agent opens its window either.** App menus list Otto, so its name starts
+  it. A launch of any build's helper or `otto-tower`, or of a program that is
+  given one of them or the desktop entry, is refused, as `otto-helper --window`
+  is with an agent above it, also where no helper runs. The request it sends is
+  refused when a helper is among the processes above it, and for 5 s after an
+  agent's step in GNOME Shell, Plasma or KRunner, since one can choose Otto in
+  their menus. This is a courtesy and no guard: what counts is that an agent
+  can't operate the window, however it was opened.
 - **Each Otto guards only its own windows.** The dev build may operate the
   release build's panel and the other way round, which is how the panel is
   tested. An Otto is known by its variant's app ID, alone or followed by a

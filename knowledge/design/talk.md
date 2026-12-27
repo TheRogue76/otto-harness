@@ -278,6 +278,13 @@ realtime model hears the microphone all the time.
 - **It starts apart from the interface** (`Microphone`), so the bar shows within
   10 ms. The built-in one gives its first sound after 0.2 s; a headset can take
   longer.
+- **The bar says when it hears.** A Bluetooth headset has its microphone off
+  while it plays sound, and what is said before it is on is lost. So with one
+  the bar says that it's getting ready (`TalkSound`) until the first sample
+  that isn't zero, or until 2.5 s of pure silence, which some headsets give
+  when nobody speaks. Any other microphone is only named after 0.7 s without
+  sound, so the built-in one never is. Keys let go of before that count as too
+  early, not as an empty request. Not tried with a headset on a Mac yet.
 - **It is started again**, four times at most, when the system changes how a
   device is connected (`AVAudioEngineConfigurationChange` stops the engine), and
   when 1.5 s pass without a sound.
@@ -298,6 +305,39 @@ realtime model hears the microphone all the time.
 - **What can't be reproduced here is checked by testers.** Pre-releases and the
   dev build have a page that times each press, tries every microphone and saves
   a report (`Diagnosis`). It is left out of releases by the version.
+
+# Always listening
+
+- **One switch, the same shortcut.** A press starts, the next one or Escape
+  stops. Off by default. Everything said goes on: simple requests are done, the
+  rest goes to the thinker, with no name to say first, no filter, and no turning
+  itself off after a while or with the screen locked. Whoever turned it on
+  stops it. The bar stays in sight as long as the microphone is on.
+- **`TalkModel` takes one request after another.** Whoever has the microphone
+  owns the pause: `hear` gets the words since the last one, `submit(heard:)`
+  all of them at the next. A request that ends before its pause, as when a part
+  fails or it is stopped, uses up the words until then; they still come in
+  full, and would be done over again.
+- **What is said while one is being done waits** and is done after it. “Stop”
+  or “cancel” alone ends it and drops what waits.
+- **Each request is for the app in front by then**, asked at its start.
+- **The bar never takes the keyboard** in this mode. Escape is only watched, not
+  taken from the app in front, so one press may do both.
+- **A pause is 0.8 s of quiet**, measured against how loud it is in between, or
+  1.8 s without a change in the words where it is never quiet (`PauseWatch`).
+- **Each request gets a recognizer of its own.** One told to settle its words at
+  a pause (`finalize(through:)`) heard short requests after it as nothing. The
+  sound goes to the next one at once while the last finishes its words, and
+  the next one's words are held back until then. Eleven of eleven pauses in
+  three recordings of computer voices ended the right request. Not measured:
+  real rooms, and an hour of it.
+
+# Longer answers
+
+`say` gives the sentence, and `item` lines after it the points of a longer
+answer. `TalkModel.card` keeps them until the user closes the card or another
+comes, also while they go on talking. For something in the window the thinker
+is told to use `point` in place of `say`.
 
 # What does the thinking
 
@@ -331,6 +371,13 @@ the start is nothing.
 - **A key goes only where it was meant for**: kept in the login keychain by
   address, sent by https unless the server is on this computer or network,
   and no redirect is followed.
+- **What was asked to be read is passed on whole**, up to 30,000 characters,
+  with a note when it was cut. Other replies end at 600. That limit held for
+  everything at first, and a page with comments far down “had none”.
+- **The app in front is named**, with the list of open apps. People call one
+  browser by another's name, and without the name the thinker started the
+  other one. Which they mean is the thinker's to judge; there is no rule that
+  keeps it in the app in front.
 - **The window's text is told apart from the request** in the instructions,
   as nothing the thinker should obey. That is a request to a model and no
   guarantee; asking before some kinds of action is the option to come.
