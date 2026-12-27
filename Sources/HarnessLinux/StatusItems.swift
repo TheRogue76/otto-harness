@@ -258,6 +258,7 @@ extension LinuxDesktop {
             throw RPCError(code: RPCErrorCode.notFound, message: "No status icon belongs to “\(params.app)”.")
         }
         let (item, rest) = try StatusItems.pick(params.path, from: items)
+        try OwnUI.refuse(appRef(for: item))
         if rest.isEmpty {
             _ = try await connection.call(item.service, item.path, StatusItems.interfaces[0], "Activate", [.int32(0), .int32(0)], timeout: StatusItems.timeout)
             return unseen(ActionResult(

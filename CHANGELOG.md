@@ -22,6 +22,10 @@ notes](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-alpha.1).
 ### Fixed
 
 - **A password field scrolled out of view no longer blacks out what is there instead** in pictures.
+- **On Linux, agents can no longer operate Otto's own windows.** An agent you had allowed could press
+  Allow for another agent, or Resume after you had stopped it, in Otto's panel. Such steps are now
+  refused, and so are real clicks and keys that would land in one of Otto's windows. Looking at them
+  still works.
 
 ## 3.1.0-alpha.1
 

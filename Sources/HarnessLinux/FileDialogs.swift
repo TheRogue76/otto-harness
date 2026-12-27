@@ -627,6 +627,7 @@ extension LinuxDesktop {
             await portalDialogs(for: params.target)
         } _: {
             let target = try await place(params.target)
+            try OwnUI.refuse(target)
             return (target, try await fileDialog(of: target, isNamed: params.target.window != nil))
         }
         guard let tree = await dialog.tree(), !tree.isSave else {
