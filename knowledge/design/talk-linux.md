@@ -36,7 +36,7 @@ sources:
     title: The bar, tried and timed
     author: claude-code/claude-opus-5-6
   - id: robbed
-    resource: "3,000 letters typed by an agent while the bar opened, 8 to 12 times on each desktop, and 150 letters typed in the bar while markers, the driving panel and new windows of an agent's came up, in private desktops with Sway, KWin 6.6.7 and GNOME Shell 50.1, 27 December 2026"
+    resource: "3,000 letters typed by an agent (400 slow ones on Sway) while the bar opened, 12 to 14 times on each desktop, and 150 letters typed in the bar while markers, the driving panel and new windows of an agent's came up, in private desktops with Sway, KWin 6.6.7 and GNOME Shell 50.1, 27 December 2026"
     title: Where the letters went
     author: claude-code/claude-opus-5-6
   - id: claude
@@ -134,9 +134,10 @@ Mac takes from the system.
   click is meant for. The marker doesn't count, since clicks go through it.
 - **Letters land where they should.** None of an agent's text got in the bar in
   any opening, and the agent was told the right number each time it was cut
-  short. Of the 150 letters typed in the bar at 40 a second, at most one went to
-  a window an agent opened on Sway and KDE before the bar had the focus back, and
-  none on GNOME, which doesn't give such a window the focus.[^robbed]
+  short. Of 150 letters typed in the bar at 40 a second, none was lost and at
+  most one went to a window an agent opened before the bar had the focus back, on
+  each of the three desktops. That one letter is the limit: no desktop lets the
+  helper say beforehand that a new window may not take the focus.[^robbed]
 - What Otto can't prevent is a program with input of its own, such as one that
   uses Sway's virtual keyboard. That needs no Otto.
 
