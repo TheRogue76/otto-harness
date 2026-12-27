@@ -4,7 +4,7 @@ title: Talking to Otto on Linux
 description: How the Mac's talk bar, speech, question card and window come to Linux, and in what order.
 tags: [design, linux, voice, talk]
 status: draft
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-27T06:30:00Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-27T06:55:00Z }
 stale_after: 2027-06-27T00:00:00Z
 sources:
   - id: portal
@@ -14,8 +14,23 @@ sources:
     resource: https://bugs.kde.org/show_bug.cgi?id=484525
     title: KDE bug on shortcuts that are held down
   - id: sherpa
-    resource: https://k2-fsa.github.io/sherpa/onnx/c-api/html/index.html
-    title: sherpa-onnx's C interface
+    resource: https://github.com/k2-fsa/sherpa-onnx/releases/tag/v2.0.4
+    title: sherpa-onnx 2.0.4, with the size and checksum of each archive
+  - id: hotwords
+    resource: https://k2-fsa.github.io/sherpa/onnx/hotwords/index.html
+    title: Names to listen for in sherpa-onnx
+  - id: fast
+    resource: https://huggingface.co/nvidia/stt_en_fastconformer_hybrid_large_streaming_multi
+    title: NVIDIA's streaming FastConformer for English
+  - id: nemotron
+    resource: https://huggingface.co/nvidia/nemotron-speech-streaming-en-0.6b
+    title: NVIDIA's Nemotron speech model for English
+  - id: zip
+    resource: https://huggingface.co/desh2608/icefall-asr-librispeech-pruned-transducer-stateless7-streaming-small
+    title: The small streaming Zipformer
+  - id: kroko
+    resource: https://huggingface.co/Banafo/Kroko-ASR
+    title: Kroko's models
   - id: vosk
     resource: https://github.com/alphacep/vosk-api
     title: Vosk
@@ -307,16 +322,40 @@ user to pause. With the long wait the same step took 1.7 s.
 Linux has nothing of its own. It has to run on the computer, give words while
 they are said, and say them within a second.
 
-| Candidate | Words as they are said | Notes |
-|---|---|---|
-| sherpa-onnx | Yes, with streaming models | A C library with builds for both processors[^sherpa] |
-| Vosk | Yes | Small models of about 50 MB, older[^vosk] |
-| whisper.cpp | No, only by running it over and over | The most exact, and the slowest here |
+**The first to try is sherpa-onnx** with NVIDIA's small streaming model for
+English. Not settled until it is timed: the last column says what stands
+against the others today.
 
-Undecided until sherpa-onnx and Vosk are timed on the recordings the Mac's
-speech was tried with. Either way the engine and its model are downloaded only
-when the user turns speaking on, after a question that says where from and how
-large, and Otto's packages stay as small as they are.
+| Engine and model | To download | Licence of the model | Words wrong[^wer] | Against it |
+|---|---|---|---|---|
+| sherpa-onnx 2.0.4, FastConformer, 80 ms | 10 + 98 MB | CC BY 4.0[^fast] | 6.4% | |
+| the same, 480 ms | 10 + 101 MB | CC BY 4.0[^fast] | 5.7% | Words come later |
+| the same, Nemotron 0.6B, 160 ms | 10 + 442 MB | NVIDIA Open Model[^nemotron] | 7.7%, on harder recordings | Its size; no speed for a processor is published |
+| the same, Zipformer 20M | 10 + 122 MB | Apache 2.0[^zip] | 9.8% | Capitals only, no checksum |
+| the same, Kroko | 10 + 55 MB | Unclear: CC BY-SA, or one that is paid for[^kroko] | not published | Its licence |
+| Vosk, small model | 7 + 40 MB | Apache 2.0[^vosk] | 9.9%, on easier recordings | The last library for Linux is of 2022; no checksums |
+| whisper.cpp | | | | No words while speaking, only by running it over and over |
+
+sherpa-onnx is Apache 2.0, has builds for both processors, and its archives
+have checksums.[^sherpa] It can be given names to listen for, only with the
+slower of its two ways of decoding (`modified_beam_search`).[^hotwords]
+
+- **The engine runs in a process of its own**, started by the bar. A fault in it
+  ends that process and not the bar, and its memory goes when it ends. It gets
+  sound on its input and writes the words heard so far, a line each time.
+- **The microphone is `pw-record`, or `parec` where that is missing.** They come
+  with PipeWire and PulseAudio, so nothing more is linked, and they follow the
+  desktop's choice of microphone. It is on only while the keys are held, and is
+  started beside the bar, not before it. Sound that comes while the model
+  loads is kept.
+- **No sound is not silence.** With no sound the engine isn't waited for, and
+  the bar says which microphone gave none.
+- **Nothing is downloaded until the user says so**, under a line that says what,
+  from where and how large. Each file's checksum is in Otto and is checked before
+  the file is opened. They are kept in Otto's data folder, and turning speaking
+  off offers to remove them.
+- **Otto's packages stay as small as they are**, and without speaking nothing of
+  this is on the computer.
 
 # Order
 
@@ -329,7 +368,13 @@ large, and Otto's packages stay as small as they are.
 
 [^portal]: The GlobalShortcuts portal
 [^kdehold]: KDE bug on shortcuts that are held down
-[^sherpa]: sherpa-onnx's C interface
+[^sherpa]: sherpa-onnx 2.0.4
+[^hotwords]: Names to listen for in sherpa-onnx
+[^fast]: NVIDIA's streaming FastConformer
+[^nemotron]: NVIDIA's Nemotron speech model
+[^zip]: The small streaming Zipformer
+[^kroko]: Kroko's models
+[^wer]: As each publisher gives it, on recordings that differ: LibriSpeech test-other for FastConformer and Zipformer, the average of several sets for Nemotron, LibriSpeech test-clean for Vosk.
 [^vosk]: Vosk
 [^held]: The shortcut, pressed and held
 [^loop]: The main actor in GLib's loop
