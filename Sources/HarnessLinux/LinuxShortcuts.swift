@@ -56,6 +56,8 @@ public enum ShortcutTrouble: Equatable, Sendable {
         let isStop = shortcut == .stop
         let again = isStop ? "Add it again" : "Turn this off and on"
         return switch self {
+        case .unavailable where [.gnome, .kde].contains(desktop):
+            "\(desktop.label)'s portal runs without its shortcuts, so \(isStop ? "no keys stop agents" : "the bar's keys do nothing"). Log out and in, or run systemctl --user restart xdg-desktop-portal."
         case .unavailable: "This desktop hands out no shortcuts; bind a key to \(command) \(isStop ? "stop" : "ask") in its settings."
         case .silent:
             "\(desktop.label) isn't answering yet, so \(isStop ? "the stop shortcut" : "the bar's shortcut") may not work. Try again shortly."
@@ -180,8 +182,9 @@ public actor LinuxShortcuts {
     /// What the desktop says when it is asked whether it hands out shortcuts.
     enum Offer: Sendable { case yes, no, silent }
 
-    /// Whether the desktop offers the portal.
+    /// Whether the desktop offers the portal; silent while there is no desktop, since asking would start the portal.
     static func offer(on connection: DBusConnection) async -> Offer {
+        guard await DesktopPresence.check() else { return .silent }
         do {
             _ = try await connection.property(Portal.destination, Portal.path, interface, "version")
             return .yes
@@ -308,15 +311,21 @@ public actor LinuxShortcuts {
         onChange?()
     }
 
-    /// Gives the portal a moment to come back by itself, and throws when there is no session to bind in. Calling
-    /// the portal starts it, which must not happen as the user logs out: it would have the old session's variables.
+    /// Gives the portal a moment to come back by itself, and throws when there is no desktop to bind in. Calling
+    /// the portal starts it, which must not happen without a desktop: it would hand out no shortcuts for as long
+    /// as it runs.
     private func waitForDesktop() async throws {
         if standing.state == .lost {
             try? await Task.sleep(for: .milliseconds(300))
+            try await Self.checkDesktop()
             for _ in 0..<50 where !standing.isThere(Portal.destination) { try? await Task.sleep(for: .milliseconds(100)) }
         }
-        guard LinuxPermissions.Desktop.current() != .none else {
-            throw RPCError(code: RPCErrorCode.failed, message: "There's no Wayland session to bind a shortcut in.")
+        try await Self.checkDesktop()
+    }
+
+    private static func checkDesktop() async throws {
+        guard await DesktopPresence.check() else {
+            throw RPCError(code: RPCErrorCode.failed, message: "There's no desktop to bind a shortcut in just now.")
         }
     }
 
@@ -361,7 +370,7 @@ public actor LinuxShortcuts {
     }
 
     private func bindStopAlone() async throws {
-        guard isTurnedDown, standing.state == .unknown, LinuxPermissions.Desktop.current() != .none, isMarked(.stop), isMarked(.ask) else { return }
+        guard isTurnedDown, standing.state == .unknown, isMarked(.stop), isMarked(.ask), await DesktopPresence.check() else { return }
         try await settle(on: [.stop], connection: registeredConnection())
     }
 

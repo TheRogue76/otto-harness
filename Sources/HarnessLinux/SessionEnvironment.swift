@@ -56,7 +56,8 @@ public enum SessionEnvironment {
         return answers(path)
     }
 
-    private static func answers(_ path: String) -> Bool { (try? LineSocket.connect(path: path)) != nil }
+    /// Whether something takes connections at the socket; the file alone stays after a crash.
+    static func answers(_ path: String) -> Bool { (try? LineSocket.connect(path: path)) != nil }
 
     private static func exists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: path) }
 

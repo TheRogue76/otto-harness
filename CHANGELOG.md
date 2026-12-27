@@ -18,7 +18,8 @@ with [the seventh's](https://github.com/TheRogue76/otto-harness/releases/tag/v3.
 - **On GNOME and KDE, Ctrl+Alt+Space and the stop shortcut work again by themselves** a few seconds after
   the desktop, or the part of it that hands out shortcuts, restarts. They used to do nothing until Otto
   restarted, while `otto doctor` said the stop shortcut worked. While they are gone, `otto doctor` and the
-  window say so now, and **Stop all agents** in the panel and the window works all the while. On GNOME,
+  window say so now, and **Stop all agents** in the panel and the window works all the while. They also work
+  after you log out and in on GNOME; Otto could keep every app's shortcuts from working there. On GNOME,
   they could also be dead from the start when Otto was started by `otto doctor`, or stay dead after Otto
   and that part ended together.
 - On Sway, the key for the bar works at once when you log out and in. It could take half a minute.

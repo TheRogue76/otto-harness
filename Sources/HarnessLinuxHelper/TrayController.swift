@@ -31,7 +31,7 @@ final class TrayController {
     func start() async {
         await watchHosts()
         await checkPermissions()
-        if permissionsMissing { helper.tower.openSetup() }
+        if permissionsMissing, await DesktopPresence.check() { helper.tower.openSetup() }
         observe()
         Task { [weak self] in
             while let self {

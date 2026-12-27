@@ -17,6 +17,10 @@ sources:
     resource: "Both shortcuts pressed with virtual keys before and after the portal, the desktop's part of it, and GNOME Shell or KWin were ended, in private desktops with GNOME Shell 50.1 and KWin 6.6.7, and after a new Sway session, debug build, 27 December 2026"
     title: The shortcuts, after a restart of what holds them
     author: claude-code/claude-opus-5-6
+  - id: login
+    resource: "GNOME Shell and the portal's programs ended and started again 8 s later with the same helper, in private desktops with GNOME Shell 50.1 where GNOME's part of the portal couldn't start in between; the calls to the portal read from the bus, debug build, 27 December 2026"
+    title: The shortcuts, after a logout and a login
+    author: claude-code/claude-opus-5-6
   - id: held
     resource: "A shortcut bound through the portal and held for 0.1 and 1.5 s with virtual keys, in private desktops with GNOME Shell 50.1 (portal version 1) and KWin 6.6.7 (portal version 2), 27 December 2026"
     title: The shortcut, pressed and held
@@ -309,8 +313,24 @@ app: its session goes on looking whole and no press arrives.[^gone]
   again. If one does and the user says no, Otto doesn't ask again until it
   restarts.
 - **The portal gets 5 s to come back by itself**, since a call from Otto starts
-  it. Otto never calls it while the session's display is gone: a portal that
-  starts as the user logs out would have the old session's variables.
+  it.
+- **Without a desktop nothing of Otto's calls the portal.** `DesktopPresence` is
+  the one rule: a desktop is there when its display takes a connection (after a
+  crash the socket's file stays and refuses) and, on GNOME and KDE, when
+  `org.gnome.Shell` or `org.kde.KWin` is on the bus. What can't be told counts as
+  there. The shortcuts, the check of the permissions, `doctor` and the Talk page
+  ask it first. The bar's app isn't started either: GTK calls the portal's
+  `Registry` as an app starts, before it finds that there is no display. The
+  helper looks each second instead, and starts the bar when a desktop is there.
+- **A portal started between two sessions keeps the next one without
+  shortcuts**, for every app. systemd refuses GNOME's part then
+  (`Requisite=graphical-session.target`) but not the portal, which notes once, as it
+  starts, which parts answer. GNOME's part, when it can start and finds no Shell,
+  serves settings only for as long as it runs. The bar, started again 0.3 s after
+  a logout, did the first: neither shortcut worked in the next session in three
+  tries of three.[^login] When some other program started such a portal, `doctor`
+  names the way out, `systemctl --user restart xdg-desktop-portal`. Otto doesn't
+  end it: other apps use it too.
 - **GNOME's part of the portal keeps the sessions of a portal that is gone**, with
   their keys. A new session is then bound, listed with its keys, and gets no
   press, also once the old one is closed. So Otto closes its old session there
