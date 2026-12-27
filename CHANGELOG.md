@@ -9,6 +9,10 @@ Install the package below over the one you have, or run `install.sh` from the ta
 `systemctl --user restart otto.service`. What alpha 8 brought is in [its
 notes](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-alpha.8).
 
+**With a Bluetooth headset, on Linux and the Mac**, wait about 3 seconds after you press the keys before
+you speak. Its microphone needs that long to come on, while Otto says “Listening…” at once. The next
+version is to wait for it.
+
 - **Otto finds your display by itself.** Another desktop that ran in a window can leave the name of its
   display behind after it has closed, and Otto then said there was no Wayland session while you were in
   one: no bar, no shortcuts, and no apps to reach. When the display it was given isn't there, it now looks
