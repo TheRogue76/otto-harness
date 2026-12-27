@@ -24,7 +24,7 @@ struct SettingsView: View {
     @State private var voiceProblem: String?
 
     private var voiceNote: String {
-        voiceProblem ?? "Hold ⌃Space, say it, and let go. What you say becomes text on this Mac, and the microphone is on only while you hold it."
+        voiceProblem ?? "Hold ⌃Space and say it: it is done as you speak. What you say becomes text on this Mac, and the microphone is on only while you hold it."
     }
 
     /// The helper's name, "Otto" or "Otto Dev".
