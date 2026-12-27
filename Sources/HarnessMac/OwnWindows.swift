@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import HarnessProtocol
 
 /// This process's own windows, which are the user's: agents neither click them nor read them off the
 /// main thread.
@@ -26,11 +27,14 @@ enum OwnWindows {
     static func cover(at point: CGPoint) -> Cover {
         let list = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]) ?? []
         let taking = onMain { Set(NSApplication.shared.windows.filter { $0.isVisible && !$0.ignoresMouseEvents }.map(\.windowNumber)) }
-        return cover(at: point, in: list, own: getpid(), takingClicks: taking)
+        let others = HarnessVariant.allCases.flatMap { NSRunningApplication.runningApplications(withBundleIdentifier: $0.bundleIdentifier) }
+            .map(\.processIdentifier).filter { $0 != getpid() }
+        return cover(at: point, in: list, own: getpid(), takingClicks: taking, others: Set(others))
     }
 
-    /// The same from a front-to-back window list and the numbers of the own windows that take clicks.
-    static func cover(at point: CGPoint, in list: [[String: Any]], own: pid_t, takingClicks: Set<Int>) -> Cover {
+    /// The same from a front-to-back window list and the numbers of the own windows that take clicks;
+    /// a panel of the other build, by its process in `others`, counts as one that does.
+    static func cover(at point: CGPoint, in list: [[String: Any]], own: pid_t, takingClicks: Set<Int>, others: Set<pid_t> = []) -> Cover {
         var cover = Cover.none
         for window in list {
             guard let owner = window[kCGWindowOwnerPID as String] as? pid_t, let number = window[kCGWindowNumber as String] as? Int,
@@ -42,6 +46,8 @@ enum OwnWindows {
                 cover = .drawing
             } else if (window[kCGWindowLayer as String] as? Int ?? 0) == 0 {
                 return cover
+            } else if others.contains(owner) {
+                return .window
             }
         }
         return cover

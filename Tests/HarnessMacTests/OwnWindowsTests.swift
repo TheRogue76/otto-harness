@@ -1,5 +1,6 @@
 import AppKit
 @testable import HarnessMac
+import HarnessProtocol
 import Testing
 
 @Suite struct OwnWindowsTests {
@@ -31,5 +32,19 @@ import Testing
     @Test func aRingIsOnlyADrawing() {
         #expect(cover([window(4, of: 7, card), window(2, of: 9, app)]) == .drawing)
         #expect(cover([window(4, of: 7, card), window(1, of: 7, card), window(2, of: 9, app)]) == .window)
+    }
+
+    @Test func aPanelOfTheOtherBuildTakesTheClickToo() {
+        let list = [window(5, of: 11, layer: 25, card), window(4, of: 7, card), window(2, of: 9, app)]
+        #expect(OwnWindows.cover(at: point, in: list, own: 7, takingClicks: [], others: [11]) == .window)
+        #expect(OwnWindows.cover(at: point, in: list, own: 7, takingClicks: []) == .drawing)
+    }
+
+    @Test func neitherBuildsControlsAreForAgents() {
+        for variant in HarnessVariant.allCases {
+            #expect(throws: RPCError.self) { try OwnUI.refuse(AppRef(name: "Otto", bundleIdentifier: variant.bundleIdentifier, pid: 1)) }
+        }
+        #expect(throws: Never.self) { try OwnUI.refuse(AppRef(name: "Fixture", bundleIdentifier: "io.github.therogue76.macos-harness.fixture", pid: 1)) }
+        #expect(throws: Never.self) { try OwnUI.refuse(AppRef(name: "Notes", bundleIdentifier: nil, pid: 1)) }
     }
 }

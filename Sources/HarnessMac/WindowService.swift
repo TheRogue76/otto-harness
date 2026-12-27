@@ -414,11 +414,10 @@ extension Rect {
 
 /// The helper's own interface, which agents may read but never operate.
 public enum OwnUI {
-    /// Throws when the app is this helper: its controls (pause, stop, resume, pairing) belong to
-    /// the user, and pressing them through accessibility from inside the helper would run their
-    /// handlers off the main thread.
+    /// Throws when the app is this helper or the other build of it, release or dev: its controls
+    /// (pause, stop, resume, pairing, answers) belong to the user.
     public static func refuse(_ app: AppRef) throws {
-        guard app.pid == getpid() else { return }
+        guard app.pid == getpid() || app.bundleIdentifier.flatMap(HarnessVariant.init) != nil else { return }
         throw RPCError(
             code: RPCErrorCode.failed,
             message: "\(app.name) is \(HarnessProduct.displayName) itself; its controls are for the user, so agents can't press or click them."

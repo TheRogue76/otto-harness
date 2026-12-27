@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Otto and its dev build guard each other's windows.** With both running, an agent could use one to
+  press the other's buttons.
+
 ## 3.1.0-alpha.1
 
 **Otto now works for you too, not only for your agents.** Hold ⌃Space, say what you want, and it's

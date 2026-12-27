@@ -83,6 +83,8 @@ review with the owner yet.
   on top, so before one Otto looks for a window of its own there that takes
   clicks (`OwnWindows`) and refuses. Its rings and ripples let clicks through
   and don't count. This is what makes a yes on the question card the user's.
+  The release app and the dev build guard each other's windows as their own,
+  since both can run at once.
 - **Its own elements are read on the main thread.** Accessibility calls on an
   element of the calling process run the interface's code right there, on the
   calling thread. Off the main thread SwiftUI can throw there with its lock
