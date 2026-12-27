@@ -12,6 +12,9 @@ notes](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-alpha.1), 
 fourth's](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-alpha.4), and for speaking there
 with [the seventh's](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-alpha.7).
 
+Not tried yet: a real logout, only ones in test desktops. If the shortcuts are gone after you log in, `otto
+doctor` says so, and names the command that brings them back.
+
 - **On Linux, Otto's icon comes back by itself** when you log out and in, when GNOME Shell, Plasma or Sway's
   bar restarts, and when you turn Otto's GNOME extension off and on. It used to be gone until Otto restarted.
   A panel that starts after Otto gets the icon too.
