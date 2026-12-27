@@ -1,0 +1,153 @@
+import Foundation
+import Glibc
+import Synchronization
+
+/// The microphone while it is on: a program of the desktop's sound server that hands on what it records. It
+/// is started again when it ends or gives no sound, and ends with this process whatever becomes of it.
+final class Microphone: @unchecked Sendable {
+    /// What has come from it so far.
+    struct State: Equatable, Sendable {
+        /// The input's name; empty while there is none.
+        var device = ""
+        /// How many pieces of sound have come. None is not the same as pieces that are quiet.
+        var pieces = 0
+        /// The loudest sample so far, from 0 to 1.
+        var peak: Float = 0
+        var starts = 0
+        /// Why it can't record at all.
+        var failure: String?
+    }
+
+    /// How often it is started before it is given up.
+    static let mostStarts = 4
+
+    private let state = Mutex(State())
+    private let isOn = Mutex(true)
+    private let wanted: String
+    private let read: @Sendable () -> SoundInputs
+    private let patience: Duration
+    private let hear: @Sendable (Data) -> Void
+    private let wake: (read: Int32, write: Int32)
+    private let done = DispatchSemaphore(value: 0)
+
+    /// Turns on the input with the id `wanted`, or the usual one, and hands on each piece of sound: 16-bit
+    /// samples, 16,000 a second. `patience` is how long it may give no sound before it is started again.
+    init(_ wanted: String, patience: Duration = .milliseconds(1_500), read: @escaping @Sendable () -> SoundInputs = { .read() }, hear: @escaping @Sendable (Data) -> Void) {
+        (self.wanted, self.patience, self.read, self.hear) = (wanted, patience, read, hear)
+        var ends: [Int32] = [-1, -1]
+        _ = ChildProcess.join(&ends)
+        wake = (ends[0], ends[1])
+        let thread = Thread { [self] in
+            run()
+            done.signal()
+        }
+        thread.name = "otto.microphone"
+        thread.start()
+    }
+
+    deinit {
+        close(wake.read)
+        close(wake.write)
+    }
+
+    var now: State { state.withLock { $0 } }
+
+    /// Turns it off, after the sound that was on its way has been handed on.
+    func stop() {
+        guard isOn.withLock({ $0 ? { $0 = false; return true }(&$0) : false }) else { return }
+        var byte: UInt8 = 1
+        _ = unsafe write(wake.write, &byte, 1)
+    }
+
+    /// Turns it off and waits until it is.
+    func stopAndWait() async {
+        stop()
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async { [done] in
+                done.wait()
+                done.signal()
+                continuation.resume()
+            }
+        }
+    }
+
+    private var goesOn: Bool { isOn.withLock { $0 } }
+
+    /// Starts it, again and again if need be. All of it is on one thread, since the program is told to end
+    /// when the thread that started it does.
+    private func run() {
+        for start in 1...Self.mostStarts where goesOn {
+            let inputs = read()
+            let device = inputs.wanted(wanted)
+            state.withLock { ($0.device, $0.starts, $0.failure) = (device?.name ?? "", start, inputs.recorder == nil ? SoundInputs.missing : nil) }
+            if inputs.recorder == nil { return }
+            if let device, let command = inputs.command(for: device), let child = Self.start(command) {
+                record(child)
+                child.end()
+                pause(.milliseconds(150))
+            } else {
+                pause(patience)
+            }
+        }
+    }
+
+    /// Starts the program so that it writes at once and ends with this thread, where the tools for that are
+    /// there.
+    private static func start(_ command: [String]) -> ChildProcess? {
+        var command = command
+        if let tool = Programs.find("stdbuf", in: "") { command = [tool, "-o0"] + command }
+        if let tool = Programs.find("setpriv", in: "") { command = [tool, "--pdeathsig", "TERM", "--"] + command }
+        return try? ChildProcess(command[0], Array(command.dropFirst()))
+    }
+
+    /// Hands on what the program records until it is turned off, ends or gives no sound for too long.
+    private func record(_ child: ChildProcess) {
+        var odd = Data()
+        while goesOn {
+            guard wait(for: child.output, patience) else { break }
+            let sound = child.read(most: 8_192)
+            if sound.isEmpty { return }
+            take(sound, &odd)
+        }
+        guard !goesOn else { return }
+        child.terminate()
+        while wait(for: child.output, .milliseconds(200), untilStopped: false), case let sound = child.read(most: 8_192), !sound.isEmpty { take(sound, &odd) }
+    }
+
+    /// Hands on whole samples and keeps half of one for the next time.
+    private func take(_ sound: Data, _ odd: inout Data) {
+        var whole = odd + sound
+        odd = whole.count.isMultiple(of: 2) ? Data() : Data([whole.removeLast()])
+        guard !whole.isEmpty else { return }
+        let peak = Samples.peak(of: whole)
+        state.withLock {
+            $0.pieces += 1
+            $0.peak = max($0.peak, peak)
+        }
+        hear(whole)
+    }
+
+    /// Whether there is something to read before `limit` has passed, or with `untilStopped` before it is
+    /// turned off.
+    private func wait(for output: Int32, _ limit: Duration, untilStopped: Bool = true) -> Bool {
+        var watched = [pollfd(fd: output, events: Int16(POLLIN), revents: 0), pollfd(fd: untilStopped ? wake.read : -1, events: Int16(POLLIN), revents: 0)]
+        let count = unsafe poll(&watched, 2, Int32(limit / .milliseconds(1)))
+        return count > 0 && watched[0].revents != 0
+    }
+
+    private func pause(_ time: Duration) { _ = wait(for: -1, time) }
+}
+
+/// Sound as 16-bit samples.
+enum Samples {
+    /// How many there are in a second.
+    static let rate = 16_000
+
+    static func all(in sound: Data) -> [Int16] {
+        let bytes = [UInt8](sound)
+        return stride(from: 0, to: bytes.count - 1, by: 2).map { Int16(bitPattern: UInt16(bytes[$0]) | UInt16(bytes[$0 + 1]) << 8) }
+    }
+
+    /// The loudest, from 0 to 1.
+    static func peak(of sound: Data) -> Float { Float(all(in: sound).reduce(0) { max($0, abs(Int32($1))) }) / 32_768 }
+}
