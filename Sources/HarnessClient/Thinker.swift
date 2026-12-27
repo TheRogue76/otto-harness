@@ -81,7 +81,9 @@ struct ThinkingLoop {
         When what you tell the user is about one thing in the window, such as where to press or what they have to do \
         themselves, show it with point <el> "<a few words>" in place of say.
         Work from the listing where you can. When it lacks what the user means, as in a window that gives no names, a drawing \
-        or a video, write see and then click <x>,<y> at a pixel of the picture. A picture may come with the listing by itself.
+        or a video, write see and then click <x>,<y> at a pixel of the picture. A picture may come with the listing by itself. \
+        It shows only what is in view: when what the user means isn't there, scroll to it and see again, or say that it isn't \
+        there. Never press or click something else in its place.
         A request may go on from an earlier one, as "some more" or "the second one" do: the earlier ones say what it means. \
         Never do those over again.
         The user may call an app by another one's name, or mean something that is open already: judge by what is in the window and \

@@ -371,6 +371,19 @@ the start is nothing.
 - **A key goes only where it was meant for**: kept in the login keychain by
   address, sent by https unless the server is on this computer or network,
   and no redirect is followed.
+- **It can be shown a picture** of the window, 1,200 pixels at most: when it
+  writes `see`, which ends its answer, and by itself with a listing of fewer than
+  eight elements. It then clicks at a pixel. Claude Code and Anthropic take
+  one as an image block, other servers as `image_url`, OpenCode when it says that
+  it passes images on. A model that answers a picture with an error is asked again
+  without, and gets none after that. Only the last picture is sent, not those
+  before it. What `see` refuses stays refused.
+- **Tried on a page that is one drawing**, with Claude Code's Haiku: three of
+  five clicks asked for were on the right thing, and what wasn't on the page was
+  scrolled for and said to be missing. Twice it clicked something else in place of
+  what was out of view.
+- **What it did itself it isn't told again**: Claude Code keeps its last requests
+  in its own conversation (`Thinker.remembers`), so only the others are listed.
 - **It is told the three requests before**, for ten minutes: what was said, the
   lines that were run and what the user was told, each cut short. Without them
   “the second one” after a search meant nothing to it. They are passed as text

@@ -78,7 +78,8 @@ you close it, and when the answer is about something on screen, Otto points at i
   your keychain. A server outside your network has to be https.
 
   Whoever you pick gets your request, what was already done for it, the names of the apps that are
-  open and the text of the window in front, and writes lines that Otto runs as they come. The bar
+  open and the text of the window in front, and writes lines that Otto runs as they come. Where a window
+  has little text to read, or when the AI asks for it, it gets a picture of that window too. The bar
   turns orange and shows them, with a stop button. It asks nothing before it acts unless you turn on
   [Ask me before](security-model.md#asking-you-first), so mind what you ask in apps where a step
   can't be undone.
