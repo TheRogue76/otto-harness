@@ -190,6 +190,15 @@ Code), or one letter wrong in a name of five or more.
   one: “choose New Window from Safari's File menu” reads as a known form and
   names nothing in the window. Nothing has been done by then.
 
+# While the user is still speaking
+
+Not done yet: a request starts when the shortcut is let go. In their usual
+modes Freefall and Opensky wait too: both only turn speech to text early,
+Freefall in the pause before the key is let go, and Opensky looks at whether
+the words so far are a whole command but doesn't act on them. Both act during
+speech only in a live mode, where a realtime model of a company hears the
+microphone all the time.
+
 # What does the thinking
 
 `ThinkingLoop` in `HarnessClient` does the work with any `Thinker`, of which
@@ -204,7 +213,14 @@ the start is nothing.
   app, `look` to be shown the window, `say` for what the user is told, `done`.
 - **After a line that fails, the rest of the answer is dropped** and the
   window is shown again with why. After `done` with a sheet, dialog, menu or
-  window newly open it is shown once more. Eight answers at most.
+  window newly open it is shown once more.
+- **It goes on for up to forty answers**, and ends sooner when three in a
+  row have the same lines. Eight was too few for the web: a cookie notice
+  and a field that takes no text used them up. At the end it is asked for one
+  sentence on what is done and what is in the way, which the bar shows.
+- **On the web it goes to an address that does the job**, such as a
+  search's, before it fills in a page. In Safari, a question answered from an
+  encyclopedia took 14 s and finding and opening a video 10 s.
 - **`#17` is read as `w17`** when the listing has no identifier 17: Claude
   and a local model made the same slip, and each cost a turn. The example in
   the instructions shows a ref for the same reason.

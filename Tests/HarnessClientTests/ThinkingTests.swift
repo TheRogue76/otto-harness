@@ -113,10 +113,21 @@ private final class Window {
         #expect(behind.asked[0].contains("Done in the background"))
     }
 
-    @Test func itGivesUpAfterTooManyTurns() throws {
-        let thinker = ScriptedThinker(Array(repeating: "press \"Nope\"", count: 20))
-        #expect(try Window().work("add one", thinker) == .init(succeeded: false, reply: "press \"Nope\" -> ! Nothing matches that."))
-        #expect(thinker.asked.count == ThinkingLoop.mostTurns)
+    @Test func itStopsWhenItRepeatsItselfAndSaysHowThingsStand() throws {
+        let thinker = ScriptedThinker(["press w3\npress \"Nope\"", "press \"Nope\"", "press \"Nope\"", "press \"Nope\"", "press w3\nsay \"One was added; Nope isn't there.\""])
+        let window = Window()
+        #expect(try window.work("add one and press Nope", thinker) == .init(succeeded: false, reply: "One was added; Nope isn't there."))
+        #expect(window.count == 1)
+        #expect(thinker.asked.count == 5)
+        #expect(thinker.asked[4].contains("Stop here"))
+    }
+
+    @Test func aLongRequestGoesOnAndEndsAtTheLimit() throws {
+        let long = ScriptedThinker((0..<20).map { "set \"Name\" n\($0)\nlook" } + ["done"])
+        #expect(try Window().work("try twenty names", long).succeeded)
+        let endless = ScriptedThinker((0..<99).map { "set \"Name\" n\($0)\nlook" })
+        #expect(try Window().work("try names", endless) == .init(succeeded: false, reply: "Scripted got stuck, so it was left where it is."))
+        #expect(endless.asked.count == ThinkingLoop.mostTurns + 1)
     }
 
     @Test func marksAroundALineAreTakenOff() {
