@@ -311,10 +311,18 @@ Drawn on the design canvas and accepted as the direction.[^canvas]
 - **The app window.** Its home shows what the menu bar panel shows
   (agents at work, Stop, permissions) and offers talking as a card. The
   [Control Tower](/design/ui-control-tower.md) stays.
-- **The setup.** First the voice: say "scroll down" and a practice page
-  moves, with no model and no account. Then the choice of what does the
-  thinking, the shortcut, and a few requests to try. Every step can be
-  left.
+- **The setup.** Four steps: the voice, the AI, the keys, a few requests to
+  try. Any step can be left, and what was chosen until then stays; nothing
+  is turned on before the first **Continue**.
+  - *The practice page* is part of Otto's window, where Otto never acts
+    (`OwnUI`). So while it shows, the shortcut and the bar's model are lent to
+    a `PracticePage` that does `scroll up` and `scroll down` itself, and the
+    bar is drawn inside the page. The speech, the matching and the timing are
+    the real ones. No AI gets anything there.
+  - *The keys* are picked from four, all with Space. The step says when macOS
+    itself uses them (`CopySymbolicHotKeys`, as ⌃Space for switching keyboards)
+    or another app has them.
+  - *The AI* suggests Claude Code only when it is on the Mac.
 - **The bar.** A small floating pill: waiting, listening with the words
   as they are heard, a known request done, the thinking at work with its
   steps and a stop button, pointing something out, and asking. It asks

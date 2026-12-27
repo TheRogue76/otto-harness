@@ -54,6 +54,9 @@ public final class HarnessConnection {
     /// background only (set by `mcp --background-only`).
     public static let backgroundOnlyVariable = HarnessProduct.environmentVariable("BACKGROUND_ONLY")
 
+    /// The argument that tells the app a command started it and not a person, so it shows no window.
+    public static let backgroundArgument = "--in-background"
+
     /// Whether this process's connections work in the background only.
     public static var isBackgroundOnly: Bool {
         ["1", "true", "yes"].contains(HarnessProduct.environmentValue("BACKGROUND_ONLY")?.lowercased() ?? "")
@@ -163,6 +166,7 @@ public final class HarnessConnection {
         } else {
             task.arguments = ["-g", "-b", location.variant.bundleIdentifier]
         }
+        task.arguments? += ["--args", backgroundArgument]
         let errors = Pipe()
         task.standardError = errors
         do {

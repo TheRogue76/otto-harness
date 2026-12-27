@@ -305,7 +305,7 @@ final class RealInputSession {
         if keyboard, Permissions.secureInputEnabled {
             throw RPCError(code: RPCErrorCode.failed, message: "Secure Input is on (a password field has focus), so macOS blocks synthetic typing.")
         }
-        if keyboard, await MainActor.run(body: { NSApplication.shared.keyWindow != nil }) {
+        if keyboard, await MainActor.run(body: { NSApplication.shared.keyWindow?.styleMask.contains(.nonactivatingPanel) == true }) {
             throw RPCError(code: RPCErrorCode.failed, message: "The user has the keyboard in a window of \(HarnessProduct.displayName)'s own, so nothing was typed. Try again in a moment.")
         }
         let grant = try await RealInput.Lease.shared.acquire(owner: context.owner, name: context.ownerName)

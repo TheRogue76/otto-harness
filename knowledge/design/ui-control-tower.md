@@ -54,12 +54,30 @@ review with the owner yet.
 |---|---|
 | Menu bar icon | Template glyph (window with a cursor). An orange dot appears when agents are active or stopped, a pairing request waits, or a permission is missing |
 | Panel (click the icon) | Header: the app mark, the name, an `Idle` / `● N driving` / `Stopped` pill and a 28 pt gear button (settings, set up permissions, edit policy, show journal, restart, quit). Session cards: window thumbnail (orange ring while the agent acted in the last 10 s), `agent in app`, last step, `now · step N · mm:ss` or `38 s ago · …`, Stop or Resume. Rows for stopped agents that are idle. A readiness line (`Screen Recording and Accessibility are on` and the paired count); chips that open setup only while a permission is missing. The last 5 activities under a divider. Summaries leave element refs out. `Stop all agents ⌃⌥⌘.`, or `Resume all agents` while stopped. Every page is as tall as its content, up to the room between the icon and the bottom of the screen; past that it scrolls |
-| Settings (inside the panel, from the gear menu) | A 28 pt back button and `Settings`, then sections on cards: **General** (Start at login); **Talk to Otto** (Ask with ⌃Space, and Hold it to speak, the settings that start off: see [talking to Otto](/design/talk.md)); **Input** (Clicks and scrolls in the background); **On screen** (Window outline; Also when agents read, dimmed while the outline is off; Driving panel and click ripple) with a note that these change only what the user sees; **Recent activity** (how many entries, and Clear); **Paired agents** (monogram, name, `Allowed 6 Oct · team <ID>` or `· not signed`, with the year only when it isn't this one so the team ID fits, and Revoke; the list scrolls past five). Settings use native small switches in the system accent: they're the user's own controls, so blue, not orange |
+| The app's window (Mac) | A list of pages at the side with `Stop all agents` below it. **Home**: whether the permissions are on, the session cards, three numbers (paired agents, steps today from the journal's files, rules) that open their pages, and the offer to set up talking until it is. **Agents**: the session cards and the paired agents with Revoke. **Talk**: the bar, speaking, the keys and the AI (see [talking to Otto](/design/talk.md)). **Rules**: ask me before, and the policy's apps. **Journal**: the last steps, and the files. **Settings**: start at login, input, what shows on screen. Native small switches in the system accent: they're the user's own controls, so blue, not orange |
+| Settings (inside the panel, Linux) | A back button and the same switches on cards |
 | Pairing card (inside the panel, opens by itself) | Monogram, name and the session's folder, "Signed by <organization> · team <ID>" (or a warning when unsigned), what an allowed agent can do, a "Started from" chain ending in the command, then Deny / This session only / Allow |
 | Setup window | Progress ring, a card per permission with a picture of its switch, "Open System Settings", a restart note while Screen Recording is off, and Done once both are on. Opens at launch when a permission is missing |
 | Window marker | A 2 pt orange ring just outside the edge of the window an agent read, captured or acted in, with the window's own corner radius and a soft glow, and a tab on its top edge (`Codex · pressed button “Save” · step 14`; inside the title bar, clear of its buttons, when there's no room above). Fades after ~1.6 s; never on our own windows; can be switched off in Settings, for reads alone or altogether |
 | Ripple and HUD | A ripple where an agent clicks or presses, left out when another window covers that point, and a "<agent> is driving" panel with Pause and Stop, both for M2 and M3 actions; one switch in Settings turns both off |
 | App icon | The Control Tower mark, rendered by `scripts/render-icon.swift` |
+
+# The window on the Mac
+
+- **The settings are in one place.** The panel had a settings page; it is
+  gone, and `Settings…` in the gear menu opens the window at its own.
+- **The app is in the Dock only while the window is open.** It stays a menu
+  bar app: the activation policy goes to regular when the window opens and
+  back to accessory when it closes.
+- **It opens when a person opens the app**, from the Finder, the Dock or
+  Spotlight. The command line starts it with `open -g` and the argument
+  `--in-background`, and then no window shows, nor at login. macOS makes an
+  app without a Dock icon active too late to tell the two apart by that.
+  Opening it while it runs arrives as “opened again” either way, without
+  arguments; there, what counts is whether the app is active 300 ms later.
+- **Agents' real keys are held back for the talk bar only**, which has the
+  keyboard without its app being in front. The window gives the keyboard up
+  when the agent's app comes forward.
 
 # Rules
 
@@ -253,7 +271,8 @@ so white text keeps a 4.5:1 contrast.
 # Debug commands
 
 Hidden `spike` commands for reviewing the UI without touching real state:
-`panel`, `settings` (the panel's settings page), `setup [missing]`,
+`panel`, `window <page>`, `settings` (the window's settings page),
+`talk-setup <step>`, `setup [missing]`,
 `pairing-demo` (a made-up agent; the answer is discarded), `paired-demo`
 (pairs that made-up agent until it's revoked in Settings, so the list and
 Revoke can be checked without touching real pairings; no real caller has
@@ -273,8 +292,6 @@ hold and wait for the mouse and keyboard.
 
 - The HUD's Pause button and showing the HUD automatically while an agent
   acts (M2/M3).
-- A Dock presence: the helper is a menu bar app with no Dock icon by
-  design.
 
 [^canvas]: macOS Harness UI directions (design canvas, private)
 [^choice]: Owner's pick of direction B, light and dark

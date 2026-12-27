@@ -1,5 +1,6 @@
 import AppKit
 import HarnessClient
+import HarnessCore
 import HarnessHelperCore
 import HarnessProtocol
 import Observation
@@ -21,17 +22,24 @@ private final class TalkPanel: NSPanel {
     }
 }
 
+/// The practice page that requests go to, while the setup shows one.
+@MainActor
+final class Practising {
+    var page: PracticePage?
+}
+
 /// Opens the talk bar with its shortcut while the user has it turned on, and closes it when what was
 /// asked is done.
 @MainActor
 final class TalkBarController {
     private let settings: HelperSettings
-    private let model: TalkModel
+    let model: TalkModel
     private let session: TalkSession
     private let queue = DispatchQueue(label: "otto.talk", qos: .userInitiated)
     private let panel: TalkPanel
     private let hosting: NSHostingView<TalkBarView>
-    private var shortcut: Hotkey?
+    private var shortcut: (keys: TalkShortcut, hotkey: Hotkey)?
+    private let practising: Practising
     private var closing: Task<Void, Never>?
     private var speech: (any Listening)?
     private var holding: Task<Void, Never>?
@@ -47,8 +55,11 @@ final class TalkBarController {
         let session = TalkSession(socketPath: socketPath, variant: variant, apps: { InstalledApps.shared.all })
         self.session = session
         let queue = queue
+        let practising = Practising()
+        self.practising = practising
         model = TalkModel { request, app, isCancelled in
-            await withCheckedContinuation { continuation in
+            if let page = await practising.page { return await page.run(request) }
+            return await withCheckedContinuation { continuation in
                 queue.async { continuation.resume(returning: session.run(request, app: app, isCancelled: isCancelled)) }
             }
         }
@@ -70,6 +81,31 @@ final class TalkBarController {
         watchPhase()
     }
 
+    /// The page the shortcut and requests are for while the user practises, in place of the app in
+    /// front; the bar itself then stays closed.
+    var practice: PracticePage? {
+        get { practising.page }
+        set {
+            guard newValue !== practising.page else { return }
+            close()
+            practising.page = newValue
+            setShortcut()
+            chooseThinker()
+            if newValue != nil { openForPractice() }
+        }
+    }
+
+    private func openForPractice() {
+        model.open(app: "practice", named: "the practice page")
+    }
+
+    /// Opens the bar with `request` and does it, as if the user had typed it.
+    func ask(_ request: String) {
+        if !panel.isVisible { toggle() }
+        model.text = request
+        model.submit()
+    }
+
     private func watchThinker() {
         withObservationTracking {
             _ = (settings.talkBar, settings.talkThinker, settings.talkModel)
@@ -81,7 +117,7 @@ final class TalkBarController {
 
     /// Sets up what the user picked to work out the requests Otto doesn't know.
     private func chooseThinker() {
-        guard settings.talkBar, let thinker = Self.thinker(for: settings) else {
+        guard settings.talkBar, practice == nil, let thinker = Self.thinker(for: settings) else {
             session.use(nil)
             model.thinking = nil
             return
@@ -115,40 +151,40 @@ final class TalkBarController {
     /// can't.
     func demonstrate(_ request: String) -> String {
         let front = NSWorkspace.shared.frontmostApplication
-        guard front?.localizedName == "Harness Fixture" else { return "the bar is only tried in Harness Fixture, which isn't in front" }
+        guard front?.localizedName == "Harness Fixture" || front?.processIdentifier == getpid() else { return "the bar is only tried in Harness Fixture, which isn't in front" }
         let named = SpokenRequest.understood(request)?.app
         let asksWhich = named.map { KnownApp.matching($0, in: InstalledApps.shared.all).count > 1 } ?? false
         guard named == nil || named == "Safari" || asksWhich else { return "the bar is only tried in Harness Fixture and Safari; that request names another app" }
         if !panel.isVisible { toggle() }
         model.text = request
         model.submit()
-        return "asked “\(request)” from Harness Fixture"
+        return "asked “\(request)” from \(front?.localizedName ?? "?")"
     }
 
     private func watchSettings() {
         withObservationTracking {
-            setShortcut(on: settings.talkBar)
+            setShortcut()
             if settings.talkBar, settings.talkVoice { SpeechInput.warmUp() }
         } onChange: { [weak self] in
             Task { @MainActor in self?.watchSettings() }
         }
     }
 
-    private func setShortcut(on: Bool) {
-        guard on != (shortcut != nil) else { return }
-        if on {
-            shortcut = Hotkey(.talk, released: { [weak self] in self?.letGo() }) { [weak self] in self?.pressed() }
-        } else {
-            shortcut?.remove()
-            shortcut = nil
-            close()
-        }
+    private func setShortcut() {
+        let keys = settings.talkBar || practice != nil ? settings.talkShortcut : nil
+        guard keys != shortcut?.keys else { return }
+        shortcut?.hotkey.remove()
+        shortcut = keys.map { ($0, Hotkey(.talk($0), released: { [weak self] in self?.letGo() }) { [weak self] in self?.pressed() }) }
+        if keys == nil { close() }
     }
+
+    /// Whether another app has the shortcut, so it doesn't reach this one.
+    var isShortcutTaken: Bool { shortcut?.hotkey.isRegistered == false }
 
     /// Opens the bar or closes it, and when the user speaks to it starts listening, which holding
     /// the shortcut goes on with.
     private func pressed() {
-        guard settings.talkVoice, !model.isWorking, let speech = SpeechInput.make() else { return toggle() }
+        guard settings.talkVoice || practice != nil, !model.isWorking, let speech = SpeechInput.make() else { return toggle() }
         let wasOpen = panel.isVisible && panel.isKeyWindow
         if !wasOpen {
             if panel.isVisible, case .choosing = model.phase { panel.makeKeyAndOrderFront(nil) } else { toggle() }
@@ -213,7 +249,9 @@ final class TalkBarController {
     /// Plays a recording to the bar as if it were said, for checking it in the test app; says why
     /// when it can't.
     func demonstrate(recording path: String) -> String {
-        guard NSWorkspace.shared.frontmostApplication?.localizedName == "Harness Fixture" else { return "the bar is only tried in Harness Fixture, which isn't in front" }
+        guard practice != nil || NSWorkspace.shared.frontmostApplication?.localizedName == "Harness Fixture" else {
+            return "the bar is only tried in Harness Fixture, which isn't in front"
+        }
         guard let speech = SpeechInput.make() else { return "speech to text needs macOS 26" }
         if !panel.isVisible { toggle() }
         model.listen()
@@ -223,6 +261,7 @@ final class TalkBarController {
     }
 
     private func toggle() {
+        guard practice == nil else { return openForPractice() }
         if panel.isVisible, panel.isKeyWindow { return close() }
         closing?.cancel()
         let front = NSWorkspace.shared.frontmostApplication

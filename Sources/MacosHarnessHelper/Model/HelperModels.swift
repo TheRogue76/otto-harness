@@ -29,11 +29,36 @@ final class PermissionsModel {
     }
 }
 
-/// Which page the menu bar panel shows: the dashboard, or the settings.
+/// The pages of the app's window.
+enum WindowPage: String, CaseIterable {
+    case home, agents, talk, rules, journal, settings
+
+    var title: String { rawValue.capitalized }
+}
+
+/// Which page the window shows, or which step of the setup for talking.
 @MainActor
 @Observable
-final class PanelNavigation {
-    var showingSettings = false
+final class WindowNavigation {
+    var page = WindowPage.home
+    var setup: TalkSetupStep?
+}
+
+/// The steps of the setup for talking.
+enum TalkSetupStep: Int, CaseIterable {
+    case voice, thinker, shortcut, tryIt
+
+    var title: String {
+        switch self {
+        case .voice: "Voice"
+        case .thinker: "Your AI"
+        case .shortcut: "Shortcut"
+        case .tryIt: "Try it"
+        }
+    }
+
+    var next: TalkSetupStep? { TalkSetupStep(rawValue: rawValue + 1) }
+    var previous: TalkSetupStep? { TalkSetupStep(rawValue: rawValue - 1) }
 }
 
 /// Small pictures of the windows agents last worked in, for the session cards.

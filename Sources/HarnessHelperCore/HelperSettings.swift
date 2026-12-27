@@ -38,6 +38,11 @@ package final class HelperSettings {
         didSet { store.talkVoice = talkVoice }
     }
 
+    /// The keys that open the talk bar.
+    package var talkShortcut: TalkShortcut {
+        didSet { store.talkShortcut = talkShortcut }
+    }
+
     /// What works out the requests Otto doesn't know.
     package var talkThinker: TalkThinkerKind {
         didSet { store.talkThinker = talkThinker }
@@ -61,6 +66,7 @@ package final class HelperSettings {
         drivingPanel = store.drivingPanel
         talkBar = store.talkBar
         talkVoice = store.talkVoice
+        talkShortcut = store.talkShortcut
         talkThinker = store.talkThinker
         askRules = store.askRules
         talkModel = store.talkModel

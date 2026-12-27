@@ -1,4 +1,5 @@
 import AppKit
+import HarnessClient
 import HarnessCore
 import HarnessHelperCore
 import HarnessMac
@@ -13,7 +14,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let pairing = PairingCoordinator(store: PairingStore(), approvesEveryone: AppDelegate.isUnattendedChild)
     private let permissions = PermissionsModel()
     private let settings = HelperSettings()
-    private let navigation = PanelNavigation()
+    private let navigation = WindowNavigation()
+    private var mainWindow: MainWindowController?
     private let thumbnails = WindowThumbnails()
     private let overlay = OverlayController()
     private var server: SocketServer?
@@ -59,30 +61,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let onboarding = OnboardingWindowController(permissions: permissions, appName: variant.appName, restart: Self.restart)
         self.onboarding = onboarding
+        let talkBar = TalkBarController(settings: settings, socketPath: HarnessPaths.socketPath(for: variant), variant: variant)
+        self.talkBar = talkBar
+        let actions = TowerActions(
+            openWindow: { [weak self] in self?.mainWindow?.show($0) },
+            openSetup: { onboarding.show() },
+            editPolicy: { [policy] in Self.editPolicy(at: policy.path) },
+            showJournal: { [journal] in Self.reveal(directory: journal.directory) },
+            restart: Self.restart,
+            quit: { NSApp.terminate(nil) }
+        )
+        let mainWindow = MainWindowController(models: WindowModels(
+            activity: activity, pairing: pairing, permissions: permissions, settings: settings, navigation: navigation, thumbnails: thumbnails,
+            policy: policy, journalDirectory: journal.directory, talk: talkBar, title: variant.appName, actions: actions
+        ))
+        self.mainWindow = mainWindow
         let view = ControlTowerView(
-            activity: activity, pairing: pairing, permissions: permissions, settings: settings, navigation: navigation,
-            thumbnails: thumbnails, title: variant.appName,
-            actions: TowerActions(
-                openSetup: { onboarding.show() },
-                editPolicy: { [policy] in Self.editPolicy(at: policy.path) },
-                showJournal: { [journal] in Self.reveal(directory: journal.directory) },
-                restart: Self.restart,
-                quit: { NSApp.terminate(nil) }
-            )
+            activity: activity, pairing: pairing, permissions: permissions, thumbnails: thumbnails, title: variant.appName, actions: actions
         )
-        let statusItem = StatusItemController(
-            view: view, activity: activity, pairing: pairing, permissions: permissions, settings: settings, navigation: navigation,
-            thumbnails: thumbnails
-        )
+        let statusItem = StatusItemController(view: view, activity: activity, pairing: pairing, permissions: permissions, thumbnails: thumbnails)
         self.statusItem = statusItem
-        hooks.showPanel = { [navigation] in
-            navigation.showingSettings = false
-            statusItem.show()
-        }
-        hooks.showSettings = { [navigation] in
-            navigation.showingSettings = true
-            statusItem.show()
-        }
+        hooks.showPanel = { statusItem.show() }
+        hooks.showWindow = { mainWindow.show($0, setup: $1) }
         hooks.showSetup = { onboarding.show() }
         hooks.previewMissing = { [permissions] missing in
             permissions.preview = missing ? (accessibility: false, screenRecording: true) : nil
@@ -114,13 +114,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             statusItem.show(activate: false)
         }
 
-        talkBar = TalkBarController(settings: settings, socketPath: HarnessPaths.socketPath(for: variant), variant: variant)
-
         hooks.talkRecording = { [weak self] in self?.talkBar?.demonstrate(recording: $0) ?? "" }
         hooks.talk = { [weak self] in self?.talkBar?.demonstrate($0) ?? "" }
 
         if !permissions.allGranted {
             onboarding.show()
+        } else if isOpenedByUser {
+            mainWindow.show()
+        }
+    }
+
+    /// Whether a person started the app, and not a command, a test or the login.
+    private var isOpenedByUser: Bool {
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        let isLogin = event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
+        return !isLogin && !Self.isUnattendedChild && !CommandLine.arguments.contains(HarnessConnection.backgroundArgument)
+    }
+
+    /// Opening the app again, as from the Finder or the Dock, shows its window.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        showWindowIfOpenedByUser()
+        return false
+    }
+
+    /// Shows the window when the app came to the front as it was opened, which it does for a person
+    /// and not for the command line, which opens it in the background.
+    private func showWindowIfOpenedByUser() {
+        Task {
+            try? await Task.sleep(for: .milliseconds(300))
+            if NSApp.isActive { mainWindow?.show() }
         }
     }
 

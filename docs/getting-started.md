@@ -99,8 +99,8 @@ The first time each agent uses Otto, the menu bar asks you to allow it. Agents
 are recognized by their code signature, so updates don't ask again. **Allow** covers every
 session of that agent; **This session only** covers just the one asking, and the agent's
 next session asks again with its folder on the card. An unanswered prompt is refused after
-2 minutes. See and revoke paired agents any time in the panel's settings (gear menu ›
-**Settings…**).
+2 minutes. See and revoke paired agents any time under **Agents** in Otto's window
+(gear menu › **Open Otto**; on Linux, in the panel's settings).
 
 ## A first look
 

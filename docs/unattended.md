@@ -31,7 +31,7 @@ to answer, so the request is refused after 2 minutes: "isn't allowed to use Otto
 1001 with `--json`). Run the job once while
 you're at the Mac and choose **Allow**, not **This session only**. Agents are recognized by
 their code signature, so every later run of the same agent is covered. If you revoke it in
-the panel's settings, it asks again.
+Otto's window, it asks again.
 
 ## Keep the Mac awake and unlocked
 
