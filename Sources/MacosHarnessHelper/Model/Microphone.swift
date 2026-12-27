@@ -94,6 +94,7 @@ final class Microphone: @unchecked Sendable {
     private let state = Mutex(State())
     private let begun = ContinuousClock.now
     private let wanted: String
+    private let filtersNoise: Bool
     private let hear: @Sendable (AVAudioPCMBuffer) -> Void
     private var engine: AVAudioEngine?
     private var watching: (any NSObjectProtocol)?
@@ -106,8 +107,9 @@ final class Microphone: @unchecked Sendable {
     private static let patience: DispatchTimeInterval = .milliseconds(1_500)
 
     /// Turns on the input with the id `wanted`, or the usual one, and hands on each piece of sound.
-    init(_ wanted: String, hear: @escaping @Sendable (AVAudioPCMBuffer) -> Void) {
-        (self.wanted, self.hear) = (wanted, hear)
+    /// With `filtersNoise`, through the system's filter for voices.
+    init(_ wanted: String, filtersNoise: Bool = false, hear: @escaping @Sendable (AVAudioPCMBuffer) -> Void) {
+        (self.wanted, self.filtersNoise, self.hear) = (wanted, filtersNoise, hear)
         queue.async { self.start() }
     }
 
@@ -141,7 +143,10 @@ final class Microphone: @unchecked Sendable {
             let status = AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &number, UInt32(MemoryLayout<AudioDeviceID>.size))
             if status != noErr { note("choosing it failed: \(status)") }
         }
-        let format = input.inputFormat(forBus: 0)
+        if filtersNoise {
+            do { try input.setVoiceProcessingEnabled(true) } catch { note("the noise filter failed: \(error.localizedDescription)") }
+        }
+        let format = input.outputFormat(forBus: 0)
         note("format: \(Int(format.sampleRate)) Hz, \(format.channelCount) channels")
         guard format.sampleRate > 0, format.channelCount > 0 else { return startAgain("it has no format yet") }
         watching = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in
@@ -194,5 +199,19 @@ final class Microphone: @unchecked Sendable {
     static func peak(of sound: AVAudioPCMBuffer) -> Float {
         guard let samples = sound.floatChannelData?[0] else { return 0 }
         return (0..<Int(sound.frameLength)).reduce(0) { max($0, abs(samples[$1])) }
+    }
+}
+
+/// Writes the pieces of sound it is handed to a file of its own.
+final class SoundKeeper: @unchecked Sendable {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent("otto-\(UUID().uuidString).caf")
+    private var file: AVAudioFile?
+
+    /// Adds a piece; the pieces come one at a time, and those in another form than the first are left
+    /// out.
+    func take(_ sound: AVAudioPCMBuffer) {
+        if file == nil { file = try? AVAudioFile(forWriting: url, settings: sound.format.settings) }
+        guard file?.processingFormat == sound.format else { return }
+        try? file?.write(from: sound)
     }
 }

@@ -20,7 +20,7 @@ struct OnboardingView: View {
                         .font(.system(size: 22, weight: .bold))
                         .foregroundStyle(Theme.textPrimary)
                     Text(permissions.allGranted
-                         ? "Agents can now see and operate apps. Close this window; the menu bar icon has everything else."
+                         ? "Agents can now see and operate apps. Next, you can set up talking to Otto."
                          : "Flip them for “\(appName)” in System Settings. This window notices on its own.")
                         .foregroundStyle(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -50,7 +50,7 @@ struct OnboardingView: View {
             if permissions.allGranted {
                 HStack {
                     Spacer()
-                    Button("Done", action: done).buttonStyle(.tower(.primary, height: 32)).keyboardShortcut(.defaultAction)
+                    Button("Continue", action: done).buttonStyle(.tower(.primary, height: 32)).keyboardShortcut(.defaultAction)
                 }
             } else if !permissions.screenRecording {
                 HStack(spacing: 12) {
@@ -115,6 +115,8 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
     private let permissions: PermissionsModel
     private let appName: String
     private let restart: () -> Void
+    /// What comes after the last permission.
+    var next: () -> Void = {}
 
     init(permissions: PermissionsModel, appName: String, restart: @escaping () -> Void) {
         self.permissions = permissions
@@ -126,6 +128,7 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         if window == nil {
             let view = OnboardingView(permissions: permissions, appName: appName, restart: restart) { [weak self] in
                 self?.window?.close()
+                self?.next()
             }
             let window = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 640, height: 420),

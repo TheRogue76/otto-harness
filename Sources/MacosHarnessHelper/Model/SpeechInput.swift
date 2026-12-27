@@ -6,8 +6,10 @@ import Speech
 /// Turns what is said into text, on this Mac.
 @MainActor
 protocol Listening: AnyObject {
-    /// What has come from the microphone; nil when there is none, as for a recording.
+    /// What has come from the microphone so far; nil when there is none, as for a recording.
     var state: Microphone.State? { get }
+    /// The sound that was heard, as a file, where a tester's check keeps it.
+    var recording: URL? { get }
     /// Starts listening, passing on the words heard so far each time they change.
     func start(from source: SpeechInput.Source, heard: @escaping @MainActor (String) -> Void)
     /// Ends listening and gives all that was said.
@@ -20,7 +22,7 @@ protocol Listening: AnyObject {
 enum SpeechInput {
     /// Where the sound comes from.
     enum Source: Sendable {
-        case microphone(String)
+        case microphone(String, filtersNoise: Bool = false, isKept: Bool = false)
         /// A recording, played at the speed it was made.
         case file(URL)
         /// A microphone that gives no sound at all.
@@ -198,7 +200,13 @@ private final class SpeechListener: Listening {
         let feed = SoundFeed(input: input)
         self.feed = feed
         switch source {
-        case .microphone(let id): microphone = Microphone(id) { feed.take($0) }
+        case .microphone(let id, let filtersNoise, let isKept):
+            let keeper = isKept ? SoundKeeper() : nil
+            recording = keeper?.url
+            microphone = Microphone(id, filtersNoise: filtersNoise) {
+                feed.take($0)
+                keeper?.take($0)
+            }
         case .file(let url): playing = Task.detached { try await Self.play(url, to: feed) }
         case .nothing: break
         case .cut(let url, let seconds): Task.detached { try? await Self.play(url, to: feed, until: seconds) }
@@ -226,6 +234,7 @@ private final class SpeechListener: Listening {
     }
 
     var state: Microphone.State? { microphone?.now }
+    private(set) var recording: URL?
 
     func finish() async throws -> String {
         if playing == nil {
