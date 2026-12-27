@@ -60,6 +60,10 @@ public actor PointingWindow {
     /// Takes what the marker app says it has done.
     public func took(_ answer: TowerPointedMethod.Params) {
         guard answer.id == last else { return }
+        if answer.stage == .end {
+            shown = nil
+            return
+        }
         answers[answer.stage] = answer
     }
 
@@ -119,9 +123,10 @@ public actor PointingWindow {
         let own = try await listed(overlay.appID, on: compositor, id: id) { $0.frame.width > 0 }
         let around = target.frame(in: window), middle = CGPoint(x: around.midX, y: around.midY)
         let screen = before.screens.first { $0.contains(middle) } ?? around
-        let area = try await compositor.pointingArea(on: window, screen: screen, with: own)
-        let place = PointingPlace(around: around, note: laid.note.map { CGSize(width: $0.width, height: $0.height) }, in: area, of: screen)
-        try await put(place.window, in: area, id: id, on: compositor, overlay: overlay)
+        let place = try await put(id: id, on: compositor, overlay: overlay) {
+            let area = try await compositor.pointingArea(on: window, screen: screen, with: own)
+            return (PointingPlace(around: around, note: laid.note.map { CGSize(width: $0.width, height: $0.height) }, in: area, of: screen), area)
+        }
         let step = TowerMarkMethod.Pointing(
             id: id, stage: .show, note: note, ring: Self.rect(place.ring), label: place.note.map(Self.rect), seconds: PointingPlace.seconds(for: note)
         )
@@ -140,15 +145,19 @@ public actor PointingWindow {
         Task { await watch(target, at: now.frame, id: id, on: compositor, overlay: overlay) }
     }
 
-    /// Gives the clear window its size and its place, and looks whether it has them; a compositor may put
-    /// a new window somewhere itself just after it shows.
-    private func put(_ frame: CGRect, in area: CGRect, id: Int, on compositor: any Compositor, overlay: Overlay) async throws {
+    /// Gives the clear window the size and the place that `measured` works out, with the work area, and looks
+    /// whether it has them. A compositor may move a new window itself just after it shows, so each try
+    /// measures again.
+    private func put(
+        id: Int, on compositor: any Compositor, overlay: Overlay, _ measured: @Sendable () async throws -> (PointingPlace, CGRect)
+    ) async throws -> PointingPlace {
         let resize: @Sendable (CGSize) async throws -> CompositorWindow = { size in
             await overlay.send(.init(id: id, stage: .size, window: Size(width: size.width, height: size.height)))
             return try await self.listed(overlay.appID, on: compositor, id: id) { Self.isSame($0.frame.size, size) }
         }
-        for attempt in 0..<4 {
+        for attempt in 0..<5 {
             if attempt > 0 { try await Task.sleep(for: .milliseconds(80)) }
+            let (place, area) = try await measured(), frame = place.window
             try await compositor.putPointing(at: frame, in: area, resize: resize)
             var isThere = true
             for _ in 0..<2 where isThere {
@@ -156,7 +165,7 @@ public actor PointingWindow {
                 let now = try await listed(overlay.appID, on: compositor, id: id) { _ in true }.frame
                 isThere = Self.isSame(now.size, frame.size) && abs(now.minX - frame.minX) <= 1 && abs(now.minY - frame.minY) <= 1
             }
-            if isThere { return }
+            if isThere { return place }
         }
         throw Self.notUp
     }
@@ -203,7 +212,7 @@ public actor PointingWindow {
         let deadline = ContinuousClock.now + .seconds(seconds)
         let spot = CGPoint(x: target.part.midX + frame.minX, y: target.part.midY + frame.minY)
         var misses = 0
-        while id == last, ContinuousClock.now < deadline {
+        while id == last, shown != nil, ContinuousClock.now < deadline {
             try? await Task.sleep(for: .milliseconds(150))
             guard let scene = try? await compositor.scene() else { continue }
             let obstacle = PointingObstacle.at(spot, of: target.window, in: scene, own: own)
@@ -214,7 +223,7 @@ public actor PointingWindow {
             if await target.isStopped() { break }
             if await !target.isStill() { break }
         }
-        guard id == last else { return }
+        guard id == last, shown != nil else { return }
         shown = nil
         await overlay.send(.init(id: id, stage: .end))
     }

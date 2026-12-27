@@ -51,6 +51,7 @@ final class PointingPanel {
         unsafe gtk_overlay_add_overlay(content.opaque, stage.pointer)
         unsafe gtk_window_set_child(window.cast(), content.pointer)
         unsafe Gtk.connect(window.raw, "map") { [weak self] in self?.passClicksThrough() }
+        unsafe Gtk.onChange(of: "is-active", on: window.raw) { [weak self] in self?.leaveOnceFocused() }
         unsafe Gtk.connect(window.raw, "realize") { [weak self] in self?.watchFrames() }
     }
 
@@ -105,8 +106,7 @@ final class PointingPanel {
         guard started != step.id else { return }
         started = step.id
         Gtk.after(UInt32(step.seconds * 1000)) { [weak self] in
-            guard let self, started == step.id else { return }
-            hide()
+            if self?.started == step.id { self?.leave() }
         }
     }
 
@@ -114,6 +114,17 @@ final class PointingPanel {
         guard let frame else { return }
         unsafe gtk_widget_set_size_request(part.pointer, Int32(frame.width.rounded()), Int32(frame.height.rounded()))
         unsafe gtk_fixed_move(stage.cast(), part.pointer, frame.x, frame.y)
+    }
+
+    /// Goes once the desktop hands it the focus, as it does when the window in front was minimized or closed.
+    private func leaveOnceFocused() {
+        if started != 0, unsafe gtk_window_is_active(window.cast()) != 0 { leave() }
+    }
+
+    /// Goes by itself, and tells the helper so.
+    private func leave() {
+        client.pointed(started, .end)
+        hide()
     }
 
     private func hide() {
