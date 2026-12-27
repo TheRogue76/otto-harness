@@ -190,6 +190,10 @@ Code), or one letter wrong in a name of five or more.
   one: “choose New Window from Safari's File menu” reads as a known form and
   names nothing in the window. Nothing has been done by then.
 
+A person's own request waits only 0.2 s for them to pause, where an agent's
+waits up to 1.5 s (`UserActivity.pause`): the last thing they did was to ask,
+and the wait is only for that Return to be over.
+
 # While the user is still speaking
 
 There is one way it works and no live mode beside it: each part of a request

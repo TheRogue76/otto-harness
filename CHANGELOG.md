@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **What you ask for yourself starts sooner.** Otto waits for a pause in your typing before it brings an
+  app forward or uses the keyboard, up to 1.5 s. For your own requests in the bar it's 0.2 s now.
+
 ## 3.1.0-alpha.4
 
 The fourth early version of 3.1, and **the first where you can ask Otto on Linux**, by typing. On the

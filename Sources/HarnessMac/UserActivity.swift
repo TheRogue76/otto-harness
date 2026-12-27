@@ -11,13 +11,24 @@ public enum UserActivity {
         UserInput.seconds(since: [.key])
     }
 
-    /// Waits until the user has paused typing for `quiet` seconds. Returns false if they
+    /// How long a pause has to be for the user's own request, which comes right after the Return or the
+    /// keys it was asked with: long enough for those to be over.
+    static let ownPause = 0.2
+
+    /// How long to wait for the user to pause: `quiet` for an agent, and no longer than `ownPause` for a
+    /// request of their own.
+    static func pause(_ quiet: Double, caller: String? = RequestCaller.owner) -> Double {
+        caller == CallerIdentity.personKey ? min(quiet, ownPause) : quiet
+    }
+
+    /// Waits until the user has paused typing for `quiet` seconds, or less for their own request. Returns false if they
     /// were still typing when `timeout` ran out.
     public static func waitForTypingPause(quiet: Double = 1.5, timeout: Double = 8) async -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
+        let quiet = pause(quiet)
         while secondsSinceTyping() < quiet {
             if Date() > deadline { return false }
-            try? await Task.sleep(for: .milliseconds(200))
+            try? await Task.sleep(for: .seconds(min(0.2, quiet / 4)))
         }
         return true
     }
