@@ -111,16 +111,18 @@ extension LinuxDesktop {
         /// Whether the app can do it without the mouse.
         var needsNoMouse: Bool { bar != nil ? way.isUpright : !area.movers(way).isEmpty && !probed.isEmpty }
 
-        /// Has the app do it itself: a pane through its scroll bar, a page by where its longest part is to be. Nil when it
-        /// didn't.
-        func sendWithoutMouse() async -> Outcome? {
+        /// Has the app do it itself: a pane through its scroll bar, a page by where its longest part is to be. Calls
+        /// `willSend` once it is known how. Nil when it didn't.
+        func sendWithoutMouse(willSend: () -> Void) async -> Outcome? {
             let start = await standing()
             if let bar {
-                guard let now = await reading(bar, in: place),
-                      await set(bar, to: min(now.high, max(now.low, now.position - way.dy)), in: place) else { return nil }
+                guard let now = await reading(bar, in: place) else { return nil }
+                willSend()
+                guard await set(bar, to: min(now.high, max(now.low, now.position - way.dy)), in: place) else { return nil }
             } else {
                 guard let mover = await mover(),
                       let box = await box(of: mover, bus: place.app.bus, coordinates: WindowPlaces.window, on: place.connection) else { return nil }
+                willSend()
                 let to = [DBusValue.uint32(WindowPlaces.window), .int32(Int32(bounded: box.minX + way.dx)), .int32(Int32(bounded: box.minY + way.dy))]
                 let done = try? await place.connection.call(
                     place.app.bus, mover, "org.a11y.atspi.Component", "ScrollToPoint", to, timeout: ATSPI.timeout
@@ -222,8 +224,7 @@ extension LinuxDesktop {
         try await claim(place, context: context)
         try await context.ask(before: asked(params, on: node, in: place))
         let changes = await watch(place)
-        beginWait(context.early?.wait, in: place)
-        guard let outcome = await scroll.sendWithoutMouse() else { return nil }
+        guard let outcome = await scroll.sendWithoutMouse(willSend: { beginWait(context.early?.wait, in: place) }) else { return nil }
         let shaper = TreeShaper(window: place.frame, maxNodes: 1, maxDepth: 0, ref: registrar(place))
         let name = ActionService.describe(shaper.makeNode(node, visible: node.frame))
         var result = ActionResult(
