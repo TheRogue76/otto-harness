@@ -1059,6 +1059,16 @@ the API facts behind it, checked on macOS 27 with the installed layouts
 - **The marker app's windows pass through the middle of the screen.** They
   are mapped there, sometimes with the focus, before they are put in their
   place, so the check for Otto's own windows gives them up to 500 ms to go.
+- **A reply from the RemoteDesktop portal doesn't mean the key was pressed.**
+  The portal answers once it has passed the key to the desktop's part of it,
+  which passes it on again. Asking each of them for a property afterwards
+  waits behind it, since each takes its messages in order. With that and 50 ms
+  more, no letter reached a window that took the keyboard in the middle of a
+  text: 40 times in GNOME Shell 50.1, 17 in KWin 6.6.7 and 19 in Sway 1.11.
+  Without waiting, everything after that moment went into it.
+- **KWin 6.6.7 ends when a text has hundreds of different characters** that
+  aren't on the keyboard, typed through the portal: it went after 285 of 300
+  Chinese ones, and took the desktop with it.
 - **`wsdd` outlives a private desktop.** gvfs starts it to look for Windows
   computers as soon as a file dialog opens, and its AppArmor profile takes no
   signal from a program that is itself confined, root's included, so

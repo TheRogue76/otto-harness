@@ -19,13 +19,15 @@ struct AgentInputTests {
 
         func move(to point: CGPoint) async throws { note("move \(Int(point.x)),\(Int(point.y))") }
         func button(_ button: UInt32, pressed: Bool) async throws { note(pressed ? "press" : "release") }
-        func scroll(dx: Double, dy: Double) async throws {
+        func scroll(dx: Double, dy: Double, send: Send) async throws {
             if failsToScroll { throw RPCError(code: RPCErrorCode.failed, message: "gone") }
-            note("scroll")
+            try await send(0) { note("scroll") }
         }
         func hold(_ modifiers: UInt32) async throws { note("hold \(modifiers)") }
-        func type(_ text: String) async throws { note("type \(text)") }
-        func tap(_ key: String, modifiers: UInt32) async throws { note("tap \(key)") }
+        func type(_ text: String, send: Send) async throws {
+            for word in text.split(separator: "|") { try await send(word.count) { note("type \(word)") } }
+        }
+        func tap(_ key: String, modifiers: UInt32, send: Send) async throws { try await send(0) { note("tap \(key)") } }
         func flush() async throws { note("flush") }
         func release() async { note("done") }
     }
@@ -55,7 +57,7 @@ struct AgentInputTests {
     private var panel: CompositorWindow { window("Otto", "io.github.therogue76.Otto", stack: 1) }
 
     private func input(_ devices: Recorder, _ desktop: Desktop) -> AgentInput {
-        AgentInput(devices: devices, own: OwnUI.Build(variant: .release, helper: "/opt/otto/otto-helper"), scene: { desktop.scene() })
+        AgentInput(devices: devices, own: OwnUI.Build(variant: .release, helper: "/opt/otto/otto-helper"), gate: InputGate(), scene: { desktop.scene() })
     }
 
     @Test func aPressWhereOttoIsOnTopIsntSent() async throws {
@@ -123,6 +125,6 @@ struct AgentInputTests {
         try await input.button(0x110, pressed: true)
         await #expect(throws: RPCError.self) { try await input.scroll(dx: 0, dy: 5) }
         await input.release()
-        #expect(devices.sent == ["hold 4", "move 50,50", "press", "release", "hold 0", "done"])
+        #expect(devices.sent == ["hold 4", "move 50,50", "press", "release", "hold 0", "flush", "done"])
     }
 }
