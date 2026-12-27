@@ -136,20 +136,25 @@ final class PortalInput: RealInput, @unchecked Sendable {
         try await notify("NotifyPointerButton", [.int32(Int32(button)), .uint32(pressed ? 1 : 0)])
     }
 
-    func scroll(dx: Double, dy: Double) async throws {
+    func scroll(dx: Double, dy: Double, send: Send) async throws {
         guard LinuxPermissions.Desktop.current() == .kde else {
             let pieces = min(max(Int(bounded: (max(abs(dx), abs(dy)) / 8).rounded(.up)), 1), 1000)
             let step = (x: -dx / Self.gnomeScrollScale / Double(pieces), y: -dy / Self.gnomeScrollScale / Double(pieces))
-            for _ in 0..<pieces {
-                try await notify("NotifyPointerAxis", [.double(step.x), .double(step.y)])
-                try await Task.sleep(for: .milliseconds(8))
+            let outcome = await Result {
+                for _ in 0..<pieces {
+                    try await send(0) { try await notify("NotifyPointerAxis", [.double(step.x), .double(step.y)]) }
+                    try await Task.sleep(for: .milliseconds(8))
+                }
+                try await Task.sleep(for: .milliseconds(200))
             }
-            try await Task.sleep(for: .milliseconds(200))
-            return try await notify("NotifyPointerAxis", [.double(0), .double(0)], options: ["finish": .boolean(true)])
+            try await notify("NotifyPointerAxis", [.double(0), .double(0)], options: ["finish": .boolean(true)])
+            return try outcome.get()
         }
         for (axis, distance) in [(UInt32(0), dy), (1, dx)] where distance != 0 {
             let steps = Int32(bounded: (-distance / Self.pointsPerWheelStep).rounded())
-            try await notify("NotifyPointerAxisDiscrete", [.uint32(axis), .int32(steps == 0 ? (distance < 0 ? 1 : -1) : steps)])
+            try await send(0) {
+                try await notify("NotifyPointerAxisDiscrete", [.uint32(axis), .int32(steps == 0 ? (distance < 0 ? 1 : -1) : steps)])
+            }
         }
     }
 
@@ -167,29 +172,42 @@ final class PortalInput: RealInput, @unchecked Sendable {
         held = wanted
     }
 
-    func type(_ text: String) async throws {
+    func type(_ text: String, send: Send) async throws {
         for character in text {
             let keysym = Self.keysym(XKBKeymap.keysym(for: character))
-            try await key(keysym, pressed: true)
-            try await key(keysym, pressed: false)
+            try await send(1) {
+                try await key(keysym, pressed: true)
+                try await key(keysym, pressed: false)
+            }
         }
     }
 
-    func tap(_ key: String, modifiers: UInt32) async throws {
-        try await hold(modifiers)
-        let keysym = Self.keysym(key)
-        try await self.key(keysym, pressed: true)
-        try await self.key(keysym, pressed: false)
-        try await hold(0)
+    func tap(_ key: String, modifiers: UInt32, send: Send) async throws {
+        try await send(0) {
+            try await hold(modifiers)
+            let keysym = Self.keysym(key)
+            try await self.key(keysym, pressed: true)
+            try await self.key(keysym, pressed: false)
+            try await hold(0)
+        }
     }
 
     func key(_ keysym: UInt32, pressed: Bool) async throws {
         try await notify("NotifyKeyboardKeysym", [.int32(Int32(bitPattern: keysym)), .uint32(pressed ? 1 : 0)])
     }
 
-    /// Waits until the portal has handled the notifications sent so far.
+    /// Waits until the portal, the desktop's part of it and, on GNOME, the Shell have each handed on
+    /// the notifications sent so far.
     func flush() async throws {
         _ = try await connection.property(Portal.destination, Portal.path, Self.remoteDesktop, "version")
+        let isKDE = LinuxPermissions.Desktop.current() == .kde
+        _ = try? await connection.property(
+            "org.freedesktop.impl.portal.desktop.\(isKDE ? "kde" : "gnome")", Portal.path, "org.freedesktop.impl.portal.RemoteDesktop", "version"
+        )
+        if !isKDE {
+            let mutter = "org.gnome.Mutter.RemoteDesktop"
+            _ = try? await connection.property(mutter, "/org/gnome/Mutter/RemoteDesktop", mutter, "Version")
+        }
     }
 
     func release() async {

@@ -2,6 +2,7 @@
 
 ## 2026-12-27
 
+* **Update**: [Actions](/design/actions.md): the gate that holds agents' real input back while a window of Otto's has the user's keys on Linux; [Platform quirks](/research/implementation-notes.md): when keys sent through the portal have arrived, and a text KWin doesn't survive.
 * **Update**: [Actions](/design/actions.md): how agents are kept out of Otto's own windows on Linux, and what that doesn't see; [Platform quirks](/research/implementation-notes.md): where a pointer sent off the screen ends up, new windows without an app ID, and where the marker app's windows first show.
 * **Update**: [Talking to Otto](/design/talk.md): AI providers in place of tools, OpenCode, and why Codex and Gemini CLI are left out.
 * **Update**: [Policy and journal](/design/journal-and-policy.md): dry run and passwords in pictures; [actions](/design/actions.md): the line that points something out; [Control Tower](/design/ui-control-tower.md): the update notice.

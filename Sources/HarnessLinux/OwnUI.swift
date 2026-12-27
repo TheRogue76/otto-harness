@@ -12,6 +12,10 @@ public enum OwnUI {
     /// their own windows.
     static let current = Build(variant: .ofHelper(), helper: LinuxProcesses().program(of: getpid()) ?? CommandLine.arguments.first ?? "")
 
+    /// The gate agents' real mouse and keyboard go through, to be closed before a window of Otto's
+    /// takes the user's keys and opened once the focus is back where it was.
+    public static let keyboard = InputGate()
+
     /// Throws when the app is this helper's Otto.
     public static func refuse(_ app: AppRef) throws {
         guard current.owns(app) else { return }

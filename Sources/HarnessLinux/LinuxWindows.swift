@@ -26,7 +26,7 @@ extension LinuxDesktop {
             let (token, waited) = try await context.takeTurn()
             if let waited { notices.append(waited) }
             do {
-                if !placed.visible { try await compositor.arrange(placed, .restore) }
+                if !placed.visible { try await OwnUI.keyboard.pass { try await compositor.arrange(placed, .restore) } }
                 try await bringForward(placed, of: place.ref.name, with: compositor)
                 let front = await WindowStanding.watchFront(placed) { try? await compositor.windows() }
                 if case .other(let window) = front, let dialog = await dialogInFront(window, of: place, with: compositor) {

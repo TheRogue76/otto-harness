@@ -300,15 +300,19 @@ actor MarkerWindow {
 
 /// The real mouse and keyboard, as virtual devices the compositor treats like the user's.
 /// Positions are in layout points.
+///
+/// What takes several events is sent in parts, each through the `send` given with it, which throws
+/// instead when no more may be sent. A part leaves no key down, and says how many characters it types.
 protocol RealInput: Sendable {
+    typealias Send = (_ characters: Int, _ part: () async throws -> Void) async throws -> Void
     func move(to point: CGPoint) async throws
     func button(_ button: UInt32, pressed: Bool) async throws
-    func scroll(dx: Double, dy: Double) async throws
+    func scroll(dx: Double, dy: Double, send: Send) async throws
     /// Holds modifiers (XKB's masks) until set to 0.
     func hold(_ modifiers: UInt32) async throws
-    func type(_ text: String) async throws
+    func type(_ text: String, send: Send) async throws
     /// Taps a key by XKB keysym name, holding modifiers.
-    func tap(_ key: String, modifiers: UInt32) async throws
+    func tap(_ key: String, modifiers: UInt32, send: Send) async throws
     /// Waits until the compositor has handled everything sent; events still in flight when the
     /// connection closes are lost.
     func flush() async throws
@@ -622,9 +626,9 @@ final class WlrootsInput: RealInput, @unchecked Sendable {
         try current.button(button, pressed: pressed)
     }
 
-    func scroll(dx: Double, dy: Double) async throws {
+    func scroll(dx: Double, dy: Double, send: Send) async throws {
         guard let current else { throw RPCError(code: RPCErrorCode.failed, message: "The pointer hasn't moved anywhere yet.") }
-        try current.scroll(dx: dx, dy: dy)
+        try await send(0) { try current.scroll(dx: dx, dy: dy) }
     }
 
     func hold(_ modifiers: UInt32) async throws {
@@ -633,28 +637,48 @@ final class WlrootsInput: RealInput, @unchecked Sendable {
         try keyboard.setModifiers(modifiers)
     }
 
-    func type(_ text: String) async throws {
+    /// How many characters are typed before the compositor is waited for and the next ones may be
+    /// held back.
+    static let burst = 32
+
+    func type(_ text: String, send: Send) async throws {
         for piece in XKBKeymap.pieces(of: text) {
-            try await withKeyboard(keys: piece.map(XKBKeymap.keysym(for:))) { try $0.type(piece) }
+            try await withKeyboard(keys: piece.map(XKBKeymap.keysym(for:))) { keyboard in
+                var rest = piece[...]
+                while !rest.isEmpty {
+                    let burst = rest.prefix(Self.burst)
+                    rest = rest.dropFirst(Self.burst)
+                    try await send(burst.count) {
+                        try keyboard.type(String(burst))
+                        try await connection.roundtrip()
+                    }
+                }
+            }
         }
     }
 
-    func tap(_ key: String, modifiers: UInt32) async throws {
-        try await withKeyboard(keys: [key]) { try $0.tap(key, modifiers: modifiers) }
+    func tap(_ key: String, modifiers: UInt32, send: Send) async throws {
+        try await withKeyboard(keys: [key]) { keyboard in
+            try await send(0) {
+                try keyboard.tap(key, modifiers: modifiers)
+                try await connection.roundtrip()
+            }
+        }
     }
 
     /// A keyboard with its own keymap for one burst of keys. Apps notice a new keyboard only
     /// once the compositor has told them about it, which on a seat with no other keyboard (a
     /// headless session) means binding one and getting focus, so the keys wait a moment for
-    /// that, and the keyboard stays a moment after for the last ones to be handled.
-    private func withKeyboard(keys: [String], _ body: (WaylandKeyboard) throws -> Void) async throws {
+    /// that, and the keyboard stays a moment after for the last ones to be handled, also when the
+    /// burst is cut short.
+    private func withKeyboard(keys: [String], _ body: (WaylandKeyboard) async throws -> Void) async throws {
         let keyboard = try devices.keyboard(keys: keys)
         defer { keyboard.close() }
         try await connection.roundtrip()
         try await Task.sleep(for: .milliseconds(150))
-        try body(keyboard)
-        try await connection.roundtrip()
+        let outcome = await Result { try await body(keyboard) }
         try await Task.sleep(for: .milliseconds(100))
+        try outcome.get()
     }
 
     func release() async {
