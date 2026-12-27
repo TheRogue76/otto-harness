@@ -1,4 +1,5 @@
 import AppKit
+import HarnessClient
 import HarnessCore
 import HarnessHelperCore
 import HarnessMac
@@ -118,15 +119,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         if !permissions.allGranted {
             onboarding.show()
-        } else if NSApp.isActive {
+        } else if isOpenedByUser {
             mainWindow.show()
         }
     }
 
+    /// Whether a person started the app, and not a command, a test or the login.
+    private var isOpenedByUser: Bool {
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        let isLogin = event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
+        return !isLogin && !Self.isUnattendedChild && !CommandLine.arguments.contains(HarnessConnection.backgroundArgument)
+    }
+
     /// Opening the app again, as from the Finder or the Dock, shows its window.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        mainWindow?.show()
+        showWindowIfOpenedByUser()
         return false
+    }
+
+    /// Shows the window when the app came to the front as it was opened, which it does for a person
+    /// and not for the command line, which opens it in the background.
+    private func showWindowIfOpenedByUser() {
+        Task {
+            try? await Task.sleep(for: .milliseconds(300))
+            if NSApp.isActive { mainWindow?.show() }
+        }
     }
 
     /// Has the actions still settling a window give back the clipboard and the front first, for 3 s

@@ -70,8 +70,14 @@ review with the owner yet.
   bar app: the activation policy goes to regular when the window opens and
   back to accessory when it closes.
 - **It opens when a person opens the app**, from the Finder, the Dock or
-  Spotlight. The command line starts the helper with `open -g`, which leaves
-  it inactive, and then no window shows.
+  Spotlight. The command line starts it with `open -g` and the argument
+  `--in-background`, and then no window shows, nor at login. macOS makes an
+  app without a Dock icon active too late to tell the two apart by that.
+  Opening it while it runs arrives as “opened again” either way, without
+  arguments; there, what counts is whether the app is active 300 ms later.
+- **Agents' real keys are held back for the talk bar only**, which has the
+  keyboard without its app being in front. The window gives the keyboard up
+  when the agent's app comes forward.
 
 # Rules
 
