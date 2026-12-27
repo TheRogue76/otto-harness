@@ -17,6 +17,7 @@ extension LinuxDesktop {
             throw RPCError(code: RPCErrorCode.invalidParams, message: refusal.message)
         }
         let app = try pick(params.target.app, from: try await ATSPI.apps(on: ATSPIBus.shared.connection()))
+        try OwnUI.refuse(ref(of: app))
         guard let engine = app.pid.flatMap({ LinuxBrowser.engine(of: $0) }) else { throw NavigateMethod.unsupported(displayName(app)) }
         if params.newTab == true { return try await open(address, in: app, engine: engine, params, context: context) }
         return try await go(to: address, in: app, engine: engine, params, context: context)

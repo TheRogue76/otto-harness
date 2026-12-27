@@ -95,8 +95,22 @@ struct GnomeCompositor: Compositor {
         Self.windows(from: try await json("List"))
     }
 
+    func scene() async throws -> Scene {
+        async let layout = json("Layout") as? [String: Any]
+        let windows = try await windows()
+        return Scene(windows: windows, screens: Self.screens(from: try await layout ?? [:]))
+    }
+
+    /// The monitors in the extension's reply to `Layout`.
+    static func screens(from layout: [String: Any]) -> [CGRect] {
+        (layout["monitors"] as? [[String: Any]] ?? []).map { monitor in
+            func number(_ key: String) -> Double { (monitor[key] as? NSNumber)?.doubleValue ?? 0 }
+            return CGRect(x: number("x"), y: number("y"), width: number("width"), height: number("height"))
+        }
+    }
+
     static func windows(from list: Any) -> [CompositorWindow] {
-        (list as? [[String: Any]] ?? []).map { window in
+        (list as? [[String: Any]] ?? []).enumerated().map { position, window in
             func number(_ key: String) -> Double { (window[key] as? NSNumber)?.doubleValue ?? 0 }
             return CompositorWindow(
                 id: (window["id"] as? NSNumber)?.intValue ?? 0, pid: (window["pid"] as? NSNumber).map { Int32(truncating: $0) },
@@ -104,7 +118,7 @@ struct GnomeCompositor: Compositor {
                 frame: CGRect(x: number("x"), y: number("y"), width: number("width"), height: number("height")),
                 focused: window["focused"] as? Bool ?? false, visible: !(window["minimized"] as? Bool ?? false),
                 output: (window["monitor"] as? NSNumber).map { "\($0.intValue)" }, surface: CompositorWindow.rect(window["surface"]),
-                minimized: window["minimized"] as? Bool ?? false
+                minimized: window["minimized"] as? Bool ?? false, stack: position
             )
         }
     }
@@ -230,7 +244,7 @@ struct GnomeCompositor: Compositor {
         _ = try await call("Ripple", [.uint64(UInt64(clamping: window.id)), .int32(Int32(bounded: point.x.rounded())), .int32(Int32(bounded: point.y.rounded()))])
     }
 
-    func input() async throws -> any RealInput {
+    func devices() async throws -> any RealInput {
         do {
             return try await PortalInputSessions.shared.input()
         } catch let error as RPCError where error.code == RPCErrorCode.permissionMissing {

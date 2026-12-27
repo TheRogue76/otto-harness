@@ -14,10 +14,7 @@ extension LinuxDesktop {
     public static func collect(_ params: CollectMethod.Params, context: ActionContext) async throws -> CollectMethod.Result {
         try CollectService.check(params)
         let first = try await place(params.target)
-        if (first.placed?.appID ?? "").hasPrefix(HarnessProduct.linuxAppID) {
-            throw RPCError(code: RPCErrorCode.failed, message: "That's one of the harness's own windows, which agents can't scroll through.")
-        }
-        try await context.claim(WindowClaims.key(window: first.info.id), place: "\(first.ref.name)'s window “\(first.info.title)”")
+        try await claim(first, context: context)
         let memory = CollectMemory.key(owner: context.owner, place: "\(first.ref.pid)|\(first.info.id)", params: params)
         var collector = try await CollectService.collector(params, memory: memory)
         collector.patience = 2

@@ -25,14 +25,19 @@ struct KWinCompositor: Compositor {
     static let listing = """
         const shown = workspace.windowList().filter(w => w.normalWindow || w.dialog || w.utility);
         const screen = workspace.virtualScreenGeometry;
+        const order = workspace.stackingOrder;
+        const showing = workspace.currentDesktop;
         reply({
             width: screen.width, height: screen.height,
+            screens: workspace.screens.map(s => [s.geometry.x, s.geometry.y, s.geometry.width, s.geometry.height]),
             windows: shown.map(w => ({
                 id: w.internalId.toString(), pid: w.pid, title: w.caption, appId: w.desktopFileName || w.resourceClass,
                 x: w.clientGeometry.x, y: w.clientGeometry.y, width: w.clientGeometry.width, height: w.clientGeometry.height,
                 frame: [w.frameGeometry.x, w.frameGeometry.y, w.frameGeometry.width, w.frameGeometry.height],
                 surface: w.bufferGeometry ? [w.bufferGeometry.x, w.bufferGeometry.y, w.bufferGeometry.width, w.bufferGeometry.height] : null,
                 focused: w.active, minimized: w.minimized, fullscreen: w.fullScreen, output: w.output ? w.output.name : null,
+                stack: order ? order.indexOf(w) : -1,
+                elsewhere: Boolean(showing && w.desktops && !w.onAllDesktops && w.desktops.length && !w.desktops.some(d => d.id === showing.id)),
             })),
         });
         """
@@ -43,6 +48,11 @@ struct KWinCompositor: Compositor {
 
     func windows() async throws -> [CompositorWindow] {
         Self.windows(from: try await layout())
+    }
+
+    func scene() async throws -> Scene {
+        let layout = try await layout()
+        return Scene(windows: Self.windows(from: layout), screens: (layout["screens"] as? [Any] ?? []).compactMap(CompositorWindow.rect))
     }
 
     static func windows(from layout: [String: Any]) -> [CompositorWindow] {
@@ -58,7 +68,8 @@ struct KWinCompositor: Compositor {
                 focused: window["focused"] as? Bool ?? false, visible: !(window["minimized"] as? Bool ?? false),
                 output: window["output"] as? String, key: key, outer: outer, surface: CompositorWindow.rect(window["surface"]),
                 minimized: window["minimized"] as? Bool ?? false,
-                fullscreen: window["fullscreen"] as? Bool
+                fullscreen: window["fullscreen"] as? Bool, stack: (window["stack"] as? NSNumber).map(\.intValue).flatMap { $0 < 0 ? nil : $0 },
+                isElsewhere: window["elsewhere"] as? Bool ?? false
             )
         }
     }
@@ -303,7 +314,7 @@ struct KWinCompositor: Compositor {
         return Bitmap(width: width, height: height, pixels: pixels)
     }
 
-    func input() async throws -> any RealInput {
+    func devices() async throws -> any RealInput {
         do {
             return try await PortalInputSessions.shared.input()
         } catch let error as RPCError where error.code == RPCErrorCode.permissionMissing {

@@ -31,7 +31,7 @@ final class LinuxHelper {
     private var offered: [String: Date] = [:]
 
     init(environment: [String: String] = ProcessInfo.processInfo.environment) {
-        variant = HarnessProduct.environmentValue("VARIANT", in: environment) == HarnessVariant.dev.rawValue ? .dev : .release
+        variant = .ofHelper(environment: environment)
         let defaults = UserDefaults(suiteName: variant.bundleIdentifier) ?? .standard
         let unattended = HarnessProduct.environmentValue("LAUNCH", in: environment) == "child" && HarnessProduct.environmentValue("AUTO_APPROVE", in: environment) == "1"
         settings = HelperSettings(store: SettingsStore(defaults: defaults))

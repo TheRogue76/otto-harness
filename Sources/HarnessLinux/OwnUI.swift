@@ -1,21 +1,92 @@
-import Synchronization
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
+import Foundation
+import HarnessCore
+import HarnessProtocol
 
-/// Otto's own windows.
+/// Otto's own interface, which agents may read but never operate: its buttons allow, resume and set
+/// up agents, so they are the user's.
 public enum OwnUI {
-    /// Whether real input is let through, which it isn't while the talk bar has the keyboard.
-    public static let keyboard = KeyboardGate()
-}
+    /// The Otto this helper belongs to: the dev build or the release build, which each guard only
+    /// their own windows.
+    static let current = Build(variant: .ofHelper(), helper: LinuxProcesses().program(of: getpid()) ?? CommandLine.arguments.first ?? "")
 
-/// Keeps real input back while it is closed.
-public final class KeyboardGate: Sendable {
-    private let closed = Mutex(false)
+    /// Throws when the app is this helper's Otto.
+    public static func refuse(_ app: AppRef) throws {
+        guard current.owns(app) else { return }
+        throw refusal(of: app.name)
+    }
 
-    /// Whether real input is kept back now.
-    public var isClosed: Bool { closed.withLock { $0 } }
+    /// Throws when the place is in a window of this helper's Otto.
+    static func refuse(_ place: LinuxDesktop.Place) throws {
+        guard current.owns(appID: place.placed?.appID.flatMap { $0.isEmpty ? nil : $0 } ?? place.ref.bundleIdentifier, pid: place.ref.pid) else { return }
+        throw refusal(of: place.ref.name)
+    }
 
-    /// Keeps real input back from now on.
-    public func close() { closed.withLock { $0 = true } }
+    private static func refusal(of name: String) -> RPCError {
+        RPCError(
+            code: RPCErrorCode.failed,
+            message: "\(name) is \(HarnessProduct.displayName) itself; its controls are for the user, so agents can't press or click them."
+        )
+    }
 
-    /// Lets real input through again.
-    public func open() { closed.withLock { $0 = false } }
+    /// One build of Otto, and how its windows and processes are told from all others.
+    struct Build: Sendable {
+        let variant: HarnessVariant
+        /// The app ID of the build; its parts, such as the panel, add to it after a dot.
+        let appID: String
+        /// The paths of its helper and of the panel app beside that.
+        let programs: Set<String>
+        /// The app IDs of the other builds.
+        private let others: [String]
+
+        init(variant: HarnessVariant, helper: String) {
+            self.variant = variant
+            appID = variant.linuxAppID
+            others = HarnessVariant.allCases.filter { $0 != variant }.map(\.linuxAppID)
+            let folder = (helper as NSString).deletingLastPathComponent
+            programs = Set([helper, "\(folder)/\(HarnessProduct.towerName)"].map(LaunchTarget.resolved))
+        }
+
+        /// Whether an app is this build: by its app ID when that is one of Otto's, and otherwise by its
+        /// program, and the variant it was started as, since a checkout's builds share their programs.
+        func owns(appID: String?, pid: Int32?, processes: LinuxProcesses = LinuxProcesses()) -> Bool {
+            if let appID {
+                if Self.isPart(appID, of: self.appID) { return true }
+                if others.contains(where: { Self.isPart(appID, of: $0) }) { return false }
+            }
+            guard let pid, let program = processes.program(of: pid), programs.contains(LaunchTarget.resolved(program)) else { return false }
+            let environment = processes.environment(of: pid)
+            return environment.isEmpty || HarnessVariant.ofHelper(environment: environment) == variant
+        }
+
+        func owns(_ app: AppRef) -> Bool { owns(appID: app.bundleIdentifier, pid: app.pid) }
+
+        func owns(_ window: CompositorWindow) -> Bool { owns(appID: window.appID, pid: window.pid) }
+
+        private static func isPart(_ id: String, of build: String) -> Bool {
+            id == build || id.hasPrefix("\(build).")
+        }
+
+        /// This build's window that a click at `point` would land in, if one would: the topmost one
+        /// there, leaving out the one that window markers are drawn in, which clicks go through. Where
+        /// the compositor doesn't tell which window is on top, only the driving panel counts, which is
+        /// kept above the others.
+        func cover(at point: CGPoint, in windows: [CompositorWindow]) -> CompositorWindow? {
+            let there = windows.filter { window in
+                window.isShown && (window.outer ?? window.frame).contains(point)
+                    && !(window.title == TowerMarkMethod.markerTitle && owns(window))
+            }
+            guard there.allSatisfy({ $0.stack != nil }) else {
+                return there.first { $0.title == TowerMarkMethod.drivingTitle && owns($0) }
+            }
+            return there.max { ($0.stack ?? 0) < ($1.stack ?? 0) }.flatMap { owns($0) ? $0 : nil }
+        }
+
+        /// This build's window that has the keyboard, if one does.
+        func holder(ofKeyboardIn windows: [CompositorWindow]) -> CompositorWindow? {
+            windows.first { $0.focused && owns($0) }
+        }
+    }
 }
