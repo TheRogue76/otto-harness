@@ -52,6 +52,12 @@ public struct LinuxProcesses: ProcessIntrospection {
         Self.contents(of: "\(procRoot)/\(pid)/stat").flatMap { Self.parentPID(fromStat: String(decoding: $0, as: UTF8.self)) }
     }
 
+    /// When a running process started, in ticks since the computer did, which tells it from a later
+    /// one with the same pid; nil once it has ended.
+    func startTime(of pid: pid_t) -> String? {
+        Self.contents(of: "\(procRoot)/\(pid)/stat").flatMap { Self.startTime(fromStat: String(decoding: $0, as: UTF8.self)) }
+    }
+
     func arguments(of pid: pid_t) -> [String] {
         Self.contents(of: "\(procRoot)/\(pid)/cmdline").map(Self.arguments(fromCommandLine:)) ?? []
     }
@@ -82,6 +88,15 @@ public struct LinuxProcesses: ProcessIntrospection {
             if count == 0 { return contents }
             contents += chunk[0..<count]
         }
+    }
+
+    /// The start time in a `/proc/<pid>/stat` line; nil for a process that has ended and only waits
+    /// for its parent to notice.
+    static func startTime(fromStat stat: String) -> String? {
+        guard let commandEnd = stat.lastIndex(of: ")") else { return nil }
+        let fields = stat[stat.index(after: commandEnd)...].split(whereSeparator: \.isWhitespace)
+        guard fields.count > 19, !["Z", "X"].contains(fields[0]) else { return nil }
+        return String(fields[19])
     }
 
     /// The parent pid in a `/proc/<pid>/stat` line, whose second field (the command name, in

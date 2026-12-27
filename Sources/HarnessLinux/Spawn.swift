@@ -123,6 +123,7 @@ enum Spawn {
 final class SpawnedProcess: Sendable {
     let pid: pid_t
     private let ended = Mutex<Int32?>(nil)
+    private let afterwards = Mutex<(@Sendable () -> Void)?>(nil)
 
     init(pid: pid_t) {
         self.pid = pid
@@ -130,7 +131,14 @@ final class SpawnedProcess: Sendable {
             var result: Int32 = 0
             while unsafe waitpid(pid, &result, 0) < 0, errno == EINTR {}
             ended.withLock { $0 = Self.exitCode(ofStatus: result) }
+            afterwards.withLock { $0.take() }?()
         }
+    }
+
+    /// Calls `body` once the process has ended, at once when it has already.
+    func whenEnded(_ body: @escaping @Sendable () -> Void) {
+        afterwards.withLock { $0 = body }
+        if !isRunning { afterwards.withLock { $0.take() }?() }
     }
 
     var isRunning: Bool { exitCode == nil }
@@ -171,11 +179,15 @@ final class SpawnedProcess: Sendable {
 /// Starting the harness's own tools, such as the Control Tower panel, detached from the helper.
 public enum Tools {
     /// Starts `executable` with a clean signal mask and `environment` added to the helper's, and
-    /// returns its pid.
+    /// returns its pid; `onEnd` is called once it has ended.
     @discardableResult
-    public static func launch(_ executable: String, arguments: [String] = [], environment: [String: String] = [:]) throws -> Int32 {
+    public static func launch(
+        _ executable: String, arguments: [String] = [], environment: [String: String] = [:], onEnd: (@Sendable () -> Void)? = nil
+    ) throws -> Int32 {
         let merged = ProcessInfo.processInfo.environment.merging(environment) { _, new in new }
-        return try Spawn.process(executable, arguments: arguments, environment: merged).pid
+        let started = try Spawn.process(executable, arguments: arguments, environment: merged)
+        if let onEnd { started.whenEnded(onEnd) }
+        return started.pid
     }
 
     /// Puts the harness's own window (the panel) near a point, such as where its tray icon was

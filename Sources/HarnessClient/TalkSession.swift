@@ -38,12 +38,15 @@ public final class TalkSession: @unchecked Sendable {
     private var thinker: (any Thinker)?
 
     /// A session with the helper that listens at `socketPath`, which finds apps by name among `apps`.
-    public init(socketPath: String, variant: HarnessVariant, apps: @escaping @Sendable () -> [KnownApp] = { [] }) {
+    public convenience init(socketPath: String, variant: HarnessVariant, apps: @escaping @Sendable () -> [KnownApp] = { [] }) {
+        self.init(connect: { try HarnessConnection.connect(socketPath: socketPath, variant: variant) }, apps: apps)
+    }
+
+    /// A session over the connections `connect` makes, which finds apps by name among `apps`.
+    public init(connect: @escaping @Sendable () throws -> HarnessConnection, apps: @escaping @Sendable () -> [KnownApp]) {
         self.apps = apps
-        tools = MCPTools(
-            pictures: false, kind: "talk", open: { try HarnessConnection.connect(socketPath: socketPath, variant: variant) }, note: { _ in }
-        )
-        connect = { try HarnessConnection.connect(socketPath: socketPath, variant: variant) }
+        self.connect = connect
+        tools = MCPTools(pictures: false, kind: "talk", open: connect, note: { _ in })
     }
 
     /// The one app a thinker means by `name`: the only match, or of several the one called just that;

@@ -12,6 +12,20 @@ public enum OwnUI {
     /// their own windows.
     static let current = Build(variant: .ofHelper(), helper: LinuxProcesses().program(of: getpid()) ?? CommandLine.arguments.first ?? "")
 
+    /// The gate agents' real mouse and keyboard go through, to be closed before a window of Otto's
+    /// takes the user's keys and opened once the focus is back where it was.
+    public static let keyboard = InputGate()
+
+    /// The app ID of the talk bar, whose window has the user's keys while the gate is closed.
+    public static let barAppID = "\(current.appID).Bar"
+
+    /// The window to give the focus back to when a window that takes none has it: the one that had it, or
+    /// the bar when that is to have the user's keys by now. Nil when it had been the bar's and isn't.
+    static func keeper(of focused: CompositorWindow?, in windows: [CompositorWindow], isClosed: Bool = keyboard.isClosed) -> CompositorWindow? {
+        guard isClosed else { return focused?.appID == barAppID ? nil : focused }
+        return windows.first { $0.appID == barAppID } ?? focused
+    }
+
     /// Throws when the app is this helper's Otto.
     public static func refuse(_ app: AppRef) throws {
         guard current.owns(app) else { return }

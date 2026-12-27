@@ -35,8 +35,15 @@ public final class ConnectionState: @unchecked Sendable {
     private var holding = false
     private var held: [LaterChanges] = []
     private var running: SettlingWait?
+    private var isTrusted = false
 
     public init() {}
+
+    /// Whether the person at the computer is behind the connection.
+    public var isPersons: Bool { lock.withLock { isTrusted } }
+
+    /// Makes what is asked over the connection from now on the person's.
+    public func becomePersons() { lock.withLock { isTrusted = true } }
 
     /// Where `changes` lines for the connection go; the socket server installs it. It must not
     /// wait for the client.

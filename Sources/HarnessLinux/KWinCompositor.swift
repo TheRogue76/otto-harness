@@ -82,6 +82,11 @@ struct KWinCompositor: Compositor {
     }
 
     func activate(_ window: CompositorWindow) async throws {
+        try await raise(window)
+        try await Task.sleep(for: .milliseconds(120))
+    }
+
+    func raise(_ window: CompositorWindow) async throws {
         let key = (window.key ?? "").replacingOccurrences(of: "\"", with: "")
         let source = """
             const window = workspace.windowList().find(w => w.internalId.toString() === "\(key)");
@@ -91,7 +96,29 @@ struct KWinCompositor: Compositor {
         guard try await KWinScripts.shared.run(source) == "true" else {
             throw RPCError(code: RPCErrorCode.failed, message: "KWin didn't bring the window to the front.")
         }
-        try await Task.sleep(for: .milliseconds(120))
+    }
+
+    func placeBar(_ window: CompositorWindow, over front: CompositorWindow?) async throws {
+        func key(_ window: CompositorWindow?) -> String { (window?.key ?? "").replacingOccurrences(of: "\"", with: "") }
+        let source = """
+            const find = key => workspace.windowList().find(w => w.internalId.toString() === key);
+            const bar = find("\(key(window))"), front = find("\(key(front))");
+            if (bar) {
+                bar.skipTaskbar = true;
+                bar.skipSwitcher = true;
+                bar.skipPager = true;
+                bar.onAllDesktops = true;
+                bar.keepAbove = true;
+                const area = workspace.clientArea(KWin.PlacementArea, front || bar);
+                const frame = bar.frameGeometry;
+                bar.frameGeometry = {x: Math.round(area.x + (area.width - frame.width) / 2), y: area.y + \(Int(BarWindow.gap)), width: frame.width, height: frame.height};
+                workspace.activeWindow = bar;
+            }
+            reply(Boolean(bar));
+            """
+        guard try await KWinScripts.shared.run(source) == "true" else {
+            throw RPCError(code: RPCErrorCode.failed, message: "KWin didn't put the bar in place.")
+        }
     }
 
     func arrange(_ window: CompositorWindow, _ change: WindowChange) async throws {
@@ -144,21 +171,34 @@ struct KWinCompositor: Compositor {
     }
 
     /// The script that keeps focus off the marker app's windows: loaded once, it stays in KWin
-    /// and gives focus straight back to the window that had it whenever one of them takes it, unless
-    /// that window was minimized.
+    /// and whenever one of them takes it gives focus straight back to the window that had it, or, when
+    /// that is gone or minimized, to the one that had it before.
     static func focusGuard(appID: String) -> String {
         let quoted = appID.replacingOccurrences(of: "\"", with: "")
         return """
             const isMarker = w => w && (w.desktopFileName === "\(quoted)" || w.resourceClass === "\(quoted)");
-            let last = isMarker(workspace.activeWindow) ? null : workspace.activeWindow;
-            workspace.windowActivated.connect(w => {
+            const isThere = w => !w.minimized && workspace.windowList().includes(w) && (w.onAllDesktops || w.desktops.includes(workspace.currentDesktop));
+            let used = workspace.stackingOrder.filter(w => w.normalWindow && !isMarker(w));
+            const giveBack = () => {
+                const last = used.filter(isThere).pop();
+                if (last && isMarker(workspace.activeWindow)) { workspace.activeWindow = last; }
+            };
+            const later = new QTimer();
+            later.singleShot = true;
+            later.interval = 0;
+            later.timeout.connect(giveBack);
+            const look = w => {
                 if (!w) { return; }
                 if (isMarker(w)) {
-                    if (last && last !== w && !last.minimized && workspace.windowList().includes(last)) { workspace.activeWindow = last; }
+                    giveBack();
+                    later.start();
                 } else {
-                    last = w;
+                    used = used.filter(other => other !== w).concat([w]);
                 }
-            });
+            };
+            look(workspace.activeWindow);
+            workspace.windowActivated.connect(look);
+            workspace.windowRemoved.connect(w => { used = used.filter(other => other !== w); });
             workspace.windowAdded.connect(w => {
                 if (isMarker(w)) { w.skipTaskbar = true; w.skipSwitcher = true; w.skipPager = true; }
             });
@@ -312,13 +352,26 @@ actor KWinScripts {
         func take(_ token: String) -> CheckedContinuation<String, any Error>? {
             byToken.withLock { $0.removeValue(forKey: token) }
         }
+
+        func isWaiting(for token: String) -> Bool { byToken.withLock { $0[token] != nil } }
     }
 
     private let waiting = Waiting()
     private var exported: DBusConnection?
+    /// The scripts being loaded, by name.
+    private var loading: [String: Task<Void, any Error>] = [:]
 
-    /// Loads a script that stays in KWin, unless one of that name is already loaded.
+    /// Loads a script that stays in KWin, unless one of that name is already loaded; two calls at once load
+    /// it once.
     func keep(_ source: String, name: String) async throws {
+        if let loading = loading[name] { return try await loading.value }
+        let mine = Task { try await load(source, name: name) }
+        loading[name] = mine
+        defer { loading[name] = nil }
+        try await mine.value
+    }
+
+    private func load(_ source: String, name: String) async throws {
         let connection = try await SessionBus.shared.connection()
         let kwin = (name: "org.kde.KWin", scripting: "org.kde.kwin.Scripting")
         if try await connection.call(kwin.name, "/Scripting", kwin.scripting, "isScriptLoaded", [.string(name)]).first?.bool == true { return }
@@ -353,6 +406,8 @@ actor KWinScripts {
     }
 
     static let silent = "KWin's script didn't answer."
+    /// How long a script gets to answer before KWin is asked to run all it has loaded.
+    static let patience = Duration.milliseconds(100)
 
     private func attempt(_ body: String, timeout: Duration) async throws -> String {
         let connection = try await SessionBus.shared.connection()
@@ -397,7 +452,9 @@ actor KWinScripts {
                         return
                     }
                 }
-                try? await Task.sleep(for: timeout)
+                try? await Task.sleep(for: Self.patience)
+                if waiting.isWaiting(for: token) { _ = try? await connection.call(kwin.name, "/Scripting", kwin.scripting, "start") }
+                try? await Task.sleep(for: timeout - Self.patience)
                 waiting.take(token)?.resume(throwing: RPCError(code: RPCErrorCode.failed, message: Self.silent))
             }
         }

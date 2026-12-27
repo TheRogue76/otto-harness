@@ -49,7 +49,7 @@ public enum LinuxDesktop {
         let listed = zip(apps, windows).compactMap { app, windows -> AppsMethod.App? in
             guard let pid = app.pid, params.includeBackground || !windows.isEmpty else { return nil }
             return AppsMethod.App(
-                name: displayName(app), bundleIdentifier: appID(app), pid: pid,
+                name: displayName(app), bundleIdentifier: appID(app) ?? InstalledApps.shared.identities(of: pid).first?.id, pid: pid,
                 active: windows.contains { $0.states.contains(.active) }, hidden: false,
                 activationPolicy: windows.isEmpty ? "accessory" : "regular", windowCount: windows.count
             )
@@ -337,12 +337,17 @@ public enum LinuxDesktop {
     }
 
     /// The app a query names: a pid, or a name matched against the app's name, its last
-    /// part (`Nautilus` for `org.gnome.Nautilus`) and its executable.
-    static func pick(_ query: String, from apps: [ATSPIApp]) throws -> ATSPIApp {
+    /// part (`Nautilus` for `org.gnome.Nautilus`), its executable, and the name and ID of its desktop
+    /// entry.
+    static func pick(_ query: String, from apps: [ATSPIApp], installed: InstalledApps = .shared) throws -> ATSPIApp {
         let wanted = query.trimmingCharacters(in: .whitespaces).lowercased()
         if let pid = Int32(wanted), let app = apps.first(where: { $0.pid == pid }) { return app }
         let named = apps.map { app in (app, names(of: app).map { $0.lowercased() }) }
         if let exact = named.first(where: { $0.1.contains { LinuxApps.matches($0, wanted) } }) { return exact.0 }
+        let meant = Set(installed.called(wanted).map(\.id))
+        if !meant.isEmpty, let known = apps.first(where: { app in app.pid.map { installed.identities(of: $0).contains { meant.contains($0.id) } } ?? false }) {
+            return known
+        }
         let partial = named.filter { $0.1.contains { $0.contains(wanted) } }
         if partial.count == 1 { return partial[0].0 }
         let listing = Set(apps.filter { $0.pid != nil }.map(displayName)).sorted().joined(separator: ", ")

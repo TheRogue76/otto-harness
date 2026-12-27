@@ -31,6 +31,16 @@ public struct SwayWindow: Sendable, Equatable {
     public var fullscreen = false
 }
 
+/// The part of an output that windows go in.
+public struct SwayWorkArea: Sendable, Equatable {
+    public var output: String
+    public var x: Double
+    public var y: Double
+    public var width: Double
+    public var height: Double
+    public var isFocused: Bool
+}
+
 /// An output as Sway lays it out.
 public struct SwayOutput: Sendable, Equatable {
     public var name: String
@@ -44,6 +54,7 @@ public struct SwayOutput: Sendable, Equatable {
 /// Sway's IPC: i3's protocol of a magic string, a length, a type and a JSON payload.
 public enum SwayIPC {
     static let magic = Array("i3-ipc".utf8)
+    static let getWorkspaces: UInt32 = 1
     static let getTree: UInt32 = 4
     static let getOutputs: UInt32 = 3
     public static let command: UInt32 = 0
@@ -118,6 +129,21 @@ public enum SwayIPC {
     /// Sway's active outputs.
     public static func outputs(socket path: String) throws -> [SwayOutput] {
         outputs(inReply: try request(getOutputs, socket: path))
+    }
+
+    /// Where windows go on each output: the shown workspace, which leaves room for bars.
+    public static func workAreas(socket path: String) throws -> [SwayWorkArea] {
+        workAreas(inReply: try request(getWorkspaces, socket: path))
+    }
+
+    static func workAreas(inReply reply: Any) -> [SwayWorkArea] {
+        (reply as? [[String: Any]] ?? []).compactMap { workspace in
+            guard workspace["visible"] as? Bool ?? false, let output = workspace["output"] as? String, let rect = workspace["rect"] as? [String: Any] else { return nil }
+            func number(_ key: String) -> Double { (rect[key] as? NSNumber)?.doubleValue ?? 0 }
+            return SwayWorkArea(
+                output: output, x: number("x"), y: number("y"), width: number("width"), height: number("height"), isFocused: workspace["focused"] as? Bool ?? false
+            )
+        }
     }
 
     static func outputs(inReply reply: Any) -> [SwayOutput] {

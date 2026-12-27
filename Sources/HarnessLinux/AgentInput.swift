@@ -7,9 +7,10 @@ import HarnessProtocol
 import Synchronization
 
 /// The real mouse and keyboard for one step of an agent, on every compositor. It keeps them out of
-/// Otto's own windows, and lets go of what a step holds when the step is cut short.
+/// Otto's own windows, stops when the gate closes, and lets go of what a step holds when the step is
+/// cut short.
 final class AgentInput: Sendable {
-    /// What the step holds down and what it has made sure of.
+    /// What the step holds down, what it has sent and what it has made sure of.
     private struct State {
         var buttons: Set<UInt32> = []
         var modifiers: UInt32 = 0
@@ -17,6 +18,16 @@ final class AgentInput: Sendable {
         /// The point found clear of Otto's windows.
         var clear: CGPoint?
         var mayType = false
+        /// Whether anything but the pointer's place has changed.
+        var hasActed = false
+        /// Whether something was sent that the compositor hasn't been waited for since.
+        var isUnderWay = false
+
+        /// Marks the modifiers as let go of; false when none were held.
+        mutating func releaseModifiers() -> Bool {
+            defer { modifiers = 0 }
+            return modifiers != 0
+        }
     }
 
     /// How long a window of the marker app gets to go elsewhere: compositors show one in the middle
@@ -25,33 +36,46 @@ final class AgentInput: Sendable {
 
     private let devices: any RealInput
     private let own: OwnUI.Build
+    private let gate: InputGate
     private let scene: @Sendable () async throws -> Scene
     private let state = Mutex(State())
 
-    init(devices: any RealInput, own: OwnUI.Build = OwnUI.current, scene: @escaping @Sendable () async throws -> Scene) {
+    init(
+        devices: any RealInput, own: OwnUI.Build = OwnUI.current, gate: InputGate = OwnUI.keyboard,
+        scene: @escaping @Sendable () async throws -> Scene
+    ) {
         self.devices = devices
         self.own = own
+        self.gate = gate
         self.scene = scene
+        gate.enter(ObjectIdentifier(self)) { [weak self] in await self?.quiet() }
     }
 
     func move(to point: CGPoint) async throws {
         try await lettingGo {
-            try await devices.move(to: point)
+            try await gate.pass(orThrow: refusal) {
+                state.withLock { $0.isUnderWay = true }
+                try await devices.move(to: point)
+            }
             state.withLock { $0.point = point }
         }
     }
 
     /// Presses or releases a button; throws instead of pressing it where a window of Otto's is on
-    /// top.
+    /// top, and when the button to release was let go of already because the gate closed.
     func button(_ button: UInt32, pressed: Bool) async throws {
         guard pressed else {
-            state.withLock { _ = $0.buttons.remove(button) }
-            return try await devices.button(button, pressed: false)
+            return try await gate.letGo {
+                guard state.withLock({ $0.buttons.remove(button) }) != nil else { throw refusal }
+                try await devices.button(button, pressed: false)
+            }
         }
         try await lettingGo {
             try await checkPointer()
-            state.withLock { _ = $0.buttons.insert(button) }
-            try await devices.button(button, pressed: true)
+            try await send {
+                state.withLock { _ = $0.buttons.insert(button) }
+                try await devices.button(button, pressed: true)
+            }
         }
     }
 
@@ -59,21 +83,37 @@ final class AgentInput: Sendable {
     func scroll(dx: Double, dy: Double) async throws {
         try await lettingGo {
             try await checkPointer()
-            try await devices.scroll(dx: dx, dy: dy)
+            try await devices.scroll(dx: dx, dy: dy) { _, part in try await send(part) }
         }
     }
 
     /// Holds modifiers (XKB's masks) until set to 0.
     func hold(_ modifiers: UInt32) async throws {
-        state.withLock { $0.modifiers = modifiers }
-        try await devices.hold(modifiers)
+        guard modifiers != 0 else {
+            return try await gate.letGo {
+                guard state.withLock({ $0.releaseModifiers() }) else { return }
+                try await devices.hold(0)
+            }
+        }
+        try await gate.pass(orThrow: refusal) {
+            state.withLock { ($0.modifiers, $0.isUnderWay) = (modifiers, true) }
+            try await devices.hold(modifiers)
+        }
     }
 
-    /// Types text; throws instead when a window of Otto's has the keyboard.
+    /// Types text; throws instead when a window of Otto's has the keyboard, and says how much was
+    /// typed when it's cut short.
     func type(_ text: String) async throws {
+        var typed = 0
         try await lettingGo {
             try await checkKeyboard()
-            try await devices.type(text)
+            try await devices.type(text) { characters, part in
+                try await gate.pass(orThrow: typed == 0 ? refusal : Self.cutShort(after: typed, of: text.count)) {
+                    noteActed()
+                    try await part()
+                }
+                typed += characters
+            }
         }
     }
 
@@ -82,19 +122,38 @@ final class AgentInput: Sendable {
     func tap(_ key: String, modifiers: UInt32) async throws {
         try await lettingGo {
             try await checkKeyboard()
-            try await devices.tap(key, modifiers: modifiers)
+            try await devices.tap(key, modifiers: modifiers) { _, part in try await send(part) }
         }
     }
 
     /// Waits until the compositor has handled everything sent.
     func flush() async throws {
         try await devices.flush()
+        state.withLock { $0.isUnderWay = false }
     }
 
-    /// Hands the devices back after the step, with nothing held.
+    /// Hands the devices back after the step, with nothing held or on its way.
     func release() async {
-        await letGo()
-        await devices.release()
+        await quiet()
+        await gate.letGo { await devices.release() }
+        gate.leave(ObjectIdentifier(self))
+    }
+
+    /// Sends one part of the step, unless the gate is closed.
+    private func send(_ part: () async throws -> Void) async throws {
+        try await gate.pass(orThrow: refusal) {
+            noteActed()
+            try await part()
+        }
+    }
+
+    private func noteActed() {
+        state.withLock { ($0.hasActed, $0.isUnderWay) = (true, true) }
+    }
+
+    /// Why the step goes no further while the gate is closed.
+    private var refusal: RPCError {
+        state.withLock { $0.hasActed } ? Self.stoppedPartway : InputGate.nothingDone
     }
 
     /// Throws when a drag would begin or end in a window of Otto's.
@@ -134,6 +193,7 @@ final class AgentInput: Sendable {
     private func waitOut(_ find: (Scene) -> (window: CompositorWindow, error: RPCError)?) async throws {
         let deadline = ContinuousClock.now + Self.patience
         while let found = find(try await scene()) {
+            if gate.isClosed { throw refusal }
             guard FrontWindow.isMarker(found.window), ContinuousClock.now < deadline else { throw found.error }
             try await Task.sleep(for: .milliseconds(30))
         }
@@ -146,6 +206,18 @@ final class AgentInput: Sendable {
         return RPCError(
             code: RPCErrorCode.failed,
             message: "(\(Int(bounded: point.x)), \(Int(bounded: point.y))) is covered by a window of \(HarnessProduct.displayName)'s own, “\(window.title)”, which is for the user, so the mouse wasn't used there. \(advice)"
+        )
+    }
+
+    static let stoppedPartway = RPCError(
+        code: RPCErrorCode.failed,
+        message: "The user opened \(HarnessProduct.displayName)'s bar, so the step stopped partway. Look at what it did, and go on once the bar is closed."
+    )
+
+    static func cutShort(after typed: Int, of total: Int) -> RPCError {
+        RPCError(
+            code: RPCErrorCode.failed,
+            message: "The user opened \(HarnessProduct.displayName)'s bar, so only the first \(typed) of \(total) characters were typed. Type the rest once it's closed."
         )
     }
 
@@ -166,12 +238,22 @@ final class AgentInput: Sendable {
 
     /// Releases the buttons and modifiers the step holds.
     private func letGo() async {
-        let held = state.withLock { state in
-            defer { (state.buttons, state.modifiers) = ([], 0) }
-            return state
+        await gate.letGo {
+            let (buttons, modifiers) = state.withLock { state in
+                let buttons = state.buttons
+                state.buttons = []
+                return (buttons, state.releaseModifiers())
+            }
+            for button in buttons { try? await devices.button(button, pressed: false) }
+            if modifiers { try? await devices.hold(0) }
+            if modifiers || !buttons.isEmpty { state.withLock { $0.isUnderWay = true } }
         }
-        for button in held.buttons { try? await devices.button(button, pressed: false) }
-        if held.modifiers != 0 { try? await devices.hold(0) }
+    }
+
+    /// Lets go of what the step holds and waits for what it has sent.
+    private func quiet() async {
+        await letGo()
+        if state.withLock({ $0.isUnderWay }) { try? await flush() }
     }
 }
 

@@ -85,8 +85,10 @@ protocol Compositor: Sendable {
     func scene() async throws -> Scene
     /// The window's pixels as a PNG, and how many pixels make a point.
     func capture(_ window: CompositorWindow) async throws -> (png: Data, scale: Double)
-    /// Brings the window to the front and gives it focus.
+    /// Brings the window to the front and gives it focus, which it has once the call returns.
     func activate(_ window: CompositorWindow) async throws
+    /// Asks for the window to come to the front with the focus, without waiting until it has.
+    func raise(_ window: CompositorWindow) async throws
     /// Moves, resizes, minimizes, restores, full-screens or closes a window.
     func arrange(_ window: CompositorWindow, _ change: WindowChange) async throws
     /// Real input devices, until they're closed; an agent's steps use them through `input`.
@@ -113,6 +115,11 @@ protocol Compositor: Sendable {
     /// the work area, above other windows where the compositor allows, giving focus back to
     /// `focused` if it took it.
     func placeInCorner(_ window: CompositorWindow, focused: CompositorWindow?) async throws
+    /// Readies the compositor for the talk bar's window, before it first shows.
+    func prepareBar(appID: String) async throws
+    /// Puts the talk bar at the top of the screen `front` is on, in the middle of the work area, above
+    /// other windows, and gives it the focus.
+    func placeBar(_ window: CompositorWindow, over front: CompositorWindow?) async throws
 }
 
 extension Compositor {
@@ -123,6 +130,7 @@ extension Compositor {
     func cover(_ target: CompositorWindow, with marker: CompositorWindow, frame: CGRect, focused: CompositorWindow?) async throws {}
     func placeInCorner(_ window: CompositorWindow, focused: CompositorWindow?) async throws {}
     func covering(_ window: CompositorWindow) async -> [CompositorWindow] { [] }
+    func prepareBar(appID: String) async throws {}
 
     /// Gives focus back to `focused` when the harness's `window` took it on appearing, unless
     /// `focused` was closed or minimized since, which focusing it would undo.
@@ -238,7 +246,8 @@ actor MarkerWindow {
         let spot = ripple.map { Point(x: $0.x - frame.minX, y: $0.y - frame.minY) }
         await overlay.send(TowerMarkMethod.Mark(id: id, caption: caption, tabInside: tabInside, placed: false, ripple: spot))
         guard let marker = await shown(overlay.appID, TowerMarkMethod.markerTitle, on: compositor), id == generation else { return }
-        guard (try? await compositor.cover(target, with: marker, frame: frame, focused: focused)) != nil, id == generation else { return }
+        let keeper = await Self.keeper(of: focused, on: compositor)
+        guard (try? await compositor.cover(target, with: marker, frame: frame, focused: keeper)) != nil, id == generation else { return }
         await overlay.send(TowerMarkMethod.Mark(id: id, caption: caption, tabInside: tabInside, placed: true, ripple: spot))
         if placing == id { placing = nil }
         await follow(target, with: marker, from: frame, tabInside: tabInside, mark: id, on: compositor)
@@ -278,13 +287,18 @@ actor MarkerWindow {
         guard await shown(overlay.appID, TowerMarkMethod.drivingTitle, on: compositor) != nil, id == drivings else { return }
         try? await Task.sleep(for: .milliseconds(60))
         guard let panel = await shown(overlay.appID, TowerMarkMethod.drivingTitle, on: compositor), id == drivings else { return }
-        try? await compositor.placeInCorner(panel, focused: focused)
+        try? await compositor.placeInCorner(panel, focused: Self.keeper(of: focused, on: compositor))
         try? await Task.sleep(for: .milliseconds(200))
         guard id == drivings else { return }
         let settled = await shown(overlay.appID, TowerMarkMethod.drivingTitle, on: compositor) ?? panel
-        try? await compositor.placeInCorner(settled, focused: focused)
+        try? await compositor.placeInCorner(settled, focused: Self.keeper(of: focused, on: compositor))
         step.placed = true
         await overlay.drive(step)
+    }
+
+    /// The window that is to have the focus once the marker app's window is in place.
+    private static func keeper(of focused: CompositorWindow?, on compositor: any Compositor) async -> CompositorWindow? {
+        OwnUI.keeper(of: focused, in: (try? await compositor.windows()) ?? [])
     }
 
     /// The marker app's window with `title` once the compositor shows it.
@@ -300,15 +314,19 @@ actor MarkerWindow {
 
 /// The real mouse and keyboard, as virtual devices the compositor treats like the user's.
 /// Positions are in layout points.
+///
+/// What takes several events is sent in parts, each through the `send` given with it, which throws
+/// instead when no more may be sent. A part leaves no key down, and says how many characters it types.
 protocol RealInput: Sendable {
+    typealias Send = (_ characters: Int, _ part: () async throws -> Void) async throws -> Void
     func move(to point: CGPoint) async throws
     func button(_ button: UInt32, pressed: Bool) async throws
-    func scroll(dx: Double, dy: Double) async throws
+    func scroll(dx: Double, dy: Double, send: Send) async throws
     /// Holds modifiers (XKB's masks) until set to 0.
     func hold(_ modifiers: UInt32) async throws
-    func type(_ text: String) async throws
+    func type(_ text: String, send: Send) async throws
     /// Taps a key by XKB keysym name, holding modifiers.
-    func tap(_ key: String, modifiers: UInt32) async throws
+    func tap(_ key: String, modifiers: UInt32, send: Send) async throws
     /// Waits until the compositor has handled everything sent; events still in flight when the
     /// connection closes are lost.
     func flush() async throws
@@ -452,11 +470,33 @@ struct SwayCompositor: Compositor {
     }
 
     func activate(_ window: CompositorWindow) async throws {
+        try await raise(window)
+        try await Task.sleep(for: .milliseconds(80))
+    }
+
+    func raise(_ window: CompositorWindow) async throws {
         let reply = try SwayIPC.request(SwayIPC.command, "[con_id=\(window.id)] focus", socket: socket)
         guard let results = reply as? [[String: Any]], results.allSatisfy({ $0["success"] as? Bool ?? false }) else {
             throw RPCError(code: RPCErrorCode.failed, message: "Sway didn't bring the window to the front.")
         }
-        try await Task.sleep(for: .milliseconds(80))
+    }
+
+    func prepareBar(appID: String) async throws {
+        let pattern = "^" + appID.replacingOccurrences(of: ".", with: "\\.") + "$"
+        for command in ["floating enable", "border none", "sticky enable"] {
+            _ = try SwayIPC.request(SwayIPC.command, "for_window [app_id=\"\(pattern)\"] \(command)", socket: socket)
+        }
+    }
+
+    func placeBar(_ window: CompositorWindow, over front: CompositorWindow?) async throws {
+        let areas = try SwayIPC.workAreas(socket: socket)
+        guard let area = areas.first(where: { $0.output == front?.output }) ?? areas.first(where: \.isFocused) ?? areas.first else { return }
+        let x = area.x + (area.width - window.frame.width) / 2, y = area.y + BarWindow.gap
+        _ = try SwayIPC.request(
+            SwayIPC.command,
+            "[con_id=\(window.id)] floating enable, border none, sticky enable, move absolute position \(Int(bounded: x.rounded())) \(Int(bounded: y.rounded())), focus",
+            socket: socket
+        )
     }
 
     func devices() async throws -> any RealInput {
@@ -622,9 +662,9 @@ final class WlrootsInput: RealInput, @unchecked Sendable {
         try current.button(button, pressed: pressed)
     }
 
-    func scroll(dx: Double, dy: Double) async throws {
+    func scroll(dx: Double, dy: Double, send: Send) async throws {
         guard let current else { throw RPCError(code: RPCErrorCode.failed, message: "The pointer hasn't moved anywhere yet.") }
-        try current.scroll(dx: dx, dy: dy)
+        try await send(0) { try current.scroll(dx: dx, dy: dy) }
     }
 
     func hold(_ modifiers: UInt32) async throws {
@@ -633,28 +673,48 @@ final class WlrootsInput: RealInput, @unchecked Sendable {
         try keyboard.setModifiers(modifiers)
     }
 
-    func type(_ text: String) async throws {
+    /// How many characters are typed before the compositor is waited for and the next ones may be
+    /// held back.
+    static let burst = 32
+
+    func type(_ text: String, send: Send) async throws {
         for piece in XKBKeymap.pieces(of: text) {
-            try await withKeyboard(keys: piece.map(XKBKeymap.keysym(for:))) { try $0.type(piece) }
+            try await withKeyboard(keys: piece.map(XKBKeymap.keysym(for:))) { keyboard in
+                var rest = piece[...]
+                while !rest.isEmpty {
+                    let burst = rest.prefix(Self.burst)
+                    rest = rest.dropFirst(Self.burst)
+                    try await send(burst.count) {
+                        try keyboard.type(String(burst))
+                        try await connection.roundtrip()
+                    }
+                }
+            }
         }
     }
 
-    func tap(_ key: String, modifiers: UInt32) async throws {
-        try await withKeyboard(keys: [key]) { try $0.tap(key, modifiers: modifiers) }
+    func tap(_ key: String, modifiers: UInt32, send: Send) async throws {
+        try await withKeyboard(keys: [key]) { keyboard in
+            try await send(0) {
+                try keyboard.tap(key, modifiers: modifiers)
+                try await connection.roundtrip()
+            }
+        }
     }
 
     /// A keyboard with its own keymap for one burst of keys. Apps notice a new keyboard only
     /// once the compositor has told them about it, which on a seat with no other keyboard (a
     /// headless session) means binding one and getting focus, so the keys wait a moment for
-    /// that, and the keyboard stays a moment after for the last ones to be handled.
-    private func withKeyboard(keys: [String], _ body: (WaylandKeyboard) throws -> Void) async throws {
+    /// that, and the keyboard stays a moment after for the last ones to be handled, also when the
+    /// burst is cut short.
+    private func withKeyboard(keys: [String], _ body: (WaylandKeyboard) async throws -> Void) async throws {
         let keyboard = try devices.keyboard(keys: keys)
         defer { keyboard.close() }
         try await connection.roundtrip()
         try await Task.sleep(for: .milliseconds(150))
-        try body(keyboard)
-        try await connection.roundtrip()
+        let outcome = await Result { try await body(keyboard) }
         try await Task.sleep(for: .milliseconds(100))
+        try outcome.get()
     }
 
     func release() async {

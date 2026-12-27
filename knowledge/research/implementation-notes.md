@@ -679,7 +679,22 @@ the API facts behind it, checked on macOS 27 with the installed layouts
   in a row; without it, runs are 11 s again, now and then 13.5 s when a retry
   was needed. So the KDE marker follows its window by polling, as on Sway,
   and nothing but the focus guard stays loaded (taking that out made no
-  difference). The underlying stall is still open.
+  difference). The cause (27 December 2026, KWin 6.6.7): KWin numbers a script by
+  how many are loaded, so once an earlier one is unloaded the next gets the
+  number, and the D-Bus object, of one that is still there, and `run` goes to that
+  one. With three loaded and the first unloaded, the fourth got the third's
+  number. Scripts that run side by side hit it: 8 of 5,435 listings took over
+  1 s, up to 2.5 s. A script that hasn't answered within 0.1 s is now run through
+  `Scripting.start()`, which runs all that haven't yet; then none of 9,063 took
+  over 0.14 s.
+- **KWin leaves the focus where it was when a script changes it in
+  `windowActivated`** while a new window is getting it, so the guard that gives
+  the focus back from a marker tries again from a timer of 0 ms. Without that a
+  marker kept the user's keys for 30 ms, or for good when the window before it was
+  gone, such as a bar that had just closed. The guard also has to know the windows
+  that were used before, not just the last. It was missing altogether when two
+  markers came up at once at first, as both loaded it under one file name and the
+  first to fail deleted the file.
 - **Stacking one window just above another in KWin.** Scripts can't insert a
   window at a place in `workspace.stackingOrder`, only `raiseWindow` it to
   the top; raising the marker and then each window that was above the
@@ -1059,6 +1074,16 @@ the API facts behind it, checked on macOS 27 with the installed layouts
 - **The marker app's windows pass through the middle of the screen.** They
   are mapped there, sometimes with the focus, before they are put in their
   place, so the check for Otto's own windows gives them up to 500 ms to go.
+- **A reply from the RemoteDesktop portal doesn't mean the key was pressed.**
+  The portal answers once it has passed the key to the desktop's part of it,
+  which passes it on again. Asking each of them for a property afterwards
+  waits behind it, since each takes its messages in order. With that and 50 ms
+  more, no letter reached a window that took the keyboard in the middle of a
+  text: 40 times in GNOME Shell 50.1, 17 in KWin 6.6.7 and 19 in Sway 1.11.
+  Without waiting, everything after that moment went into it.
+- **KWin 6.6.7 ends when a text has hundreds of different characters** that
+  aren't on the keyboard, typed through the portal: it went after 285 of 300
+  Chinese ones, and took the desktop with it.
 - **`wsdd` outlives a private desktop.** gvfs starts it to look for Windows
   computers as soon as a file dialog opens, and its AppArmor profile takes no
   signal from a program that is itself confined, root's included, so

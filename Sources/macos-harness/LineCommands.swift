@@ -95,18 +95,28 @@ struct Ask: ParsableCommand {
               \(HarnessProduct.commandName) ask open Safari
               \(HarnessProduct.commandName) ask -a Safari scroll down a bit
               \(HarnessProduct.commandName) ask -a Notes "type hello and press return"
+
+            On Linux, with no request it opens the bar the user asks in, once that is turned on in the panel's settings: \
+            for a desktop, such as Sway, where a key starts a command. Only the user can open it, not an agent.
             """
     )
 
     @Argument(help: "The request, in quotes or not.")
-    var request: [String]
+    var request: [String] = []
     @Option(name: .shortAndLong, help: "The app it is for, as for do; not needed when the request names one, as in open Safari.")
     var app: String?
     @Option(name: .shortAndLong, help: windowHelp)
     var window: String?
     @OptionGroup var output: OutputOptions
 
+    func validate() throws {
+        #if !os(Linux)
+        if request.isEmpty { throw ValidationError("Missing expected argument '<request> ...'") }
+        #endif
+    }
+
     func run() throws {
+        if request.isEmpty { return try openBar() }
         let said = request.joined(separator: " ")
         guard let understood = SpokenRequest.understood(said) else {
             Output.error("“\(said)” isn't a request \(HarnessProduct.displayName) knows, so nothing was done. It knows ones like \(SpokenRequest.examples.joined(separator: ", ")).")
@@ -118,6 +128,14 @@ struct Ask: ParsableCommand {
         }
         for line in understood.lines { Output.note("> \(line)") }
         try output.show(CommandLineVerbs.run(understood.lines, app: target, window: understood.app == nil ? window : nil, note: Output.note))
+    }
+
+    /// Opens the talk bar, or closes it when it has the keyboard.
+    private func openBar() throws {
+        guard app == nil, window == nil else { throw ValidationError("Say what to do in the app, like \(HarnessProduct.commandName) ask -a Safari scroll down.") }
+        try reportingErrors(json: output.json) {
+            _ = try HarnessConnection.open().call(TalkOpenMethod.self, .init(), timeout: 15)
+        }
     }
 }
 

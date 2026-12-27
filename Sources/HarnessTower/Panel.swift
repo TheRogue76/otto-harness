@@ -15,6 +15,13 @@ final class Panel {
     private var showingSettings = false
     private var shown = false
     private let opened = ContinuousClock.now
+    private lazy var talkSettings = TalkSettings(client: client)
+    /// Why the bar didn't open when it was asked for here.
+    private var askProblem: String? {
+        didSet { if askProblem != oldValue { render() } }
+    }
+    /// What the settings page was drawn from, but for the talk bar's part, which follows by itself.
+    private var drawnSettings: TowerState?
 
     /// Opens the setup window.
     let openSetup: () -> Void
@@ -81,6 +88,14 @@ final class Panel {
 
     func render() {
         guard let state else { return }
+        if showingSettings {
+            talkSettings.update(state.talk)
+            let drawn = Self.settingsPart(of: state)
+            guard drawn != drawnSettings else { return }
+            drawnSettings = drawn
+        } else {
+            drawnSettings = nil
+        }
         Gtk.empty(content)
         Gtk.empty(footer)
         let driving = state.sessions.filter { !$0.stopped }.count
@@ -111,7 +126,23 @@ final class Panel {
         let button = state.allStopped || !state.stopped.isEmpty
             ? Gtk.button("Resume all agents", classes: ["tower-wide"]) { [weak self] in self?.act(.resumeAll) }
             : Gtk.button("Stop all agents\(shortcut)", classes: ["tower-stop", "tower-wide"]) { [weak self] in self?.act(.stopAll) }
+        if state.talk?.isOn == true, state.talk?.unavailable == nil {
+            let keys = state.talk?.keys.map { "    \($0)" } ?? ""
+            Gtk.append(footer, Gtk.button("Ask \(HarnessProduct.displayName)\(keys)", classes: ["tower-wide", "tower-ask"]) { [weak self] in
+                guard let self else { return }
+                self.client.talk(.init(token: self.client.token, opens: true)) { [weak self] in self?.askProblem = $0 }
+            })
+            if let askProblem { Gtk.append(footer, Gtk.label(askProblem, classes: ["tower-warning"], wrap: true)) }
+        }
         Gtk.append(footer, button)
+    }
+
+    /// The parts of the state the settings page shows.
+    static func settingsPart(of state: TowerState) -> TowerState {
+        TowerState(
+            appName: state.appName, allStopped: state.allStopped, sessions: [], stopped: [], recent: [], requests: [], paired: state.paired, missing: state.missing,
+            stopShortcut: nil, startsAtLogin: state.startsAtLogin
+        )
     }
 
     func pairingCard(_ request: TowerState.Request) -> Widget {
@@ -184,6 +215,7 @@ final class Panel {
                    Gtk.button("Quit \(state.appName)", classes: ["tower-small"]) { [weak self] in self?.act(.quit) })
         Gtk.append(general, buttons)
         Gtk.append(content, general)
+        Gtk.append(content, talkSettings.widget)
 
         Gtk.append(content, Gtk.label("Recent activity", classes: ["tower-section"]))
         let recent = Gtk.box(vertical: false, spacing: 8, classes: ["card", "tower-card"])
@@ -234,10 +266,12 @@ final class Panel {
         .tower-card.acting { box-shadow: inset 0 0 0 2px #FF450F; }
         .tower-row { padding: 8px 12px; border-radius: 12px; }
         .tower-dim { opacity: 0.65; font-size: 0.9em; }
+        .tower-indented { margin-left: 28px; }
         .tower-mono { font-family: monospace; font-size: 0.8em; }
         .tower-warning { color: #D93100; font-weight: 600; }
         .tower-section { font-size: 0.8em; font-weight: 700; opacity: 0.55; margin-top: 4px; }
         button.tower-stop { background: #D93100; color: white; }
+        button.tower-ask { margin-bottom: 8px; }
         button.tower-wide { padding: 10px; border-radius: 10px; font-weight: 600; }
         button.tower-small { padding: 2px 12px; min-height: 26px; border-radius: 999px; font-size: 0.9em; }
         """

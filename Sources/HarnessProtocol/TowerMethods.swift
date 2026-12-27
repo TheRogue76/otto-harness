@@ -140,6 +140,199 @@ public enum TowerMarkMethod: RPCMethod {
     }
 }
 
+/// Makes a connection one of the talk bar's: the first with the token the helper started the bar with,
+/// the others with a ticket from `TowerBarTicketMethod`. Each is good for one connection, and only from
+/// the bar the helper started.
+public enum TowerBarJoinMethod: RPCMethod {
+    public static let name = "tower.bar.join"
+    public static let requiresPairing = false
+
+    /// What a connection is for.
+    public enum Part: String, Codable, Sendable {
+        /// The bar's first connection, which gives out tickets and tells the helper what the bar needs.
+        case control
+        /// The one that waits for what the bar has to do.
+        case listening
+        /// One that carries the person's requests, and is theirs from now on.
+        case person
+    }
+
+    public struct Params: Codable, Sendable {
+        /// The token or ticket, which is used up.
+        public var secret: String
+        public var part: Part
+
+        public init(secret: String, part: Part) {
+            self.secret = secret
+            self.part = part
+        }
+    }
+
+    public struct Result: Codable, Sendable {
+        public init() {}
+    }
+}
+
+/// A ticket for one more connection of the talk bar's, given over its first one.
+public enum TowerBarTicketMethod: RPCMethod {
+    public static let name = "tower.bar.ticket"
+    public static let requiresPairing = false
+
+    public typealias Params = EmptyParams
+
+    public struct Result: Codable, Sendable {
+        public var ticket: String
+
+        public init(ticket: String) {
+            self.ticket = ticket
+        }
+    }
+}
+
+/// What the talk bar should do next, over its listening connection. The helper answers once there is
+/// something, or with nothing after a while.
+public enum TowerBarMethod: RPCMethod {
+    public static let name = "tower.bar.next"
+    public static let requiresPairing = false
+
+    /// The bar window's title.
+    public static let title = "Ask \(HarnessProduct.displayName)"
+
+    public typealias Params = EmptyParams
+
+    /// The window the bar opens over.
+    public struct Opening: Codable, Sendable, Equatable {
+        public var id: Int
+        /// The process of the app in front; nil when there is none or it is one of Otto's.
+        public var app: String?
+        public var name: String?
+
+        public init(id: Int, app: String? = nil, name: String? = nil) {
+            self.id = id
+            self.app = app
+            self.name = name
+        }
+    }
+
+    /// An app on this computer.
+    public struct App: Codable, Sendable, Equatable {
+        public var name: String
+        /// Its desktop entry's ID, or the name it runs under where it has none.
+        public var id: String
+        public var isRunning: Bool
+
+        public init(name: String, id: String, isRunning: Bool) {
+            self.name = name
+            self.id = id
+            self.isRunning = isRunning
+        }
+    }
+
+    public struct Result: Codable, Sendable, Equatable {
+        /// Get ready and come up, still clear while the helper puts the window in place.
+        public var opening: Opening?
+        /// The opening whose window is in place, so it can be seen.
+        public var placed: Int?
+        public var closes: Bool
+        /// Stop the request that is running, as the stop shortcut does.
+        public var stops: Bool
+        /// What works out the requests Otto doesn't know, by its name in the settings.
+        public var thinker: String?
+        public var apps: [App]?
+
+        public init(opening: Opening? = nil, placed: Int? = nil, closes: Bool = false, stops: Bool = false, thinker: String? = nil, apps: [App]? = nil) {
+            self.opening = opening
+            self.placed = placed
+            self.closes = closes
+            self.stops = stops
+            self.thinker = thinker
+            self.apps = apps
+        }
+    }
+}
+
+/// What the talk bar tells the helper, over its first connection.
+public enum TowerBarSayMethod: RPCMethod {
+    public static let name = "tower.bar.say"
+    public static let requiresPairing = false
+
+    public enum Event: String, Codable, Sendable {
+        /// A request is about to run: the window that was in front gets the focus back first.
+        case working
+        /// There is something to put right, so the bar needs the focus again.
+        case needsFocus
+        case gotFocus, lostFocus
+        /// Its window is gone.
+        case closed
+    }
+
+    public struct Params: Codable, Sendable {
+        public var event: Event
+        /// The opening it is about.
+        public var opening: Int
+
+        public init(event: Event, opening: Int) {
+            self.event = event
+            self.opening = opening
+        }
+    }
+
+    public struct Result: Codable, Sendable {
+        /// Whether agents' keys are kept out for the bar, so that it can take what is typed.
+        public var isGuarded: Bool
+
+        public init(isGuarded: Bool) {
+            self.isGuarded = isGuarded
+        }
+    }
+}
+
+/// Changes the talk bar's settings or opens it from the panel. Only the panel the helper started may
+/// call it.
+public enum TowerTalkMethod: RPCMethod {
+    public static let name = "tower.talk"
+    public static let requiresPairing = false
+
+    public struct Params: Codable, Sendable {
+        public var token: String
+        /// Turns the bar on or off.
+        public var isOn: Bool?
+        /// What works out other requests: `none` or `claudeCode`.
+        public var thinker: String?
+        /// Opens the bar.
+        public var opens: Bool
+
+        public init(token: String, isOn: Bool? = nil, thinker: String? = nil, opens: Bool = false) {
+            self.token = token
+            self.isOn = isOn
+            self.thinker = thinker
+            self.opens = opens
+        }
+    }
+
+    public struct Result: Codable, Sendable {
+        /// Why the change wasn't made whole, for the panel to show.
+        public var problem: String?
+
+        public init(problem: String? = nil) {
+            self.problem = problem
+        }
+    }
+}
+
+/// Opens the talk bar, as its shortcut does, for a compositor that starts a command for a key. Only the
+/// user may: an agent is refused.
+public enum TalkOpenMethod: RPCMethod {
+    public static let name = "talk.open"
+    public static let requiresPairing = false
+
+    public typealias Params = EmptyParams
+
+    public struct Result: Codable, Sendable {
+        public init() {}
+    }
+}
+
 /// Everything the Control Tower panel shows at one moment.
 public struct TowerState: Codable, Sendable, Equatable {
     public struct Session: Codable, Sendable, Equatable {
@@ -221,6 +414,39 @@ public struct TowerState: Codable, Sendable, Equatable {
         }
     }
 
+    /// The talk bar as the panel's settings show it.
+    public struct Talk: Codable, Sendable, Equatable {
+        public var isOn: Bool
+        /// The shortcut's keys as the desktop writes them, when it is bound.
+        public var keys: String?
+        /// The keys the shortcut is asked for with.
+        public var suggestedKeys: String
+        /// Why this desktop can't open the bar at all.
+        public var unavailable: String?
+        /// What works out the requests Otto doesn't know, by its name in the settings.
+        public var thinker: String
+        /// The AI provider that was picked, by its name in the settings.
+        public var provider: String?
+        /// Where the model is, for one that was picked by its address.
+        public var address: String
+        /// Why the bar has no shortcut though it is on.
+        public var shortcutProblem: String?
+
+        public init(
+            isOn: Bool, keys: String? = nil, suggestedKeys: String, unavailable: String? = nil, thinker: String = "none", provider: String? = nil,
+            address: String = "", shortcutProblem: String? = nil
+        ) {
+            self.isOn = isOn
+            self.keys = keys
+            self.suggestedKeys = suggestedKeys
+            self.unavailable = unavailable
+            self.thinker = thinker
+            self.provider = provider
+            self.address = address
+            self.shortcutProblem = shortcutProblem
+        }
+    }
+
     public var appName: String
     public var allStopped: Bool
     public var sessions: [Session]
@@ -240,11 +466,13 @@ public struct TowerState: Codable, Sendable, Equatable {
     public var permissions: [PermissionsMethod.Item]
     /// Whether the helper asks the panel app to open the setup window.
     public var showSetup: Bool
+    /// The talk bar.
+    public var talk: Talk?
 
     public init(
         appName: String, allStopped: Bool, sessions: [Session], stopped: [Stopped], recent: [Activity], requests: [Request],
         paired: [Paired], missing: [PermissionsMethod.Item], stopShortcut: String?, placed: Bool = true, startsAtLogin: Bool = false,
-        permissions: [PermissionsMethod.Item] = [], showSetup: Bool = false
+        permissions: [PermissionsMethod.Item] = [], showSetup: Bool = false, talk: Talk? = nil
     ) {
         self.appName = appName
         self.allStopped = allStopped
@@ -258,6 +486,7 @@ public struct TowerState: Codable, Sendable, Equatable {
         self.placed = placed
         self.startsAtLogin = startsAtLogin
         self.permissions = permissions
+        self.talk = talk
         self.showSetup = showSetup
     }
 }

@@ -173,6 +173,15 @@ public enum AgentClassifier {
         )
     }
 
+    /// Refuses to open the talk bar for agents: only the user asks Otto things there.
+    public static func checkOpensTalkBar(caller: CallerIdentity) throws {
+        guard isAgent(caller) else { return }
+        throw RPCError(
+            code: RPCErrorCode.failed,
+            message: "Only the user can open the bar they ask \(HarnessProduct.displayName) in. Use look and do to work in apps."
+        )
+    }
+
     /// Whether the identity names an agent or terminal, rather than an unknown process.
     public static func recognized(_ identity: CallerIdentity) -> Bool {
         !identity.displayName.hasPrefix("Unknown process")

@@ -2,6 +2,11 @@
 
 ## 2026-12-27
 
+* **Update**: [Talking to Otto on Linux](/design/talk-linux.md): the gate closed before the bar gets the focus, how the bar takes it back from windows agents open, what is done about full screen, the short wait for the user's own requests, and new times; [Actions](/design/actions.md): the same for steps; [Platform quirks](/research/implementation-notes.md): why KWin's scripts went unanswered, and a focus it doesn't let a script change.
+* **Update**: [Talking to Otto on Linux](/design/talk-linux.md): the bar as built: secrets that let in one connection each, one session for all shortcuts, why the main queue's descriptor has to be read, how Claude Code is found, and how fast it is.
+* **Update**: [Talking to Otto on Linux](/design/talk-linux.md): the portal's shortcut pressed and held on GNOME and KDE, the main actor in GTK's loop, how the focus goes and comes back, and how agents are kept out of Otto's own windows.
+* **Creation**: [Talking to Otto on Linux](/design/talk-linux.md), a draft: what is shared, what each part needs there, and the order.
+* **Update**: [Actions](/design/actions.md): the gate that holds agents' real input back while a window of Otto's has the user's keys on Linux; [Platform quirks](/research/implementation-notes.md): when keys sent through the portal have arrived, and a text KWin doesn't survive.
 * **Update**: [Talking to Otto](/design/talk.md): the microphone: starting it again, silence, misheard names, why there is no filter for other voices, and the testers' page.
 * **Update**: [Actions](/design/actions.md): how agents are kept out of Otto's own windows on Linux, and what that doesn't see; [Platform quirks](/research/implementation-notes.md): where a pointer sent off the screen ends up, new windows without an app ID, and where the marker app's windows first show.
 * **Update**: [Talking to Otto](/design/talk.md): AI providers in place of tools, OpenCode, and why Codex and Gemini CLI are left out.

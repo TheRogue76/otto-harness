@@ -36,6 +36,14 @@ private enum SlowEchoMethod: RPCMethod {
     typealias Result = EchoMethod.Result
 }
 
+/// Makes its connection the person's.
+private enum TrustMethod: RPCMethod {
+    static let name = "test.trust"
+    static let requiresPairing = false
+    typealias Params = EmptyParams
+    typealias Result = EmptyParams
+}
+
 /// Answers with a number JSON can't carry.
 private enum EndlessMethod: RPCMethod {
     static let name = "test.endless"
@@ -120,6 +128,28 @@ struct ServerTests {
         #expect(first.text == "hi")
         #expect(first.caller == "Test Agent")
         #expect(second.text == "again")
+    }
+
+    @Test func aConnectionThatBecomesThePersonsStaysTheirsAndNoOtherDoes() async throws {
+        let router = testRouter(gate: FakeGate(approve: true))
+        router.register(TrustMethod.self) { _, context in
+            context.connection.becomePersons()
+            return EmptyParams()
+        }
+        let server = SocketServer(path: "/tmp/mh-test-\(UUID().uuidString.prefix(8)).sock", router: router) { _ in
+            CallerIdentity(displayName: "Test Agent", key: "test|unsigned|test", chain: [])
+        }
+        try server.start()
+        defer { server.stop() }
+        let path = server.path
+        let callers = try await offPool {
+            let (trusted, other) = (try HarnessConnection.connect(socketPath: path), try HarnessConnection.connect(socketPath: path))
+            let before = try trusted.call(EchoMethod.self, .init(text: ""), timeout: 5).caller
+            _ = try trusted.call(TrustMethod.self, .init(), timeout: 5)
+            let after = try trusted.call(EchoMethod.self, .init(text: ""), timeout: 5).caller
+            return [before, after, try other.call(EchoMethod.self, .init(text: ""), timeout: 5).caller]
+        }
+        #expect(callers == ["Test Agent", "You", "Test Agent"])
     }
 
     @Test func skipsTheLateReplyToARequestThatTimedOut() async throws {

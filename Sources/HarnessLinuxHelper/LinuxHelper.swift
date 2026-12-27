@@ -11,14 +11,15 @@ final class LinuxHelper {
     let variant: HarnessVariant
     let activity: ActivityCenter
     let pairing: PairingCoordinator
-    let policy = PolicyStore()
+    let policy = PolicyStore { await AppLookup.names(for: $0) }
     let journal: Journal
     let prompt: NotificationPrompt
     let server: SocketServer
     private var tray: TrayController?
-    /// The user's settings, shared with the Mac's: the window outline, and whether it shows for reads.
-    let settings = HelperSettings()
+    /// The user's settings, the same as the Mac's, with the dev and the released helper's kept apart.
+    let settings: HelperSettings
     private(set) lazy var tower = Tower(helper: self)
+    private(set) lazy var talk = TalkBar(helper: self, executable: tower.executable)
 
     /// The permissions as the tray last checked them.
     var trayPermissions: [PermissionsMethod.Item] { tray?.permissions ?? [] }
@@ -33,6 +34,7 @@ final class LinuxHelper {
         variant = .ofHelper(environment: environment)
         let defaults = UserDefaults(suiteName: variant.bundleIdentifier) ?? .standard
         let unattended = HarnessProduct.environmentValue("LAUNCH", in: environment) == "child" && HarnessProduct.environmentValue("AUTO_APPROVE", in: environment) == "1"
+        settings = HelperSettings(store: SettingsStore(defaults: defaults))
         activity = ActivityCenter(defaults: defaults)
         pairing = PairingCoordinator(store: PairingStore(defaults: defaults), approvesEveryone: unattended)
         journal = Journal(directory: HarnessPaths.journalDirectory(for: variant))
@@ -88,9 +90,28 @@ final class LinuxHelper {
         }
     }
 
+    /// Does what one of the user's shortcuts asks.
+    func took(_ shortcut: LinuxShortcut, _ press: LinuxShortcut.Press) {
+        switch (shortcut, press) {
+        case (.stop, .pressed): Task { await stopFromShortcut() }
+        case (.ask, .pressed): Task { await askFromShortcut() }
+        case (_, .released): break
+        }
+    }
+
+    /// Opens the bar, or closes it, and says why when it can't.
+    func askFromShortcut() async {
+        do {
+            try await talk.toggle()
+        } catch {
+            await prompt.tell("\(HarnessProduct.displayName) couldn't open its bar", (error as? RPCError)?.message ?? "\(error)")
+        }
+    }
+
     /// Stops every agent when the user presses the stop shortcut, and says how to resume.
     func stopFromShortcut() async {
         activity.stopAll()
+        talk.stopRequest()
         await prompt.tell("Stopped every agent", "Run `\(variant.commandName) resume` to let them act again.")
     }
 
@@ -126,6 +147,8 @@ final class LinuxHelper {
         let tray = TrayController(helper: self)
         self.tray = tray
         if tower.isInstalled, ProcessInfo.processInfo.environment["WAYLAND_DISPLAY"].map({ !$0.isEmpty }) == true { tower.startMarker() }
+        talk.update()
+        let asks = settings.talkBar
         let appID = variant.linuxAppID
         let appName = variant.appName
         let folder = URL(fileURLWithPath: CommandLine.arguments.first ?? "").resolvingSymlinksInPath().deletingLastPathComponent().path
@@ -133,8 +156,8 @@ final class LinuxHelper {
         let command = FileManager.default.isExecutableFile(atPath: besideHelper) ? besideHelper : variant.commandName
         Task { [weak self] in
             await LinuxShortcuts.shared.configure(appID: appID, appName: appName, command: command)
-            await LinuxShortcuts.shared.start {
-                Task { @MainActor in await self?.stopFromShortcut() }
+            await LinuxShortcuts.shared.start(asks: asks) { shortcut, press in
+                Task { @MainActor in self?.took(shortcut, press) }
             }
             await tray.start()
         }

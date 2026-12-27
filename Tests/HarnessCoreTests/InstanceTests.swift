@@ -110,6 +110,8 @@ import Testing
         let typed = AgentClassifier.identify(chain: [process(72, "otto", parent: 73), process(73, "bash")])
         #expect(throws: RPCError.self) { try AgentClassifier.checkResume(caller: agent) }
         try AgentClassifier.checkResume(caller: typed)
+        #expect(throws: RPCError.self) { try AgentClassifier.checkOpensTalkBar(caller: agent) }
+        try AgentClassifier.checkOpensTalkBar(caller: typed)
     }
 
     @Test func theCLIIsItsOwnProcessUnderBothNames() {

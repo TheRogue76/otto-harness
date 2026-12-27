@@ -78,3 +78,35 @@ If Otto hears nothing, **Try it** there shows whether any sound comes.
   the journal lists it under “You”, without what you type into apps.
 - If you use several keyboard layouts, macOS may use ⌃Space to switch between them. Otto's
   shortcut can't be changed yet.
+
+## The bar, on Linux
+
+The same bar, for typing. Speaking comes later. It needs GNOME with the Otto extension, KDE Plasma or
+Sway, since Otto has to know which window you're in and give it the keyboard back.
+
+Open the panel from the tray icon, press the gear and turn on **Ask Otto with Ctrl+Alt+Space**. GNOME
+and KDE show their own dialog, where you can pick other keys. Then press them in any app, type the
+request and press Return. Your app has the keyboard again while the request runs, and the bar closes
+by itself. Press the keys again or Esc to close it before; the stop shortcut stops a request. **Ask
+Otto** in the panel opens the bar too.
+
+**On Sway** there are no such shortcuts, so bind the keys yourself, in `~/.config/sway/config`:
+
+```text
+bindsym Ctrl+Alt+space exec otto ask
+```
+
+`otto ask` with no request opens the bar on GNOME and KDE as well. Only you can open it that way: an
+agent that tries is refused.
+
+- **For other requests**, pick **Claude** under **Your AI** in the panel's settings, which uses your
+  own Claude Code; it starts as **No AI**. The other providers in the table above can't be used on
+  Linux yet. If one is in your settings already, it stays there and works as No AI.
+- **Apps go by the names your menus show**, so “switch to Text Editor” finds the one that is open.
+- If you go to another window while you type, the bar stays; press the keys to have it back, over the
+  window you're in then. A window that an agent opens meanwhile doesn't keep the keyboard from the bar,
+  though a letter may land in it.
+- **Agents can't use the bar or the panel**: they can't press, click or type in them. While the bar has
+  your keyboard, they can't use the real mouse and keyboard at all; what an agent is typing stops, it's
+  told how far it got, and it can go on once you've closed the bar.
+- On Sway, an app that is full screen leaves it while you type, and goes back to it when the request runs.

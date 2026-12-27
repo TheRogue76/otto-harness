@@ -307,12 +307,16 @@ extension LinuxDesktop {
     }
 
     /// Brings a window forward for real input: refused while the screen is locked, and when it
-    /// isn't in front already, only once the user has paused.
+    /// isn't in front already, only once the user has paused. Refused too while the user's keys go to a
+    /// window of Otto's, which it would take them from.
     static func bringForward(_ placed: CompositorWindow, of appName: String, with compositor: any Compositor) async throws {
         try await LinuxSession.checkUnlocked()
+        if OwnUI.keyboard.isClosed { throw InputGate.nothingDone }
         if !placed.focused { try await LinuxSession.shared.guardFocusChange(for: appName) }
-        await LinuxSession.shared.noteOwnInput()
-        try await compositor.activate(placed)
+        try await OwnUI.keyboard.pass {
+            await LinuxSession.shared.noteOwnInput()
+            try await compositor.activate(placed)
+        }
     }
 
     /// The compositor and a window it places, or why real input can't reach it; `known` is the

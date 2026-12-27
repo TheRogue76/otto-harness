@@ -40,8 +40,17 @@ public struct SpokenRequest: Equatable, Sendable {
     /// Whether it opens an app, a file or a folder.
     var opensApp: Bool { lines.first?.hasPrefix("launch") == true }
 
+    /// A browser people have, for the examples.
+    private static var browser: String {
+        #if os(Linux)
+        "Firefox"
+        #else
+        "Safari"
+        #endif
+    }
+
     /// Some requests that are known, for a message.
-    public static let examples = ["scroll down", "open Safari", "press Save", "next tab", "turn on Wi-Fi", "type hello"]
+    public static let examples = ["scroll down", "open \(browser)", "press Save", "next tab", "turn on Wi-Fi", "type hello"]
 
     /// The lines for `text`; nil when it isn't a request of a known form.
     public static func understood(_ text: String) -> SpokenRequest? {

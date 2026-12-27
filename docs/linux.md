@@ -67,6 +67,8 @@ phones work as on the Mac (see [Android](android.md)).
 
 `build` and simulators need macOS: Xcode only runs there.
 
+You can [ask Otto yourself](ask.md#the-bar-on-linux) too, in a bar you type into.
+
 Some things differ from the Mac:
 
 - **Real input.** Clicks and keys go through the desktop's remote desktop interface, so

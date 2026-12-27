@@ -151,6 +151,7 @@ final class Tower {
     func open(near x: Int32 = 0, _ y: Int32 = 0) {
         let variant = helper.variant
         placed = false
+        helper.talk.noteFront()
         launch(setup: false)
         let prefix = "\(variant.linuxAppID).Tower"
         Task {
@@ -171,7 +172,7 @@ final class Tower {
         }
     }
 
-    func state(shortcut: String?) -> TowerState {
+    func state(shortcut: String?, talk: TowerState.Talk? = nil) -> TowerState {
         let activity = helper.activity
         let now = Date()
         let sessions = activity.sessions.sorted { $0.lastActivity > $1.lastActivity }.map { session in
@@ -196,7 +197,7 @@ final class Tower {
         return TowerState(
             appName: helper.variant.appName, allStopped: activity.allStopped, sessions: sessions, stopped: stopped, recent: Array(recent),
             requests: requests, paired: paired, missing: helper.trayPermissions.filter { $0.state == .missing }, stopShortcut: shortcut,
-            placed: placed, startsAtLogin: StartAtLogin.isOn(appID: appID), permissions: helper.trayPermissions, showSetup: setupWanted
+            placed: placed, startsAtLogin: StartAtLogin.isOn(appID: appID), permissions: helper.trayPermissions, showSetup: setupWanted, talk: talk
         )
     }
 

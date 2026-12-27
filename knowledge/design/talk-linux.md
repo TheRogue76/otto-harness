@@ -1,0 +1,223 @@
+---
+type: Design
+title: Talking to Otto on Linux
+description: How the Mac's talk bar, speech, question card and window come to Linux, and in what order.
+tags: [design, linux, voice, talk]
+status: draft
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-27T04:02:00Z }
+stale_after: 2027-06-27T00:00:00Z
+sources:
+  - id: portal
+    resource: https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.GlobalShortcuts.html
+    title: The GlobalShortcuts portal
+  - id: kdehold
+    resource: https://bugs.kde.org/show_bug.cgi?id=484525
+    title: KDE bug on shortcuts that are held down
+  - id: sherpa
+    resource: https://k2-fsa.github.io/sherpa/onnx/c-api/html/index.html
+    title: sherpa-onnx's C interface
+  - id: vosk
+    resource: https://github.com/alphacep/vosk-api
+    title: Vosk
+  - id: held
+    resource: "A shortcut bound through the portal and held for 0.1 and 1.5 s with virtual keys, in private desktops with GNOME Shell 50.1 (portal version 1) and KWin 6.6.7 (portal version 2), 27 December 2026"
+    title: The shortcut, pressed and held
+    author: claude-code/claude-opus-5-6
+  - id: loop
+    resource: "A test program with Swift 6.4.1 that serves the main queue from GLib's loop, linked to the shared and to the static Swift libraries, 27 December 2026"
+    title: The main actor in GLib's loop
+    author: claude-code/claude-opus-5-6
+  - id: binds
+    resource: "Binding one and two shortcuts in one and two portal sessions, before and after a restart, in private desktops with GNOME Shell 50.1 and KWin 6.6.7, 27 December 2026"
+    title: Two shortcuts of one app
+    author: claude-code/claude-opus-5-6
+  - id: bar
+    resource: "The bar used with real keys in private desktops with Sway, KWin 6.6.7 and GNOME Shell 50.1, debug build, 27 December 2026"
+    title: The bar, tried and timed
+    author: claude-code/claude-opus-5-6
+  - id: robbed
+    resource: "3,000 letters typed by an agent (400 slow ones on Sway) while the bar opened, 12 to 14 times on each desktop, and 150 letters typed in the bar while markers, the driving panel and new windows of an agent's came up, in private desktops with Sway, KWin 6.6.7 and GNOME Shell 50.1, 27 December 2026"
+    title: Where the letters went
+    author: claude-code/claude-opus-5-6
+  - id: claude
+    resource: https://code.claude.com/docs/en/setup
+    title: How Claude Code is installed
+---
+
+The behaviour is the Mac's, as [talking to Otto](/design/talk.md) has it: one
+way of working, parts done while they are said, and the thinker for the rest.
+`TalkModel`, `TalkSession`, `SpokenPart` and the thinkers are in
+`HarnessClient`, which builds on Linux already. What is missing is what the
+Mac takes from the system.
+
+# Where it runs
+
+- **The bar is a window of `otto-tower`**, started by the helper as the panel
+  and the markers are, and kept running while talking is turned on. The
+  helper stays without GTK.
+- **`TalkModel` runs there as it is.** It belongs to the main actor, which
+  GTK's loop doesn't serve by itself. The loop watches the main queue's file
+  descriptor (`_dispatch_get_main_queue_handle_4CF`) and drains it
+  (`_dispatch_main_queue_callback_4CF`), as CoreFoundation's own loop does;
+  2,000 hops to the main actor took 7 ms, with the static libraries too.[^loop]
+  The descriptor's counter has to be read before each drain. Otherwise it stays
+  readable, the loop spins, and GTK never gets to draw: the bar's window
+  didn't show at all.
+- **Its requests are the user's.** The Mac's bar is in the helper, so its own
+  connection counts as the person's. On Linux a connection becomes the
+  person's by asking for it (`tower.bar.join`), and only when it comes from the
+  process the helper started for the bar.
+- **Each secret lets in one connection.** The token in the bar's environment is
+  used up by its first connection, since others of the same user can read an
+  environment. Over that connection the bar gets a ticket for each further one:
+  the one that waits for what to do, and those of `TalkSession`. A bar that is
+  started again gets a new token, and the tickets of the old one end with it.
+  Who is asking is checked before the secret is looked at, so a wrong process
+  can't use one up.
+- **The bar gives the focus back before the lines run.** Wayland has no panel
+  that takes keys without focus. So the helper notes the window in front
+  before the bar opens and activates it again before the first line; the bar
+  stays in sight without the focus while it works, and gets it again only when
+  there is something to put right or to pick. If the user has gone to another
+  window by then, it isn't taken from them.
+- **The bar stays when the user goes to another window**, as the Mac's panel
+  does; the shortcut brings it back, over the window they are in then. When the
+  window that was in front is gone, the bar keeps the focus while the request
+  runs, and agents' real input is let through all the same, since the request
+  may need it to bring a window forward.
+- **The bar takes the focus back from a window that came up by itself.** The
+  frame and the panel Otto marks an agent's work with never keep it. A new
+  window does lose it to the bar when an agent began a step in the last 10 s,
+  since the user would go on typing in it; once for each window, so that one the
+  user goes to is theirs. A window that was there before counts as the user's
+  choice, so an agent that has an app raise its own old window takes the
+  focus.[^robbed]
+- **What was full screen goes back to it.** Sway takes a window out of full
+  screen when the bar gets the focus over it. It is made full screen again as
+  the focus goes back, so the bar can't be seen while the request runs, and
+  comes back when there is something to put right.
+- **The apps come from the helper**, which knows the desktop entries and what
+  runs. An app's ID is its desktop entry's, and the lines have to find a
+  running app by it: “switch to Text Editor” started a second copy, since
+  accessibility calls that app gnome-text-editor. The policy asks about every
+  name an app has, so a rule on one of them holds whichever is used.
+- **The AI is Claude, through Claude Code, or none**, stored as the Mac stores
+  it. A provider with a key, or OpenCode, stays in the settings and works as
+  none until the window can offer it.
+- **Claude Code is looked for in `PATH` and then where installers put it**:
+  its own, npm's prefixes, the version managers for Node, bun, Homebrew, Nix and
+  the packages.[^claude] A helper that the desktop starts doesn't have the
+  shell's `PATH`, and no shell is started to ask for it. The npm package holds a
+  program and not a script any more, but older ones and OpenCode's may need
+  Node, so the folder it is in is added when no other has it.
+- **It needs the compositor's help** (the Shell extension on GNOME). Without
+  it neither the app in front nor the focus can be had, so the bar can't be
+  turned on, and its setting says why.
+
+# No agent can ask as the person
+
+- **Otto's windows are the user's on Linux too.** Only `window` and `collect`
+  refused them: an agent could read the setup window by the name `otto-tower`
+  and press what is in it. Every line that acts refuses them now, as `OwnUI`
+  does on the Mac; reading them is still allowed.
+- **No real input while the bar has the keyboard.** The helper closes the
+  [gate](/design/actions.md) for the bar's process and waits until nothing of an
+  agent's is on its way before the bar can get the focus: when it opens, and when
+  it comes back with something to put right. It opens the gate once the focus is
+  back. The bar's process outlives its window, so the gate's own opening when the
+  process ends covers only a bar that dies; every 2 s the helper also looks
+  whether the bar still has the focus. When the user clicks in the bar
+  themselves, the focus is there before the gate is closed, so the field takes
+  nothing until the helper has said that it is. An agent is told how much was
+  typed, or why nothing was done, and to try again.[^robbed]
+- **No real click where a window of Otto's is on top**, whichever window the
+  click is meant for. The marker doesn't count, since clicks go through it.
+- **Letters land where they should.** None of an agent's text got in the bar in
+  any opening, and the agent was told the right number each time it was cut
+  short. Of 150 letters typed in the bar at 40 a second, none was lost and at
+  most one went to a window an agent opened before the bar had the focus back, on
+  each of the three desktops. That one letter is the limit: no desktop lets the
+  helper say beforehand that a new window may not take the focus.[^robbed]
+- What Otto can't prevent is a program with input of its own, such as one that
+  uses Sway's virtual keyboard. That needs no Otto.
+
+# The shortcut
+
+The GlobalShortcuts portal, which the stop shortcut uses, says when a shortcut
+is pressed and when it is let go,[^portal] so holding it to speak works as on
+the Mac. The user picks the keys in the desktop's own dialog; Ctrl+Alt+Space is
+what Otto suggests, since Ctrl+Space completes code in many editors.
+
+- **One session binds all of Otto's shortcuts**, made anew when one is added or
+  dropped. GNOME keeps only what the last session bound, so binding one alone
+  loses the other, and asks again for it. KDE asks when a shortcut is new to the
+  app and not otherwise, also after a restart; but a session that is closed
+  takes its keys from a later one that has them too. So the old one is closed
+  first and the last one bound after it. Neither desktop asked again after a
+  restart of the helper.[^binds]
+
+- **GNOME says “pressed” again and again while the keys are held**, about 0.5 s
+  after the first and then every 30 ms. All but the first count for nothing
+  until the shortcut is let go.[^held]
+- **KDE says each once**, and the time between them was right to 1 ms. The bug
+  with shortcuts that are held[^kdehold] didn't show, with KWin 6.6.7.[^held]
+- **Sway has no such portal**; there it is a binding in its configuration that
+  runs `otto ask` without a request, which opens the bar. It is refused to
+  agents. The panel has a button for it too, on every desktop.
+
+# How fast it is
+
+From the shortcut's command to a bar that has the keyboard, and what the step
+that brings another window to the front took in “switch to Calculator”.[^bar]
+
+| Desktop | First time | After that | While an agent types | To the front |
+|---|---|---|---|---|
+| Sway | 360 ms | 30 ms | 80 ms | 380 ms |
+| KWin 6.6.7 | 350 ms | 35 ms | 85 ms | 480 ms |
+| GNOME Shell 50.1 | 360 ms | 30 ms | 80 ms | 400 ms |
+
+The first time is GTK making its first window. A bar whose process was killed
+while it was open is started again at once, and its next opening took about
+200 ms. While an agent types, the gate gives the compositor 50 ms to hand over
+the last keys.
+
+**A request of the user's waits for 0.2 s without input, not 1.5 s,** before it
+takes the focus to another window. Their last key was the Return that asked for
+it, so the wait is only for that to be over; an agent's step still waits for the
+user to pause. With the long wait the same step took 1.7 s.
+
+# Speech
+
+Linux has nothing of its own. It has to run on the computer, give words while
+they are said, and say them within a second.
+
+| Candidate | Words as they are said | Notes |
+|---|---|---|
+| sherpa-onnx | Yes, with streaming models | A C library with builds for both processors[^sherpa] |
+| Vosk | Yes | Small models of about 50 MB, older[^vosk] |
+| whisper.cpp | No, only by running it over and over | The most exact, and the slowest here |
+
+Undecided until sherpa-onnx and Vosk are timed on the recordings the Mac's
+speech was tried with. Either way the engine and its model are downloaded only
+when the user turns speaking on, after a question that says where from and how
+large, and Otto's packages stay as small as they are.
+
+# Order
+
+1. The bar for typing, with the shortcut, the front app and the thinkers.
+2. The question card, dry run and hidden passwords: the rules hold for
+   everyone or for no one.
+3. The window: home, agents, talk, rules, journal and settings.
+4. Speech, and the setup that begins with it.
+5. Pointing something out, through what draws the window markers.
+
+[^portal]: The GlobalShortcuts portal
+[^kdehold]: KDE bug on shortcuts that are held down
+[^sherpa]: sherpa-onnx's C interface
+[^vosk]: Vosk
+[^held]: The shortcut, pressed and held
+[^loop]: The main actor in GLib's loop
+[^binds]: Two shortcuts of one app
+[^bar]: The bar, tried and timed
+[^claude]: How Claude Code is installed
+[^robbed]: Where the letters went

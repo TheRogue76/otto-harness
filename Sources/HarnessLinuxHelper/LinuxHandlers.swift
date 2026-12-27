@@ -17,6 +17,7 @@ enum LinuxHandlers {
         let executable = CommandLine.arguments.first ?? HarnessProduct.helperName
         let status = helper.linuxStatus()
         let commandName = helper.variant.commandName
+        let agentSteps = helper.talk.agentSteps
 
         @Sendable func callerInfo(_ context: RequestContext) async -> CallerInfo {
             let paired = await pairing.isApproved(context.caller)
@@ -27,6 +28,7 @@ enum LinuxHandlers {
 
         @Sendable func actionContext(_ request: RequestContext) -> ActionContext {
             let caller = request.caller
+            if !caller.isPerson { agentSteps.note() }
             let name = caller.folder.map { "\(caller.displayName) · \($0)" } ?? caller.displayName
             let backgroundOnly = PolicyEnforcer.isBackgroundOnly(store: policy, restrictions: request.connection.restrictions)
             var acting = ActionContext(owner: caller.instanceKey, ownerName: name, backgroundOnly: backgroundOnly) { await activity.isStopped(caller) }
@@ -75,7 +77,8 @@ enum LinuxHandlers {
         router.register(TowerStateMethod.self) { params, context in
             try await helper.tower.check(params.token, caller: context.caller)
             let shortcut = await LinuxShortcuts.shared.currentTrigger()
-            return await helper.tower.state(shortcut: shortcut)
+            let talk = await helper.talk.state()
+            return await helper.tower.state(shortcut: shortcut, talk: talk)
         }
         router.register(TowerMarkMethod.self) { params, context in
             try await helper.tower.next(params, caller: context.caller)
@@ -83,6 +86,25 @@ enum LinuxHandlers {
         router.register(TowerActionMethod.self) { params, context in
             try await helper.tower.act(params, caller: context.caller)
             return TowerActionMethod.Result()
+        }
+
+        router.register(TowerTalkMethod.self) { params, context in
+            try await helper.tower.check(params.token, caller: context.caller)
+            return TowerTalkMethod.Result(problem: await helper.talk.change(params))
+        }
+        router.register(TowerBarJoinMethod.self) { params, context in
+            try await helper.talk.join(params, context: context)
+            return TowerBarJoinMethod.Result()
+        }
+        router.register(TowerBarTicketMethod.self) { _, context in TowerBarTicketMethod.Result(ticket: try await helper.talk.ticket(context: context)) }
+        router.register(TowerBarMethod.self) { _, context in try await helper.talk.next(context: context) }
+        router.register(TowerBarSayMethod.self) { params, context in
+            TowerBarSayMethod.Result(isGuarded: try await helper.talk.say(params, context: context))
+        }
+        router.register(TalkOpenMethod.self) { _, context in
+            try AgentClassifier.checkOpensTalkBar(caller: context.caller)
+            try await helper.talk.toggle()
+            return TalkOpenMethod.Result()
         }
 
         router.register(RestrictMethod.self) { params, context in
