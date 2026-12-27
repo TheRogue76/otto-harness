@@ -28,6 +28,7 @@ private final class ScriptedThinker: Thinker {
 
 /// A window with a counter, a field and a sheet, as far as the loop sees one.
 private final class Window {
+    var openApps: [String] = []
     var ran: [String] = []
     var forward: [String] = []
     var sheet = false
@@ -56,7 +57,7 @@ private final class Window {
 
     func work(_ request: String, _ thinker: any Thinker, inBackground: Bool = false, steps: (String) -> Void = { _ in }) throws -> TalkSession.Outcome {
         try withoutActuallyEscaping(steps) { steps in
-            try ThinkingLoop(run: run, bringForward: inBackground ? nil : { self.forward.append($0) }, isCancelled: { false }, step: steps).work(request, app: "42", with: thinker)
+            try ThinkingLoop(openApps: openApps, run: run, bringForward: inBackground ? nil : { self.forward.append($0) }, isCancelled: { false }, step: steps).work(LiveWords(request, isFinished: true), app: "42", with: thinker)
         }
     }
 }
@@ -95,6 +96,30 @@ private final class Window {
         #expect(try window.work("add one", thinker).succeeded)
         #expect(window.count == 1)
         #expect(thinker.asked.count == 1)
+    }
+
+    @Test func theThinkerIsToldWhatWasDoneAndWhatIsOpen() throws {
+        let (window, thinker) = (Window(), ScriptedThinker(["done"]))
+        window.openApps = ["Safari", "Notes"]
+        _ = try ThinkingLoop(openApps: window.openApps, run: window.run, isCancelled: { false }, step: { _ in })
+            .work(LiveWords("open Safari, no, Notes", isFinished: true), done: ["open Safari: open Safari -> launched"], app: "a.safari", with: thinker)
+        #expect(thinker.asked[0].hasPrefix("Request: open Safari, no, Notes\nAlready done for it:\nopen Safari: open Safari -> launched\nOpen apps: Safari, Notes\nWindow of a.safari: "))
+    }
+
+    @Test func wordsThatFollowArePassedOn() throws {
+        let (window, thinker) = (Window(), ScriptedThinker(["press w3\nlisten", "press w3\ndone", "done"]))
+        let words = LiveWords("add one and", isFinished: false)
+        var loop = ThinkingLoop(run: window.run, isCancelled: { false }, step: { _ in })
+        loop.bringForward = { _ in }
+        let more = Thread {
+            Thread.sleep(forTimeInterval: 0.05)
+            words.update("add one and one more", isFinished: true)
+        }
+        more.start()
+        #expect(try loop.work(words, app: "42", with: thinker).succeeded)
+        #expect(window.count == 2)
+        #expect(thinker.asked[0].contains("The user is still speaking."))
+        #expect(thinker.asked[1].contains("All they said: add one and one more\nThey have finished."))
     }
 
     @Test func whatIsSaidIsTheReply() throws {

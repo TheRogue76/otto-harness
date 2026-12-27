@@ -19,6 +19,8 @@
   are written. Nothing is picked until you do.
 - **Apps go by what you call them in the bar**: “open Chrome” opens Google Chrome, and when several
   match it asks which one.
+- **Otto acts while you speak.** Each part of what you say is done as soon as it is there, and a
+  part Otto doesn't know goes to your AI with all that was said and done before it.
 - **What you ask for in the bar comes to the front**, and with “in the background” it stays behind,
   coming forward only for a step that has no other way.
 - **`scroll down` with no element** scrolls over the middle of the window.

@@ -3,14 +3,26 @@ import Observation
 import Synchronization
 
 /// Whether a request has been stopped, as the thread that runs it asks.
-private final class Cancellation: Sendable {
+final class Cancellation: Sendable {
     private let cancelled = Mutex(false)
     var isCancelled: Bool { cancelled.withLock { $0 } }
     func cancel() { cancelled.withLock { $0 = true } }
 }
 
-/// What the talk bar shows and does: it takes a request, runs it when Otto knows it, and says what
-/// came of it.
+/// What a request is worked out from, for what does the thinking.
+public struct ThinkingTask: Sendable {
+    /// The request, which may still be going on.
+    public var words: LiveWords
+    /// What was already done for its first words, a line for each.
+    public var done: [String]
+    /// The app it starts in.
+    public var app: String
+    public var inBackground: Bool
+}
+
+/// What the talk bar shows and does: it takes a request, typed or as it is being said, does each part
+/// as soon as it is there, and says what came of it. A part Otto doesn't know goes, with all that
+/// follows it, to what does the thinking.
 @MainActor
 @Observable
 public final class TalkModel {
@@ -22,10 +34,10 @@ public final class TalkModel {
         case listening(String)
         /// Asking which of several apps a request means.
         case choosing([KnownApp])
-        /// Running a request, as its lines.
+        /// Running what is shown.
         case working([String])
-        /// A request being worked out by what is named, with the lines it has written so far.
-        case thinking(String, [String])
+        /// A request being worked out by what is named.
+        case thinking(String)
         /// A request that was worked out, and what the user is told.
         case answered(String)
         /// A request that was done, and how long it took, in seconds.
@@ -36,16 +48,14 @@ public final class TalkModel {
         case unknown(String)
     }
 
-    /// Runs a request in an app, given by its process, until the closure says it is cancelled.
+    /// Runs a request in an app, given by its process or its ID, until the closure says it is cancelled.
     public typealias Runner = @Sendable (SpokenRequest, String, @escaping @Sendable () -> Bool) async -> TalkSession.Outcome
-
-    /// Works out a request in an app, telling each line as it starts, until the second closure says it
-    /// is cancelled; the flag says to stay in the background.
-    public typealias Thinking = @Sendable (String, String, Bool, @escaping @Sendable (String) -> Void, @escaping @Sendable () -> Bool) async -> TalkSession.Outcome
+    /// Works out a request, telling each line as it starts, until the second closure says it is
+    /// cancelled.
+    public typealias Thinking = @Sendable (ThinkingTask, @escaping @Sendable (String) -> Void, @escaping @Sendable () -> Bool) async -> TalkSession.Outcome
 
     /// What works out the requests Otto doesn't know, by its name; nil for nothing.
     @ObservationIgnored public var thinking: (name: String, run: Thinking, cancel: () -> Void)?
-
     /// The apps on this computer, for a request that names one; with none, names go on as they were said.
     @ObservationIgnored public var apps: @MainActor () async -> [KnownApp] = { [] }
 
@@ -54,20 +64,51 @@ public final class TalkModel {
     public private(set) var phase = Phase.waiting
     /// The app requests are for, as the bar names it.
     public private(set) var appName: String?
+    /// What has been done or is being done for the request, for the bar to show.
+    public private(set) var steps: [String] = []
 
     @ObservationIgnored private var app: String?
     @ObservationIgnored private let run: Runner
     @ObservationIgnored private var last: SpokenRequest?
-    /// A request waiting to hear which of the apps it means.
-    @ObservationIgnored private var open: (request: SpokenRequest, asked: String, apps: [KnownApp])?
+    @ObservationIgnored private var talk: Talk?
     @ObservationIgnored private var task: Task<Void, Never>?
-    @ObservationIgnored private var cancellation = Cancellation()
+    /// Whether the words that come belong to what is being said now.
+    @ObservationIgnored private var isHearing = false
+
+    /// A request from its first word to its end.
+    private struct Talk {
+        var words: [String] = []
+        var isFinished = false
+        /// How many of the words have been acted on, and what they were then.
+        var handled = 0
+        var handledWords: [String] = []
+        /// What was done for them, a line for each, as the thinker is told.
+        var done: [String] = []
+        /// The app the next part is for, which one that was opened becomes.
+        var app: String?
+        /// The app the user was in.
+        let user: String?
+        var inBackground = false
+        var cameForward = false
+        /// A request waiting to hear which of the apps it means.
+        var open: (request: SpokenRequest, part: SpokenPart, apps: [KnownApp])?
+        /// The words of a part that found nothing, not to be tried again until there are more.
+        var tried: String?
+        /// Set once the rest is being worked out, which then gets every word that follows.
+        var live: LiveWords?
+        var isBusy = false
+        let started = ContinuousClock.now
+        let cancellation = Cancellation()
+
+        var whole: String { words.joined(separator: " ") }
+        var rest: ArraySlice<String> { words.dropFirst(handled) }
+    }
 
     public init(run: @escaping Runner) {
         self.run = run
     }
 
-    /// Whether a request is running.
+    /// Whether something is being done.
     public var isWorking: Bool {
         switch phase {
         case .working, .thinking: true
@@ -77,9 +118,10 @@ public final class TalkModel {
 
     /// Gets ready for a request for the app with this process, the one in front.
     public func open(app: String?, named name: String?) {
-        (self.app, appName) = (app, name)
         guard !isWorking else { return }
-        open = nil
+        (self.app, appName) = (app, name)
+        talk = nil
+        steps = []
         text = ""
         phase = .waiting
     }
@@ -88,151 +130,303 @@ public final class TalkModel {
     public func submit() {
         let asked = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !asked.isEmpty, !isWorking else { return }
-        if let open {
-            if let app = KnownApp.picked(by: asked, from: open.apps) { return choose(app) }
-            if ["cancel", "never mind", "nevermind", "neither", "none", "none of them", "no"].contains(SpokenRequest.asTyped(asked).lowercased()) {
-                self.open = nil
-                text = ""
-                phase = .waiting
-                return
-            }
-            guard SpokenRequest.understood(asked) != nil else {
-                text = ""
-                phase = .choosing(open.apps)
-                return
-            }
-            self.open = nil
-        }
-        guard let request = SpokenRequest.understood(asked, after: last) else {
-            return think(asked)
-        }
-        guard let named = request.app, request.lines.first?.contains("~") != true, request.app != "Finder" else { return start(request, asked: asked) }
-        phase = .working(request.shown(app: named))
-        text = ""
-        let cancellation = Cancellation()
-        self.cancellation = cancellation
-        let apps = apps
-        task = Task { [weak self] in
-            let known = await apps()
-            guard let self, !cancellation.isCancelled else { return }
-            self.find(named, for: request, in: known, asked: asked)
-        }
+        if talk?.open == nil { begin() }
+        take(asked, isFinished: true)
     }
 
-    /// Goes on with a request once the apps are known: with the one it names, or by asking which.
-    private func find(_ named: String, for request: SpokenRequest, in known: [KnownApp], asked: String) {
-        let found = KnownApp.matching(named, in: request.quitsApp ? known.filter(\.isRunning) : known)
-        switch found.count {
-        case 0 where known.isEmpty: start(request, asked: asked)
-        case 0:
-            text = asked
-            phase = .failed(request.quitsApp ? "\(named) isn't running." : "There is no app called \(named) on this computer.")
-        case 1: start(request, in: found[0], asked: asked)
-        default:
-            let closest = Array(found.prefix(5))
-            open = (request, asked, closest)
-            phase = .choosing(closest)
-        }
-    }
-
-    /// Goes on with the request that was waiting, with the app the user picked.
-    public func choose(_ app: KnownApp) {
-        guard let open else { return }
-        self.open = nil
-        start(open.request, in: app, asked: open.asked)
-    }
-
-    /// Runs a request, in the app it is about when it names one.
-    private func start(_ request: SpokenRequest, in known: KnownApp? = nil, asked: String) {
-        var request = request
-        if let known { request.app = known.id }
-        guard let target = request.app ?? app else {
-            phase = .failed("No app is in front to do it in.")
-            return
-        }
-        let shown = request.shown(app: known?.name)
-        phase = .working(shown)
-        text = ""
-        let run = run
-        let cancellation = Cancellation()
-        self.cancellation = cancellation
-        let started = ContinuousClock.now
-        task = Task { [weak self] in
-            let outcome = await run(request, target) { cancellation.isCancelled }
-            guard let self, !cancellation.isCancelled else { return }
-            if outcome.foundNothing, self.thinking != nil { return self.think(asked) }
-            if outcome.succeeded { self.last = request }
-            let took = (ContinuousClock.now - started) / .seconds(1)
-            self.phase = outcome.succeeded ? .done(shown, seconds: took) : .failed(outcome.reply)
-        }
-    }
-
-    /// Has a request Otto doesn't know worked out, when something is there to do it.
-    private func think(_ asked: String) {
-        guard let thinking else {
-            phase = .unknown(asked)
-            return
-        }
-        guard let app else {
-            phase = .failed("No app is in front to do it in.")
-            return
-        }
-        phase = .thinking(thinking.name, [])
-        let cancellation = Cancellation()
-        self.cancellation = cancellation
-        let (request, inBackground) = SpokenRequest.background(asked)
-        let step: @Sendable (String) -> Void = { [weak self] line in
-            Task { @MainActor in
-                guard let self, !cancellation.isCancelled, case .thinking(let name, let lines) = self.phase else { return }
-                self.phase = .thinking(name, lines + [line])
-            }
-        }
-        task = Task { [weak self] in
-            let outcome = await thinking.run(request, app, inBackground, step) { cancellation.isCancelled }
-            guard let self, !cancellation.isCancelled else { return }
-            self.last = nil
-            if outcome.succeeded { self.text = "" }
-            self.phase = outcome.succeeded ? .answered(outcome.reply) : .failed(outcome.reply)
-        }
-    }
-
-    /// Shows that the user is being listened to, with the words heard so far; not while a request runs.
-    public func listen(heard: String = "") {
+    /// Starts listening to a request, or to the answer to a question; not while an earlier request is
+    /// still being done.
+    public func listen() {
         guard !isWorking else { return }
-        phase = .listening(heard)
+        isHearing = true
+        if talk?.open == nil {
+            begin()
+            phase = .listening("")
+        }
     }
 
-    /// Does what was heard; says so when it was nothing.
+    /// Takes the words heard so far. Once what they asked for has ended, more of them are nothing new.
+    public func hear(_ heard: String) {
+        guard isHearing, !heard.isEmpty else { return }
+        take(heard, isFinished: false)
+    }
+
+    /// Takes all that was heard, now that the user has finished; says so when it was nothing.
     public func submit(heard: String) {
-        guard case .listening = phase else { return }
-        text = SpokenRequest.asTyped(heard)
-        guard !text.isEmpty else {
-            phase = open.map { .choosing($0.apps) } ?? .failed("Nothing was heard.")
-            return
-        }
-        submit()
+        guard isHearing, let talk else { return }
+        let all = heard.trimmingCharacters(in: .whitespacesAndNewlines)
+        if all.isEmpty, talk.open == nil, talk.words.isEmpty { return end(.failed("Nothing was heard.")) }
+        take(all.isEmpty ? talk.whole : all, isFinished: true)
+        isHearing = false
     }
 
     /// Ends listening without a request, and says why when there is a reason.
     public func stopListening(because reason: String? = nil) {
-        guard case .listening = phase else { return }
-        phase = reason.map(Phase.failed) ?? open.map { .choosing($0.apps) } ?? .waiting
+        guard isHearing else { return }
+        isHearing = false
+        guard let talk else { return }
+        if talk.isBusy || talk.live != nil { stop() }
+        if let reason { return end(.failed(reason)) }
+        if let open = talk.open { phase = .choosing(open.apps) } else { end(.waiting) }
     }
 
-    /// Stops the request that is running, after the line it is at.
+    /// Goes on with the request that was waiting, with the app the user picked.
+    public func choose(_ app: KnownApp) {
+        guard let open = talk?.open else { return }
+        talk?.open = nil
+        start(open.request, in: app, part: open.part)
+    }
+
+    /// Stops what is being done, after the line it is at.
     public func stop() {
-        guard isWorking else { return }
-        cancellation.cancel()
-        if case .thinking = phase { thinking?.cancel() }
-        phase = .failed("Stopped.")
+        guard let talk, talk.isBusy || talk.live != nil else { return }
+        talk.cancellation.cancel()
+        talk.live?.cancel()
+        if talk.live != nil { thinking?.cancel() }
+        end(.failed("Stopped."))
     }
 
-    /// Waits for the running request to end, and for its working out when that follows.
+    /// Waits until nothing is being done.
     func finish() async {
-        while isWorking || task != nil {
-            let running = task
-            await running?.value
+        while let running = task {
+            await running.value
             if running == task { task = nil }
+        }
+    }
+
+    private func begin() {
+        talk = Talk(app: app, user: app)
+        steps = []
+    }
+
+    private func end(_ phase: Phase) {
+        talk = nil
+        isHearing = false
+        self.phase = phase
+    }
+
+    /// Takes the words said so far and goes on. An answer to a question comes on its own; words that
+    /// were acted on and are heard otherwise now go to the thinker with the rest.
+    private func take(_ said: String, isFinished: Bool) {
+        guard var talk else { return }
+        let words = said.split(whereSeparator: \.isWhitespace).map(String.init)
+        if talk.open != nil, talk.isFinished {
+            answer(said, isFinished: isFinished)
+            return
+        }
+        talk.words = words
+        talk.isFinished = isFinished
+        self.talk = talk
+        if let live = talk.live {
+            live.update(talk.whole, isFinished: isFinished)
+            phase = isFinished ? .thinking(thinking?.name ?? "") : .listening(talk.whole)
+            return
+        }
+        if talk.isBusy {
+            phase = isFinished ? .working(steps) : .listening(talk.whole)
+            return
+        }
+        if talk.handled > 0, thinking != nil, Self.plain(Array(words.prefix(talk.handled))) != Self.plain(talk.handledWords) {
+            return think()
+        }
+        advance()
+    }
+
+    private static func plain(_ words: [String]) -> [String] { words.map { $0.lowercased().trimmingCharacters(in: .punctuationCharacters) } }
+
+    /// Takes what is said in reply to which app is meant.
+    private func answer(_ said: String, isFinished: Bool) {
+        guard let open = talk?.open else { return }
+        if let app = KnownApp.picked(by: said, from: open.apps, mayGoOn: !isFinished) { return choose(app) }
+        guard isFinished else { return }
+        let bare = SpokenRequest.asTyped(said).lowercased()
+        if ["cancel", "never mind", "nevermind", "neither", "none", "none of them", "no"].contains(bare) {
+            text = ""
+            return end(.waiting)
+        }
+        guard SpokenRequest.understood(SpokenRequest.asTyped(said)) != nil else {
+            text = ""
+            phase = .choosing(open.apps)
+            return
+        }
+        begin()
+        take(said, isFinished: true)
+    }
+
+    /// Does the next part, when there is one that can be done.
+    private func advance() {
+        guard let talk, !talk.isBusy, talk.live == nil else { return }
+        if let open = talk.open {
+            let rest = talk.rest.joined(separator: " ")
+            if let app = KnownApp.picked(by: rest, from: open.apps, mayGoOn: !talk.isFinished) {
+                handle(talk.rest.count)
+                return choose(app)
+            }
+            phase = .choosing(open.apps)
+            return
+        }
+        guard let part = SpokenPart.first(of: talk.rest, isFinished: talk.isFinished, after: last) else {
+            if talk.isFinished { conclude() } else { phase = .listening(talk.whole) }
+            return
+        }
+        switch part.meaning {
+        case .background:
+            handle(part.count)
+            goBehind()
+        case .known(let request):
+            guard part.isClosed || part.text != talk.tried else { return phase = .listening(talk.whole) }
+            begin(request, part: part)
+        case .unknown:
+            guard part.isClosed else { return phase = .listening(talk.whole) }
+            guard thinking != nil else {
+                guard talk.isFinished else { return phase = .listening(talk.whole) }
+                text = talk.whole
+                return end(.unknown(part.text))
+            }
+            think()
+        }
+    }
+
+    /// Marks words as acted on.
+    private func handle(_ count: Int) {
+        guard let talk else { return }
+        self.talk?.handledWords += talk.rest.prefix(count)
+        self.talk?.handled += count
+        self.talk?.tried = nil
+    }
+
+    /// Keeps the rest in the background, and puts the user's app back when one has come in front of it.
+    private func goBehind() {
+        self.talk?.inBackground = true
+        guard let talk, talk.cameForward, let user = talk.user else { return advance() }
+        self.talk?.cameForward = false
+        self.talk?.isBusy = true
+        let (run, cancellation) = (run, talk.cancellation)
+        task = Task { [weak self] in
+            _ = await run(SpokenRequest("window activate"), user) { cancellation.isCancelled }
+            guard let self, !cancellation.isCancelled else { return }
+            self.talk?.isBusy = false
+            self.advance()
+        }
+    }
+
+    /// Starts a request Otto knows, once the app it names is found.
+    private func begin(_ request: SpokenRequest, part: SpokenPart) {
+        guard let named = request.app, request.lines.first?.contains("~") != true, named != "Finder" else { return start(request, part: part) }
+        guard let cancellation = talk?.cancellation else { return }
+        talk?.isBusy = true
+        let apps = apps
+        task = Task { [weak self] in
+            let known = await apps()
+            guard let self, !cancellation.isCancelled else { return }
+            self.talk?.isBusy = false
+            self.find(named, for: request, in: known, part: part)
+        }
+    }
+
+    private func find(_ named: String, for request: SpokenRequest, in known: [KnownApp], part: SpokenPart) {
+        guard !known.isEmpty else { return start(request, part: part) }
+        let among = request.quitsApp ? known.filter(\.isRunning) : known
+        let words = named.split(separator: " ")
+        for count in stride(from: words.count, through: 1, by: -1) {
+            let found = KnownApp.matching(words.prefix(count).joined(separator: " "), in: among, allowsSlips: part.isClosed && count == words.count)
+            guard !found.isEmpty else { continue }
+            var part = part
+            if count < words.count { (part.count, part.isClosed) = (part.count - (words.count - count), true) }
+            if found.count == 1 { return start(request, in: found[0], part: part) }
+            handle(part.count)
+            talk?.open = (request, SpokenPart(meaning: part.meaning, text: part.text, count: 0, isClosed: true), Array(found.prefix(5)))
+            text = ""
+            return advance()
+        }
+        missed(part, because: request.quitsApp ? "\(named) isn't running." : "There is no app called \(named) on this computer.")
+    }
+
+    /// Runs a request, in the app it is about when it names one.
+    private func start(_ request: SpokenRequest, in known: KnownApp? = nil, part: SpokenPart) {
+        guard let talk else { return }
+        var request = request
+        if let known { request.app = known.id }
+        if talk.inBackground { request.inBackground = true }
+        guard let target = request.app ?? talk.app else { return end(.failed("No app is in front to do it in.")) }
+        let shown = request.shown(app: known?.name)
+        steps += shown
+        self.talk?.isBusy = true
+        phase = talk.isFinished ? .working(shown) : .listening(talk.whole)
+        if talk.isFinished { text = "" }
+        let (run, cancellation) = (run, talk.cancellation)
+        task = Task { [weak self] in
+            let outcome = await run(request, target) { cancellation.isCancelled }
+            guard let self, !cancellation.isCancelled else { return }
+            self.talk?.isBusy = false
+            self.ran(request, shown: shown, part: part, outcome: outcome)
+        }
+    }
+
+    private func ran(_ request: SpokenRequest, shown: [String], part: SpokenPart, outcome: TalkSession.Outcome) {
+        guard outcome.succeeded else {
+            steps.removeLast(min(shown.count, steps.count))
+            if outcome.foundNothing { return missed(part, because: outcome.reply) }
+            handle(part.count)
+            talk?.done.append("\(part.text): \(shown.joined(separator: ", ")) failed: \(outcome.reply)")
+            return thinking == nil ? end(.failed(outcome.reply)) : think()
+        }
+        last = request
+        handle(part.count)
+        talk?.done.append("\(part.text): \(shown.joined(separator: ", ")) -> \(outcome.reply.prefix(300))")
+        if request.inBackground { talk?.inBackground = true }
+        if request.opensApp, let app = request.app {
+            talk?.app = app
+            if !request.inBackground { talk?.cameForward = true }
+        }
+        if let latest = talk?.words, let handled = talk?.handled, thinking != nil,
+           Self.plain(Array(latest.prefix(handled))) != Self.plain(talk?.handledWords ?? []) { return think() }
+        advance()
+    }
+
+    /// Goes on after a part that named nothing there is: waits for more of it while the user speaks,
+    /// and otherwise has it worked out.
+    private func missed(_ part: SpokenPart, because reason: String) {
+        guard let talk else { return }
+        if !part.isClosed, !talk.isFinished {
+            self.talk?.tried = part.text
+            return talk.rest.joined(separator: " ") == part.text ? (phase = .listening(talk.whole)) : advance()
+        }
+        guard thinking == nil else { return think() }
+        text = talk.whole
+        end(.failed(reason))
+    }
+
+    /// Ends a request whose parts have all been done.
+    private func conclude() {
+        guard let talk else { return }
+        let took = (ContinuousClock.now - talk.started) / .seconds(1)
+        text = ""
+        end(steps.isEmpty ? .waiting : .done(steps, seconds: took))
+    }
+
+    /// Has the rest worked out, with every word that is still to come.
+    private func think() {
+        guard let thinking, let talk else { return }
+        guard let app = talk.app else { return end(.failed("No app is in front to do it in.")) }
+        let live = LiveWords(talk.whole, isFinished: talk.isFinished)
+        self.talk?.live = live
+        phase = talk.isFinished ? .thinking(thinking.name) : .listening(talk.whole)
+        let cancellation = talk.cancellation
+        let step: @Sendable (String) -> Void = { [weak self] line in
+            Task { @MainActor in
+                guard let self, !cancellation.isCancelled, self.talk?.live === live else { return }
+                self.steps.append(line)
+            }
+        }
+        let request = ThinkingTask(words: live, done: talk.done, app: app, inBackground: talk.inBackground)
+        let asked = talk.whole
+        task = Task { [weak self] in
+            let outcome = await thinking.run(request, step) { cancellation.isCancelled }
+            guard let self, !cancellation.isCancelled else { return }
+            self.last = nil
+            self.text = outcome.succeeded ? "" : asked
+            self.end(outcome.succeeded ? .answered(outcome.reply) : .failed(outcome.reply))
         }
     }
 }

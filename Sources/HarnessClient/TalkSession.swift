@@ -107,22 +107,21 @@ public final class TalkSession: @unchecked Sendable {
     /// Ends the answer the thinker is giving.
     public func cancelThinking() { thinking.withLock { thinker }?.cancel() }
 
-    /// Has the thinker work out `request` in `app`, in front of the user unless it is to be done in the
+    /// Has the thinker work out a request, in front of the user unless it is to be done in the
     /// background, telling `step` each line as it starts; what came
     /// of it says what the user is told.
-    public func think(
-        _ request: String, app: String, inBackground: Bool, step: @escaping @Sendable (String) -> Void, isCancelled: @escaping @Sendable () -> Bool
-    ) -> Outcome {
+    public func think(_ task: ThinkingTask, step: @escaping @Sendable (String) -> Void, isCancelled: @escaping @Sendable () -> Bool) -> Outcome {
+        let (app, inBackground) = (task.app, task.inBackground)
         lock.lock()
         defer { lock.unlock() }
         guard let thinker = thinking.withLock({ self.thinker }) else { return Outcome(succeeded: false, reply: "Nothing is set up to work that out.") }
         let user = inBackground ? front() : nil
         let loop = ThinkingLoop(
-            find: { try Self.find($0, in: self.apps()) }, run: { inBackground ? self.answersBehind($0, in: $1, user: user, isCancelled: isCancelled) : self.answers($0, in: $1, isCancelled: isCancelled) },
+            openApps: apps().filter(\.isRunning).map(\.name), find: { try Self.find($0, in: self.apps()) }, run: { inBackground ? self.answersBehind($0, in: $1, user: user, isCancelled: isCancelled) : self.answers($0, in: $1, isCancelled: isCancelled) },
             bringForward: inBackground ? nil : { self.bringForward($0) }, isCancelled: isCancelled, step: step
         )
         do {
-            return try loop.work(request, app: app, with: thinker)
+            return try loop.work(task.words, done: task.done, app: app, with: thinker)
         } catch {
             return Outcome(succeeded: false, reply: isCancelled() ? "Stopped." : error.localizedDescription)
         }

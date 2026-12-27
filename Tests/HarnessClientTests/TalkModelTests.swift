@@ -78,7 +78,8 @@ import Testing
         model.open(app: "42", named: "Notes")
         model.submit(heard: "Scroll up.")
         #expect(model.phase == .waiting)
-        model.listen(heard: "Type")
+        model.listen()
+        model.hear("Type")
         #expect(model.phase == .listening("Type"))
         model.submit(heard: "Type hello.")
         await model.finish()
@@ -101,15 +102,15 @@ import Testing
     @Test func whatOttoDoesNotKnowIsWorkedOut() async {
         let runs = Runs()
         let model = TalkModel(run: runs.runner(worked))
-        model.thinking = ("Claude Code", { request, app, inBackground, step, _ in
+        model.thinking = ("Claude Code", { task, step, _ in
             step("press w3")
-            return .init(succeeded: true, reply: "\(request) in \(app)" + (inBackground ? ", behind" : ""))
+            return .init(succeeded: true, reply: "\(task.words.now.words) in \(task.app)" + (task.inBackground ? ", behind" : ""))
         }, {})
         model.open(app: "42", named: "Notes")
         await ask("find me a flight", model)
         #expect(model.phase == .answered("find me a flight in 42"))
         await ask("In the background, find me a flight", model)
-        #expect(model.phase == .answered("find me a flight in 42, behind"))
+        #expect(model.phase == .answered("In the background, find me a flight in 42, behind"))
         await ask("scroll down", model)
         #expect(runs.made.withLock { $0 } == ["42: scroll down"])
     }
@@ -133,7 +134,7 @@ import Testing
         model.listen()
         model.stopListening()
         #expect(model.phase == .choosing(apps))
-        model.listen(heard: "The dev")
+        model.listen()
         model.submit(heard: "The dev one.")
         await model.finish()
         #expect(runs.made.withLock { $0.last } == "a.dev: launch")
@@ -162,7 +163,7 @@ import Testing
         model.open(app: "42", named: "Notes")
         await ask("press the blue one", model)
         #expect(model.phase == .failed("Nothing matches that."))
-        model.thinking = ("Claude Code", { request, _, _, _, _ in .init(succeeded: true, reply: request) }, {})
+        model.thinking = ("Claude Code", { task, _, _ in .init(succeeded: true, reply: task.words.now.words) }, {})
         await ask("press the blue one", model)
         #expect(model.phase == .answered("press the blue one"))
         #expect(runs.made.withLock { $0.count } == 2)
@@ -176,14 +177,14 @@ import Testing
     @Test func stoppingEndsTheThinking() async {
         let model = TalkModel(run: Runs().runner(worked))
         var cancelled = 0
-        model.thinking = ("Claude Code", { _, _, _, _, isCancelled in
+        model.thinking = ("Claude Code", { _, _, isCancelled in
             while !isCancelled() { await Task.yield() }
             return .init(succeeded: true, reply: "")
         }, { cancelled += 1 })
         model.open(app: "42", named: "Notes")
         model.text = "find me a flight"
         model.submit()
-        #expect(model.phase == .thinking("Claude Code", []))
+        #expect(model.phase == .thinking("Claude Code"))
         model.stop()
         await model.finish()
         #expect(model.phase == .failed("Stopped."))

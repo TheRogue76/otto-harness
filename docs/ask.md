@@ -38,7 +38,9 @@ in “open Safari”, comes to the front. The bar closes by itself; Esc closes i
 
 To speak instead, turn on **Hold it to speak** (macOS 26 or later). macOS asks for the microphone
 once. Then hold ⌃Space, say the request and let go; a short press still opens the bar to type in.
-What you say becomes text on your Mac, with the system's own speech recognition, and is never sent
+Otto acts while you speak: in “open Chrome, go to YouTube and find a cat video”, Chrome opens about a
+second after you start, and letting go only says that you have finished. You can change your mind on
+the way, as in “open Chrome, no, Safari”. What you say becomes text on your Mac, with the system's own speech recognition, and is never sent
 anywhere. The microphone is on only while you hold the shortcut.
 
 - It's off until you turn it on. Requests it knows never leave your Mac.
@@ -49,7 +51,8 @@ anywhere. The microphone is on only while you hold the shortcut.
     address works, and any that speaks OpenAI's form, such as a server on your own Mac. An address
     outside your network has to be https.
 
-  Either gets your request and the text of the window in front, and writes lines that Otto runs as
+  Either gets your request, what was already done for it, the names of the apps that are open and the
+  text of the window in front, and writes lines that Otto runs as
   they come. The bar turns orange and shows them, with a stop button. It asks nothing before it acts,
   so mind what you ask in apps where a step can't be undone.
 - **Apps go by what you call them**: “open Chrome” is Google Chrome, “VS Code” is Visual Studio
