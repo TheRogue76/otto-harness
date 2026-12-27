@@ -143,10 +143,19 @@ struct GnomeCompositor: Compositor {
     }
 
     func placeBar(_ window: CompositorWindow, over front: CompositorWindow?) async throws {
+        try await putBar(window, over: front)
+        try await raise(window)
+    }
+
+    func placeBarAside(_ window: CompositorWindow, over front: CompositorWindow?) async throws {
+        try await putBar(window, over: front)
+        try await refocus(front, from: window)
+    }
+
+    private func putBar(_ window: CompositorWindow, over front: CompositorWindow?) async throws {
         let top = Self.topCentre(ofMonitor: (front ?? window).output, in: try await json("Layout") as? [String: Any] ?? [:])
         _ = try await call("PlaceNear", [.uint64(UInt64(clamping: window.id)), .int32(Int32(bounded: top.x)), .int32(Int32(bounded: top.y))])
         _ = try await call("KeepAbove", [.uint64(UInt64(clamping: window.id))])
-        try await raise(window)
     }
 
     /// The middle of the top edge of the monitor numbered `index`, or of the first one.
@@ -263,7 +272,7 @@ struct GnomeCompositor: Compositor {
         }
     }
 
-    /// Through the Shell extension's `Modifiers`, which version 9 added; before that only Otto's own shortcuts are known.
+    /// Through the Shell extension's `Modifiers`, which version 10 added; before that only Otto's own shortcuts are known.
     func holdsModifiers() async -> Bool {
         guard let held = try? await call("Modifiers").first?.int else { return await LinuxShortcuts.shared.isHeld() }
         return held & Self.modifiers != 0

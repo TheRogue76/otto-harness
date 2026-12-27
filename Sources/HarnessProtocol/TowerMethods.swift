@@ -218,8 +218,11 @@ public enum TowerBarMethod: RPCMethod {
         public var isDryRun: Bool?
         /// A request to do at once, which the user picked in the app's window.
         public var request: String?
+        /// The shortcut's keys as people write them; nil when they aren't known.
+        public var keys: String?
 
-        public init(id: Int, app: String? = nil, name: String? = nil, isDryRun: Bool? = nil, request: String? = nil) {
+        public init(id: Int, app: String? = nil, name: String? = nil, isDryRun: Bool? = nil, request: String? = nil, keys: String? = nil) {
+            self.keys = keys
             self.request = request
             self.id = id
             self.app = app
@@ -284,6 +287,22 @@ public enum TowerBarMethod: RPCMethod {
         }
     }
 
+    /// Listen to one request after another, until told to stop.
+    public struct Listening: Codable, Sendable, Equatable {
+        /// The microphone the user picked; empty for the desktop's own.
+        public var microphone: String
+        /// Where the files are that turn speech into text.
+        public var folder: String
+        /// The keys that stop it, as people write them; nil when they aren't known.
+        public var keys: String?
+
+        public init(microphone: String, folder: String, keys: String? = nil) {
+            self.microphone = microphone
+            self.folder = folder
+            self.keys = keys
+        }
+    }
+
     public struct Result: Codable, Sendable, Equatable {
         /// Get ready and come up, still clear while the helper puts the window in place.
         public var opening: Opening?
@@ -303,13 +322,19 @@ public enum TowerBarMethod: RPCMethod {
         public var labels: [String]?
         /// Whether what was asked waits for the user to let go of the keys, which would get into it.
         public var awaitsKeys: Bool?
+        /// Start listening to one request after another, once the bar shows.
+        public var listens: Listening?
+        /// Stop that again.
+        public var stopsListening: Bool
 
         public init(
             opening: Opening? = nil, placed: Int? = nil, closes: Bool = false, stops: Bool = false, thinker: Thinker? = nil, apps: [App]? = nil,
-            press: Press? = nil, released: Int? = nil, labels: [String]? = nil, awaitsKeys: Bool? = nil
+            press: Press? = nil, released: Int? = nil, labels: [String]? = nil, listens: Listening? = nil, stopsListening: Bool = false, awaitsKeys: Bool? = nil
         ) {
             self.awaitsKeys = awaitsKeys
             self.labels = labels
+            self.listens = listens
+            self.stopsListening = stopsListening
             self.opening = opening
             self.placed = placed
             self.closes = closes
@@ -337,6 +362,15 @@ public enum TowerBarSayMethod: RPCMethod {
         case stopped
         /// Its window is gone.
         case closed
+        /// The user begins to say something while the bar always listens: tell which window they are in, and
+        /// then what it shows to be pressed.
+        case speaks
+        /// Tell which window the user is in now, for what is to be done next.
+        case looks
+        /// It doesn't always listen any more.
+        case stoppedListening
+        /// The user has clicked in the bar and is done with it, so their window gets the focus back.
+        case handsBack
     }
 
     public struct Params: Codable, Sendable {
@@ -353,9 +387,14 @@ public enum TowerBarSayMethod: RPCMethod {
     public struct Result: Codable, Sendable {
         /// Whether agents' keys are kept out for the bar, so that it can take what is typed.
         public var isGuarded: Bool
+        /// The app in front and what the user calls it, when the bar asked.
+        public var app: String?
+        public var name: String?
 
-        public init(isGuarded: Bool) {
+        public init(isGuarded: Bool, app: String? = nil, name: String? = nil) {
             self.isGuarded = isGuarded
+            self.app = app
+            self.name = name
         }
     }
 }
@@ -378,6 +417,8 @@ public enum TowerTalkMethod: RPCMethod {
         public var opens: Bool
         /// Turns speaking to the bar on or off.
         public var speaks: Bool?
+        /// Turns listening to one request after another on or off.
+        public var always: Bool?
         /// The microphone to use; empty for the desktop's own.
         public var microphone: String?
         /// What to do about the files that turn speech into text.
@@ -417,8 +458,9 @@ public enum TowerTalkMethod: RPCMethod {
 
         public init(
             token: String, isOn: Bool? = nil, pick: Pick? = nil, forgets: String? = nil, opens: Bool = false, speaks: Bool? = nil, microphone: String? = nil,
-            speech: SpeechStep? = nil, asksForKeys: Bool? = nil, asks: String? = nil
+            speech: SpeechStep? = nil, asksForKeys: Bool? = nil, asks: String? = nil, always: Bool? = nil
         ) {
+            self.always = always
             self.speaks = speaks
             self.microphone = microphone
             self.speech = speech
@@ -584,6 +626,9 @@ public struct TowerState: Codable, Sendable, Equatable {
             public enum Standing: String, Codable, Sendable { case absent, getting, checking, unpacking, ready }
 
             public var isOn: Bool
+            /// Whether the shortcut starts and stops listening to one request after another; nil from a helper that
+            /// can't do that.
+            public var isAlways: Bool?
             /// The microphone that was picked; empty for the desktop's own.
             public var microphone: String
             public var standing: Standing
@@ -606,8 +651,9 @@ public struct TowerState: Codable, Sendable, Equatable {
 
             public init(
                 isOn: Bool = false, microphone: String = "", standing: Standing = .absent, progress: Double = 0, download: Int = 0, room: Int = 0,
-                folder: String = "", problem: String? = nil
+                folder: String = "", problem: String? = nil, isAlways: Bool? = nil
             ) {
+                self.isAlways = isAlways
                 self.isOn = isOn
                 self.microphone = microphone
                 self.standing = standing

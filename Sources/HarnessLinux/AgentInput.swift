@@ -128,10 +128,18 @@ final class AgentInput: Sendable {
     func tap(_ key: String, modifiers: UInt32) async throws {
         try await lettingGo {
             try await checkKeyboard()
-            try await devices.tap(key, modifiers: modifiers) { _, part in
-                gate.noteKeys()
-                try await send(part)
+            guard key == "Escape", modifiers == 0 else { return try await press(key, modifiers) }
+            try await EscapeKey.shared.lettingThrough {
+                try await self.press(key, modifiers)
+                try await self.flush()
             }
+        }
+    }
+
+    private func press(_ key: String, _ modifiers: UInt32) async throws {
+        try await devices.tap(key, modifiers: modifiers) { _, part in
+            gate.noteKeys()
+            try await send(part)
         }
     }
 

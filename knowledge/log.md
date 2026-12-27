@@ -2,6 +2,7 @@
 
 ## 2026-12-27
 
+* **Update**: [Talking to Otto on Linux](/design/talk-linux.md): always listening, how a pause is told in a noisy room, how Escape is caught without the keyboard, and the card for longer answers.
 * **Update**: [Actions](/design/actions.md): why every event sets its flags, and what keys the user holds did to them.
 * **Update**: [Talking to Otto](/design/talk.md): the paths of a request are drawn in the user guide; when a picture is sent, and that the thinker keeps a request it has taken over.
 * **Update**: [Talking to Otto](/design/talk.md): pictures of a window for the thinker, and what it isn't told twice.

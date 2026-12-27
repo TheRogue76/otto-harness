@@ -20,10 +20,17 @@ final class Microphone: @unchecked Sendable {
         var neverCameOn = false
         /// Why it can't record at all.
         var failure: String?
+        /// Whether the input it listened to isn't connected any more.
+        var isGone = false
+        /// Whether it is given up, by itself.
+        var hasEnded = false
     }
 
     /// How often it is started before it is given up.
     static let mostStarts = 4
+
+    /// How long one that stays on has to have given sound for its starts to be counted anew.
+    private static let steady: Duration = .seconds(5)
 
     /// How a headset is waited for, whose microphone the desktop turns on once something records.
     struct Waiting: Sendable {
@@ -42,14 +49,17 @@ final class Microphone: @unchecked Sendable {
     private let read: @Sendable () -> SoundInputs
     private let patience: Duration
     private let waiting: Waiting
+    private let stays: Bool
     private let hear: @Sendable (Data) -> Void
     private let wake: (read: Int32, write: Int32)
     private let done = DispatchSemaphore(value: 0)
 
     /// Turns on the input with the id `wanted`, or the usual one, and hands on each piece of sound: 16-bit
-    /// samples, 16,000 a second. `patience` is how long it may give no sound before it is started again.
-    init(_ wanted: String, patience: Duration = .milliseconds(1_500), waiting: Waiting = Waiting(), read: @escaping @Sendable () -> SoundInputs = { .read() }, hear: @escaping @Sendable (Data) -> Void) {
-        (self.wanted, self.patience, self.waiting, self.read, self.hear) = (wanted, patience, waiting, read, hear)
+    /// samples, 16,000 a second. `patience` is how long it may give no sound before it is started again. One that
+    /// `stays` on is started as often as it takes as long as it gives sound in between, and never goes on with
+    /// another input than the one it began with.
+    init(_ wanted: String, stays: Bool = false, patience: Duration = .milliseconds(1_500), waiting: Waiting = Waiting(), read: @escaping @Sendable () -> SoundInputs = { .read() }, hear: @escaping @Sendable (Data) -> Void) {
+        (self.wanted, self.stays, self.patience, self.waiting, self.read, self.hear) = (wanted, stays, patience, waiting, read, hear)
         var ends: [Int32] = [-1, -1]
         _ = ChildProcess.join(&ends)
         wake = (ends[0], ends[1])
@@ -92,20 +102,30 @@ final class Microphone: @unchecked Sendable {
     /// Starts it, again and again if need be. All of it is on one thread, since the program is told to end
     /// when the thread that started it does.
     private func run() {
-        for start in 1...Self.mostStarts where goesOn {
+        var (start, first): (Int, String?) = (0, nil)
+        while start < Self.mostStarts, goesOn {
+            start += 1
             let inputs = read()
-            let device = inputs.wanted(wanted)
+            let device = stays && first != nil ? inputs.devices.first { $0.id == first } : inputs.wanted(wanted)
+            if stays, first != nil, device == nil, inputs.recorder != nil {
+                state.withLock { $0.isGone = true }
+                break
+            }
             state.withLock { ($0.device, $0.starts, $0.failure) = (device?.name ?? "", start, inputs.recorder == nil ? SoundInputs.missing : nil) }
-            if inputs.recorder == nil { return }
+            if inputs.recorder == nil { break }
             if let device, device.isHeadset, !device.isOn { awaitHeadset() }
             if let device, let command = inputs.command(for: device), let child = Self.start(command) {
+                let (before, since) = (now.pieces, ContinuousClock.now)
                 record(child)
                 child.end()
+                if now.pieces > before { first = device.id }
+                if stays, now.pieces > before, .now - since > Self.steady { start = 0 }
                 pause(.milliseconds(150))
             } else {
                 pause(patience)
             }
         }
+        if goesOn { state.withLock { $0.hasEnded = true } }
     }
 
     /// Notes that the headset isn't on, and asks the sound server on a thread of its own until it is, unless its

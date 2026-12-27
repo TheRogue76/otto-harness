@@ -9,8 +9,7 @@ import HarnessProtocol
 final class BarPill {
     nonisolated static let css = """
         .bar-pill { background-color: #111111; color: #F4F4F4; border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 21px; padding: 7px 11px;
-            font-size: 14px; opacity: 0.01; }
-        .bar-pill.shown { opacity: 1; }
+            font-size: 14px; }
         .bar-pill.thinking { border-color: #FF450F; }
         .bar-field entry { background: none; color: #F4F4F4; border: none; box-shadow: none; outline: none; padding: 0; min-height: 26px; caret-color: #F4F4F4; }
         .bar-field entry > text > selection { background-color: rgba(255, 255, 255, 0.25); color: #F4F4F4; }
@@ -20,6 +19,7 @@ final class BarPill {
         .bar-name { font-weight: 600; }
         .bar-good { color: #81C784; }
         .bar-seconds { color: #A3A3A3; font-size: 12px; }
+        .bar-hint { color: #A3A3A3; font-size: 12px; }
         .bar-step { color: #A3A3A3; font-size: 13px; }
         .bar-note { color: #FF8866; font-size: 13px; margin-bottom: 4px; }
         .bar-dot { background-color: #FF450F; border-radius: 999px; min-width: 9px; min-height: 9px; }
@@ -29,6 +29,8 @@ final class BarPill {
         button.bar-choice:hover, button.bar-choice:focus-visible { background: rgba(255, 255, 255, 0.2); }
         .bar-number { color: #A3A3A3; font-feature-settings: "tnum"; }
         button.bar-stop { background: #F4F4F4; border-radius: 999px; padding: 0; min-width: 26px; min-height: 26px; }
+        button.bar-close { background: none; color: #F4F4F4; border-radius: 999px; padding: 0; min-width: 26px; min-height: 26px; }
+        button.bar-close:hover { background: rgba(255, 255, 255, 0.1); }
         .bar-square { background-color: #111111; border-radius: 2px; min-width: 9px; min-height: 9px; }
         """
 
@@ -48,14 +50,12 @@ final class BarPill {
     private let check = Gtk.label("✓", classes: ["bar-good"])
     private let line = Gtk.label("")
     private let seconds = Gtk.label("", classes: ["bar-seconds"])
+    private let hint = Gtk.label("", classes: ["bar-hint"])
     private let stop: Widget
+    private let close: Widget
     private let steps = Gtk.box(vertical: true, spacing: 8)
     private let note = Gtk.label("", classes: ["bar-note"], wrap: true)
-    private var phase: TalkModel.Phase?
-    /// Whether the microphone can hear yet, as shown.
-    private var sound = TalkSound.expected
-    private var tooEarly: TalkSound.Source?
-    private var showsKeys = false
+    private var drawn: Drawn?
     /// Whether what is typed goes in the field. While the bar isn't the one to have the user's keys, what
     /// arrives may be an agent's.
     var takesKeys = true {
@@ -70,12 +70,36 @@ final class BarPill {
     var onStop: () -> Void = {}
     /// Whether requests are only told, and nothing is done.
     var isDryRun = false
+    /// What stops the listening while it always listens, as it is told beside the words.
+    var stopHint = ""
+    /// Whether the bar is only to be read, since the user is in another app: it has a button to close it in place
+    /// of the field.
+    var isAside = false
+    /// Is called when the user wants the bar gone.
+    var onClose: () -> Void = {}
+    /// Is called when the user has pressed a button and is done with it.
+    var onPress: () -> Void = {}
+
+    /// All that what is shown depends on.
+    private struct Drawn: Equatable {
+        var phase: TalkModel.Phase
+        var sound: TalkSound
+        var tooEarly: TalkSound.Source?
+        var isAlways: Bool
+        var isAside: Bool
+        var hasCard: Bool
+        var stopHint: String
+        var awaitsKeys: Bool
+    }
 
     init(_ model: TalkModel) {
         self.model = model
         entry = unsafe Widget(gtk_entry_new()!)
         spinner = unsafe Widget(gtk_spinner_new()!)
         stop = unsafe Widget(gtk_button_new()!)
+        var closes: () -> Void = {}
+        close = Gtk.iconButton("window-close-symbolic", tooltip: "Close", classes: ["bar-close"]) { closes() }
+        closes = { [weak self] in MainActor.assumeIsolated { self?.onClose() } }
         build()
         connect()
     }
@@ -89,21 +113,23 @@ final class BarPill {
         unsafe gtk_editable_set_width_chars(entry.opaque, 1)
         unsafe gtk_editable_set_max_width_chars(entry.opaque, 1)
         Gtk.append(field, mark, entry)
-        for part in [spinner, microphone, dot, check, seconds, stop] { unsafe gtk_widget_set_valign(part.pointer, GTK_ALIGN_CENTER) }
+        for part in [spinner, microphone, dot, check, hint, seconds, stop, close] { unsafe gtk_widget_set_valign(part.pointer, GTK_ALIGN_CENTER) }
         let square = Gtk.box(vertical: false, classes: ["bar-square"])
         unsafe gtk_widget_set_halign(square.pointer, GTK_ALIGN_CENTER)
         unsafe gtk_widget_set_valign(square.pointer, GTK_ALIGN_CENTER)
         unsafe gtk_button_set_child(stop.cast(), square.pointer)
         unsafe gtk_widget_set_tooltip_text(stop.pointer, "Stop")
         Gtk.style(stop, ["bar-stop"])
+        Gtk.name(stop, "Stop")
+        Gtk.name(close, "Close")
         Self.keepNarrow(line)
         Self.keepNarrow(note)
-        Gtk.append(status, spinner, microphone, dot, check, line, seconds, stop)
+        Gtk.append(status, spinner, microphone, dot, check, line, hint, seconds, stop, close)
         Gtk.append(widget, heading, choices, field, status, steps, note)
     }
 
-    /// Lets a label have the room there is without making the bar wider.
-    private static func keepNarrow(_ label: Widget) {
+    /// Lets a label have the room there is without making what it is in wider.
+    static func keepNarrow(_ label: Widget) {
         unsafe gtk_label_set_width_chars(label.opaque, 1)
         unsafe gtk_label_set_max_width_chars(label.opaque, 1)
         unsafe gtk_widget_set_hexpand(label.pointer, 1)
@@ -127,6 +153,7 @@ final class BarPill {
             MainActor.assumeIsolated {
                 self?.onStop()
                 self?.model.stop()
+                self?.onPress()
             }
         }
     }
@@ -159,12 +186,20 @@ final class BarPill {
             }
             showSteps()
         }
-        let isNew = phase != model.phase
-        guard isNew || sound != model.sound || tooEarly != model.tooEarly || showsKeys != awaitsKeys else { return false }
-        (phase, sound, tooEarly, showsKeys) = (model.phase, model.sound, model.tooEarly, awaitsKeys)
-        show(model.phase)
-        return isNew
+        let now = Drawn(phase: shown, sound: model.sound, tooEarly: model.tooEarly, isAlways: model.isAlwaysListening, isAside: isAside, hasCard: model.card != nil, stopHint: stopHint, awaitsKeys: awaitsKeys)
+        guard now != drawn else { return false }
+        defer { drawn = now }
+        show(now.phase)
+        return drawn?.phase != now.phase
     }
+
+    /// What the bar shows: the phase, but not a sentence that the card has too.
+    private var shown: TalkModel.Phase {
+        if let card = model.card, model.isAlwaysListening, model.phase == .answered(card.headline) { .listening("") } else { model.phase }
+    }
+
+    /// Whether the user can type, which they can't while the keyboard is their app's.
+    private var takesText: Bool { !model.isAlwaysListening && !isAside }
 
     /// Whether the phase is one that shows what was done so far.
     private var hasSteps = false
@@ -180,26 +215,38 @@ final class BarPill {
     }
 
     /// Whether the microphone still has to be turned on.
-    private var isAwaited: Bool { if case .awaited = sound { true } else { false } }
+    private var isAwaited: Bool { if case .awaited = model.sound { true } else { false } }
+
+    /// What the bar says before any words have come.
+    private var listeningPrompt: String {
+        guard model.isAlwaysListening, !isAwaited else { return model.sound.prompt }
+        if case .choosing = model.phase { return "Say which one" }
+        return "Always listening"
+    }
 
     /// The parts of the bar.
-    private enum Part: CaseIterable { case choices, field, status, spinner, microphone, dot, check, seconds, stop, steps, note }
+    private enum Part: CaseIterable { case choices, field, status, spinner, microphone, dot, check, hint, seconds, stop, close, steps, note }
 
     private func show(_ phase: TalkModel.Phase) {
-        var parts: Set<Part> = [.field]
+        var listening: Set<Part> = [.status, isAwaited ? .spinner : .microphone]
+        if model.isAlwaysListening { listening.insert(.hint) }
+        let asking: Set<Part> = takesText ? [.field] : model.isAlwaysListening ? listening : [.status, .close]
+        var parts = asking
         var (isWrapped, isHeard) = (false, false)
         unsafe gtk_widget_remove_css_class(widget.pointer, "thinking")
         unsafe gtk_widget_remove_css_class(line.pointer, "bar-name")
+        set(hint, stopHint)
+        set(line, model.isAlwaysListening ? listeningPrompt : HarnessProduct.displayName)
         switch phase {
         case .waiting: break
         case .listening(let heard):
-            parts = [.status, isAwaited ? .spinner : .microphone, .steps]
+            parts = listening.union([.steps])
             isHeard = true
-            set(line, heard.isEmpty ? sound.prompt : heard)
+            set(line, heard.isEmpty ? listeningPrompt : heard)
         case .choosing(let apps):
-            parts = [.choices, .field]
+            parts = asking.union([.choices])
             list(apps)
-            if let tooEarly {
+            if let tooEarly = model.tooEarly {
                 parts.insert(.note)
                 set(note, SpeechTexts.tooEarly(tooEarly))
             }
@@ -220,10 +267,10 @@ final class BarPill {
             set(line, lines.joined(separator: ", "))
             set(seconds, isDryRun ? "Dry run, nothing done" : String(format: "%.1f s", took))
         case .failed(let why):
-            parts = [.field, .note]
-            set(note, tooEarly.map(SpeechTexts.tooEarly) ?? why)
+            parts = asking.union([.note])
+            set(note, model.tooEarly.map(SpeechTexts.tooEarly) ?? why)
         case .unknown:
-            parts = [.field, .note]
+            parts = asking.union([.note])
             set(note, "\(HarnessProduct.displayName) doesn't know that one. It knows ones like \(SpokenRequest.examples.prefix(4).joined(separator: ", ")).")
         }
         if awaitsKeys, !parts.contains(.field), !parts.contains(.check) {
@@ -233,8 +280,8 @@ final class BarPill {
         unsafe gtk_label_set_wrap(line.opaque, isWrapped ? 1 : 0)
         unsafe gtk_label_set_ellipsize(line.opaque, isWrapped ? PANGO_ELLIPSIZE_NONE : isHeard ? PANGO_ELLIPSIZE_START : PANGO_ELLIPSIZE_MIDDLE)
         let widgets: [(Widget, Part)] = [
-            (heading, .choices), (choices, .choices), (field, .field), (status, .status), (spinner, .spinner), (microphone, .microphone), (dot, .dot), (check, .check), (seconds, .seconds),
-            (stop, .stop), (note, .note),
+            (heading, .choices), (choices, .choices), (field, .field), (status, .status), (spinner, .spinner), (microphone, .microphone), (dot, .dot), (check, .check), (hint, .hint), (seconds, .seconds),
+            (stop, .stop), (close, .close), (note, .note),
         ]
         for (each, part) in widgets { unsafe gtk_widget_set_visible(each.pointer, parts.contains(part) ? 1 : 0) }
         hasSteps = parts.contains(.steps)
@@ -256,7 +303,12 @@ final class BarPill {
             let button = unsafe Widget(gtk_button_new()!)
             unsafe gtk_button_set_child(button.cast(), row.pointer)
             Gtk.style(button, ["bar-choice"])
-            unsafe Gtk.connect(button.raw, "clicked") { [weak self] in MainActor.assumeIsolated { self?.model.choose(app) } }
+            unsafe Gtk.connect(button.raw, "clicked") { [weak self] in
+                MainActor.assumeIsolated {
+                    self?.model.choose(app)
+                    self?.onPress()
+                }
+            }
             Gtk.append(choices, button)
         }
     }

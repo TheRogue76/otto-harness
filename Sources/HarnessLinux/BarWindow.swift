@@ -127,6 +127,23 @@ public struct BarWindow: Sendable {
         return false
     }
 
+    /// Puts the bar's window in place over `front` once it is there, and sees to it that `front` has the focus, not
+    /// the bar; says whether that is so.
+    public func showAside(over front: Front?, timeout: Duration = .seconds(2)) async -> Bool {
+        let deadline = ContinuousClock.now + timeout
+        var isPlaced = false
+        while ContinuousClock.now < deadline {
+            if let window = try? await window(), window.frame.width > 0 {
+                if isPlaced, !window.focused || front == nil { return true }
+                guard (try? await compositor.placeBarAside(window, over: front?.window)) != nil else { return false }
+                isPlaced = true
+                continue
+            }
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        return false
+    }
+
     private func window() async throws -> CompositorWindow? { try await compositor.windows().first { $0.appID == appID } }
 
     /// Gives the focus to the window the user was in, full screen again if the bar took it out of that,
