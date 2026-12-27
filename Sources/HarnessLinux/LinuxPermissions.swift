@@ -39,11 +39,16 @@ public enum LinuxPermissions {
             if let socket = environment["SWAYSOCK"], FileManager.default.fileExists(atPath: socket) { return .sway }
             guard environment["WAYLAND_DISPLAY"].map({ !$0.isEmpty }) == true else { return .none }
             if let display = WaylandConnection.socketPath(environment: environment), !FileManager.default.fileExists(atPath: display) { return .none }
-            let names = (environment["XDG_CURRENT_DESKTOP"] ?? "").split(separator: ":").map { $0.uppercased() }
+            return named(environment["XDG_CURRENT_DESKTOP"])
+        }
+
+        /// The desktop `XDG_CURRENT_DESKTOP` names, such as `ubuntu:GNOME`.
+        static func named(_ value: String?) -> Desktop {
+            let names = (value ?? "").split(separator: ":").map { $0.uppercased() }
             if names.contains("GNOME") { return .gnome }
             if names.contains("KDE") { return .kde }
             if names.contains("SWAY") { return .sway }
-            return .other(environment["XDG_CURRENT_DESKTOP"].flatMap { $0.isEmpty ? nil : $0 } ?? "this desktop")
+            return .other(value.flatMap { $0.isEmpty ? nil : $0 } ?? "this desktop")
         }
     }
 
@@ -141,7 +146,7 @@ public enum LinuxPermissions {
         let accessibility = await accessibilityItem(desktop)
         switch desktop {
         case .none:
-            let detail = "There's no Wayland session, so there are no desktop apps to reach."
+            let detail = await DesktopPresence.trouble() ?? "There's no Wayland session, so there are no desktop apps to reach."
             return [accessibility] + gnomeNames.map { Item(id: $0.id, name: $0.name, state: .unsupported, detail: detail) }
         case .sway:
             return [accessibility] + gnomeNames.map { Item(id: $0.id, name: $0.name, state: .notNeeded, detail: "Sway allows it without asking.") }
@@ -163,6 +168,7 @@ public enum LinuxPermissions {
     /// desktop has it, or by hand where it doesn't.
     static func stopShortcutItem() async -> Item {
         let name = "Stop shortcut"
+        if let trouble = await DesktopPresence.trouble() { return Item(id: "stop-shortcut", name: name, state: .unsupported, detail: trouble) }
         let desktop = Desktop.current()
         switch desktop {
         case .none:
@@ -211,7 +217,8 @@ public enum LinuxPermissions {
     static func accessibilityItem(_ desktop: Desktop) async -> Item {
         let name = "Accessibility"
         guard desktop != .none else {
-            return Item(id: "accessibility", name: name, state: .unsupported, detail: "There's no Wayland session, so there are no desktop apps to reach.")
+            let detail = await DesktopPresence.trouble() ?? "There's no Wayland session, so there are no desktop apps to reach."
+            return Item(id: "accessibility", name: name, state: .unsupported, detail: detail)
         }
         let address = try? await SessionBus.shared.connection().call("org.a11y.Bus", "/org/a11y/bus", "org.a11y.Bus", "GetAddress").first?.string
         guard let address, !address.isEmpty else {

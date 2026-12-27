@@ -99,8 +99,8 @@ case "$compositor" in
         gsettings set org.gnome.shell enabled-extensions "['otto@therogue76.github.io']"
         gsettings set org.gnome.desktop.interface toolkit-accessibility true
         start_pipewire
-        gnome-shell --headless --wayland --no-x11 --wayland-display harness-0 --virtual-monitor 1280x800 >"$log" 2>&1 &
         grant screenshot screenshot &
+        gnome-shell --headless --wayland --no-x11 --wayland-display harness-0 --virtual-monitor 1280x800 >"$log" 2>&1 &
         ;;
     kwin_wayland)
         export XDG_CURRENT_DESKTOP=KDE KDE_FULL_SESSION=true QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1
