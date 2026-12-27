@@ -4,6 +4,7 @@ import CoreGraphics
 import Foundation
 import HarnessCore
 import HarnessProtocol
+import Synchronization
 
 /// Otto's own interface, which agents may read but never operate: its buttons allow, resume and set
 /// up agents, so they are the user's.
@@ -36,6 +37,42 @@ public enum OwnUI {
     static func refuse(_ place: LinuxDesktop.Place) throws {
         guard current.owns(appID: place.placed?.appID.flatMap { $0.isEmpty ? nil : $0 } ?? place.ref.bundleIdentifier, pid: place.ref.pid) else { return }
         throw refusal(of: place.ref.name)
+    }
+
+    /// Throws when a command starts Otto, whichever build, itself or through a program that is given its
+    /// name, since that opens its window.
+    static func refuse(starting command: LinuxApps.Command, arguments: [String] = []) throws {
+        guard ([command.executable] + command.arguments + arguments).contains(where: isOtto) else { return }
+        throw AgentClassifier.windowRefusal
+    }
+
+    /// The programs that show a desktop's app menu, dock and search, which start what is chosen there.
+    static let shells: Set<String> = ["gnome-shell", "plasmashell", "krunner"]
+
+    /// How long after a step in the desktop's own interface a window counts as opened by it.
+    static let shellStepLasts: Duration = .seconds(5)
+
+    private static let shellStep = Mutex<ContinuousClock.Instant?>(nil)
+
+    /// Notes that an agent is about to act in an app, which matters for the desktop's own interface.
+    static func noteStep(in program: String?, owner: String, at now: ContinuousClock.Instant = .now) {
+        guard owner != CallerIdentity.personKey, let program, shells.contains((program as NSString).lastPathComponent) else { return }
+        shellStep.withLock { $0 = now }
+    }
+
+    /// Throws while the app's window may be asked for by what an agent chose in the desktop's app menu.
+    public static func refuseWindowAfterShellStep(at now: ContinuousClock.Instant = .now) throws {
+        guard let last = shellStep.withLock({ $0 }), now - last < shellStepLasts else { return }
+        throw AgentClassifier.windowRefusal
+    }
+
+    /// Whether a word of a command is one of Otto's programs or its desktop entry.
+    private static func isOtto(_ word: String) -> Bool {
+        let names = [word, LaunchTarget.resolved(word)].map { ($0 as NSString).lastPathComponent }
+        let entries = HarnessVariant.allCases.map(\.linuxAppID)
+        return names.contains { name in
+            [HarnessProduct.helperName, HarnessProduct.towerName].contains(name) || entries.contains(name) || entries.contains { name == "\($0).desktop" }
+        }
     }
 
     private static func refusal(of name: String) -> RPCError {

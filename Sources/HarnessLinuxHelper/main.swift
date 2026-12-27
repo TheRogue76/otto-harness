@@ -1,10 +1,19 @@
 import Foundation
 import HarnessClient
 import HarnessCore
+import HarnessLinux
 import HarnessProtocol
 
-let helper = LinuxHelper()
 let opensWindow = CommandLine.arguments.contains(LinuxHelper.windowArgument)
+if opensWindow {
+    do {
+        try AgentClassifier.checkOpensWindow(caller: AgentClassifier.identify(chain: LinuxProcesses().chain(from: getpid())))
+    } catch {
+        FileHandle.standardError.write(Data("\(error)\n".utf8))
+        exit(1)
+    }
+}
+let helper = LinuxHelper()
 do {
     try helper.start()
     if opensWindow { helper.window.open() }

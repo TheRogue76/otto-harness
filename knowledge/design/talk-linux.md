@@ -4,7 +4,7 @@ title: Talking to Otto on Linux
 description: How the Mac's talk bar, speech, question card and window come to Linux, and in what order.
 tags: [design, linux, voice, talk]
 status: draft
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-27T10:00:00Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-27T21:01:44Z }
 stale_after: 2027-06-27T00:00:00Z
 sources:
   - id: portal
@@ -263,7 +263,7 @@ another app:[^keys]
 | The dialog when another app has the keys | Offers them and says nothing, unless they are typed in there | Shows a warning sign beside them |
 | Accepted all the same | Both apps keep them stored, the first one gets the presses, and the portal tells both that they have them | The first answer says that Otto has them; from the next session on it has none |
 | Keys changed in the settings | `ShortcutsChanged`, at once | The same |
-| Where the user finds Otto's keys | Nowhere: Settings lists only apps that menus show, and Otto's desktop entry is hidden | System Settings, under Shortcuts |
+| Where the user finds Otto's keys | Settings, under Apps, Otto, Global Shortcuts, when Otto is installed from a package or with `install.sh`; nowhere with the hidden entry `grant` writes, since Settings lists only apps that menus show | System Settings, under Shortcuts |
 
 - **The answer of the last session counts**, not that of the one that asked,
   which is what makes KDE's right. An entry changed with `dconf` alone is told by
@@ -276,9 +276,11 @@ another app:[^keys]
 - **It is read with the permissions**, every 30 s and for `doctor`, and at most
   every 10 s while the panel is open. The panel shows what was read last, and
   opening the bar waits for none of it.
-- **The way out on GNOME is to be asked again**, by turning the bar off and on,
-  or with `otto permissions grant` for the stop shortcut, since GNOME's own
-  words, that keys can be changed in Settings, aren't true for a hidden app.
+- **The way out on GNOME that always works is to be asked again**, by turning
+  the bar off and on, or with `otto permissions grant` for the stop shortcut.
+  Keys can be changed in Settings too, but only for an app that menus show. A
+  change there was told at once: the new keys worked, the old ones didn't, Otto
+  showed the new ones, and so it stayed after a restart of the helper.
   Being asked again starts with letting go of the keys, so an agent that runs
   `grant` is refused while the stop shortcut has any.
 - **At the start both shortcuts are tried five times over** before the stop

@@ -327,6 +327,7 @@ extension LinuxDesktop {
     /// Otto's own.
     static func claim(_ place: Place, context: ActionContext) async throws {
         try OwnUI.refuse(place)
+        OwnUI.noteStep(in: LinuxProcesses().program(of: place.ref.pid), owner: context.owner)
         try await context.claim(WindowClaims.key(window: place.info.id), place: "\(place.ref.name)'s window “\(place.info.title)”")
     }
 

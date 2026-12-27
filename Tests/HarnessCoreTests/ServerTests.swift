@@ -2,6 +2,7 @@ import Foundation
 import HarnessClient
 @testable import HarnessCore
 import HarnessProtocol
+import Synchronization
 import Testing
 
 /// A gate whose answer the test decides, counting how often the user would be asked.
@@ -88,6 +89,21 @@ private func offPool<T: Sendable>(_ work: @escaping @Sendable () throws -> T) as
 }
 
 struct ServerTests {
+    @Test func onlyOneOfSeveralHelpersThatStartAtOnceListens() throws {
+        let path = "/tmp/mh-test-\(UUID().uuidString.prefix(8)).sock"
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        for _ in 0..<50 {
+            try Data().write(to: URL(fileURLWithPath: path))
+            let servers = (0..<6).map { _ in SocketServer(path: path, router: testRouter(gate: FakeGate(approve: true))) { _ in AgentClassifier.identify(chain: []) } }
+            let started = Mutex(0)
+            DispatchQueue.concurrentPerform(iterations: servers.count) { index in
+                if (try? servers[index].start()) != nil { started.withLock { $0 += 1 } }
+            }
+            #expect(started.withLock { $0 } == 1)
+            servers.forEach { $0.stop() }
+        }
+    }
+
     @Test func servesOnASocketHandedOver() async throws {
         let path = "/tmp/mh-test-\(UUID().uuidString.prefix(8)).sock"
         defer { try? FileManager.default.removeItem(atPath: path) }
