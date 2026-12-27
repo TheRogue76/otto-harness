@@ -13,6 +13,9 @@ Or download `Otto-3.1.0-alpha.2.zip` below and put Otto in your Applications fol
 old one. New to Otto's talking? Start with [the first alpha's
 notes](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-alpha.1).
 
+**Known problem**: speaking often doesn't work with a Bluetooth headset, and the bar can then stay on
+"Listening…". Until the next alpha, pick another microphone in System Settings › Sound.
+
 ### New
 
 - **Pick your AI by its provider**: Claude, OpenAI, Gemini, OpenRouter, DeepSeek or a local model, each
