@@ -73,11 +73,47 @@ struct TreeWatchTests {
     @Test func noMessageAdvisesQuittingABrowser() {
         for (hasGiven, wasAsked) in [(false, false), (true, false), (false, true)] {
             let message = HiddenTrees.missing(of: "Google Chrome", isBrowser: true, hasGiven: hasGiven, wasAsked: wasAsked)
-            #expect(!message.contains("quit") && message.contains("pictures and find ocr"))
+            #expect(!message.contains("quit") && message.contains("work from pictures: see, then click <x>,<y>"))
         }
-        let browser = HiddenTrees.missing(of: "Google Chrome", isBrowser: true, hasGiven: false)
-        #expect(browser.contains("launch <url>") && browser.contains("launch new arg=--user-data-dir="))
-        #expect(HiddenTrees.missing(of: "Notes", isBrowser: false, hasGiven: false).contains("Ask the user whether it may be quit"))
+        #expect(HiddenTrees.missing(of: "Google Chrome", isBrowser: true, hasGiven: false).contains("open <url>"))
+        #expect(HiddenTrees.missing(of: "Notes", isBrowser: false, hasGiven: false).contains("ask the user whether it may be quit"))
+    }
+}
+
+struct WakingTests {
+    private let bare = [item("/root", in: "", role: 75), item("/w", in: ATSPI.root, role: 23)]
+    /// What the browser has once its toolbar has come, and its page not yet.
+    private let toolbar = browser.filter { !$0.path.hasPrefix("/p") && $0.path != "/editor" } + [item("/page", in: "/w", 2, role: 95, .showing)]
+        + (0..<6).map { item("/b\($0)", in: "/bar", $0 + 1, role: 43, .showing) }
+
+    /// What comes of waiting for `window` when it's read as each of `reads`, and then as the last.
+    private func woken(_ reads: [[ATSPIItem]?], page: Duration = .seconds(5)) async -> (items: Int?, reads: Int) {
+        var count = 0
+        let items = await HiddenTrees.woken(browser[0], within: .milliseconds(200), page: page) {
+            count += 1
+            return reads[min(count, reads.count) - 1]
+        }
+        return (items?.count, count)
+    }
+
+    @Test func thePageIsWaitedForAndNotOnlyTheToolbar() async {
+        #expect(await woken([bare, toolbar, toolbar, browser]) == (browser.count, 4))
+        #expect(await woken([nil, browser]) == (browser.count, 2))
+    }
+
+    @Test func aPageThatStaysEmptyAndAWindowThatStaysBareEndTheWait() async {
+        #expect(await woken([toolbar], page: .milliseconds(100)).items == toolbar.count)
+        #expect(await woken([bare]).items == nil)
+    }
+
+    @Test func onlyAWindowWithNothingInItIsAskedForItsTree() {
+        #expect(HiddenTrees.isEmpty(bare[1], in: bare))
+        #expect(!HiddenTrees.isEmpty(bare[1], in: bare + [item("/ok", in: "/w", role: 43)]))
+        #expect(!HiddenTrees.isEmpty(browser[0], in: browser))
+    }
+
+    @Test func aPageCountsOnceSomethingIsInIt() {
+        #expect(HiddenTrees.hasPage(browser[0], in: browser) && !HiddenTrees.hasPage(browser[0], in: toolbar) && !HiddenTrees.hasPage(bare[1], in: bare))
     }
 }
 

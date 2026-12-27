@@ -146,7 +146,7 @@ final class SpeechRows {
         if let toggle { PageParts.name(toggle.widget, "Hold it to speak", SpeechTexts.hears(isAlways: isAlways)) }
         if let always {
             unsafe gtk_widget_set_sensitive(always.widget.pointer, speech.isOn ? 1 : 0)
-            PageParts.name(always.widget, "Always listening", SpeechTexts.always(isOn: isAlways, keys: keys, isHeadset: inputs?.wanted(speech.microphone)?.isHeadset == true))
+            PageParts.name(always.widget, "Always listening", SpeechTexts.always(isOn: isAlways, keys: keys, isHeadset: inputs?.wanted(speech.microphone)?.isHeadset == true, escapeWaits: speech.escapeWaitsForLogin == true))
         }
         let room = SpeechTexts.size(speech.room, up: true)
         PageParts.name(removal, "Speech files", isAsking ? "Remove them? That frees \(room) and turns speaking off." : "The engine and its model take \(room).")

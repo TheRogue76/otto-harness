@@ -163,5 +163,8 @@ private func messages() throws -> [(file: String, text: String)] {
             }
         }
         #expect(Lines.worded("Check with see.") == "Check with see.")
+        let advice = "To act in it work from pictures: see, then click <x>,<y>; open <url> opens an address."
+        #expect(Lines.worded(advice) == advice)
+        #expect(Lines.$offersPictures.withValue(false) { Lines.worded(advice) } == #"To act in it read what is drawn with find ocr <text>, then click ocr "<text>"; open <url> opens an address."#)
     }
 }

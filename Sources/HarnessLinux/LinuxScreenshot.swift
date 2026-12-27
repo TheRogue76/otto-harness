@@ -16,6 +16,7 @@ extension LinuxDesktop {
         }
         let (png, hidden) = try await picture(of: place, placed, by: compositor)
         var notices = place.notices + [hidden].compactMap(\.self)
+        if let absent = Self.absent(placed, from: compositor.name) { notices.append(absent) }
         let covers = await compositor.covering(placed)
         if !covers.isEmpty {
             let names = covers.prefix(3).map { "“\($0.title)”" }.joined(separator: ", ")
@@ -38,6 +39,16 @@ extension LinuxDesktop {
         return ScreenshotMethod.Result(
             window: place.info, pngBase64: rendered.png.base64EncodedString(), width: rendered.width, height: rendered.height,
             scale: (rendered.scale * 1000).rounded() / 1000, crop: rendered.crop, notices: notices
+        )
+    }
+
+    /// Said of a picture of a window on a workspace that isn't showing, in Sway, which can only capture
+    /// the screen; nil where the picture shows the window.
+    static func absent(_ window: CompositorWindow, from compositor: String) -> Notice? {
+        guard compositor == "Sway", !window.isShown else { return nil }
+        return Notice(
+            kind: "covered",
+            message: "The window isn't on the screen, and Sway can only capture the screen, so the picture doesn't show it. Bring it forward with window activate first."
         )
     }
 

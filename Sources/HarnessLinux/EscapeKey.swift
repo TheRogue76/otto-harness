@@ -28,6 +28,12 @@ public actor EscapeKey {
 
     init(compositor: @escaping @Sendable () async -> (any Compositor)? = { await Compositors.current() }) { self.compositor = compositor }
 
+    /// Whether the key can only be taken once the user has logged out and in, since GNOME still runs an extension that
+    /// can't hand it out.
+    public static func waitsForLogin() async -> Bool {
+        await GnomeCompositor.runningVersion().map { $0 < GnomeCompositor.escapeVersion } ?? false
+    }
+
     /// Has Escape call `pressed` until `release`; false where the desktop can't do that.
     public func take(_ pressed: @escaping @Sendable () -> Void) async -> Bool {
         self.pressed = pressed
@@ -144,11 +150,14 @@ struct KWinEscape: EscapeHold {
 }
 
 extension GnomeCompositor {
-    /// Through the Shell extension's `CatchEscape`, which version 9 added.
+    /// The first version of the Shell extension that hands out Escape.
+    static let escapeVersion = 9
+
+    /// Through the Shell extension's `CatchEscape`.
     func catchEscape(_ pressed: @escaping @Sendable () -> Void) async throws -> (any EscapeHold)? {
         let connection = try await SessionBus.shared.connection()
         let version = try await connection.property(Self.busName, Self.objectPath, Self.interface, "Version").int
-        guard (version ?? 0) >= 9 else { return nil }
+        guard (version ?? 0) >= Self.escapeVersion else { return nil }
         let rule = "type='signal',interface='\(Self.interface)',member='EscapePressed'"
         try await connection.addMatch(rule)
         let handler = connection.onSignal { if $0.interface == Self.interface, $0.member == "EscapePressed" { pressed() } }

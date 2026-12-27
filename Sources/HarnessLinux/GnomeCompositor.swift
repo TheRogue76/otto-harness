@@ -87,6 +87,19 @@ struct GnomeCompositor: Compositor {
         return owner == true
     }
 
+    /// The version of the extension that comes with this helper.
+    static let newestExtension = 9
+
+    /// Whether GNOME runs an extension from before the one that comes with this helper, as it does after an
+    /// update until the next login.
+    static func isOutdated(_ version: Int?) -> Bool { version.map { $0 < newestExtension } ?? false }
+
+    /// The version of the extension that runs; nil where none does.
+    static func runningVersion() async -> Int? {
+        guard let connection = try? await SessionBus.shared.connection() else { return nil }
+        return try? await connection.property(busName, objectPath, interface, "Version").int
+    }
+
     func call(_ method: String, _ arguments: [DBusValue] = []) async throws -> [DBusValue] {
         let connection = try await SessionBus.shared.connection()
         return try await connection.call(Self.busName, Self.objectPath, Self.interface, method, arguments)
@@ -269,6 +282,8 @@ struct GnomeCompositor: Compositor {
                 "input",
                 "GNOME didn't allow the mouse and keyboard. Run `\(HarnessProduct.commandName) permissions grant input`, turn on Allow Remote Interaction and choose Share."
             )
+        } catch DBusError.timedOut {
+            throw await LinuxPermissions.missing("input", LinuxPermissions.unanswered(by: "GNOME"))
         }
     }
 

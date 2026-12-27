@@ -354,6 +354,8 @@ struct KWinCompositor: Compositor {
             throw await LinuxPermissions.missing(
                 "input", "KDE didn't allow remote control. Run `\(HarnessProduct.commandName) permissions grant input` and allow it."
             )
+        } catch DBusError.timedOut {
+            throw await LinuxPermissions.missing("input", LinuxPermissions.unanswered(by: "KDE"))
         }
     }
 }

@@ -32,6 +32,13 @@ public enum LinuxDesktop {
         /// The notice that positions are relative to the window, when the compositor can't say
         /// where it is.
         var positionNotices: [Notice] { placed == nil ? [LinuxDesktop.windowRelative] : [] }
+
+        /// The notices for a reply that tells what is in the window: one that shows nothing is said to
+        /// each time.
+        var readNotices: [Notice] {
+            let unseen = notices.contains { $0.kind == "treeHidden" } ? nil : HiddenTrees.unseen(in: self)
+            return notices + [unseen].compactMap(\.self) + positionNotices
+        }
     }
 
     /// AT-SPI roles of windows and dialogs.
@@ -85,7 +92,7 @@ public enum LinuxDesktop {
         }
         let shaper = TreeShaper(window: place.frame, maxNodes: max(params.maxNodes, 1), maxDepth: params.maxDepth, ref: registrar(place))
         let shaped = shaper.shape(raw)
-        var notices = place.notices + place.positionNotices
+        var notices = place.readNotices
         if shaped.omitted > 0 {
             notices.append(Notice(
                 kind: "truncated",
@@ -114,7 +121,7 @@ public enum LinuxDesktop {
         let hits = ElementSearch.search(raw, for: selector, clip: place.frame, limit: params.limit)
         return FindMethod.Result(
             window: place.info, matches: hits.map { $0.match(shaper) },
-            notices: place.notices + place.positionNotices
+            notices: hits.isEmpty ? place.readNotices : place.notices + place.positionNotices
         )
     }
 
@@ -189,6 +196,7 @@ public enum LinuxDesktop {
         if !namesOneInView(selector, hits: hits) {
             hits = ElementSearch.candidates(try await self.tree(of: place, limit: 8000, outOfView: true), for: selector, clip: place.frame)
         }
+        if hits.isEmpty, let unseen = HiddenTrees.unseen(in: place) { throw RPCError(code: RPCErrorCode.notFound, message: unseen.message) }
         return try ElementSearch.single(hits, selector: selector, purpose: purpose) { hit in
             let label = hit.raw.label ?? hit.raw.value ?? ""
             return "\(registrar(hit.raw)) \(hit.raw.role.dropFirst(2).lowercased()) \"\(label.prefix(40))\""

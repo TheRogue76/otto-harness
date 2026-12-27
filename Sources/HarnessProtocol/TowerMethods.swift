@@ -629,6 +629,8 @@ public struct TowerState: Codable, Sendable, Equatable {
             /// Whether the shortcut starts and stops listening to one request after another; nil from a helper that
             /// can't do that.
             public var isAlways: Bool?
+            /// Whether Escape stops that only once the user has logged out and in.
+            public var escapeWaitsForLogin: Bool?
             /// The microphone that was picked; empty for the desktop's own.
             public var microphone: String
             public var standing: Standing

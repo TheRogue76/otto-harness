@@ -75,7 +75,8 @@ three places.[^trial]
   separates the arguments with spaces instead of NUL bytes.
 * It works for a Chrome that was started without
   `--force-renderer-accessibility` too, whose window has a single element in
-  AT-SPI: no toolbar, no tabs and no page.
+  AT-SPI: no toolbar, no tabs and no page, until it is
+  [asked for them](waking-chromium-on-linux.md).
 
 * With several windows of one profile the tab goes to the one used last, also
   when none has the focus. Several addresses in one command open as tabs in

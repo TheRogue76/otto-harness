@@ -32,6 +32,15 @@ with [the seventh's](https://github.com/TheRogue76/otto-harness/releases/tag/v3.
   say a page had no comments when they were further down. It now gets up to 30,000.
 - **What Otto does while you still hold the shortcut is no longer mixed up with its keys.** With Control held, a
   scroll zoomed the page or did nothing, and a click counted as a right click.
+- **On Linux Otto can work in the Chrome you already have open.** Until now a browser that Otto hadn't started
+  itself showed it only a window with nothing in it, so “open a cat video” got as far as the page and no further.
+  Now Otto asks it for the names of what it shows, which takes under a tenth of a second on an ordinary page, and
+  presses links and reads pages in it like anywhere else. Your browser isn't restarted, nor are its settings
+  changed. Apps made with Electron, such as VS Code, work the same way.
+- **On Linux `go <url>` works in Chrome on GNOME and KDE.** It said the address bar didn't take the keyboard.
+- **Otto says when it waited for your permission.** The first click on GNOME or KDE has the desktop ask you
+  whether Otto may use the mouse and keyboard. When nobody answered, your AI was told only that something
+  “didn't answer in time”.
 - **Your AI can look at the window.** Where an app or a page has no names Otto could read, as in a drawing or
   a browser that shares nothing, it gets a picture of that window and says where to click. A model that takes no
   pictures is told so. Passwords are hidden in it when you turned that on under **Rules**.

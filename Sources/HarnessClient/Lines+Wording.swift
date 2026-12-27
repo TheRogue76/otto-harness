@@ -62,6 +62,7 @@ extension Lines {
     /// What stands in place of the advice to look at a picture for a caller who can't be given one,
     /// as patterns in the order they are looked for.
     private static let wordingWithoutPictures: [(pattern: String, words: String)] = [
+        ("work from pictures: see, then click <x>,<y>", "read what is drawn with find ocr <text>, then click ocr \"<text>\""),
         ("work from pictures(?: and find ocr)?", "read what is drawn with find ocr <text>"),
         ("Check the point with see, find the target", "Find the target"),
         (" Check with see\\.", ""),

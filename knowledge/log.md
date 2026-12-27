@@ -2,6 +2,7 @@
 
 ## 2026-12-27
 
+* **Creation**: [Asking a running Chromium app for its tree on Linux](/research/waking-chromium-on-linux.md): the call that wakes one, how long it lasts and what it costs; [Chromium apps](/design/chromium-and-canvas.md): how Otto uses it, what `treeHidden` means now, and that the screen reader flag doesn't wake Chrome 159; [Going to an address](/design/browser-addresses.md): `go` in Chrome on GNOME and KDE.
 * **Update**: [Talking to Otto on Linux](/design/talk-linux.md): always listening, how a pause is told in a noisy room, how Escape is caught without the keyboard, and the card for longer answers.
 * **Update**: [Actions](/design/actions.md): why every event sets its flags, and what keys the user holds did to them.
 * **Update**: [Talking to Otto](/design/talk.md): the paths of a request are drawn in the user guide; when a picture is sent, and that the thinker keeps a request it has taken over.

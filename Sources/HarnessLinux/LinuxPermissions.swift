@@ -70,6 +70,11 @@ public enum LinuxPermissions {
         return RPCError(code: RPCErrorCode.permissionMissing, message: message)
     }
 
+    /// Said when nobody answered the desktop's question about the mouse and keyboard.
+    static func unanswered(by desktop: String) -> String {
+        "\(desktop) asked the user whether \(HarnessProduct.displayName) may use the mouse and keyboard, and nobody answered. Ask them to allow it and try again; press, read and open work without it."
+    }
+
     /// Refuses an agent's request to set up `item`, or every item when that is nil, where the user would be
     /// asked anew for a stop shortcut that has keys: it is let go of first, and those keys may well work.
     public static func checkStopKeysStay(_ item: String?, command: String) async throws {
@@ -227,13 +232,19 @@ public enum LinuxPermissions {
         return Item(id: "accessibility", name: name, state: .notNeeded, detail: "Apps publish their elements on the accessibility bus without asking.")
     }
 
+    /// What is said of GNOME's extension while it runs.
+    static func runningDetail(isOutdated: Bool) -> String {
+        let runs = "The \(HarnessProduct.displayName) extension is running"
+        return isOutdated ? "\(runs), but still the one from before the update. Log out and back in once to finish the update." : "\(runs)."
+    }
+
     static func windowsItem(_ connection: DBusConnection) async -> Item {
         let item = { (state: PermissionsMethod.State, detail: String, prompt: String) in
             Item(id: "windows", name: "Windows", state: state, detail: detail, prompt: prompt)
         }
         let turnOn = "The harness turns its GNOME extension on; GNOME doesn't ask."
         if await GnomeCompositor.available(on: connection) {
-            return item(.granted, "The \(HarnessProduct.displayName) extension is running.", turnOn)
+            return item(.granted, runningDetail(isOutdated: GnomeCompositor.isOutdated(await GnomeCompositor.runningVersion())), turnOn)
         }
         let info = await extensionInfo(connection)
         if info.isEmpty {
