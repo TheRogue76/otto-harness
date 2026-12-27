@@ -39,6 +39,8 @@ public enum LinuxShortcut: String, CaseIterable, Sendable {
 public enum ShortcutTrouble: Equatable, Sendable {
     /// The desktop hands out no shortcuts.
     case unavailable
+    /// The desktop hasn't answered in time whether it hands out any.
+    case silent
     /// The desktop didn't bind it, or wasn't asked to.
     case unbound
     /// The desktop has let go of it, and it is being bound again.
@@ -55,6 +57,8 @@ public enum ShortcutTrouble: Equatable, Sendable {
         let again = isStop ? "Add it again" : "Turn this off and on"
         return switch self {
         case .unavailable: "This desktop hands out no shortcuts; bind a key to \(command) \(isStop ? "stop" : "ask") in its settings."
+        case .silent:
+            "\(desktop.label) isn't answering yet, so \(isStop ? "the stop shortcut" : "the bar's shortcut") may not work. Try again shortly."
         case .unbound: isStop ? "No shortcut stops agents yet." : "The desktop didn't give it a shortcut. \(again) to be asked again."
         case .keyless where desktop == .gnome: "GNOME has no keys for it. \(again), then pick some in GNOME's dialog."
         case .keyless where desktop == .kde:
@@ -118,6 +122,7 @@ public actor LinuxShortcuts {
         self.appID = appID
         self.appName = appName
         self.command = command
+        sessions = ShortcutSessions(path: statePath("shortcut-sessions"))
     }
 
     /// The desktop entry the portal looks the app ID up in: a hidden one, which packages ship
@@ -152,6 +157,8 @@ public actor LinuxShortcuts {
     private var bound: [LinuxShortcut: Set<ShortcutKeys>] = [:]
     /// Whether the desktop hands out shortcuts, once that is known.
     private var isOffered: Bool?
+    /// Whether it didn't say so in time when it was asked last.
+    private var isSilent = false
     /// The other apps' shortcuts, as last read.
     private var owners: (list: [GnomeShortcuts.Owner], read: ContinuousClock.Instant)?
     private var held = HeldShortcuts()
@@ -163,15 +170,28 @@ public actor LinuxShortcuts {
     private var standing = ShortcutStanding()
     private var watch: BusNameWatch?
     private var isRestoring = false
-    /// Otto's sessions that broke off, which may still hold keys.
-    private var leftovers: [String] = []
+    /// Whether the desktop turned down the shortcuts the last time they were to be bound, rather than not answer.
+    private var isTurnedDown = false
+    /// Otto's sessions that may hold keys: the one there is, and those that broke off, also under a helper before.
+    private var sessions = ShortcutSessions(path: "")
     /// The change that is under way, which the next one waits for.
     private var changing: Task<Void, Never>?
 
+    /// What the desktop says when it is asked whether it hands out shortcuts.
+    enum Offer: Sendable { case yes, no, silent }
+
     /// Whether the desktop offers the portal.
-    static func available(on connection: DBusConnection) async -> Bool {
-        (try? await connection.property(Portal.destination, Portal.path, interface, "version")) != nil
+    static func offer(on connection: DBusConnection) async -> Offer {
+        do {
+            _ = try await connection.property(Portal.destination, Portal.path, interface, "version")
+            return .yes
+        } catch {
+            return offer(after: error)
+        }
     }
+
+    /// What it means that asking failed: a desktop that takes too long may still have the portal.
+    static func offer(after error: any Error) -> Offer { error as? DBusError == .timedOut ? .silent : .no }
 
     /// The connection the shortcut is bound on, registered under the harness's app ID.
     private func registeredConnection() async throws -> DBusConnection {
@@ -185,8 +205,7 @@ public actor LinuxShortcuts {
             made.close()
             throw Self.unready(error)
         }
-        connection = made
-        leaveSession()
+        (connection, session) = (made, nil)
         return made
     }
 
@@ -237,17 +256,10 @@ public actor LinuxShortcuts {
         connection = nil
     }
 
-    /// Sets the session aside, to be ended before the next one binds.
-    private func leaveSession() {
-        if let session { leftovers.append(session) }
-        session = nil
-    }
-
     /// Takes in that the desktop has let go of the shortcuts: none works, and a key that was held counts as let
     /// go of.
     private func letGo() {
-        leaveSession()
-        bound = [:]
+        (session, bound) = (nil, [:])
         for shortcut in held.lost() { onPress?(shortcut, .lost) }
         onChange?()
     }
@@ -270,11 +282,12 @@ public actor LinuxShortcuts {
     /// Waits for the first time the shortcuts are bound, but not for as long as the user may take to answer.
     private func firstLook() async {
         let deadline = ContinuousClock.now + .seconds(10)
-        while standing.state == .unknown, isOffered != false, isRestoring, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(20)) }
+        while standing.state == .unknown, isOffered != false, !isSilent, isRestoring, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(20)) }
     }
 
     /// Binds the shortcuts, with a few tries while the desktop isn't ready. The stop shortcut is bound alone
-    /// only when all of them failed as Otto started, since the desktop then forgets the other's keys.
+    /// only when all of them failed as Otto started and the desktop turned both down, since it then forgets the
+    /// other's keys.
     private func restore() async {
         while standing.needsBinding, LinuxPermissions.Desktop.current() != .sway {
             do {
@@ -314,6 +327,12 @@ public actor LinuxShortcuts {
         return RPCError(code: RPCErrorCode.failed, message: "The GlobalShortcuts portal didn't answer in time.")
     }
 
+    /// Whether binding failed since the desktop said so, and not since it was slow or went away.
+    static func isAnswer(_ error: any Error) -> Bool {
+        if case DBusError.failed(let name, _) = error { return name != "org.freedesktop.DBus.Error.NoReply" }
+        return error is RPCError
+    }
+
     /// Whether the user was asked to allow the shortcuts and said no, or let the question be; asking again would
     /// only be a nuisance.
     static func isRefusal(_ error: any Error) -> Bool {
@@ -324,10 +343,14 @@ public actor LinuxShortcuts {
     /// session. The desktop doesn't ask about what it remembers, and gets time if it does.
     private func bindAllowed() async throws {
         guard standing.needsBinding else { return }
-        let offered = await Self.canBind()
-        isOffered = offered
-        guard offered else { throw RPCError(code: RPCErrorCode.failed, message: "This desktop hands out no shortcuts.") }
+        isTurnedDown = false
+        let offer = await Self.offer()
+        isSilent = offer == .silent
+        guard !isSilent else { throw Self.unready(DBusError.timedOut) }
+        isOffered = offer == .yes
+        guard offer == .yes else { throw RPCError(code: RPCErrorCode.failed, message: "This desktop hands out no shortcuts.") }
         let connection = try await registeredConnection()
+        await endSessions(on: connection)
         let allowed = LinuxShortcut.allCases.filter(isMarked)
         if !allowed.isEmpty { return try await settle(on: allowed, connection: connection, timeout: .seconds(300)) }
         let made = try await makeSession(on: connection)
@@ -338,7 +361,7 @@ public actor LinuxShortcuts {
     }
 
     private func bindStopAlone() async throws {
-        guard standing.state == .unknown, LinuxPermissions.Desktop.current() != .none, isMarked(.stop), isMarked(.ask) else { return }
+        guard isTurnedDown, standing.state == .unknown, LinuxPermissions.Desktop.current() != .none, isMarked(.stop), isMarked(.ask) else { return }
         try await settle(on: [.stop], connection: registeredConnection())
     }
 
@@ -346,10 +369,13 @@ public actor LinuxShortcuts {
     /// binding only for the session that made it.
     var markerPath: String { markerPath(.stop) }
 
-    private func markerPath(_ shortcut: LinuxShortcut) -> String {
+    private func markerPath(_ shortcut: LinuxShortcut) -> String { statePath("\(shortcut == .stop ? "stop" : "ask")-shortcut") }
+
+    /// Where the file of that name is in the state folder, which the release and dev builds share: each has its own.
+    func statePath(_ name: String) -> String {
         let state = ProcessInfo.processInfo.environment["XDG_STATE_HOME"].flatMap { $0.isEmpty ? nil : $0 }
             ?? "\(HarnessPaths.homeDirectory)/.local/state"
-        return "\(state)/\(HarnessProduct.folderName)/\(appID)-\(shortcut == .stop ? "stop" : "ask")-shortcut"
+        return "\(state)/\(HarnessProduct.folderName)/\(appID)-\(name)"
     }
 
     private func isMarked(_ shortcut: LinuxShortcut) -> Bool { FileManager.default.fileExists(atPath: markerPath(shortcut)) }
@@ -405,6 +431,7 @@ public actor LinuxShortcuts {
     /// that isn't known or the user is being asked.
     public func trouble(with shortcut: LinuxShortcut) -> ShortcutTrouble? {
         if isGone(shortcut) { return .gone }
+        if isSilent, standing.state == .unknown { return .silent }
         guard let isOffered, changing == nil else { return nil }
         return isOffered ? Self.trouble(with: bound[shortcut], among: owners?.list ?? []) : .unavailable
     }
@@ -432,6 +459,7 @@ public actor LinuxShortcuts {
 
     /// How the stop shortcut stands: its keys, and what is wrong with it. One that is gone is looked after.
     func stopState() async -> (keys: String?, trouble: ShortcutTrouble?) {
+        isSilent = false
         await tend()
         await firstLook()
         if isGone(.stop) { return (nil, .gone) }
@@ -440,11 +468,14 @@ public actor LinuxShortcuts {
         return (keys(of: .stop), Self.trouble(with: bound[.stop], among: owners?.list ?? []))
     }
 
-    /// Whether this desktop can bind shortcuts for Otto at all. Sway can't, even where the portal of another
-    /// desktop runs beside it.
-    public static func canBind() async -> Bool {
-        guard LinuxPermissions.Desktop.current() != .sway, let connection = try? await SessionBus.shared.connection() else { return false }
-        return await available(on: connection)
+    /// Whether this desktop can bind shortcuts for Otto at all, or doesn't say yet.
+    public static func canBind() async -> Bool { await offer() != .no }
+
+    /// Whether this desktop can bind shortcuts for Otto. Sway can't, even where the portal of another desktop
+    /// runs beside it.
+    private static func offer() async -> Offer {
+        guard LinuxPermissions.Desktop.current() != .sway, let connection = try? await SessionBus.shared.connection() else { return .no }
+        return await offer(on: connection)
     }
 
     /// Whether this desktop hands out shortcuts, also while it has let go of those it gave.
@@ -523,12 +554,8 @@ public actor LinuxShortcuts {
     /// it leaves out.
     private func settle(on shortcuts: [LinuxShortcut], connection: DBusConnection, timeout: Duration = .seconds(10)) async throws {
         (bound, held) = ([:], HeldShortcuts())
-        if let old = session {
-            session = nil
-            await end(old, on: connection)
-        }
-        for old in leftovers { await endLeftover(old, on: connection) }
-        leftovers = []
+        session = nil
+        await endSessions(on: connection)
         do {
             let made = try await makeSession(on: connection)
             do {
@@ -537,7 +564,7 @@ public actor LinuxShortcuts {
                 (session, bound) = (made, given)
                 standing.bound()
             } catch {
-                leftovers.append(made)
+                isTurnedDown = Self.isAnswer(error)
                 await end(made, on: connection)
                 throw error
             }
@@ -547,22 +574,50 @@ public actor LinuxShortcuts {
         }
     }
 
-    private func end(_ session: String, on connection: DBusConnection) async {
-        _ = try? await connection.call(Portal.destination, session, Self.sessionInterface, "Close")
+    /// Ends every session that may hold keys, so that the next one gets them.
+    private func endSessions(on connection: DBusConnection) async {
+        for old in sessions.handles { await end(old, on: connection) }
     }
 
-    /// Ends a session that broke off. GNOME's part of the portal keeps those of a portal that has gone, with
-    /// their keys, so it is told as well.
-    private func endLeftover(_ session: String, on connection: DBusConnection) async {
-        await end(session, on: connection)
-        guard LinuxPermissions.Desktop.current() == .gnome else { return }
-        _ = try? await connection.call("org.freedesktop.impl.portal.desktop.gnome", session, "org.freedesktop.impl.portal.Session", "Close")
+    /// Ends a session, and forgets it once that is certain. GNOME's part of the portal keeps those of a portal
+    /// that has gone, with their keys, so it is told as well when the portal doesn't know the session.
+    private func end(_ session: String, on connection: DBusConnection) async {
+        var end = await Self.close(session, at: Portal.destination, Self.sessionInterface, on: connection)
+        if end != .closed, LinuxPermissions.Desktop.current() == .gnome {
+            end = await Self.close(session, at: "org.freedesktop.impl.portal.desktop.gnome", "org.freedesktop.impl.portal.Session", on: connection)
+        }
+        if end != .unanswered { sessions.remove(session) }
+    }
+
+    /// How closing a session went.
+    enum Closing: Sendable {
+        case closed
+        /// There is no such session.
+        case unknown
+        /// Nobody said, so it may be there still.
+        case unanswered
+    }
+
+    private static func close(_ session: String, at name: String, _ interface: String, on connection: DBusConnection) async -> Closing {
+        do {
+            _ = try await connection.call(name, session, interface, "Close", timeout: .seconds(5))
+            return .closed
+        } catch {
+            return closing(after: error)
+        }
+    }
+
+    /// What a failure to close a session means: an object that isn't there, or a program that doesn't run, has none.
+    static func closing(after error: any Error) -> Closing {
+        guard case DBusError.failed(let name, _) = error else { return .unanswered }
+        let absent = ["UnknownObject", "UnknownMethod", "UnknownInterface", "ServiceUnknown", "NameHasNoOwner"]
+        return absent.contains { name == "org.freedesktop.DBus.Error.\($0)" } ? .unknown : .unanswered
     }
 
     private func makeSession(on connection: DBusConnection) async throws -> String {
         let created = await Result {
             try await Portal.request(
-                Self.interface, "CreateSession", [], options: ["session_handle_token": .string("harness\(UInt32.random(in: 0...UInt32.max))")],
+                Self.interface, "CreateSession", [], options: ["session_handle_token": .string(ShortcutSessions.token())],
                 on: connection, timeout: .seconds(10)
             )
         }
@@ -570,6 +625,7 @@ public actor LinuxShortcuts {
         guard let handle = try created.get()["session_handle"]?.string else {
             throw RPCError(code: RPCErrorCode.failed, message: "The GlobalShortcuts portal made no session.")
         }
+        sessions.add(handle)
         if heard !== connection {
             heard = connection
             try await connection.addMatch("type='signal',interface='\(Self.interface)'")

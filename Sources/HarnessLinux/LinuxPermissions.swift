@@ -174,7 +174,13 @@ public enum LinuxPermissions {
             )
         default:
             let isGone = await LinuxShortcuts.shared.trouble(with: .stop) == .gone
-            guard let connection = try? await SessionBus.shared.connection(), isGone ? true : await LinuxShortcuts.available(on: connection) else {
+            var offer = LinuxShortcuts.Offer.yes
+            if !isGone { offer = if let connection = try? await SessionBus.shared.connection() { await LinuxShortcuts.offer(on: connection) } else { .no } }
+            guard offer != .silent else {
+                let detail = ShortcutTrouble.silent.text(for: .stop, keys: nil, on: desktop, command: HarnessProduct.commandName)
+                return Item(id: "stop-shortcut", name: name, state: .missing, detail: detail)
+            }
+            guard offer == .yes else {
                 return Item(
                     id: "stop-shortcut", name: name, state: .unsupported,
                     detail: "\(desktop.label) has no shortcuts portal; bind `\(HarnessProduct.commandName) stop` to a key in its keyboard settings."

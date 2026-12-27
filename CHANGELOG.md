@@ -9,7 +9,8 @@
   the desktop, or the part of it that hands out shortcuts, restarts. They used to do nothing until Otto
   restarted, while `otto doctor` said the stop shortcut worked. While they are gone, `otto doctor` and the
   window say so now, and **Stop all agents** in the panel and the window works all the while. On GNOME,
-  they could also be dead from the start when Otto was started by `otto doctor`.
+  they could also be dead from the start when Otto was started by `otto doctor`, or stay dead after Otto
+  and that part ended together.
 - On Sway, the key for the bar works at once when you log out and in. It could take half a minute.
 - The Linux packages recommend the one with `pw-record`, which speaking to Otto needs.
 - **On Linux, a scroll goes as far as it says**, in GTK, Chrome, Electron, Firefox and Qt apps. “Scroll

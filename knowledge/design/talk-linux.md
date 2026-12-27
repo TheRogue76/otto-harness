@@ -278,8 +278,10 @@ another app:[^keys]
   Being asked again starts with letting go of the keys, so an agent that runs
   `grant` is refused while the stop shortcut has any.
 - **At the start both shortcuts are tried five times over** before the stop
-  shortcut is bound alone, since that makes the desktop forget the bar's keys.
-  After a loss it is never bound alone: Otto goes on trying both.
+  shortcut is bound alone, since that makes the desktop forget the bar's keys, and
+  then only when the desktop turned both down. A portal that was frozen for half
+  a minute lost the bar's keys before that. After a loss it is never bound
+  alone: Otto goes on trying both.
 - **A stop shortcut that may not work counts as missing**, so that `doctor`, the
   icon and the panel say so. The buttons that stop agents name its keys only
   when nothing is wrong with them.
@@ -313,6 +315,18 @@ app: its session goes on looking whole and no press arrives.[^gone]
   their keys. A new session is then bound, listed with its keys, and gets no
   press, also once the old one is closed. So Otto closes its old session there
   itself, before it binds the new one.
+- **The next helper closes those of the last one.** When the portal and the
+  helper end together, nobody closes the session, and the shortcuts would stay
+  dead, also after more restarts of the helper, while `doctor` says ✓. So the
+  handles are in a file in the state folder from before a session binds until it
+  has ended for certain (`ShortcutSessions`). Only handles of the form the portal
+  gives Otto's own count, so the file can't have Otto close anything else. The
+  release and dev builds share the folder, not the file: its name begins with the
+  app ID. KDE needs none of this; its part gives a new session the keys.
+- **A desktop that doesn't answer in 5 s isn't one without shortcuts.** `doctor`
+  then says that it isn't answering yet, and Otto goes on trying. The Talk page
+  has the same words, which weren't seen in use: a window of GTK's waits for
+  the portal itself as it opens.
 - **A key that is held as they go closes the bar**, which stops listening and
   drops what it heard, since the user may not have finished. On GNOME, which
   repeats “pressed”, the bar opens again if the keys are still down once the
