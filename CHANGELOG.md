@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **On Linux, a scroll goes as far as it says**, in GTK, Chrome, Electron, Firefox and Qt apps. “Scroll
+  down” went five times too far in some apps on Sway, and too far in browsers on GNOME and KDE.
+
 ## 3.1.0-alpha.7
 
 The seventh early version of 3.1. **On Linux, you can speak to Otto now.** **If you have an earlier alpha**, update on the Mac with:
