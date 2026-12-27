@@ -135,6 +135,7 @@ public final class SocketServer: Sendable {
             case .success(let request):
                 response = waitFor {
                     var context = context
+                    if state.isPersons { context.caller = .person }
                     let arrived = ContinuousClock.now
                     context.taken = taken
                     context.unsettled = await self.router.makeWay(for: request, context: context)
