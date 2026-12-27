@@ -9,6 +9,11 @@ import Testing
     private static let mail = AppRef(name: "Mail", bundleIdentifier: "com.apple.mail", pid: 3)
     private static let finder = AppRef(name: "Finder", bundleIdentifier: "com.apple.finder", pid: 4)
 
+    @Test func theNamesInTheSettingsAreTheOnesThePanelOnLinuxShows() {
+        #expect(AskRules.Mode.allCases.map(\.rawValue) == ["nothing", "chosen", "everything"])
+        #expect(AskKind.allCases.map(\.rawValue) == ["send", "delete", "pay", "signIn"])
+    }
+
     @Test(arguments: [
         ("Send", AskKind.send), ("Send Message", .send), ("Post", .send), ("Delete", .delete), ("Delete…", .delete), ("Don’t Save", .delete), ("Move to Bin", .delete),
         ("Empty Trash", .delete), ("Buy Now", .pay), ("Place your order", .pay), ("Pay €12.00", .pay), ("Send money", .pay), ("Sign In", .signIn), ("Log in", .signIn),

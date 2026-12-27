@@ -16,11 +16,12 @@ final class Panel {
     private var shown = false
     private let opened = ContinuousClock.now
     private lazy var talkSettings = TalkSettings(client: client)
+    private lazy var rulesSettings = RulesSettings(client: client)
     /// Why the bar didn't open when it was asked for here.
     private var askProblem: String? {
         didSet { if askProblem != oldValue { render() } }
     }
-    /// What the settings page was drawn from, but for the talk bar's part, which follows by itself.
+    /// What the settings page was drawn from, but for the parts of the talk bar and the rules, which follow by themselves.
     private var drawnSettings: TowerState?
 
     /// Opens the setup window.
@@ -90,6 +91,7 @@ final class Panel {
         guard let state else { return }
         if showingSettings {
             talkSettings.update(state.talk)
+            rulesSettings.update(state.rules)
             let drawn = Self.settingsPart(of: state)
             guard drawn != drawnSettings else { return }
             drawnSettings = drawn
@@ -108,6 +110,7 @@ final class Panel {
             return
         }
         for request in state.requests { Gtk.append(content, pairingCard(request)) }
+        if let rules = state.rules, rules.dryRun { Gtk.append(content, dryRunCard(rules)) }
         for session in state.sessions { Gtk.append(content, sessionCard(session)) }
         for stopped in state.stopped {
             let row = Gtk.box(vertical: false, spacing: 8, classes: ["card", "tower-row"])
@@ -158,6 +161,21 @@ final class Panel {
                    Gtk.button("This session only") { [weak self] in self?.act(.allowSession, key: request.id) },
                    Gtk.button("Allow", classes: ["tower-stop"]) { [weak self] in self?.act(.allow, key: request.id) })
         Gtk.append(card, buttons)
+        return card
+    }
+
+    /// Says that nothing is done, with a way to end that.
+    func dryRunCard(_ rules: TowerState.Rules) -> Widget {
+        let card = Gtk.box(vertical: false, spacing: 8, classes: ["card", "tower-card"])
+        let said = Gtk.label("Dry run is on: every step says what it would do, and does nothing.", classes: ["tower-warning"], wrap: true)
+        unsafe gtk_widget_set_hexpand(said.pointer, 1)
+        let off = Gtk.button("Turn it off", classes: ["tower-small"]) { [weak self] in
+            var now = rules
+            now.dryRun = false
+            self?.client.set(now) { [weak self] in self?.refresh() }
+        }
+        unsafe gtk_widget_set_valign(off.pointer, GTK_ALIGN_CENTER)
+        Gtk.append(card, said, off)
         return card
     }
 
@@ -215,7 +233,7 @@ final class Panel {
                    Gtk.button("Quit \(state.appName)", classes: ["tower-small"]) { [weak self] in self?.act(.quit) })
         Gtk.append(general, buttons)
         Gtk.append(content, general)
-        Gtk.append(content, talkSettings.widget)
+        Gtk.append(content, talkSettings.widget, rulesSettings.widget)
 
         Gtk.append(content, Gtk.label("Recent activity", classes: ["tower-section"]))
         let recent = Gtk.box(vertical: false, spacing: 8, classes: ["card", "tower-card"])
