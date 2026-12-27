@@ -43,7 +43,9 @@ extension LinuxDesktop {
             let id = windowID(bus: app.bus, path: item.path)
             guard aim.place == nil || aim.place?.id == id else { continue }
             var window = BrowserWindow(item.path, of: app, engine: engine, on: connection)
-            if let state = await window.state() { seen[id] = (window, state) }
+            guard var state = await window.state() else { continue }
+            if engine == .chromium, !window.hasTree, await HiddenTrees.wake(item, of: app, on: connection) != nil { state = await window.state() ?? state }
+            seen[id] = (window, state)
         }
         try await context.ask(before: goingTo(params.url, in: ref))
         context.early?.wait.begin(in: ref, window: aim.place?.id)

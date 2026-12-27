@@ -4,11 +4,11 @@ import HarnessDBus
 import HarnessProtocol
 import Synchronization
 
-/// Chromium, Chrome and Electron apps build their accessibility tree only when asked. On Linux
-/// there's no per-app request, as macOS's `AXManualAccessibility` is: `launch` passes
-/// `--force-renderer-accessibility`, and for an app already running without a tree, the helper
-/// either says how to work without one or, when the user allowed it, turns AT-SPI's screen reader
-/// flag on for a moment, which makes it build one that stays.
+/// Chromium, Chrome and Electron apps build their accessibility tree only when asked. `launch` passes
+/// `--force-renderer-accessibility`, and an app already running without a tree is asked for the
+/// attributes of its window, which makes it build one that stays. For one that gives none even so,
+/// the helper turns AT-SPI's screen reader flag on for a moment when the user allowed that, or says
+/// how to work without a tree.
 enum HiddenTrees {
     static let flag = "--force-renderer-accessibility"
     /// Set to 1 in the helper's environment to let it turn the screen reader flag on for a moment.
@@ -92,9 +92,13 @@ enum HiddenTrees {
             watch.withLock { $0.saw(window: id, of: app.bus) }
             return (nil, .fine)
         }
-        guard ATSPIRoles.ax(window.role, states: window.states)?.subrole != "AXDialog", let pid = app.pid, isChromium(pid: pid),
-              !givesTree(LinuxProcesses().arguments(of: pid)) else { return (nil, .bare) }
+        guard let pid = app.pid, isChromium(pid: pid), !givesTree(LinuxProcesses().arguments(of: pid)) else { return (nil, .bare) }
         let name = LinuxDesktop.displayName(app)
+        if let woken = await wake(window, of: app, on: connection) {
+            watch.withLock { $0.saw(window: id, of: app.bus) }
+            return (woken, .switchedOn(Notice(kind: "treeEnabled", message: "Switched on \(name)'s accessibility tree, which stays on until it quits.")))
+        }
+        guard ATSPIRoles.ax(window.role, states: window.states)?.subrole != "AXDialog" else { return (nil, .bare) }
         let hasGiven = watch.withLock { $0.hasGiven(app.bus) }
         let mayAsk = !hasGiven && HarnessProduct.environmentValue("GLOBAL_ACCESSIBILITY", in: environment) == "1"
         var step = watch.withLock { $0.next(window: id, of: app.bus) }
@@ -130,6 +134,46 @@ enum HiddenTrees {
     }
 
     private static let watch = Mutex(TreeWatch())
+    /// The windows that were asked for their tree, by their app's bus name and their path.
+    private static let asked = Mutex<Set<String>>([])
+
+    /// How long a window that was asked for its tree is given to have it, and after that its page.
+    static let waking = Duration.milliseconds(600), pageWaking = Duration.milliseconds(1500)
+
+    /// Asks `window` of a running Chromium app for its tree and waits for it, and for that of the page
+    /// it shows: the app's items with it, or nil when none came. Reading the attributes of one of its
+    /// elements is what has Chromium build the trees of all its windows, and nothing outside it changes.
+    static func wake(_ window: ATSPIItem, of app: ATSPIApp, on connection: DBusConnection) async -> [ATSPIItem]? {
+        let isFirst = asked.withLock { asked in
+            if asked.count > 200 { asked = [] }
+            return asked.insert("\(app.bus) \(window.path)").inserted
+        }
+        guard (try? await connection.call(app.bus, window.path, ATSPI.accessible, "GetAttributes", timeout: ATSPI.timeout)) != nil, isFirst else { return nil }
+        return await woken(window) { try? await ATSPI.items(of: app.bus, on: connection) }
+    }
+
+    /// The items `read` gives once `window` has its tree in them, and the page it shows has something
+    /// in it or was given time to; nil when the window has none by the end of `patience`.
+    static func woken(
+        _ window: ATSPIItem, within patience: Duration = waking, page pagePatience: Duration = pageWaking, read: () async -> [ATSPIItem]?
+    ) async -> [ATSPIItem]? {
+        let began = ContinuousClock.now
+        var grown: [ATSPIItem]?
+        while ContinuousClock.now - began < (grown == nil ? patience : pagePatience) {
+            if let items = await read(), !isBare(window, in: items) {
+                if hasPage(window, in: items) { return items }
+                grown = items
+            }
+            try? await Task.sleep(for: .milliseconds(30))
+        }
+        return grown
+    }
+
+    /// Whether `window` shows a page with something in it.
+    static func hasPage(_ window: ATSPIItem, in items: [ATSPIItem]) -> Bool {
+        guard let page = PagePlaces.page(in: window.path, among: items) else { return false }
+        return items.contains { $0.parent == page }
+    }
 
     /// The app's items once `window` has its tree; nil when it has none after `patience`.
     private static func grown(
