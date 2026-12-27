@@ -94,17 +94,18 @@ enum HiddenTrees {
         }
         guard let pid = app.pid, isChromium(pid: pid), !givesTree(LinuxProcesses().arguments(of: pid)) else { return (nil, .bare) }
         let name = LinuxDesktop.displayName(app)
-        if let woken = await wake(window, of: app, on: connection) {
+        let seen = ContinuousClock.now
+        if isEmpty(window, in: items), let woken = await wake(window, of: app, on: connection) {
             watch.withLock { $0.saw(window: id, of: app.bus) }
             return (woken, .switchedOn(Notice(kind: "treeEnabled", message: "Switched on \(name)'s accessibility tree, which stays on until it quits.")))
         }
         guard ATSPIRoles.ax(window.role, states: window.states)?.subrole != "AXDialog" else { return (nil, .bare) }
         let hasGiven = watch.withLock { $0.hasGiven(app.bus) }
         let mayAsk = !hasGiven && HarnessProduct.environmentValue("GLOBAL_ACCESSIBILITY", in: environment) == "1"
-        var step = watch.withLock { $0.next(window: id, of: app.bus) }
+        var step = watch.withLock { $0.next(window: id, of: app.bus, now: seen) }
         if case .wait(let patience) = step {
             let asks = mayAsk && tried.withLock { $0.insert(pid).inserted }
-            let came = asks ? await pulse(app, window: window, on: connection) : await grown(window, of: app, within: patience, on: connection)
+            let came = asks ? await pulse(app, window: window, on: connection) : await grown(window, of: app, until: seen + patience, on: connection)
             if let came {
                 watch.withLock { $0.saw(window: id, of: app.bus) }
                 return (came, asks ? .switchedOn(Notice(
@@ -123,14 +124,26 @@ enum HiddenTrees {
     /// What is said of a window that stays without a tree: of an app that has given one before, or
     /// that wasn't started so that it does; `wasAsked` when the screen reader flag didn't bring it.
     static func missing(of name: String, isBrowser: Bool, hasGiven: Bool, wasAsked: Bool = false) -> String {
-        if hasGiven {
-            return "\(name)'s window shows no elements: it may be blank or still loading. Look again in a moment, or work from pictures and find ocr."
-        }
+        let instead = "work from pictures: see, then click <x>,<y>"
+        if hasGiven { return "\(name)'s window shows no elements: it may be blank or still loading. Look again in a moment, or \(instead)." }
         let asked = wasAsked ? " Turning AT-SPI's screen reader flag on for a moment didn't bring it." : ""
         if isBrowser {
-            return "\(name) gives accessibility nothing of its window, because it was started without \(flag).\(asked) launch <url> still opens an address in it. For the rest work from pictures and find ocr, or use a browser of your own: launch new arg=--user-data-dir=<a new folder>."
+            return "\(name) gives accessibility nothing of its window, also when asked.\(asked) To act in it \(instead); open <url> opens an address."
         }
-        return "\(name) gives accessibility nothing of its window, and does only when started with \(flag).\(asked) Ask the user whether it may be quit and started again with launch, which adds that, or work from pictures and find ocr."
+        return "\(name) gives accessibility nothing of its window, also when asked.\(asked) To act in it \(instead), or ask the user whether it may be quit and started again with launch, which adds \(flag)."
+    }
+
+    /// What is said each time a window of a Chromium app is read that has nothing in it; nil for any
+    /// other window.
+    static func unseen(in place: LinuxDesktop.Place) -> Notice? {
+        guard let pid = place.app.pid, isEmpty(place.window, in: place.items), isChromium(pid: pid) else { return nil }
+        let hasGiven = watch.withLock { $0.hasGiven(place.app.bus) } || givesTree(LinuxProcesses().arguments(of: pid))
+        return Notice(kind: "treeHidden", message: missing(of: place.ref.name, isBrowser: LinuxBrowser.engine(of: pid) != nil, hasGiven: hasGiven))
+    }
+
+    /// Whether nothing is known of what is in `window`.
+    static func isEmpty(_ window: ATSPIItem, in items: [ATSPIItem]) -> Bool {
+        !items.contains { $0.parent == window.path }
     }
 
     private static let watch = Mutex(TreeWatch())
@@ -175,11 +188,10 @@ enum HiddenTrees {
         return items.contains { $0.parent == page }
     }
 
-    /// The app's items once `window` has its tree; nil when it has none after `patience`.
+    /// The app's items once `window` has its tree; nil when it has none by `deadline`.
     private static func grown(
-        _ window: ATSPIItem, of app: ATSPIApp, within patience: Duration, on connection: DBusConnection
+        _ window: ATSPIItem, of app: ATSPIApp, until deadline: ContinuousClock.Instant, on connection: DBusConnection
     ) async -> [ATSPIItem]? {
-        let deadline = ContinuousClock.now + patience
         while ContinuousClock.now < deadline {
             try? await Task.sleep(for: .milliseconds(100))
             if let items = try? await ATSPI.items(of: app.bus, on: connection), !isBare(window, in: items) { return items }

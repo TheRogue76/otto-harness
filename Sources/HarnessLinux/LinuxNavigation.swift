@@ -96,7 +96,7 @@ extension LinuxDesktop {
         info.title = title
         let unseen = Notice(
             kind: "treeHidden",
-            message: "opened a tab, and what became of its page can't be read, because \(place.ref.name) was started without \(HiddenTrees.flag); the window's title is “\(title)” now, and see shows the page."
+            message: "opened a tab, and what became of its page can't be read, because \(place.ref.name) gives accessibility nothing of its window; the title is “\(title)” now, and see shows the page."
         )
         return ActionResult(
             app: place.ref, window: info, element: nil, performed: "opened a tab at \(WebAddress.recorded(address.text))", via: "command",
@@ -178,7 +178,7 @@ struct AddressLine {
 
     /// The refusal for a window of a browser that gives accessibility nothing.
     static func hidden(_ place: LinuxDesktop.Place) -> RPCError {
-        failed("\(place.ref.name) gives accessibility nothing of its window, because it was started without \(HiddenTrees.flag), so what its address bar holds can't be checked and nothing was loaded. open <url> opens a tab in it.")
+        failed("\(place.ref.name) gives accessibility nothing of its window, so what its address bar holds can't be checked and nothing was loaded. open <url> opens the address in a new tab.")
     }
 
     /// Throws when this caller can't have the real keyboard now, which `go` needs in the browser `app`.
