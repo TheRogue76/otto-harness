@@ -153,6 +153,10 @@ enum LinuxHandlers {
             try await helper.tower.check(params.token, caller: context.caller)
             return TowerTalkMethod.Result(problem: await helper.talk.change(params))
         }
+        router.register(TowerPracticeMethod.self) { params, context in
+            try await helper.tower.check(params.token, caller: context.caller)
+            return TowerPracticeMethod.Result(key: await helper.talk.practise(isOver: params.isOver))
+        }
         router.register(TowerBarJoinMethod.self) { params, context in
             try await helper.talk.join(params, context: context)
             return TowerBarJoinMethod.Result()

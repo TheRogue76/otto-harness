@@ -214,8 +214,11 @@ public enum TowerBarMethod: RPCMethod {
         public var name: String?
         /// Whether requests are only told, and nothing is done.
         public var isDryRun: Bool?
+        /// A request to do at once, which the user picked in the app's window.
+        public var request: String?
 
-        public init(id: Int, app: String? = nil, name: String? = nil, isDryRun: Bool? = nil) {
+        public init(id: Int, app: String? = nil, name: String? = nil, isDryRun: Bool? = nil, request: String? = nil) {
+            self.request = request
             self.id = id
             self.app = app
             self.name = name
@@ -362,6 +365,25 @@ public enum TowerTalkMethod: RPCMethod {
         public var forgets: String?
         /// Opens the bar.
         public var opens: Bool
+        /// Turns speaking to the bar on or off.
+        public var speaks: Bool?
+        /// The microphone to use; empty for the desktop's own.
+        public var microphone: String?
+        /// What to do about the files that turn speech into text.
+        public var speech: SpeechStep?
+        /// Whether the desktop is asked for the shortcut: nil for when the bar is turned on without one.
+        public var asksForKeys: Bool?
+        /// A request to do in the bar, as if the user had typed it there.
+        public var asks: String?
+
+        public enum SpeechStep: String, Codable, Sendable {
+            /// Fetch them, as the user has said they want.
+            case get
+            /// Stop fetching them and throw away what came.
+            case cancel
+            /// Remove them, which turns speaking off.
+            case remove
+        }
 
         /// What the user picked to work out the requests Otto doesn't know.
         public struct Pick: Codable, Sendable, Equatable {
@@ -382,7 +404,15 @@ public enum TowerTalkMethod: RPCMethod {
             }
         }
 
-        public init(token: String, isOn: Bool? = nil, pick: Pick? = nil, forgets: String? = nil, opens: Bool = false) {
+        public init(
+            token: String, isOn: Bool? = nil, pick: Pick? = nil, forgets: String? = nil, opens: Bool = false, speaks: Bool? = nil, microphone: String? = nil,
+            speech: SpeechStep? = nil, asksForKeys: Bool? = nil, asks: String? = nil
+        ) {
+            self.speaks = speaks
+            self.microphone = microphone
+            self.speech = speech
+            self.asksForKeys = asksForKeys
+            self.asks = asks
             self.token = token
             self.isOn = isOn
             self.pick = pick
@@ -424,6 +454,33 @@ public enum TalkOpenMethod: RPCMethod {
 
     public struct Result: Codable, Sendable {
         public init() {}
+    }
+}
+
+/// The shortcut's keys while the user practises on the page of the setup: the window's app asks for the next
+/// thing that happens to them, and gets it in place of the bar. The helper answers with nothing after a while.
+public enum TowerPracticeMethod: RPCMethod {
+    public static let name = "tower.practice"
+    public static let requiresPairing = false
+
+    public struct Params: Codable, Sendable {
+        public var token: String
+        /// Whether the practice is over, so that the keys open the bar again.
+        public var isOver: Bool
+
+        public init(token: String, isOver: Bool = false) {
+            self.token = token
+            self.isOver = isOver
+        }
+    }
+
+    public struct Result: Codable, Sendable, Equatable {
+        /// Nil when nothing has happened.
+        public var key: TalkOpenMethod.Key?
+
+        public init(key: TalkOpenMethod.Key? = nil) {
+            self.key = key
+        }
     }
 }
 
@@ -510,6 +567,40 @@ public struct TowerState: Codable, Sendable, Equatable {
 
     /// The talk bar as the window shows it.
     public struct Talk: Codable, Sendable, Equatable {
+        /// Speaking to the bar, on a computer that can turn speech into text.
+        public struct Speech: Codable, Sendable, Equatable {
+            /// How far the files are that it takes.
+            public enum Standing: String, Codable, Sendable { case absent, getting, checking, unpacking, ready }
+
+            public var isOn: Bool
+            /// The microphone that was picked; empty for the desktop's own.
+            public var microphone: String
+            public var standing: Standing
+            /// From 0 to 1, while they are fetched or unpacked.
+            public var progress: Double
+            /// How many bytes are fetched, and how many the files take up.
+            public var download: Int
+            public var room: Int
+            /// Where they are once they are there.
+            public var folder: String
+            /// Why the last try to fetch or remove them came to nothing.
+            public var problem: String?
+
+            public init(
+                isOn: Bool = false, microphone: String = "", standing: Standing = .absent, progress: Double = 0, download: Int = 0, room: Int = 0,
+                folder: String = "", problem: String? = nil
+            ) {
+                self.isOn = isOn
+                self.microphone = microphone
+                self.standing = standing
+                self.progress = progress
+                self.download = download
+                self.room = room
+                self.folder = folder
+                self.problem = problem
+            }
+        }
+
         public var isOn: Bool
         /// The shortcut's keys as people write them, when it is bound and has any.
         public var keys: String?
@@ -531,11 +622,15 @@ public struct TowerState: Codable, Sendable, Equatable {
         public var keyProblem: String?
         /// What is wrong with the shortcut of a bar that is on, and what to do about it.
         public var shortcutProblem: String?
+        /// Speaking to the bar; nil where that isn't offered.
+        public var speech: Speech?
 
         public init(
             isOn: Bool, keys: String? = nil, suggestedKeys: String, unavailable: String? = nil, thinker: String = "none", provider: String? = nil,
-            address: String = "", model: String = "", keptKeys: [String] = [], keyProblem: String? = nil, shortcutProblem: String? = nil
+            address: String = "", model: String = "", keptKeys: [String] = [], keyProblem: String? = nil, shortcutProblem: String? = nil,
+            speech: Speech? = nil
         ) {
+            self.speech = speech
             self.isOn = isOn
             self.keys = keys
             self.suggestedKeys = suggestedKeys

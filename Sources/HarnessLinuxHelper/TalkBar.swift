@@ -26,6 +26,7 @@ final class TalkBar {
     private let executable: String
     private let appID = OwnUI.barAppID
     let agentSteps = AgentSteps()
+    private let speech: SpeechStore
 
     private let secrets: SecretService
     /// The addresses there are keys for and why none can be kept, as last looked up.
@@ -72,6 +73,7 @@ final class TalkBar {
     init(helper: LinuxHelper, executable: String) {
         self.helper = helper
         self.executable = URL(fileURLWithPath: executable).resolvingSymlinksInPath().path
+        speech = SpeechStore(folder: SpeechStore.folder(for: helper.variant))
         secrets = SecretService(owner: helper.variant.rawValue)
     }
 
@@ -182,18 +184,101 @@ final class TalkBar {
         }
     }
 
-    /// Where the files are that turn speech into text; nil while the bar can't be spoken to.
-    private var speechFolder: String? {
+    /// Whether a debug build is to use words from a script in place of an engine.
+    private static var isScripted: Bool {
         #if DEBUG
-        if HarnessProduct.environmentValue("SPEECH_SCRIPT") != nil { return "" }
+        HarnessProduct.environmentValue("SPEECH_SCRIPT") != nil
+        #else
+        false
         #endif
-        return nil
+    }
+
+    /// Where the files are that turn speech into text; nil while the bar can't be spoken to.
+    private var speechFolder: String? { Self.isScripted ? "" : speech.isReady ? speech.engine : nil }
+
+    /// Speaking as the window shows it; nil on a computer there is no engine for.
+    private var speechState: TowerState.Talk.Speech? {
+        guard let kit = speech.kit else {
+            return Self.isScripted ? .init(isOn: settings.talkVoice, microphone: settings.talkMicrophone, standing: .ready) : nil
+        }
+        var state = TowerState.Talk.Speech(isOn: settings.talkVoice, microphone: settings.talkMicrophone, download: kit.download, room: kit.room, folder: speech.engine)
+        switch speech.now {
+        case .getting(let count): (state.standing, state.progress) = (.getting, Double(count) / Double(max(kit.download, 1)))
+        case .checking: (state.standing, state.progress) = (.checking, 1)
+        case .unpacking(let count): (state.standing, state.progress) = (.unpacking, Double(count) / Double(max(kit.room, 1)))
+        case .failed(let why): (state.standing, state.problem) = (.absent, why)
+        case .nothing: state.standing = speech.isReady || Self.isScripted ? .ready : .absent
+        }
+        return state
+    }
+
+    /// Does what the user wants with the files that turn speech into text. Speaking comes on by itself once
+    /// they are there, since that is what they were fetched for, and goes off with them.
+    private func take(_ step: TowerTalkMethod.Params.SpeechStep) async -> String? {
+        switch step {
+        case .get:
+            speech.get { [weak self] in Task { @MainActor in self?.settings.talkVoice = true } }
+            return nil
+        case .cancel:
+            await speech.cancel()
+            return nil
+        case .remove:
+            settings.talkVoice = false
+            tell { $0.closes = true }
+            return await speech.remove()
+        }
+    }
+
+    /// The window's app, while the user practises there and it waits for the shortcut.
+    private var practice: (id: Int, continuation: CheckedContinuation<TalkOpenMethod.Key?, Never>)?
+    private var practices = 0
+    private var practisedAt = ContinuousClock.Instant?.none
+    private var pendingPractice: [TalkOpenMethod.Key] = []
+
+    /// Waits for the next thing that happens to the shortcut's keys, which then don't open the bar.
+    func practise(isOver: Bool, timeout: Duration = .seconds(20)) async -> TalkOpenMethod.Key? {
+        endPractice(with: nil)
+        practisedAt = isOver ? nil : .now
+        guard !isOver else {
+            pendingPractice = []
+            return nil
+        }
+        if !pendingPractice.isEmpty { return pendingPractice.removeFirst() }
+        practices += 1
+        let id = practices
+        return await withCheckedContinuation { continuation in
+            practice = (id, continuation)
+            Task {
+                try? await Task.sleep(for: timeout)
+                if self.practice?.id == id { self.endPractice(with: nil) }
+            }
+        }
+    }
+
+    private func endPractice(with key: TalkOpenMethod.Key?) {
+        guard let practice else { return }
+        self.practice = nil
+        practisedAt = .now
+        practice.continuation.resume(returning: key)
+    }
+
+    /// Hands the keys to the practice page; false when nobody practises. Between two questions of the page
+    /// they are kept for the next.
+    private func practises(_ key: TalkOpenMethod.Key) -> Bool {
+        if practice != nil {
+            endPractice(with: key)
+            return true
+        }
+        guard let practisedAt, .now - practisedAt < .seconds(1) else { return false }
+        pendingPractice.append(key)
+        return true
     }
 
     /// Takes in that the keys of the shortcut went down: opens the bar, or closes it when it has the focus,
     /// and has it listen while they are held if the user speaks to it. Keys an agent sent just now don't turn
     /// on the microphone.
     func pressed(at time: Double? = nil) async throws {
+        if practises(.pressed) { return }
         let press = presses.press(at: time ?? BarPresses.now)
         let listens = settings.talkVoice && speechFolder != nil && !OwnUI.keyboard.hasTyped(within: .milliseconds(500))
         try await toggle(press: listens ? press : nil)
@@ -201,6 +286,7 @@ final class TalkBar {
 
     /// Takes in that they came up again.
     func released(at time: Double? = nil) {
+        if practises(.released) { return }
         guard let press = presses.release(at: time ?? BarPresses.now), press == toldPress else { return }
         tell { $0.released = press }
     }
@@ -214,7 +300,7 @@ final class TalkBar {
 
     /// Opens the bar over the window the user is in, or closes it when it has the focus, as a short press of
     /// its shortcut does. Says why when it can't.
-    func toggle(fromPanel: Bool = false, press: Int? = nil) async throws {
+    func toggle(fromPanel: Bool = false, press: Int? = nil, request: String? = nil) async throws {
         guard settings.talkBar else {
             throw RPCError(code: RPCErrorCode.failed, message: "The bar is turned off. Turn it on in \(HarnessProduct.displayName)'s window, on the page Talk.")
         }
@@ -225,14 +311,14 @@ final class TalkBar {
             await refreshThinker(asks: !isLeftLocked)
             isUnlocking = false
         }
-        try await inTurn { try await self.open(fromPanel: fromPanel, press: press) }
+        try await inTurn { try await self.open(fromPanel: fromPanel, press: press, request: request) }
     }
 
-    private func open(fromPanel: Bool, press: Int?) async throws {
+    private func open(fromPanel: Bool, press: Int?, request: String?) async throws {
         guard let window = await BarWindow(appID: appID) else {
             throw RPCError(code: RPCErrorCode.failed, message: await BarWindow.problem() ?? "The windows on this desktop can't be told.")
         }
-        if isUp, try await window.holder() == .bar {
+        if request == nil, isUp, try await window.holder() == .bar {
             let press = told(of: press, wasOpen: true)
             return tell { press == nil ? ($0.closes = true) : ($0.press = press) }
         }
@@ -246,7 +332,7 @@ final class TalkBar {
         tell {
             $0.closes = false
             $0.press = told
-            $0.opening = TowerBarMethod.Opening(id: id, app: front?.pid.map(String.init), name: front?.name, isDryRun: settings.dryRun)
+            $0.opening = TowerBarMethod.Opening(id: id, app: front?.pid.map(String.init), name: front?.name, isDryRun: settings.dryRun, request: request)
         }
         refreshApps()
         guard await window.show(over: front) else {
@@ -492,10 +578,13 @@ final class TalkBar {
             isLeftLocked = false
             await refreshThinker()
         }
-        if let isOn = params.isOn { await turn(on: isOn) }
-        if params.opens {
+        if let speaks = params.speaks { settings.talkVoice = speaks }
+        if let microphone = params.microphone { settings.talkMicrophone = microphone }
+        if let step = params.speech, let why = await take(step) { problem = why }
+        if let isOn = params.isOn { await turn(on: isOn, asksForKeys: params.asksForKeys ?? true) } else if params.asksForKeys == true { await askForKeys(anew: true) }
+        if params.opens || params.asks != nil {
             do {
-                try await toggle(fromPanel: true)
+                try await toggle(fromPanel: true, request: params.asks)
             } catch {
                 problem = Self.words(for: error)
             }
@@ -527,11 +616,19 @@ final class TalkBar {
 
     /// Turns the bar on, which asks the user for its shortcut, or off, which lets go of it. Without the
     /// shortcut it stays on, for the panel's button and `otto ask`.
-    private func turn(on isOn: Bool) async {
+    private func turn(on isOn: Bool, asksForKeys: Bool) async {
         settings.talkBar = isOn
         update()
         guard isOn else { return await LinuxShortcuts.shared.drop(.ask) }
-        guard await !LinuxShortcuts.shared.isBound(.ask), await LinuxShortcuts.canBind() else { return }
+        if asksForKeys { await askForKeys(anew: false) }
+    }
+
+    /// Has the desktop ask the user for the shortcut, unless the bar has it. With `anew` it lets go of the
+    /// keys first, since a desktop doesn't ask again for a shortcut it knows.
+    private func askForKeys(anew: Bool) async {
+        guard await LinuxShortcuts.canBind() else { return }
+        if anew { await LinuxShortcuts.shared.drop(.ask) }
+        guard await !LinuxShortcuts.shared.isBound(.ask) else { return }
         _ = try? await LinuxShortcuts.shared.bind(.ask)
         if !settings.talkBar { await LinuxShortcuts.shared.drop(.ask) }
     }
@@ -550,7 +647,7 @@ final class TalkBar {
             isOn: settings.talkBar, keys: await LinuxShortcuts.shared.keys(of: .ask), suggestedKeys: LinuxShortcut.ask.suggestedKeys,
             unavailable: isInstalled ? unavailable?.reason : "The panel app isn't installed.", thinker: settings.talkThinker.rawValue,
             provider: settings.talkProvider, address: settings.talkModel.address, model: settings.talkThinker == .model ? settings.talkModel.name : settings.talkToolModel,
-            keptKeys: withKeys ? keys?.kept ?? [] : [], keyProblem: withKeys ? keys?.problem : nil, shortcutProblem: problem
+            keptKeys: withKeys ? keys?.kept ?? [] : [], keyProblem: withKeys ? keys?.problem : nil, shortcutProblem: problem, speech: speechState
         )
     }
 }

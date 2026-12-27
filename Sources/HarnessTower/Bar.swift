@@ -191,6 +191,10 @@ final class Bar {
         view.takesKeys = true
         (isShown, isHiding) = (true, false)
         view.show()
+        if let request = opening.request {
+            model.text = request
+            model.submit()
+        }
         let session = session
         DispatchQueue.global(qos: .userInitiated).async { session.prepare() }
         Task {
