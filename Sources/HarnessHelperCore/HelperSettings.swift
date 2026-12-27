@@ -38,6 +38,11 @@ package final class HelperSettings {
         didSet { store.talkVoice = talkVoice }
     }
 
+    /// Whether a press of the shortcut listens to one request after another until the next press.
+    package var talkAlways: Bool {
+        didSet { store.talkAlways = talkAlways }
+    }
+
     /// The keys that open the talk bar.
     package var talkShortcut: TalkShortcut {
         didSet { store.talkShortcut = talkShortcut }
@@ -96,6 +101,7 @@ package final class HelperSettings {
         drivingPanel = store.drivingPanel
         talkBar = store.talkBar
         talkVoice = store.talkVoice
+        talkAlways = store.talkAlways
         talkShortcut = store.talkShortcut
         talkThinker = store.talkThinker
         askRules = store.askRules

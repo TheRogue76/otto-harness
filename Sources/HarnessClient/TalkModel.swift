@@ -194,6 +194,11 @@ public final class TalkModel {
         (queue, following, isUsedUp) = ([], "", false)
     }
 
+    /// Shows that it listens again, once what came of a request has been shown for a while.
+    public func rest() {
+        if isAlwaysListening, talk == nil { phase = .listening("") }
+    }
+
     /// Takes the longer answer away.
     public func closeCard() { card = nil }
 

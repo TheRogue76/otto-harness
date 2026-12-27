@@ -13,7 +13,7 @@ final class UIHooks {
     var showProvider: (String?) -> Void = { _ in }
     var showWindow: (WindowPage?, TalkSetupStep?) -> Void = { _, _ in }
     var talk: (String) -> String = { _ in "" }
-    var talkRecording: (String) -> String = { _ in "" }
+    var talkRecording: (String, Double?) -> String = { _, _ in "" }
     var showSetup: () -> Void = {}
     var previewMissing: (Bool) -> Void = { _ in }
 
@@ -22,7 +22,7 @@ final class UIHooks {
         showProvider(provider)
         showWindow(page, setup)
     }
-    func playToTalk(_ path: String) -> String { talkRecording(path) }
+    func playToTalk(_ path: String, alwaysFor seconds: Double?) -> String { talkRecording(path, seconds) }
     func demonstrateTalk(_ request: String) -> String { talk(request) }
     func openSetup(previewMissing missing: Bool = false) {
         previewMissing(missing)
@@ -314,7 +314,7 @@ enum HelperHandlers {
                 let said = params.arguments.joined(separator: " ")
                 return SpikeMethod.Result(report: KnownApp.matching(said, in: await InstalledApps.shared.known()).map { "\($0.name) (\($0.id))" }.joined(separator: "\n"))
             case "talk-recording":
-                return SpikeMethod.Result(report: await ui.playToTalk(params.arguments.first ?? ""))
+                return SpikeMethod.Result(report: await ui.playToTalk(params.arguments.first ?? "", alwaysFor: params.arguments.dropFirst().first.flatMap(Double.init)))
             case "speech-pauses":
                 let seconds = params.arguments.last.flatMap(Double.init) ?? 10
                 return SpikeMethod.Result(report: await SpeechInput.pauses(in: URL(fileURLWithPath: params.arguments.first ?? ""), for: seconds))
