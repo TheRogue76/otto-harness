@@ -33,22 +33,44 @@ struct LinuxPermissionsTests {
 }
 
 struct LinuxShortcutsTests {
-    @Test func readsTheStopShortcutsTriggerFromThePortalsList() {
+    @Test func readsTheShortcutsKeysFromThePortalsList() {
         let list = DBusValue.array(element: "(sa{sv})", [
             .structure([.string("other"), .properties(["trigger_description": .string("Ctrl+O")])]),
             .structure([.string("stop-agents"), .properties(["trigger_description": .string("Meta+Ctrl+Alt+.")])]),
+            .structure([.string("ask"), .properties(["trigger_description": .string("Press <Control><Alt>space")])]),
         ])
-        #expect(LinuxShortcuts.trigger(in: list) == "Super+Ctrl+Alt+.")
+        #expect(LinuxShortcuts.triggers(in: list) == [.stop: "Super+Ctrl+Alt+.", .ask: "Ctrl+Alt+Space"])
         let undescribed = DBusValue.array(element: "(sa{sv})", [.structure([.string("stop-agents"), .properties([:])])])
-        #expect(LinuxShortcuts.trigger(in: undescribed) == "Ctrl+Alt+Super+.")
-        #expect(LinuxShortcuts.trigger(in: .array(element: "(sa{sv})", [])) == nil)
-        #expect(LinuxShortcuts.trigger(in: nil) == nil)
+        #expect(LinuxShortcuts.triggers(in: undescribed) == [.stop: "Ctrl+Alt+Super+."])
+        #expect(LinuxShortcuts.triggers(in: .array(element: "(sa{sv})", [])).isEmpty)
+        #expect(LinuxShortcuts.triggers(in: nil).isEmpty)
+    }
+
+    @Test func keysHeldDownArePressedOnce() {
+        var held = HeldShortcuts()
+        let start = ContinuousClock.now
+        #expect(held.activated(.ask, at: start) == [.pressed])
+        #expect(held.activated(.ask, at: start + .milliseconds(500)) == [])
+        for repeated in 1...50 { #expect(held.activated(.ask, at: start + .milliseconds(500 + 30 * repeated)) == []) }
+        #expect(held.activated(.stop, at: start + .seconds(2)) == [.pressed])
+        #expect(held.deactivated(.ask) == [.released])
+        #expect(held.deactivated(.ask) == [])
+        #expect(held.activated(.ask, at: start + .seconds(2.1)) == [.pressed])
+    }
+
+    @Test func aPressAfterAReleaseThatWasNeverToldCounts() {
+        var held = HeldShortcuts()
+        let start = ContinuousClock.now
+        #expect(held.activated(.ask, at: start) == [.pressed])
+        #expect(held.activated(.ask, at: start + .seconds(5)) == [.released, .pressed])
     }
 
     @Test func writesShortcutsAsPeopleDo() {
         #expect(LinuxShortcuts.readable("Press <Control><Alt><Super>period") == "Ctrl+Alt+Super+.")
         #expect(LinuxShortcuts.readable("CTRL+ALT+LOGO+period") == "Ctrl+Alt+Super+.")
         #expect(LinuxShortcuts.readable("Meta+Ctrl+Alt+.") == "Super+Ctrl+Alt+.")
+        #expect(LinuxShortcut.ask.suggestedKeys == "Ctrl+Alt+Space")
+        #expect(LinuxShortcuts.readable("Press <Control><Alt>space") == "Ctrl+Alt+Space")
     }
 
     @Test func writesAHiddenDesktopEntryOnlyWhereNoneIsInstalled() async throws {

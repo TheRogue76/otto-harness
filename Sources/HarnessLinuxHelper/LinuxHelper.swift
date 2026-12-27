@@ -88,6 +88,14 @@ final class LinuxHelper {
         }
     }
 
+    /// Does what one of the user's shortcuts asks.
+    func took(_ shortcut: LinuxShortcut, _ press: LinuxShortcut.Press) {
+        switch (shortcut, press) {
+        case (.stop, .pressed): Task { await stopFromShortcut() }
+        default: break
+        }
+    }
+
     /// Stops every agent when the user presses the stop shortcut, and says how to resume.
     func stopFromShortcut() async {
         activity.stopAll()
@@ -133,8 +141,8 @@ final class LinuxHelper {
         let command = FileManager.default.isExecutableFile(atPath: besideHelper) ? besideHelper : variant.commandName
         Task { [weak self] in
             await LinuxShortcuts.shared.configure(appID: appID, appName: appName, command: command)
-            await LinuxShortcuts.shared.start {
-                Task { @MainActor in await self?.stopFromShortcut() }
+            await LinuxShortcuts.shared.start(asks: false) { shortcut, press in
+                Task { @MainActor in self?.took(shortcut, press) }
             }
             await tray.start()
         }
