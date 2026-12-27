@@ -54,12 +54,19 @@ final class TalkSettings {
         isUpdating = true
         defer { isUpdating = false }
         let title = "Ask \(HarnessProduct.displayName)"
-        set(toggleLabel, "\(title) with \(talk.keys ?? talk.suggestedKeys)")
+        set(toggleLabel, Self.title(of: talk))
         unsafe gtk_switch_set_active(toggle.opaque, talk.isOn ? 1 : 0)
         unsafe gtk_widget_set_sensitive(toggle.pointer, talk.unavailable == nil || talk.isOn ? 1 : 0)
         set(toggleNote, talk.unavailable ?? talk.shortcutProblem.map { "\($0) The \(title) button in this panel opens the bar too." }
             ?? "Opens a bar to type what you want done, such as \(SpokenRequest.examples.prefix(3).joined(separator: ", ")).")
         providers?.update(talk)
+    }
+
+    /// What the switch is called: with the keys the bar has, or those it would be asked for with while it
+    /// is off.
+    static func title(of talk: TowerState.Talk) -> String {
+        let keys = talk.isOn ? talk.keys : talk.suggestedKeys
+        return "Ask \(HarnessProduct.displayName)\(keys.map { " with \($0)" } ?? "")"
     }
 
     private func set(_ label: Widget, _ text: String) { unsafe gtk_label_set_text(label.opaque, text) }

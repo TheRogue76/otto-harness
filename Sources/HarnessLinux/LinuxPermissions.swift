@@ -62,6 +62,18 @@ public enum LinuxPermissions {
         return RPCError(code: RPCErrorCode.permissionMissing, message: message)
     }
 
+    /// Refuses an agent's request to set up `item`, or every item when that is nil, where the user would be
+    /// asked anew for a stop shortcut that has keys: it is let go of first, and those keys may well work.
+    public static func checkStopKeysStay(_ item: String?, command: String) async throws {
+        guard item == nil || item == "stop-shortcut", [.gnome, .kde].contains(Desktop.current()) else { return }
+        let (keys, trouble) = await LinuxShortcuts.shared.stopState()
+        guard let keys, trouble != nil else { return }
+        throw RPCError(
+            code: RPCErrorCode.failed,
+            message: "Another app has \(keys) too, and only the user can pick other keys to stop agents with. Ask them to run `\(command) permissions grant stop-shortcut` in their own terminal."
+        )
+    }
+
     public static func run(_ params: PermissionsMethod.Params) async throws -> PermissionsMethod.Result {
         let before = await status()
         if let wanted = params.item, !before.contains(where: { $0.id == wanted }) {
@@ -163,11 +175,12 @@ public enum LinuxPermissions {
                     detail: "\(desktop.label) has no shortcuts portal; bind `\(HarnessProduct.commandName) stop` to a key in its keyboard settings."
                 )
             }
-            let bound = await LinuxShortcuts.shared.bound()
+            let (keys, trouble) = await LinuxShortcuts.shared.stopState()
+            let isElsewhere = trouble == .keyless && ![.gnome, .kde].contains(desktop)
             return Item(
-                id: "stop-shortcut", name: name, state: bound == nil ? .missing : .granted,
-                detail: bound.map { "\($0) stops every agent." } ?? "No shortcut stops agents yet.",
-                prompt: "\(desktop.label) will ask to allow a global shortcut. Allow it; Ctrl+Alt+Super+. then stops every agent, and `\(HarnessProduct.commandName) resume` lets them act again."
+                id: "stop-shortcut", name: name, state: trouble == nil || isElsewhere ? .granted : .missing,
+                detail: trouble?.text(for: .stop, keys: keys, on: desktop, command: HarnessProduct.commandName) ?? "\(keys ?? "It") stops every agent.",
+                prompt: "\(desktop.label) will ask to allow a global shortcut. Allow it; Ctrl+Alt+Super+., or the keys you pick, then stops every agent, and `\(HarnessProduct.commandName) resume` lets them act again."
             )
         }
     }
@@ -262,9 +275,9 @@ public enum LinuxPermissions {
             await session.close()
             performed.append("\(Desktop.current().label) allowed screen recording.")
         case "stop-shortcut":
-            let (trigger, installedEntry) = try await LinuxShortcuts.shared.bind()
-            if installedEntry { performed.append("Added the harness's desktop entry, which the shortcuts portal names it by.") }
-            performed.append("\(trigger) now stops every agent.")
+            if try await LinuxShortcuts.shared.bind() { performed.append("Added the harness's desktop entry, which the shortcuts portal names it by.") }
+            let item = await stopShortcutItem()
+            if item.state == .granted { performed.append(item.detail) } else { notices.append(item.detail) }
         case "input":
             await PortalInputSessions.shared.close()
             let input = try await PortalInput.start()
@@ -336,7 +349,7 @@ public enum LinuxPermissions {
 
     /// Adds the extension to GNOME's enabled list, for an extension Shell hasn't loaded yet.
     static func enableAtNextLogin() async throws {
-        let gsettings = ["/usr/bin/gsettings", "/bin/gsettings"].first { FileManager.default.isExecutableFile(atPath: $0) } ?? "/usr/bin/gsettings"
+        let gsettings = GnomeShortcuts.program
         let current = try await ToolRunner.run(gsettings, ["get", "org.gnome.shell", "enabled-extensions"], timeout: 10).text
         guard !current.contains("'\(extensionUUID)'") else { return }
         let list = current.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "@as ", with: "")

@@ -61,6 +61,7 @@ enum LinuxHandlers {
 
         router.register(PermissionsMethod.self) { params, context in
             try AgentClassifier.checkPermissionsChange(params.action, caller: context.caller, command: commandName)
+            if params.action == .grant, AgentClassifier.isAgent(context.caller) { try await LinuxPermissions.checkStopKeysStay(params.item, command: commandName) }
             return try await LinuxPermissions.run(params)
         }
 
@@ -76,7 +77,7 @@ enum LinuxHandlers {
 
         router.register(TowerStateMethod.self) { params, context in
             try await helper.tower.check(params.token, caller: context.caller)
-            let shortcut = await LinuxShortcuts.shared.currentTrigger()
+            let shortcut = await LinuxShortcuts.shared.stopKeys
             let talk = await helper.talk.state()
             return await helper.tower.state(shortcut: shortcut, talk: talk)
         }

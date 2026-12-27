@@ -80,7 +80,10 @@ call, so the shortcut has its own session-bus connection, registered as
 build); registering the shared connection would move the other grants to
 that ID and make the desktop ask for them again. The app ID needs a desktop
 entry: packages ship one, and `grant` writes a hidden one to
-`~/.local/share/applications` when none is installed. Sway has no shortcuts
+`~/.local/share/applications` when none is installed. The item is missing too
+when the shortcut has no keys, or on GNOME when another app has the same ones;
+`grant` then has the desktop ask again
+([whose keys they are](/design/talk-linux.md)). Sway has no shortcuts
 portal, so there the item says how to bind `otto stop` in its
 config. `stop` and `resume` (`StopMethod`) stop and resume every agent from
 a terminal on both platforms; agents are refused `resume`.

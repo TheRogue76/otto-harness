@@ -28,10 +28,39 @@ public enum LinuxShortcut: String, CaseIterable, Sendable {
     }
 
     /// The suggested keys as people write them.
-    public var suggestedKeys: String { LinuxShortcuts.readable(preferredTrigger) }
+    public var suggestedKeys: String { ShortcutKeys(preferredTrigger).text }
 
     /// What a shortcut does: its keys go down, or come up again.
     public enum Press: Sendable { case pressed, released }
+}
+
+/// What keeps a shortcut from working, or may.
+public enum ShortcutTrouble: Equatable, Sendable {
+    /// The desktop hands out no shortcuts.
+    case unavailable
+    /// The desktop didn't bind it, or wasn't asked to.
+    case unbound
+    /// It is bound and has no keys.
+    case keyless
+    /// The app of that name has its keys too, which GNOME gives to the one that runs and asked first.
+    case shared(String)
+
+    /// Says so, and what the user can do. GNOME's Settings leave out apps that menus hide, as they do
+    /// Otto, so its keys are picked in the dialog GNOME asks with.
+    func text(for shortcut: LinuxShortcut, keys: String?, on desktop: LinuxPermissions.Desktop, command: String) -> String {
+        let isStop = shortcut == .stop
+        let again = isStop ? "Add it again" : "Turn this off and on"
+        return switch self {
+        case .unavailable: "This desktop hands out no shortcuts; bind a key to \(command) \(isStop ? "stop" : "ask") in its settings."
+        case .unbound: isStop ? "No shortcut stops agents yet." : "The desktop didn't give it a shortcut. \(again) to be asked again."
+        case .keyless where desktop == .gnome: "GNOME has no keys for it. \(again), then pick some in GNOME's dialog."
+        case .keyless where desktop == .kde:
+            "KDE has no keys for it, maybe since another app has \(shortcut.suggestedKeys) already. Pick some in System Settings, under Shortcuts."
+        case .keyless: "The desktop names no keys for it; its own settings have them."
+        case .shared(let app):
+            "\(app) has \(keys ?? "its keys") too, so \(isStop ? "they may not stop agents" : "the bar may not open"). \(again), then pick other keys in GNOME's dialog."
+        }
+    }
 }
 
 /// Which shortcuts are held down, by what the desktop says: GNOME says pressed again and again while
@@ -107,10 +136,15 @@ public actor LinuxShortcuts {
 
     private var connection: DBusConnection?
     private var session: String?
-    /// The shortcuts that are bound, with their keys as the desktop writes them.
-    private var triggers: [LinuxShortcut: String] = [:]
+    /// The shortcuts that are bound, with their keys, of which there may be none.
+    private var bound: [LinuxShortcut: Set<ShortcutKeys>] = [:]
+    /// Whether the desktop hands out shortcuts, once that is known.
+    private var isOffered: Bool?
+    /// The other apps' shortcuts, as last read.
+    private var owners: (list: [GnomeShortcuts.Owner], read: ContinuousClock.Instant)?
     private var held = HeldShortcuts()
     private var onPress: (@Sendable (LinuxShortcut, LinuxShortcut.Press) -> Void)?
+    private var onChange: (@Sendable () -> Void)?
     private var listening = false
     /// The change that is under way, which the next one waits for.
     private var changing: Task<Void, Never>?
@@ -139,24 +173,31 @@ public actor LinuxShortcuts {
     }
 
     /// Starts listening for the shortcuts: binds again those the user allowed before, which the desktop
-    /// remembers, so it doesn't ask; with none it only looks, asking nothing. With `asks` off the one for
-    /// the talk bar is left out.
-    public func start(asks: Bool, onPress: @escaping @Sendable (LinuxShortcut, LinuxShortcut.Press) -> Void) async {
+    /// remembers, so it doesn't ask; with none it only looks, asking nothing. The stop shortcut is bound
+    /// alone only when both fail twice, since the desktop then forgets the other's keys. With `asks` off the one for
+    /// the talk bar is left out. `onChange` is told when the user gives one other keys.
+    public func start(
+        asks: Bool, onPress: @escaping @Sendable (LinuxShortcut, LinuxShortcut.Press) -> Void, onChange: @escaping @Sendable () -> Void
+    ) async {
         self.onPress = onPress
+        self.onChange = onChange
         if !asks { unmark(.ask) }
         await look()
     }
 
     private func look() async {
-        guard let shared = try? await SessionBus.shared.connection(), await Self.available(on: shared), let connection = try? await registeredConnection() else { return }
+        let offered = await Self.canBind()
+        defer { isOffered = offered }
+        guard offered, let connection = try? await registeredConnection() else { return }
         let allowed = LinuxShortcut.allCases.filter(isMarked)
-        for shortcuts in [allowed, allowed.filter { $0 == .stop }] where !shortcuts.isEmpty {
+        for shortcuts in [allowed, allowed, allowed.filter { $0 == .stop }] where !shortcuts.isEmpty {
             if (try? await settle(on: shortcuts, connection: connection)) != nil { return }
+            try? await Task.sleep(for: .seconds(1))
         }
         guard let session = try? await makeSession(on: connection) else { return }
         self.session = session
         let listed = try? await Portal.request(Self.interface, "ListShortcuts", [.objectPath(session)], options: [:], on: connection)
-        triggers = Self.triggers(in: listed?["shortcuts"])
+        bound = Self.keys(in: listed?["shortcuts"])
     }
 
     /// Marks that the user allowed the stop shortcut, so later starts bind it again; the portal keeps a
@@ -182,12 +223,12 @@ public actor LinuxShortcuts {
     /// Forgets that the user allowed the stop shortcut.
     func forget() {
         unmark(.stop)
-        triggers[.stop] = nil
+        bound[.stop] = nil
     }
 
     private func request(
         binding shortcuts: [LinuxShortcut], in session: String, on connection: DBusConnection, timeout: Duration
-    ) async throws -> [LinuxShortcut: String] {
+    ) async throws -> [LinuxShortcut: Set<ShortcutKeys>] {
         let wanted = shortcuts.map { shortcut in
             DBusValue.structure([
                 .string(shortcut.rawValue),
@@ -198,52 +239,101 @@ public actor LinuxShortcuts {
             Self.interface, "BindShortcuts", [.objectPath(session), .array(element: "(sa{sv})", wanted), .string("")], options: [:],
             on: connection, timeout: timeout
         )
-        return Self.triggers(in: results["shortcuts"])
+        return Self.keys(in: results["shortcuts"], of: shortcuts)
     }
 
-    /// The keys a shortcut is bound to as last seen, without asking the portal.
-    public func currentTrigger(_ shortcut: LinuxShortcut = .stop) -> String? { triggers[shortcut] }
+    /// The keys of a shortcut as last seen, without asking the desktop: nil when it isn't bound or has none.
+    public func keys(of shortcut: LinuxShortcut) -> String? { Self.text(of: bound[shortcut] ?? []) }
 
-    /// What the stop shortcut is bound to, as the desktop describes it, or nil when it isn't bound.
-    func bound() async -> String? {
+    /// Whether the desktop has bound a shortcut, with keys or without.
+    public func isBound(_ shortcut: LinuxShortcut) -> Bool { bound[shortcut] != nil }
+
+    /// The keys that are sure to stop every agent, as last seen: nil when there are none or another app
+    /// has them too.
+    public var stopKeys: String? { Self.trouble(with: bound[.stop], among: owners?.list ?? []) == nil ? keys(of: .stop) : nil }
+
+    /// What is wrong with a shortcut, from what was last seen, without asking the desktop; nil too while
+    /// that isn't known or the user is being asked.
+    public func trouble(with shortcut: LinuxShortcut) -> ShortcutTrouble? {
+        guard let isOffered, changing == nil else { return nil }
+        return isOffered ? Self.trouble(with: bound[shortcut], among: owners?.list ?? []) : .unavailable
+    }
+
+    /// What is wrong with a shortcut that has `keys`, or isn't bound when that is nil, beside what other
+    /// apps have.
+    static func trouble(with keys: Set<ShortcutKeys>?, among owners: [GnomeShortcuts.Owner]) -> ShortcutTrouble? {
+        guard let keys else { return .unbound }
+        if keys.isEmpty { return .keyless }
+        return owners.first { !$0.keys.isDisjoint(with: keys) }.map { .shared($0.name) }
+    }
+
+    /// What to tell the user about the talk bar's shortcut when something is wrong with it, as last seen.
+    public func askProblem(command: String) -> String? {
+        trouble(with: .ask)?.text(for: .ask, keys: keys(of: .ask), on: .current(), command: command)
+    }
+
+    /// Reads on GNOME which keys other apps have, unless that was done less than `trusted` ago.
+    public func readOwners(trusted: Duration = .seconds(10)) async {
+        guard LinuxPermissions.Desktop.current() == .gnome, bound.values.contains(where: { !$0.isEmpty }) else { return }
+        if let owners, .now - owners.read < trusted { return }
+        owners = (owners?.list ?? [], .now)
+        owners = (await GnomeShortcuts.owners(except: appID), .now)
+    }
+
+    /// How the stop shortcut stands: its keys, and what is wrong with it.
+    func stopState() async -> (keys: String?, trouble: ShortcutTrouble?) {
         if session == nil, onPress != nil { await inTurn { await $0.look() } }
-        return triggers[.stop]
+        await readOwners(trusted: .zero)
+        return (keys(of: .stop), Self.trouble(with: bound[.stop], among: owners?.list ?? []))
     }
 
-    /// Whether this desktop can bind shortcuts for Otto at all.
+    /// Whether this desktop can bind shortcuts for Otto at all. Sway can't, even where the portal of another
+    /// desktop runs beside it.
     public static func canBind() async -> Bool {
-        guard let connection = try? await SessionBus.shared.connection() else { return false }
+        guard LinuxPermissions.Desktop.current() != .sway, let connection = try? await SessionBus.shared.connection() else { return false }
         return await available(on: connection)
     }
 
-    /// Binds a shortcut beside those that are bound, which the desktop asks the user about; says too
-    /// whether it wrote the desktop entry first. When the user refuses, the others stay as they were.
+    /// Binds a shortcut beside those that are bound, which the desktop asks the user about; says
+    /// whether it wrote the desktop entry first. One that is bound already is let go of before, so that
+    /// the desktop asks again. When the user refuses, the others stay as they were.
     @discardableResult
-    public func bind(_ shortcut: LinuxShortcut = .stop) async throws -> (trigger: String, installedEntry: Bool) {
-        try await inTurn { try await $0.ask(for: shortcut) }
+    public func bind(_ shortcut: LinuxShortcut = .stop) async throws -> Bool {
+        let installed = try await inTurn { this in
+            if this.bound[shortcut] != nil { await this.letGo(of: shortcut) }
+            return try await this.ask(for: shortcut)
+        }
+        await readOwners(trusted: .zero)
+        return installed
     }
 
     /// Lets go of a shortcut and keeps the others.
     public func drop(_ shortcut: LinuxShortcut) async {
-        await inTurn { this in
-            this.unmark(shortcut)
-            guard this.triggers[shortcut] != nil, let connection = try? await this.registeredConnection() else { return }
-            let bound = this.triggers
-            _ = try? await this.settle(on: LinuxShortcut.allCases.filter { $0 != shortcut && bound[$0] != nil }, connection: connection)
-        }
+        await inTurn { await $0.letGo(of: shortcut) }
+    }
+
+    private func letGo(of shortcut: LinuxShortcut) async {
+        unmark(shortcut)
+        guard bound[shortcut] != nil, let connection = try? await registeredConnection() else { return }
+        let others = LinuxShortcut.allCases.filter { $0 != shortcut && bound[$0] != nil }
+        _ = try? await settle(on: others, connection: connection)
     }
 
     /// Runs one change after another, since each waits for the desktop or the user.
     private func inTurn<Value: Sendable>(_ change: (isolated LinuxShortcuts) async throws -> Value) async rethrows -> Value {
         let before = changing
         let (turn, done) = AsyncStream.makeStream(of: Void.self)
-        changing = Task { for await _ in turn {} }
-        defer { done.finish() }
+        let mine = Task<Void, Never> { for await _ in turn {} }
+        changing = mine
+        defer {
+            done.finish()
+            if changing == mine { changing = nil }
+        }
         await before?.value
         return try await change(self)
     }
 
-    private func ask(for shortcut: LinuxShortcut) async throws -> (trigger: String, installedEntry: Bool) {
+    private func ask(for shortcut: LinuxShortcut) async throws -> Bool {
         let installed = try installDesktopEntry()
         var attempts = installed ? 15 : 1
         var registered: DBusConnection?
@@ -258,38 +348,31 @@ public actor LinuxShortcuts {
             }
         }
         let connection = registered!
-        let others = LinuxShortcut.allCases.filter { $0 != shortcut && triggers[$0] != nil }
+        let others = LinuxShortcut.allCases.filter { $0 != shortcut && bound[$0] != nil }
         let asking = try await makeSession(on: connection)
         let answer = await Result { try await request(binding: others + [shortcut], in: asking, on: connection, timeout: .seconds(300)) }
         await end(asking, on: connection)
-        guard case .success(let given) = answer, given[shortcut] != nil else {
-            if !others.isEmpty { _ = try? await settle(on: others, connection: connection) }
+        do {
             _ = try answer.get()
-            throw RPCError(code: RPCErrorCode.permissionMissing, message: "The desktop didn't bind the shortcut to \(shortcut == .stop ? "stop agents" : "ask \(HarnessProduct.displayName)").")
+        } catch {
+            if !others.isEmpty { try? await settle(on: others, connection: connection) }
+            throw error
         }
-        let bound = try await settle(on: others + [shortcut], connection: connection)
-        guard let described = bound[shortcut] else {
-            throw RPCError(code: RPCErrorCode.permissionMissing, message: "The desktop didn't keep the shortcut.")
-        }
+        try await settle(on: others + [shortcut], connection: connection)
         mark(shortcut)
-        return (described, installed)
+        return installed
     }
 
     /// Has one new session bind `shortcuts`, all of which the desktop knows, in place of the one there
-    /// was, whose end would take its keys from the new one.
-    @discardableResult
-    private func settle(on shortcuts: [LinuxShortcut], connection: DBusConnection) async throws -> [LinuxShortcut: String] {
+    /// was, whose end would take its keys from the new one. The desktop forgets those
+    /// it leaves out.
+    private func settle(on shortcuts: [LinuxShortcut], connection: DBusConnection) async throws {
         if let session { await end(session, on: connection) }
-        (session, triggers, held) = (nil, [:], HeldShortcuts())
+        (session, bound, held) = (nil, [:], HeldShortcuts())
         let made = try await makeSession(on: connection)
-        guard !shortcuts.isEmpty else {
-            session = made
-            return [:]
-        }
         do {
-            let bound = try await request(binding: shortcuts, in: made, on: connection, timeout: .seconds(10))
-            (session, triggers) = (made, bound)
-            return bound
+            let given = try await request(binding: shortcuts, in: made, on: connection, timeout: .seconds(10))
+            (session, bound) = (made, given)
         } catch {
             await end(made, on: connection)
             throw error
@@ -313,9 +396,8 @@ public actor LinuxShortcuts {
             try await connection.addMatch("type='signal',interface='\(Self.interface)'")
             let (signals, sink) = AsyncStream.makeStream(of: Signal.self)
             connection.onSignal { message in
-                guard message.interface == Self.interface, let isDown = ["Activated": true, "Deactivated": false][message.member ?? ""],
-                      message.body.count >= 2, let shortcut = message.body[1].string.flatMap(LinuxShortcut.init) else { return }
-                sink.yield(Signal(shortcut: shortcut, isDown: isDown, session: message.body[0].string))
+                guard message.interface == Self.interface, message.body.count >= 2, let news = Self.news(message.member ?? "", message.body[1]) else { return }
+                sink.yield(Signal(session: message.body[0].string, news: news))
             }
             Task { [weak self] in
                 for await signal in signals { await self?.take(signal) }
@@ -324,43 +406,57 @@ public actor LinuxShortcuts {
         return handle
     }
 
-    /// What the portal says of a shortcut's keys.
+    /// What the portal tells one of its sessions.
     private struct Signal: Sendable {
-        var shortcut: LinuxShortcut
-        var isDown: Bool
         var session: String?
+        var news: News
+    }
+
+    private enum News: Sendable {
+        case pressed(LinuxShortcut), released(LinuxShortcut)
+        case changed(DBusValue)
+    }
+
+    private static func news(_ member: String, _ about: DBusValue) -> News? {
+        switch member {
+        case "Activated": about.string.flatMap(LinuxShortcut.init).map(News.pressed)
+        case "Deactivated": about.string.flatMap(LinuxShortcut.init).map(News.released)
+        case "ShortcutsChanged": .changed(about)
+        default: nil
+        }
     }
 
     private func take(_ signal: Signal) {
         guard signal.session == session else { return }
-        let presses = signal.isDown ? held.activated(signal.shortcut) : held.deactivated(signal.shortcut)
-        for press in presses { onPress?(signal.shortcut, press) }
+        switch signal.news {
+        case .pressed(let shortcut): for press in held.activated(shortcut) { onPress?(shortcut, press) }
+        case .released(let shortcut): for press in held.deactivated(shortcut) { onPress?(shortcut, press) }
+        case .changed(let list):
+            let now = Self.keys(in: list, of: Array(bound.keys))
+            guard now != bound else { return }
+            bound = now
+            onChange?()
+        }
     }
 
-    /// The shortcuts in a portal's list, with their keys.
-    static func triggers(in shortcuts: DBusValue?) -> [LinuxShortcut: String] {
-        var found: [LinuxShortcut: String] = [:]
-        for entry in shortcuts?.elements ?? [] {
+    /// The keys of the shortcuts in a portal's list, and none for those of `asked` that it leaves out or
+    /// describes with nothing: GNOME does the first with a shortcut that has no keys and KDE the second.
+    static func keys(in list: DBusValue?, of asked: [LinuxShortcut] = []) -> [LinuxShortcut: Set<ShortcutKeys>] {
+        var found = Dictionary(uniqueKeysWithValues: asked.map { ($0, Set<ShortcutKeys>()) })
+        for entry in list?.elements ?? [] {
             guard let fields = entry.fields, fields.count == 2, let shortcut = fields[0].string.flatMap(LinuxShortcut.init) else { continue }
-            let described = fields[1].dictionary?["trigger_description"]?.string
-            found[shortcut] = readable(described?.isEmpty == false ? described! : shortcut.preferredTrigger)
+            found[shortcut] = keys(described: fields[1].dictionary?["trigger_description"]?.string ?? "")
         }
         return found
     }
 
-    /// A shortcut as people write it: GNOME's "Press <Control><Alt><Super>period" and the
-    /// portal's "CTRL+ALT+LOGO+period" both become "Ctrl+Alt+Super+.".
-    static func readable(_ trigger: String) -> String {
-        var text = trigger.hasPrefix("Press ") ? String(trigger.dropFirst(6)) : trigger
-        for (from, to) in [
-            ("<Control>", "Ctrl+"), ("<Primary>", "Ctrl+"), ("<Alt>", "Alt+"), ("<Super>", "Super+"), ("<Shift>", "Shift+"),
-            ("CTRL+", "Ctrl+"), ("ALT+", "Alt+"), ("LOGO+", "Super+"), ("SHIFT+", "Shift+"), ("Meta+", "Super+"),
-        ] {
-            text = text.replacingOccurrences(of: from, with: to)
-        }
-        for (from, to) in [("period", "."), ("comma", ","), ("slash", "/"), ("Escape", "Esc"), ("space", "Space")] where text.hasSuffix(from) {
-            text = String(text.dropLast(from.count)) + to
-        }
-        return text
+    /// The keys in a portal's description, which on GNOME is a phrase in the user's language around them,
+    /// such as "Press <Control><Alt>space or <Super>o".
+    static func keys(described: String) -> Set<ShortcutKeys> {
+        let marked = described.matches(of: /(?:<\w+>)+\w+/).map { ShortcutKeys(String($0.output)) }
+        return marked.isEmpty ? described.isEmpty ? [] : [ShortcutKeys(described)] : Set(marked)
     }
+
+    /// Several keys as people write them.
+    static func text(of keys: Set<ShortcutKeys>) -> String? { keys.isEmpty ? nil : keys.map(\.text).sorted().joined(separator: " or ") }
 }
