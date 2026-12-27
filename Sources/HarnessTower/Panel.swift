@@ -92,6 +92,9 @@ final class Panel {
         for name in ["driving", "stopped"] { unsafe gtk_widget_remove_css_class(pill.pointer, name) }
         if state.allStopped { Gtk.style(pill, ["stopped"]) } else if driving > 0 { Gtk.style(pill, ["driving"]) }
         for request in state.requests { Gtk.append(content, pairingCard(request)) }
+        if let rules = state.rules, rules.dryRun {
+            Gtk.append(content, DryRun.card { [weak self] in self?.client.set(DryRun.off(rules)) { [weak self] in self?.refresh() } })
+        }
         sessions.update(state.sessions, stopped: state.stopped)
         Gtk.append(content, sessions.widget)
         Gtk.show(sessions.widget, !state.sessions.isEmpty || !state.stopped.isEmpty)

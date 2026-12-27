@@ -38,7 +38,7 @@ enum ProviderLogo {
         unsafe gtk_widget_set_hexpand(sign.pointer, 1)
         unsafe gtk_widget_set_halign(sign.pointer, GTK_ALIGN_CENTER)
         unsafe gtk_widget_set_hexpand(box.pointer, 0)
-        unsafe gtk_widget_set_valign(box.pointer, GTK_ALIGN_CENTER)
+        Gtk.middle(box)
         Gtk.append(box, sign)
         return box
     }

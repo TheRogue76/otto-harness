@@ -60,6 +60,19 @@ struct AgentInputTests {
         AgentInput(devices: devices, own: OwnUI.Build(variant: .release, helper: "/opt/otto/otto-helper"), gate: InputGate(), scene: { desktop.scene() })
     }
 
+    @Test func aPlaceIsLookedAtAgainOnceAQuestionMayHaveComeUpThere() async throws {
+        let card = window(TowerAnswerMethod.title, "io.github.therogue76.Otto.Marker", stack: 2)
+        let devices = Recorder(), input = input(devices, Desktop([editor], [editor, card]))
+        try await input.move(to: CGPoint(x: 50, y: 50))
+        try await input.button(0x110, pressed: true)
+        try await input.button(0x110, pressed: false)
+        #expect(AgentInput.clearance < .milliseconds(TowerAnswerMethod.deaf))
+        try await Task.sleep(for: AgentInput.clearance)
+        let error = await #expect(throws: RPCError.self) { try await input.button(0x110, pressed: true) }
+        #expect(error?.message.contains("only they can answer") == true)
+        #expect(devices.sent == ["move 50,50", "press", "release"])
+    }
+
     @Test func aPressWhereOttoIsOnTopIsntSent() async throws {
         let devices = Recorder(), input = input(devices, Desktop([editor, panel]))
         try await input.move(to: CGPoint(x: 50, y: 50))

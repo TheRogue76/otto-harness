@@ -636,6 +636,7 @@ extension LinuxDesktop {
         let isOwn = dialog.app.bus == target.app.bus
         let shown = isOwn && dialog.path == target.window.path ? await owner(of: dialog, app: target) : target
         try await claim(shown ?? target, context: context)
+        try await context.ask(before: AskedStep(.other("Choose “\(url.path)” in \(target.ref.name)?"), in: target))
         var before: RawNode?
         if let shown { before = try await self.tree(of: shown, limit: 4000) }
         beginWait(context.early?.wait, in: shown ?? target)

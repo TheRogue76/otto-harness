@@ -38,6 +38,7 @@ struct LinuxOpening {
             return try await inApp(items, timeout: timeout)
         }
         let aim = try await aim(at: named, in: browser)
+        try await ask(opening: items)
         if let own = try await handOver(items, to: browser) { return own }
         let landing = try await landing(of: aim)
         var result = LaunchMethod.Result(app: ref, windows: (try? await LinuxApps.windows(of: ref)) ?? windows, alreadyRunning: true, milliseconds: 0)
@@ -45,6 +46,18 @@ struct LinuxOpening {
         if let window = landing.window { await remember(window) }
         await landing.front?.takeBackWhenTaken()
         return result
+    }
+
+    /// Asks the user before the app opens `items`, or a window when there are none.
+    private func ask(opening items: [String]) async throws {
+        try await context.ask(before: AskedStep(.other(Self.question(opening: items, with: ref.name)), in: ref))
+    }
+
+    /// The question before `items`, or just a window, are opened with an app.
+    static func question(opening items: [String], with app: String) -> String {
+        guard let first = items.first else { return "Open \(app)?" }
+        let others = items.count > 1 ? " and \(items.count - 1) more" : ""
+        return "Open “\(first)”\(others) with \(app)?"
     }
 
     /// The app as the browser it is, with the profile it has open; nil when it is none. Throws when
@@ -129,9 +142,11 @@ struct LinuxOpening {
     func openWindow(timeout: Double) async throws -> LaunchMethod.Result {
         var result = LaunchMethod.Result(app: ref, windows: [], alreadyRunning: true, milliseconds: 0)
         if let browser = try LinuxBrowser.running(ref.pid, name: ref.name) {
+            try await ask(opening: [])
             if let own = try await handOver(browser.command) { return own }
         } else {
             guard let command = LaunchTarget.command(for: app, named: query) else { return result }
+            try await ask(opening: [])
             if case .ownCopy(let own) = try await run(command, timeout: timeout, before: []) { return own }
         }
         let deadline = Date().addingTimeInterval(2)
@@ -154,6 +169,7 @@ struct LinuxOpening {
         }
         command.arguments += items
         let before = try await openWindows()
+        try await ask(opening: items)
         var result = LaunchMethod.Result(app: ref, windows: [], alreadyRunning: true, milliseconds: 0)
         switch try await run(command, timeout: timeout, before: before) {
         case .ownCopy(let own): return own

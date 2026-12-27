@@ -40,6 +40,11 @@ struct PageTextsTests {
         #expect(PageTexts.steps(window(stepsToday: 7)) == "7")
         #expect(PageTexts.rules(window()) == "None")
         #expect(PageTexts.rules(window(.init(blocked: ["Vault"], readOnly: ["Mail", "Chat"]))) == "3")
+        var state = window(.init(blocked: ["Vault"]))
+        for (mode, count) in [("nothing", "1"), ("chosen", "3"), ("everything", "2")] {
+            state.tower.rules = .init(mode: mode, kinds: ["send", "pay"], dryRun: false, hidesPasswords: true)
+            #expect(PageTexts.rules(state) == count)
+        }
     }
 
     @Test func appsAreListedWithHowTheyAreKept() {

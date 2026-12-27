@@ -21,6 +21,9 @@ final class LinuxHelper {
     private var tray: TrayController?
     /// The user's settings, the same as the Mac's, with the dev and the released helper's kept apart.
     let settings: HelperSettings
+    /// Where the settings are kept, for what doesn't run on the main actor.
+    let store: SettingsStore
+    private(set) lazy var questions = Questions(card: MarkerCard(tower: tower))
     private(set) lazy var tower = Tower(helper: self)
     private(set) lazy var window = AppWindow(helper: self)
     private(set) lazy var talk = TalkBar(helper: self, executable: tower.executable)
@@ -38,7 +41,9 @@ final class LinuxHelper {
         variant = .ofHelper(environment: environment)
         let defaults = UserDefaults(suiteName: variant.bundleIdentifier) ?? .standard
         let unattended = HarnessProduct.environmentValue("LAUNCH", in: environment) == "child" && HarnessProduct.environmentValue("AUTO_APPROVE", in: environment) == "1"
-        settings = HelperSettings(store: SettingsStore(defaults: defaults))
+        store = SettingsStore(defaults: defaults)
+        settings = HelperSettings(store: store)
+        LinuxSecrets.isHiding = store.hidesPasswords
         activity = ActivityCenter(defaults: defaults)
         pairing = PairingCoordinator(store: PairingStore(defaults: defaults), approvesEveryone: unattended)
         journal = Journal(directory: HarnessPaths.journalDirectory(for: variant))
@@ -65,7 +70,7 @@ final class LinuxHelper {
     /// "is driving" panel, as the Mac's helper does, under the same settings; reads and screenshots
     /// are outlined only when outlines for reads are on.
     func showOnScreen(_ entry: ActivityEntry) {
-        guard !entry.failed, entry.app != variant.appName else { return }
+        guard !entry.failed, entry.app != variant.appName, entry.kind != DryRunStop.route else { return }
         let name = activity.label(agentKey: entry.agentKey, agentName: entry.agentName, instance: entry.instance)
         var caption: String?
         var ripple: Point?
@@ -112,9 +117,29 @@ final class LinuxHelper {
         }
     }
 
+    /// Stops every agent, and says no to what the user is being asked.
+    func stopAll() {
+        activity.stopAll()
+        questions.refuse()
+    }
+
+    /// The user's rules, for the panel.
+    var rules: TowerState.Rules {
+        let ask = settings.askRules
+        return TowerState.Rules(mode: ask.mode.rawValue, kinds: ask.kinds.map(\.rawValue).sorted(), dryRun: settings.dryRun, hidesPasswords: settings.hidesPasswords)
+    }
+
+    /// Changes the user's rules, as they did in the panel.
+    func change(_ rules: TowerState.Rules) {
+        settings.askRules = AskRules(mode: AskRules.Mode(rawValue: rules.mode) ?? settings.askRules.mode, kinds: Set(rules.kinds.compactMap(AskKind.init)))
+        settings.dryRun = rules.dryRun
+        settings.hidesPasswords = rules.hidesPasswords
+        LinuxSecrets.isHiding = rules.hidesPasswords
+    }
+
     /// Stops every agent when the user presses the stop shortcut, and says how to resume.
     func stopFromShortcut() async {
-        activity.stopAll()
+        stopAll()
         talk.stopRequest()
         await prompt.tell("Stopped every agent", "Run `\(variant.commandName) resume` to let them act again.")
     }

@@ -72,6 +72,22 @@ final class TowerClient: @unchecked Sendable {
         }
     }
 
+    /// Tells the helper the user's answer to a question, on a connection of its own.
+    func answer(_ id: Int, isYes: Bool) {
+        talking.async { [socket, variant, token] in
+            _ = try? HarnessConnection.connect(socketPath: socket, variant: variant).call(TowerAnswerMethod.self, .init(token: token, id: id, isYes: isYes), timeout: 10)
+        }
+    }
+
+    /// Changes the user's rules, then calls `done` on GTK's thread.
+    func set(_ rules: TowerState.Rules, _ done: @escaping () -> Void) {
+        let callback = GtkThread(done)
+        queue.async {
+            _ = try? self.call(TowerRulesMethod.self, .init(token: self.token, rules: rules))
+            Gtk.onMain { callback.value() }
+        }
+    }
+
     /// Asks the helper to do something for the user, then calls `done` on GTK's thread.
     func act(_ action: TowerActionMethod.Action, key: String? = nil, _ done: @escaping () -> Void = {}) {
         let callback = GtkThread(done)

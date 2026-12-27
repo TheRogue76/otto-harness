@@ -136,10 +136,12 @@ public enum TowerMarkMethod: RPCMethod {
     public struct Result: Codable, Sendable {
         public var mark: Mark?
         public var driving: Driving?
+        public var ask: Ask?
 
-        public init(mark: Mark? = nil, driving: Driving? = nil) {
+        public init(mark: Mark? = nil, driving: Driving? = nil, ask: Ask? = nil) {
             self.mark = mark
             self.driving = driving
+            self.ask = ask
         }
     }
 }
@@ -210,11 +212,14 @@ public enum TowerBarMethod: RPCMethod {
         /// The process of the app in front; nil when there is none or it is one of Otto's.
         public var app: String?
         public var name: String?
+        /// Whether requests are only told, and nothing is done.
+        public var isDryRun: Bool?
 
-        public init(id: Int, app: String? = nil, name: String? = nil) {
+        public init(id: Int, app: String? = nil, name: String? = nil, isDryRun: Bool? = nil) {
             self.id = id
             self.app = app
             self.name = name
+            self.isDryRun = isDryRun
         }
     }
 
@@ -522,11 +527,13 @@ public struct TowerState: Codable, Sendable, Equatable {
     public var showSetup: Bool
     /// The talk bar.
     public var talk: Talk?
+    /// The user's rules; nil from a helper that has none.
+    public var rules: Rules?
 
     public init(
         appName: String, allStopped: Bool, sessions: [Session], stopped: [Stopped], recent: [Activity], requests: [Request],
         paired: [Paired], missing: [PermissionsMethod.Item], stopShortcut: String?, placed: Bool = true, startsAtLogin: Bool = false,
-        permissions: [PermissionsMethod.Item] = [], showSetup: Bool = false, talk: Talk? = nil
+        permissions: [PermissionsMethod.Item] = [], showSetup: Bool = false, talk: Talk? = nil, rules: Rules? = nil
     ) {
         self.appName = appName
         self.allStopped = allStopped
@@ -541,6 +548,7 @@ public struct TowerState: Codable, Sendable, Equatable {
         self.startsAtLogin = startsAtLogin
         self.permissions = permissions
         self.talk = talk
+        self.rules = rules
         self.showSetup = showSetup
     }
 }

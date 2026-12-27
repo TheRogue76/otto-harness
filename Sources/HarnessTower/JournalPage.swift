@@ -14,7 +14,7 @@ final class JournalPage: Page {
         let title = PageParts.title("Journal")
         Gtk.widen(title)
         let files = Gtk.button("Show the files", classes: ["tower-small"]) { actions.act(.showJournal) }
-        for button in [clear, files] { unsafe gtk_widget_set_valign(button.pointer, GTK_ALIGN_CENTER) }
+        for button in [clear, files] { Gtk.middle(button) }
         Gtk.append(top, title, clear, files)
         let words = Gtk.box(vertical: true, spacing: 6)
         Gtk.append(words, top, Gtk.label("Every step is kept on this computer for 30 days, without the text that was typed.", classes: ["otto-detail"], wrap: true))

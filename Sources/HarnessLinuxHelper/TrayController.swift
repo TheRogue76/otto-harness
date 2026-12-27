@@ -128,7 +128,7 @@ final class TrayController {
         case "open":
             helper.window.open()
         case "stop":
-            helper.activity.stopAll()
+            helper.stopAll()
         case "resume":
             helper.activity.resumeAll()
         case "setup":

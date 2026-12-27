@@ -97,10 +97,30 @@ final class Tower {
     /// Starts the marker app when it isn't running, so the first marker or driving panel needn't
     /// wait for it.
     func startMarker() {
-        if marker.map({ kill($0, 0) != 0 }) ?? true {
-            marker = try? Tools.launch(executable, environment: environment.merging([HarnessProduct.environmentVariable("TOWER_MARKER"): "1", "GTK_A11Y": "none"]) { $1 })
+        if !markerRuns {
+            marker = try? Tools.launch(executable, environment: environment.merging([HarnessProduct.environmentVariable("TOWER_MARKER"): "1", "GTK_A11Y": "none"]) { $1 }) { [weak self] in
+                Task { @MainActor in self?.forgetMarker() }
+            }
         }
     }
+
+    /// Hands the marker app a question for the user, what has become of it or that it is over.
+    func send(_ ask: TowerMarkMethod.Ask) {
+        if ask.question != nil { startMarker() }
+        pending.ask = ask
+        deliver()
+    }
+
+    /// Forgets the marker app once it has ended, so another process with its number isn't taken for it.
+    private func forgetMarker() {
+        if !markerRuns { marker = nil }
+    }
+
+    /// Refuses a call unless it comes from the marker app the helper runs.
+    func checkMarker(_ given: String, caller: CallerIdentity) throws { try check(given, caller: caller, from: marker.map { [$0] } ?? []) }
+
+    /// Whether the marker app runs.
+    var markerRuns: Bool { marker.map { kill($0, 0) == 0 } ?? false }
 
     private func deliver() {
         guard let waiter = markWaiter else { return }
@@ -113,7 +133,7 @@ final class Tower {
     /// What the marker app should show next, or nothing after `timeout`.
     func next(_ params: TowerMarkMethod.Params, caller: CallerIdentity, timeout: Duration = .seconds(20)) async throws -> TowerMarkMethod.Result {
         try check(params.token, caller: caller, from: marker.map { [$0] } ?? [])
-        if pending.mark != nil || pending.driving != nil {
+        if pending.mark != nil || pending.driving != nil || pending.ask != nil {
             let ready = pending
             pending = TowerMarkMethod.Result()
             return ready
@@ -195,7 +215,7 @@ final class Tower {
         return TowerState(
             appName: helper.variant.appName, allStopped: activity.allStopped, sessions: sessions, stopped: stopped, recent: Array(recent),
             requests: requests, paired: paired, missing: helper.trayPermissions.filter { $0.state == .missing }, stopShortcut: shortcut,
-            placed: placed, startsAtLogin: StartAtLogin.isOn(appID: appID), permissions: helper.trayPermissions, showSetup: setupWanted, talk: talk
+            placed: placed, startsAtLogin: StartAtLogin.isOn(appID: appID), permissions: helper.trayPermissions, showSetup: setupWanted, talk: talk, rules: helper.rules
         )
     }
 
@@ -208,7 +228,7 @@ final class Tower {
         let activity = helper.activity
         let pairing = helper.pairing
         switch params.action {
-        case .stopAll: activity.stopAll()
+        case .stopAll: helper.stopAll()
         case .resumeAll: activity.resumeAll()
         case .stop:
             guard let key = params.key, let session = activity.sessions.first(where: { $0.agentKey == key }) else { return }

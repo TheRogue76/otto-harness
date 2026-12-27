@@ -22,7 +22,7 @@ public enum HarnessClientError: Error, CustomStringConvertible {
         case .helperUnreachable(let path, let underlying):
             "Couldn't reach the helper at \(path) (\(underlying)). If your agent runs commands in a sandbox, allow this socket path or run outside the sandbox."
         case .noDryRun:
-            "The \(HarnessProduct.displayName) helper that is running can't do a dry run, so nothing was started. It needs the Mac, and a helper as new as this command."
+            "The \(HarnessProduct.displayName) helper that is running can't do a dry run, so nothing was started. It needs a helper as new as this command."
         case .protocolError(let detail):
             "Unexpected reply from the helper: \(detail)"
         }

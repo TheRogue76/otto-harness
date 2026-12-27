@@ -15,6 +15,7 @@ extension LinuxDesktop {
         try CollectService.check(params)
         let first = try await place(params.target)
         try await claim(first, context: context)
+        if context.isDryRun { try await context.ask(before: AskedStep(.other("Scroll through the list in \(first.ref.name)?"), in: first)) }
         let memory = CollectMemory.key(owner: context.owner, place: "\(first.ref.pid)|\(first.info.id)", params: params)
         var collector = try await CollectService.collector(params, memory: memory)
         collector.patience = 2

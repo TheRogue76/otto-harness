@@ -14,8 +14,8 @@ extension LinuxDesktop {
         guard let placed = place.placed else {
             throw RPCError(code: RPCErrorCode.failed, message: "\(compositor.name) doesn't show \(place.ref.name)'s window, so there's nothing to capture.")
         }
-        let (png, _) = try await compositor.capture(placed)
-        var notices = place.notices
+        let (png, hidden) = try await picture(of: place, placed, by: compositor)
+        var notices = place.notices + [hidden].compactMap(\.self)
         let covers = await compositor.covering(placed)
         if !covers.isEmpty {
             let names = covers.prefix(3).map { "“\($0.title)”" }.joined(separator: ", ")

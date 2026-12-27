@@ -30,6 +30,12 @@ struct WindowActions {
         client.act(action, key: key) { changed() }
     }
 
+    /// Changes the user's rules.
+    func set(_ rules: TowerState.Rules) {
+        changed()
+        client.set(rules) { changed() }
+    }
+
     /// Changes the bar's settings, then hands on what went wrong, if anything.
     func talk(isOn: Bool? = nil, pick: TowerTalkMethod.Params.Pick? = nil, forgets: String? = nil, _ done: @escaping (String?) -> Void) {
         changed()
@@ -75,7 +81,7 @@ enum PageParts {
         let row = unsafe Widget(adw_action_row_new()!)
         name(row, title, detail)
         if let end {
-            unsafe gtk_widget_set_valign(end.pointer, GTK_ALIGN_CENTER)
+            Gtk.middle(end)
             unsafe adw_action_row_add_suffix(row.cast(), end.pointer)
         }
         return row
@@ -114,5 +120,37 @@ final class SwitchRow {
         if self.isOn != isOn { unsafe adw_switch_row_set_active(widget.opaque, isOn ? 1 : 0) }
         isFollowing = false
         Gtk.enable(widget, isEnabled)
+    }
+}
+
+/// A row with a check mark in front, or with one of a group's round ones.
+final class CheckRow {
+    let widget: Widget
+    private let mark: Widget
+    private var isFollowing = false
+
+    /// `with` is another row of the same group, of which one is on.
+    init(_ title: String, with group: CheckRow? = nil, isIndented: Bool = false, _ change: @escaping (Bool) -> Void) {
+        widget = PageParts.row(title)
+        mark = unsafe Widget(gtk_check_button_new()!)
+        if let group { unsafe gtk_check_button_set_group(mark.cast(), group.mark.cast()) }
+        Gtk.name(mark, title)
+        Gtk.middle(mark)
+        if isIndented { unsafe gtk_widget_set_margin_start(mark.pointer, 28) }
+        unsafe adw_action_row_add_prefix(widget.cast(), mark.pointer)
+        unsafe adw_action_row_set_activatable_widget(widget.cast(), mark.pointer)
+        unsafe Gtk.onChange(of: "active", on: mark.raw) { [weak self] in
+            guard let self, !self.isFollowing else { return }
+            change(self.isOn)
+        }
+    }
+
+    var isOn: Bool { unsafe gtk_check_button_get_active(mark.cast()) != 0 }
+
+    /// Follows the state.
+    func update(isOn: Bool) {
+        isFollowing = true
+        if self.isOn != isOn { unsafe gtk_check_button_set_active(mark.cast(), isOn ? 1 : 0) }
+        isFollowing = false
     }
 }

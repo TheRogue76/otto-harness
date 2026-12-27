@@ -260,7 +260,7 @@ struct KWinCompositor: Compositor {
     /// The window's own pixels through KWin's `ScreenShot2`, so nothing in front of it shows, once
     /// the user has allowed screenshots through the portal; before that, or where KWin won't hand
     /// them to the helper, the part of a whole-screen shot from the portal it covers.
-    func capture(_ window: CompositorWindow) async throws -> (png: Data, scale: Double) {
+    func capture(_ window: CompositorWindow) async throws -> WindowPicture {
         if let own = await captureWindow(window) { return own }
         let stageWidth = (try await layout()["width"] as? NSNumber)?.doubleValue ?? 0
         let connection = try await SessionBus.shared.connection()
@@ -283,7 +283,7 @@ struct KWinCompositor: Compositor {
     /// The window's client area, without KWin's title bar, from `ScreenShot2.CaptureWindow`, which
     /// writes the raw pixels into a pipe; nil when KWin refuses, as it does for a client it doesn't
     /// trust.
-    func captureWindow(_ window: CompositorWindow) async -> (png: Data, scale: Double)? {
+    func captureWindow(_ window: CompositorWindow) async -> WindowPicture? {
         guard let key = window.key, let connection = try? await SessionBus.shared.connection(),
               await LinuxPermissions.screenshotsAllowed(connection), let (readEnd, writeEnd) = try? UnixPipe.make() else { return nil }
         let reading = Task { try await UnixPipe.readAll(readEnd, timeout: .seconds(10)) }
@@ -300,7 +300,7 @@ struct KWinCompositor: Compositor {
         guard let width = results["width"]?.int, let height = results["height"]?.int, width > 0, height > 0,
               let bitmap = Self.bitmap(raw, width: width, height: height, stride: results["stride"]?.int ?? width * 4, format: results["format"]?.int ?? 6)
         else { return nil }
-        return (PNG.encode(bitmap), window.frame.width > 0 ? Double(width) / window.frame.width : 1)
+        return WindowPicture(png: PNG.encode(bitmap), scale: window.frame.width > 0 ? Double(width) / window.frame.width : 1, isAlone: true)
     }
 
     /// Raw pixels in one of the QImage formats KWin writes as red, green, blue and alpha: 4 to 6

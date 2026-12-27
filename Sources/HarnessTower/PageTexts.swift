@@ -19,9 +19,11 @@ enum PageTexts {
     /// The number on Home's card for steps.
     static func steps(_ state: TowerWindowState) -> String { state.stepsToday.map { $0.formatted() } ?? "–" }
 
-    /// The number on Home's card for rules.
+    /// The number on Home's card for rules: the apps agents are kept out of and the kinds of step the user
+    /// is asked about, or one for being asked about all.
     static func rules(_ state: TowerWindowState) -> String {
-        let count = state.apps.blocked.count + state.apps.readOnly.count
+        let asked = state.tower.rules.map { $0.mode == "chosen" ? $0.kinds.count : $0.mode == "everything" ? 1 : 0 } ?? 0
+        let count = asked + state.apps.blocked.count + state.apps.readOnly.count
         return count == 0 ? "None" : count.formatted()
     }
 

@@ -34,6 +34,8 @@ public actor LinuxRecording {
     }
 
     private var active: [String: Active] = [:]
+    /// The recordings that ended because an app that keeps passwords came in front.
+    private var ended: Set<String> = []
     private var counter = 0
 
     static let framesPerSecond = 10
@@ -53,6 +55,11 @@ public actor LinuxRecording {
         guard let placed = place.placed else {
             throw RPCError(code: RPCErrorCode.failed, message: "\(compositor.name) doesn't show \(place.ref.name)'s window, so there's nothing to record.")
         }
+        let guarded = LinuxSecrets.isHiding
+        if guarded {
+            if LinuxSecrets.isKept(placed, ref: place.ref) { throw LinuxSecrets.notFilmed(place.ref.name) }
+            if let front = LinuxSecrets.keepers(over: placed, in: try await compositor.windows()).first { throw LinuxSecrets.notFilmed(front.title, covers: true) }
+        }
         let url = URL(fileURLWithPath: params.path)
         try? FileManager.default.removeItem(at: url)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -63,7 +70,21 @@ public actor LinuxRecording {
             capture = try await startPortal(of: placed, encoding: encoding, path: params.path)
         }
         let id = register(path: params.path, owner: owner, capture: capture, maxSeconds: params.maxSeconds)
+        if guarded { Task { await self.watch(id, of: placed, by: compositor) } }
         return RecordStartMethod.Result(id: id, path: params.path, app: place.ref)
+    }
+
+    /// Ends the recording `id` of `window` once a window of an app that keeps passwords comes in front of
+    /// it, since a film shows that part of the screen.
+    private func watch(_ id: String, of window: CompositorWindow, by compositor: any Compositor) async {
+        while active[id] != nil {
+            if let windows = try? await compositor.windows(), !LinuxSecrets.keepers(over: window, in: windows).isEmpty {
+                ended.insert(id)
+                _ = try? await stop(id: id, owner: nil)
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(300))
+        }
     }
 
     /// Grabs the window's part of its output with screen copy and pipes the pixels to GStreamer.
@@ -193,7 +214,9 @@ public actor LinuxRecording {
             (id == nil || recording.id == id) && (owner == nil || recording.owner == owner)
         }
         if let id, chosen.isEmpty {
-            throw RPCError(code: RPCErrorCode.failed, message: "No recording \(id) is running (it may have reached its time limit).")
+            throw RPCError(code: RPCErrorCode.failed, message: ended.contains(id)
+                ? "The recording \(id) ended when an app that keeps passwords came in front of the window; its file has what came before."
+                : "No recording \(id) is running (it may have reached its time limit).")
         }
         var stopped: [RecordStopMethod.Recording] = []
         for recording in chosen.sorted(by: { $0.started < $1.started }) {

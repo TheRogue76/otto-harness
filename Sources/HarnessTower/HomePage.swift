@@ -9,6 +9,8 @@ final class HomePage: Page {
     private let dot = Gtk.box(vertical: false, classes: ["otto-dot"])
     private let setUp: Widget
     private let driving = Gtk.label("", classes: ["tower-pill", "driving"])
+    private let dryRun = Gtk.box(vertical: true)
+    private var rules: TowerState.Rules?
     private let sessions: SessionList
     private let numbers: [TowerPage: Widget]
     private let offer = Gtk.box(vertical: true, spacing: 10)
@@ -20,7 +22,7 @@ final class HomePage: Page {
         let top = Gtk.box(vertical: false, spacing: 12)
         let words = Gtk.box(vertical: true, spacing: 6)
         let line = Gtk.box(vertical: false, spacing: 8)
-        for widget in [dot, setUp, driving] { unsafe gtk_widget_set_valign(widget.pointer, GTK_ALIGN_CENTER) }
+        for widget in [dot, setUp, driving] { Gtk.middle(widget) }
         Gtk.widen(words)
         Gtk.append(line, dot, detail)
         Gtk.append(words, title, line)
@@ -31,7 +33,8 @@ final class HomePage: Page {
             if let number = numbers[page] { Gtk.append(tiles, Self.tile(name, number) { actions.show(page) }) }
         }
         Gtk.append(offer, PageParts.note("Also in \(HarnessProduct.displayName), if you want it"), Self.offered { actions.show(.talk) }, PageParts.note("Skip it and nothing changes."))
-        Gtk.append(widget, top, sessions.widget, tiles, offer)
+        Gtk.append(widget, top, dryRun, sessions.widget, tiles, offer)
+        Gtk.append(dryRun, DryRun.card { [weak self] in if let rules = self?.rules { actions.set(DryRun.off(rules)) } })
     }
 
     /// What stands in place of the agents while none is at work.
@@ -66,7 +69,7 @@ final class HomePage: Page {
             PageParts.note("Press a shortcut and type what you want. Simple commands need no AI. For the rest, \(HarnessProduct.displayName) uses the AI you pick.")
         )
         let button = Gtk.button("Set up", classes: ["suggested-action"], open)
-        unsafe gtk_widget_set_valign(button.pointer, GTK_ALIGN_CENTER)
+        Gtk.middle(button)
         Gtk.append(card, ProviderLogo.boxed(Gtk.icon("input-keyboard-symbolic", size: 18)), words, button)
         return card
     }
@@ -81,6 +84,8 @@ final class HomePage: Page {
         let busy = tower.missing.isEmpty ? PageTexts.driving(tower) : nil
         Gtk.set(driving, "● \(busy ?? "")")
         Gtk.show(driving, busy != nil)
+        rules = tower.rules
+        Gtk.show(dryRun, tower.rules?.dryRun == true)
         sessions.update(tower.sessions, stopped: tower.stopped)
         for (page, number) in [(TowerPage.agents, tower.paired.count.formatted()), (.journal, PageTexts.steps(state)), (.rules, PageTexts.rules(state))] {
             if let label = numbers[page] { Gtk.set(label, number) }

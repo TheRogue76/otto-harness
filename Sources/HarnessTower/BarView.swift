@@ -63,6 +63,8 @@ final class BarView {
         didSet { if takesKeys != oldValue { unsafe gtk_editable_set_editable(entry.opaque, takesKeys ? 1 : 0) } }
     }
     private var shownSteps: [String] = []
+    /// Whether requests are only told, and nothing is done.
+    var isDryRun = false
 
     init(app: UnsafeMutablePointer<GtkApplication>, model: TalkModel) {
         self.model = model
@@ -216,7 +218,7 @@ final class BarView {
         case .done(let lines, let took):
             parts = [.status, .check, .seconds]
             set(line, lines.joined(separator: ", "))
-            set(seconds, String(format: "%.1f s", took))
+            set(seconds, isDryRun ? "Dry run, nothing done" : String(format: "%.1f s", took))
         case .failed(let why):
             parts = [.field, .note]
             set(note, why)

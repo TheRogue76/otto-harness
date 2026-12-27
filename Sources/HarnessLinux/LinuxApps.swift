@@ -15,7 +15,7 @@ public enum LinuxApps {
         var arguments: [String]
     }
 
-    public static func quit(_ params: QuitMethod.Params) async throws -> QuitMethod.Result {
+    public static func quit(_ params: QuitMethod.Params, context: ActionContext = .unattended) async throws -> QuitMethod.Result {
         try refuseDevices(params.app, verb: "stop an app on", android: "android terminate", simulator: "sim terminate")
         guard let app = try? await runningApp(params.app) else {
             return QuitMethod.Result(app: AppRef(name: params.app, bundleIdentifier: nil, pid: 0), quit: true, message: "\(params.app) wasn't running.")
@@ -24,6 +24,7 @@ public enum LinuxApps {
         guard app.pid > 0, isAlive(app.pid) else {
             return QuitMethod.Result(app: app, quit: true, message: "\(app.name) wasn't running.")
         }
+        try await context.ask(before: AskedStep(params.force ? .quitForced : .other("Quit \(app.name)?"), in: app))
         LinuxDepartures.shared.note(app.pid)
         LinuxDepartures.shared.remember(app, command: (try? LinuxBrowser.running(app.pid, name: app.name))?.command)
         kill(app.pid, params.force ? SIGKILL : SIGTERM)

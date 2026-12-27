@@ -29,8 +29,9 @@ extension LinuxDesktop {
         return nil
     }
 
-    public static func menu(_ params: MenuMethod.Params) async throws -> MenuMethod.Result {
-        if params.extras == true { return try await statusMenu(params) }
+    /// A dry run ends where a menu would have to be opened to list it.
+    public static func menu(_ params: MenuMethod.Params, context: ActionContext = .unattended) async throws -> MenuMethod.Result {
+        if params.extras == true { return try await statusMenu(params, announces: !context.isDryRun) }
         var place = try await place(Target(app: params.app), isTelling: false)
         var tree = try await tree(of: place, limit: 8000)
         let tops = topMenus(in: tree, items: place.items)
@@ -48,6 +49,7 @@ extension LinuxDesktop {
         guard let top = tops.first(where: { titleMatches($0.title, first) }) else {
             throw RPCError(code: RPCErrorCode.notFound, message: notFound(first, among: tops.compactMap(\.title)))
         }
+        if context.isDryRun, opensOnlyWithAPress(top) { try await context.ask(before: AskedStep(.other("Open the menu “\(first)” in \(place.ref.name) to list it?"), in: place)) }
         let (opened, menu): (Bool, RawNode?)
         (place, tree, menu, opened) = try await open(top, in: place, tree: tree)
         let listed: Result<[MenuMethod.Item], any Error> = Result {
@@ -71,7 +73,7 @@ extension LinuxDesktop {
     }
 
     public static func menuSelect(_ params: MenuSelectMethod.Params, context: ActionContext) async throws -> ActionResult {
-        if params.extras == true { return try await statusSelect(params) }
+        if params.extras == true { return try await statusSelect(params, context: context) }
         guard let first = params.path.first else {
             throw RPCError(code: RPCErrorCode.invalidParams, message: "Give the menu path, e.g. File > Save.")
         }
@@ -88,6 +90,7 @@ extension LinuxDesktop {
         }
         var (place, tree) = (located.place, located.tree)
         let (before, top) = (located.tree, located.top)
+        try await context.ask(before: AskedStep(.menu, label: params.path.last ?? first, in: place))
         beginWait(context.early?.wait, in: place)
         var chosen = top.node
         if params.path.count > 1 {
@@ -158,6 +161,11 @@ extension LinuxDesktop {
             throw RPCError(code: RPCErrorCode.disabled, message: "“\(title)” is disabled, so nothing happened.")
         }
         return item
+    }
+
+    /// Whether a menu's items are only known once it is pressed open.
+    static func opensOnlyWithAPress(_ top: TopMenu) -> Bool {
+        top.isButton ? !isOpen(top.node) : submenu(of: top.node).map { menuItems(of: $0).isEmpty } ?? true
     }
 
     /// A top-level menu opened when it isn't: a menu button pressed, or a menu bar item pressed
