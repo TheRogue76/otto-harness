@@ -46,13 +46,14 @@ struct DisplaySearch: Equatable, Sendable {
         return session
     }
 
-    /// Why there is no desktop although something runs, in words for the user; nil when nothing does.
+    /// Why there is no desktop although displays answer, in words for the user; nil when none does, as in a session
+    /// of X11.
     func trouble(given name: String?) -> String? {
-        guard !keepers.isEmpty || displays.count > 1, !displays.contains(where: { $0.name == name }) else { return nil }
+        guard !displays.isEmpty, !keepers.isEmpty || displays.count > 1, !displays.contains(where: { $0.name == name }) else { return nil }
         let desktop = keepers.count == 1 ? "\(keepers[0].desktop.label) runs, but " : ""
         let given = name.flatMap { $0.isEmpty ? nil : $0 }.map { "It was given \($0), which isn't there" } ?? "It was given no name"
-        let found = displays.isEmpty ? "and no display answers" : "and \(displays.map(\.name).formatted(.list(type: .and).locale(Locale(identifier: "en_US")))) \(displays.count == 1 ? "answers" : "answer")"
-        return "\(desktop)\(HarnessProduct.displayName) can't tell which display is yours. \(given), \(found)."
+        let found = "\(displays.map(\.name).formatted(.list(type: .and).locale(Locale(identifier: "en_US")))) \(displays.count == 1 ? "answers" : "answer")"
+        return "\(desktop)\(HarnessProduct.displayName) can't tell which display is yours. \(given), and \(found)."
     }
 
     /// Looks at the sockets named `wayland-<number>` in the runtime folder, and at who holds the desktops' names.

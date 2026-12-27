@@ -56,11 +56,11 @@ struct DisplaySearchTests {
         let several = search([("wayland-0", 7), ("wayland-2", 8)])
         #expect(several.trouble(given: "wayland-1") == "Otto can't tell which display is yours. It was given wayland-1, which isn't there, and wayland-0 and wayland-2 answer.")
         #expect(search([("wayland-0", 7)], [shell]).trouble(given: nil) == "GNOME runs, but Otto can't tell which display is yours. It was given no name, and wayland-0 answers.")
-        #expect(search([], [kwin]).trouble(given: "wayland-1") == "KDE runs, but Otto can't tell which display is yours. It was given wayland-1, which isn't there, and no display answers.")
     }
 
     @Test func saysNothingWhereNothingRunsOrTheDisplayAnswers() {
         #expect(search([]).trouble(given: "wayland-1") == nil)
+        #expect(search([], [kwin]).trouble(given: nil) == nil)
         #expect(search([("wayland-1", 7)], [shell]).trouble(given: "wayland-1") == nil)
     }
 
