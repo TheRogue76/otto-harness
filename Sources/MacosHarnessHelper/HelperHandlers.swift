@@ -315,6 +315,10 @@ enum HelperHandlers {
                 return SpikeMethod.Result(report: KnownApp.matching(said, in: await InstalledApps.shared.known()).map { "\($0.name) (\($0.id))" }.joined(separator: "\n"))
             case "talk-recording":
                 return SpikeMethod.Result(report: await ui.playToTalk(params.arguments.first ?? "", alwaysFor: params.arguments.dropFirst().first.flatMap(Double.init)))
+            case "hold-control":
+                let seconds = min(params.arguments.first.flatMap(Double.init) ?? 3, 10)
+                RealInput.holdControl(for: seconds)
+                return SpikeMethod.Result(report: "Control is down for \(seconds) s")
             case "speech-pauses":
                 let seconds = params.arguments.last.flatMap(Double.init) ?? 10
                 return SpikeMethod.Result(report: await SpeechInput.pauses(in: URL(fileURLWithPath: params.arguments.first ?? ""), for: seconds))

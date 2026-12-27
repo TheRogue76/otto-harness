@@ -4,6 +4,7 @@ import CoreGraphics
 import Foundation
 import HarnessCore
 import HarnessProtocol
+import Synchronization
 
 extension ActionContext {
     /// Ends a turn from `takeTurn`, keeping it while the app `pid` shows a menu the step opened.
@@ -154,9 +155,23 @@ public enum RealInput {
         markSynthetic(key: true)
     }
 
+    /// Holds Control down as the user would who still holds a shortcut, for trying what that does to input.
+    public static func holdControl(for seconds: Double) {
+        let source = CGEventSource(stateID: .hidSystemState)
+        postKey(59, down: true, flags: .maskControl, source: source)
+        Task {
+            try? await Task.sleep(for: .seconds(seconds))
+            postKey(59, down: false, flags: [], source: source)
+        }
+    }
+
+    /// Whether the user holds the shortcut they speak with, whose keys are then down on purpose.
+    public static let shortcutIsHeld = Mutex(false)
+
     /// Releases modifier keys macOS reports as held while the user is idle, and returns their
     /// symbols.
     static func releaseStaleModifiers(source: CGEventSource?) -> [String] {
+        guard !shortcutIsHeld.withLock({ $0 }) else { return [] }
         guard CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: .flagsChanged) > 1 else { return [] }
         let held = (modifierKeys + rightModifierKeys).filter { CGEventSource.keyState(.hidSystemState, key: $0.code) }
         guard !held.isEmpty else { return [] }
@@ -722,6 +737,7 @@ final class RealInputSession {
                 wheel1: step.dy, wheel2: step.dx, wheel3: 0
             )
             event?.location = point
+            event?.flags = heldFlags
             event?.post(tap: .cghidEventTap)
             RealInput.markSynthetic()
             try await pause(0.016)
@@ -785,7 +801,7 @@ final class RealInputSession {
         }
         guard let event = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: mouseButton) else { return }
         if clickState > 0 { event.setIntegerValueField(.mouseEventClickState, value: Int64(clickState)) }
-        if !flags.isEmpty { event.flags = flags }
+        event.flags = flags.union(heldFlags)
         event.post(tap: .cghidEventTap)
         RealInput.markSynthetic()
         trail.post(point)

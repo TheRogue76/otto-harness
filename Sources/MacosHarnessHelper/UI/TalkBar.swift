@@ -2,6 +2,7 @@ import AppKit
 import HarnessClient
 import HarnessCore
 import HarnessHelperCore
+import HarnessMac
 import HarnessProtocol
 import Observation
 import SwiftUI
@@ -195,6 +196,7 @@ final class TalkBarController {
     /// Opens the bar or closes it, and when the user speaks to it starts listening, which holding
     /// the shortcut goes on with.
     private func pressed() {
+        RealInput.shortcutIsHeld.withLock { $0 = true }
         if model.isAlwaysListening || settings.talkVoice && settings.talkAlways && practice == nil && SpeechInput.isOffered { return toggleAlways() }
         guard settings.talkVoice || practice != nil, !model.isWorking, let speech = SpeechInput.make() else { return toggle() }
         let wasOpen = panel.isVisible && panel.isKeyWindow
@@ -351,6 +353,7 @@ final class TalkBarController {
 
     /// Ends what was said while the shortcut was held; after a short press only the bar stays.
     private func letGo() {
+        RealInput.shortcutIsHeld.withLock { $0 = false }
         guard let speech else { return }
         self.speech = nil
         holding?.cancel()
