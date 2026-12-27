@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import HarnessClient
 import HarnessCore
 import HarnessHelperCore
 import HarnessProtocol
@@ -32,6 +33,8 @@ final class Diagnosis {
         var filtersNoise: Bool
         var asked: String
         var heard = ""
+        /// How alike what was heard and what was asked are, from 0 to 1.
+        var likeness: Double?
         var failure: String?
         var firstWord: Double?
         var peak: Float = 0
@@ -87,6 +90,7 @@ final class Diagnosis {
             level = speech.state?.level ?? 0
         }
         do { check.heard = try await speech.finish() } catch { check.failure = error.localizedDescription }
+        check.likeness = (NearLabel.likeness(check.heard, asked) * 100).rounded() / 100
         if let state = speech.state { (check.peak, check.events) = (state.peak, state.events) }
         if let sound = speech.recording {
             check.recording = "\(checks.count + 1).caf"

@@ -1,14 +1,18 @@
 import Foundation
 
 /// The label in a window that a misheard one most likely means, such as “Kourosh” for “Kurosh”.
-enum NearLabel {
-    /// The one of `labels` that is a letter or two from `said`; nil when none is, or several are as
-    /// near.
+public enum NearLabel {
+    /// The one of `labels` that is a letter or two from `said`, or three when only the vowels differ,
+    /// which is how names are misheard; nil when none is, or several are as near.
     static func closest(to said: String, in labels: [String]) -> String? {
         let wanted = plain(said)
         guard wanted.count >= 4 else { return nil }
-        let most = wanted.count >= 8 ? 2 : 1
-        let near = Set(labels).compactMap { label in distance(plain(label), wanted, atMost: most).map { (label: label, far: $0) } }
+        let bones = consonants(wanted)
+        let near = Set(labels).compactMap { label in
+            let letters = plain(label)
+            let most = bones.count >= 3 && consonants(letters) == bones ? 3 : wanted.count >= 8 ? 2 : 1
+            return distance(letters, wanted, atMost: most).map { (label: label, far: $0) }
+        }
         guard let least = near.map(\.far).min() else { return nil }
         let best = near.filter { $0.far == least }
         return best.count == 1 ? best[0].label : nil
@@ -42,6 +46,19 @@ enum NearLabel {
               let label = closest(to: String(match.label), in: labels(in: listing)) else { return nil }
         let written = label.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
         return "\(match.verb) exactly \"\(written)\""
+    }
+
+    /// The letters without vowels, and without the second of two alike.
+    private static func consonants(_ letters: [Character]) -> [Character] {
+        letters.filter { !"aeiouy".contains($0) }.reduce(into: []) { if $0.last != $1 { $0.append($1) } }
+    }
+
+    /// How alike two texts are, from 0 to 1, by their letters.
+    public static func likeness(_ one: String, _ other: String) -> Double {
+        let (first, second) = (plain(one), plain(other))
+        let longest = max(first.count, second.count)
+        guard longest > 0, !first.isEmpty, !second.isEmpty else { return 0 }
+        return 1 - Double(distance(first, second, atMost: longest) ?? longest) / Double(longest)
     }
 
     private static func plain(_ text: String) -> [Character] {

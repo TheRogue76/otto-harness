@@ -21,7 +21,7 @@ struct MicrophoneDevice: Identifiable, Equatable, Sendable {
         guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr else { return [] }
         var numbers = [AudioDeviceID](repeating: 0, count: Int(size) / MemoryLayout<AudioDeviceID>.size)
         guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &numbers) == noErr else { return [] }
-        return numbers.filter(hasInput).compactMap(device)
+        return numbers.filter(hasInput).compactMap(device).filter { !$0.id.hasPrefix("CADefaultDeviceAggregate") && !$0.name.hasPrefix("CADefaultDeviceAggregate") }
     }
 
     /// The input the system uses unless told otherwise.
