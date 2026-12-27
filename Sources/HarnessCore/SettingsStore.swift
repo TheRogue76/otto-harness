@@ -12,6 +12,7 @@ public final class SettingsStore: @unchecked Sendable {
         public static let drivingPanel = "showDrivingPanel"
         public static let talkBar = "talkBar"
         public static let talkVoice = "talkVoice"
+        public static let talkShortcut = "talkShortcut"
         public static let askMode = "askBefore"
         public static let askKinds = "askBeforeKinds"
         public static let talkThinker = "talkThinker"
@@ -82,6 +83,15 @@ public final class SettingsStore: @unchecked Sendable {
         }
     }
 
+    /// The keys that open the talk bar.
+    public var talkShortcut: TalkShortcut {
+        get { defaults.string(forKey: Key.talkShortcut).flatMap(TalkShortcut.init) ?? .controlSpace }
+        set {
+            defaults.set(newValue.rawValue, forKey: Key.talkShortcut)
+            defaults.persist()
+        }
+    }
+
     /// Which steps the user is asked about first: none until they say so.
     public var askRules: AskRules {
         get {
@@ -145,4 +155,19 @@ public enum TalkThinkerKind: String, Sendable, CaseIterable {
     case claudeCode
     /// A model at an address, with the user's key or on their own computer.
     case model
+}
+
+/// The keys that can open the talk bar.
+public enum TalkShortcut: String, CaseIterable, Sendable {
+    case controlSpace, optionSpace, controlOptionSpace, shiftCommandSpace
+
+    /// The keys as macOS writes them.
+    public var display: String {
+        switch self {
+        case .controlSpace: "⌃Space"
+        case .optionSpace: "⌥Space"
+        case .controlOptionSpace: "⌃⌥Space"
+        case .shiftCommandSpace: "⇧⌘Space"
+        }
+    }
 }

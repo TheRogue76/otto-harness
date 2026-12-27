@@ -9,7 +9,7 @@
   knows short requests of common forms, shows the lines it runs for each, and does nothing for one
   it doesn't know. It is the first part of [talking to
   Otto](https://github.com/TheRogue76/otto-harness/blob/main/docs/ask.md).
-- **A bar to ask in, on the Mac.** With **Ask with ⌃Space** turned on in the settings, ⌃Space opens
+- **A bar to ask in, on the Mac.** Once it is set up, ⌃Space (or other keys you pick) opens
   a small bar in any app, and what you type there is done in the app in front. It is off until you
   turn it on.
 - **Or say it.** With **Hold it to speak** on (macOS 26 or later), hold ⌃Space, say the request and
@@ -21,6 +21,9 @@
   match it asks which one.
 - **Otto acts while you speak.** Each part of what you say is done as soon as it is there, and a
   part Otto doesn't know goes to your AI with all that was said and done before it.
+- **Otto has a window on the Mac**, with its agents, rules, journal and settings, and a short setup
+  for talking to it: say “scroll down” to a practice page, pick your AI, pick the keys, try one. Open
+  Otto again, or use **Open Otto** in the gear menu. The settings moved there from the menu bar panel.
 - **Ask me before.** The Mac's settings can have Otto ask you before a step that sends, deletes, pays
   or signs in, or before every step, whoever wants it: an agent, your AI or you. Off until you
   [turn it on](https://github.com/TheRogue76/otto-harness/blob/main/docs/security-model.md#asking-you-first).

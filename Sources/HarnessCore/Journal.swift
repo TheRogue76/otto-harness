@@ -47,6 +47,24 @@ public actor Journal {
         return entry
     }
 
+    /// How many steps agents and the user had Otto take on `day`, by the files in `directory`.
+    public nonisolated static func steps(in directory: String, on day: Date = Date()) -> Int {
+        let start = Calendar.current.startOfDay(for: day)
+        let end = Calendar.current.date(byAdding: .day, value: 1, to: start) ?? start
+        let decoder = JournalEntry.lineDecoder
+        var count = 0
+        for file in (try? FileManager.default.contentsOfDirectory(atPath: directory)) ?? [] where file.hasSuffix(".jsonl") {
+            let path = (directory as NSString).appendingPathComponent(file)
+            guard let modified = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date, modified >= start,
+                  let text = try? String(contentsOfFile: path, encoding: .utf8) else { continue }
+            for line in text.split(separator: "\n") {
+                guard let entry = try? decoder.decode(JournalEntry.self, from: Data(line.utf8)) else { continue }
+                if entry.time >= start, entry.time < end, entry.afterwards == nil, PolicyEnforcer.actionMethods.contains(entry.method) { count += 1 }
+            }
+        }
+        return count
+    }
+
     /// Deletes session files last written more than `days` days ago.
     public func prune(olderThan days: Int = 30, now: Date = Date()) {
         let cutoff = now.addingTimeInterval(-Double(days) * 86_400)

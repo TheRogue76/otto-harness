@@ -11,8 +11,8 @@ and what they don't cover.
 - **One approval per agent.** Each new agent asks once, in the menu bar. Agents are
   recognized by their code signature (name, signing team and identifier), found from the
   process that called; **Allow** covers every session of that agent, **This session only**
-  just the one asking. See and revoke paired agents in the panel's settings (gear menu ›
-  **Settings…**); a revoked agent asks again the next time it acts.
+  just the one asking. See and revoke paired agents under **Agents** in Otto's window (gear menu ›
+  **Open Otto**; on Linux, in the panel's settings); a revoked agent asks again the next time it acts.
 - **Callers outside an agent**, such as a command you type in Terminal, are named after the
   terminal ("Terminal (typed by you)") and paired the same way.
 - **CI's auto-approval** (`OTTO_AUTO_APPROVE=1`) only works when the helper is
@@ -112,7 +112,7 @@ run.
 
 ## Asking you first
 
-On the Mac, **Ask me before** in the panel's settings has Otto ask you before a step, whoever wants
+On the Mac, **Ask me before**, under **Rules** in Otto's window, has Otto ask you before a step, whoever wants
 it: an agent, your AI or you, in the bar. It is off until you turn it on.
 
 | Setting | What it asks about |

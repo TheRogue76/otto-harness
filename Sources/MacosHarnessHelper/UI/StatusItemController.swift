@@ -36,21 +36,17 @@ final class StatusItemController: NSObject {
     private let activity: ActivityCenter
     private let pairing: PairingCoordinator
     private let permissions: PermissionsModel
-    private let settings: HelperSettings
-    private let navigation: PanelNavigation
     private let thumbnails: WindowThumbnails
     private var outsideClicks: Any?
     private var refreshTimer: Timer?
 
     init(
         view: ControlTowerView, activity: ActivityCenter, pairing: PairingCoordinator, permissions: PermissionsModel,
-        settings: HelperSettings, navigation: PanelNavigation, thumbnails: WindowThumbnails
+        thumbnails: WindowThumbnails
     ) {
         self.activity = activity
         self.pairing = pairing
         self.permissions = permissions
-        self.settings = settings
-        self.navigation = navigation
         self.thumbnails = thumbnails
         hosting = NSHostingView(rootView: view)
         panel = MenuBarPanel(contentView: hosting)
@@ -82,8 +78,6 @@ final class StatusItemController: NSObject {
             _ = (activity.sessions, activity.recent, activity.stoppedAgents, activity.allStopped, activity.turns, thumbnails.images)
             _ = (pairing.pending, pairing.paired)
             _ = (permissions.accessibility, permissions.screenRecording, permissions.screenRecordingRequested)
-            _ = (settings.backgroundRoute, settings.windowOutline, settings.outlineReads, settings.drivingPanel, settings.talkBar, settings.talkVoice, settings.talkThinker, settings.askRules)
-            _ = navigation.showingSettings
         } onChange: { [weak self] in
             Task { @MainActor in
                 self?.modelChanged()
@@ -118,10 +112,9 @@ final class StatusItemController: NSObject {
         refreshLiveContent()
     }
 
-    /// Closes the panel; it opens on the dashboard next time.
+    /// Closes the panel.
     func hide() {
         panel.orderOut(nil)
-        navigation.showingSettings = false
         if let outsideClicks { NSEvent.removeMonitor(outsideClicks) }
         outsideClicks = nil
         refreshTimer?.invalidate()

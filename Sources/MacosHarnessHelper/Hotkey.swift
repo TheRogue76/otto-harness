@@ -1,4 +1,5 @@
 import Carbon
+import HarnessCore
 import HarnessHelperCore
 
 /// Runs an action when the user presses a shortcut, from any app.
@@ -11,8 +12,26 @@ final class Hotkey {
 
         /// ⌃⌥⌘., which stops every agent.
         static let stop = Shortcut(key: kVK_ANSI_Period, modifiers: controlKey | optionKey | cmdKey)
-        /// ⌃Space, which opens the talk bar.
-        static let talk = Shortcut(key: kVK_Space, modifiers: controlKey)
+        /// The one that opens the talk bar.
+        static func talk(_ keys: TalkShortcut) -> Shortcut {
+            let modifiers = switch keys {
+            case .controlSpace: controlKey
+            case .optionSpace: optionKey
+            case .controlOptionSpace: controlKey | optionKey
+            case .shiftCommandSpace: shiftKey | cmdKey
+            }
+            return Shortcut(key: kVK_Space, modifiers: modifiers)
+        }
+
+        /// Whether macOS has a shortcut of its own turned on with these keys, such as the one that
+        /// switches keyboards.
+        var isTakenByMacOS: Bool {
+            var found: Unmanaged<CFArray>?
+            guard CopySymbolicHotKeys(&found) == noErr, let all = found?.takeRetainedValue() as? [[String: Any]] else { return false }
+            return all.contains {
+                $0[kHISymbolicHotKeyEnabled] as? Bool == true && $0[kHISymbolicHotKeyCode] as? Int == key && $0[kHISymbolicHotKeyModifiers] as? Int == modifiers
+            }
+        }
     }
 
     private var hotKey: EventHotKeyRef?

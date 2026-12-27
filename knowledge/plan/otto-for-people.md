@@ -109,9 +109,9 @@ The comparison is in [voice agents compared](/research/voice-agents-compared.md)
    and later).
 3. The model loop and its kinds of thinking (done for Claude Code and for
    a model at an address).
-4. The app window and the setup.
+4. The app window and the setup (done on the Mac).
 5. The options: hidden passwords in pictures, dry run, the pointing
-   line, the update notice, rules by kind of action.
+   line, the update notice, rules by kind of action (the last is done).
 6. Linux. X11 comes after: it is one more backend of about a thousand
    lines beside 14,000 shared ones, and a virtual X screen makes it easy
    to test, but GNOME and KDE have left it.

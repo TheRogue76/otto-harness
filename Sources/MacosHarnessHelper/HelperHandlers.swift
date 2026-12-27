@@ -10,14 +10,14 @@ import HarnessProtocol
 @MainActor
 final class UIHooks {
     var showPanel: () -> Void = {}
-    var showSettings: () -> Void = {}
+    var showWindow: (WindowPage?, TalkSetupStep?) -> Void = { _, _ in }
     var talk: (String) -> String = { _ in "" }
     var talkRecording: (String) -> String = { _ in "" }
     var showSetup: () -> Void = {}
     var previewMissing: (Bool) -> Void = { _ in }
 
     func openPanel() { showPanel() }
-    func openSettings() { showSettings() }
+    func openWindow(_ page: WindowPage?, setup: TalkSetupStep? = nil) { showWindow(page, setup) }
     func playToTalk(_ path: String) -> String { talkRecording(path) }
     func demonstrateTalk(_ request: String) -> String { talk(request) }
     func openSetup(previewMissing missing: Bool = false) {
@@ -268,8 +268,16 @@ enum HelperHandlers {
                 await ui.openPanel()
                 return SpikeMethod.Result(report: "opened the menu bar panel")
             case "settings":
-                await ui.openSettings()
-                return SpikeMethod.Result(report: "opened the menu bar panel's settings")
+                await ui.openWindow(.settings)
+                return SpikeMethod.Result(report: "opened the window's settings")
+            case "window":
+                let page = params.arguments.first.flatMap(WindowPage.init) ?? .home
+                await ui.openWindow(page)
+                return SpikeMethod.Result(report: "opened the window at \(page.title)")
+            case "talk-setup":
+                let step = params.arguments.first.flatMap(Int.init).flatMap { TalkSetupStep(rawValue: $0 - 1) } ?? .voice
+                await ui.openWindow(nil, setup: step)
+                return SpikeMethod.Result(report: "opened the setup for talking at \(step.title)")
             case "ask-demo":
                 let mode = params.arguments.first.flatMap(AskRules.Mode.init) ?? .chosen
                 await asking.demonstrate(mode)

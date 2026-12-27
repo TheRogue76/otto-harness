@@ -31,20 +31,23 @@ It asks nothing before it acts, as `otto do` doesn't, unless you turn on [Ask me
 
 ## The bar, on the Mac
 
-Turn on **Ask with ⌃Space** in the menu bar panel's settings. Then ⌃Space opens a small bar at the
-top of the screen, in any app: type the request, press Return, and it's done in the app in front,
-which stays in front. An app you ask for, as
-in “open Safari”, comes to the front. The bar closes by itself; Esc closes it before, and ⌃⌥⌘. stops a request.
+Open Otto (from its menu bar icon, the gear, **Open Otto**) and press **Set up** beside **Talk to
+Otto**. It has four short steps: you say “scroll down” to a practice page, pick your AI or none, pick
+the keys, and try a request. You can leave at any step, and change everything later under **Talk**.
 
-To speak instead, turn on **Hold it to speak** (macOS 26 or later). macOS asks for the microphone
-once. Then hold ⌃Space, say the request and let go; a short press still opens the bar to type in.
-Otto acts while you speak: in “open Chrome, go to YouTube and find a cat video”, Chrome opens about a
-second after you start, and letting go only says that you have finished. You can change your mind on
-the way, as in “open Chrome, no, Safari”. What you say becomes text on your Mac, with the system's own speech recognition, and is never sent
-anywhere. The microphone is on only while you hold the shortcut.
+**To type**, press ⌃Space in any app. A small bar opens at the top of the screen: type the request,
+press Return, and it's done in the app in front, which stays in front. An app you ask for, as in
+“open Safari”, comes to the front. The bar closes by itself; Esc closes it before, and ⌃⌥⌘. stops a
+request.
+
+**To speak** (macOS 26 or later), hold ⌃Space and say it. Otto acts while you speak: in “open
+Chrome, go to YouTube and find a cat video”, Chrome opens about a second after you start, and letting
+go only says that you have finished. You can change your mind on the way, as in “open Chrome, no,
+Safari”. What you say becomes text on your Mac, with the system's own speech recognition, and is
+never sent anywhere. The microphone is on only while you hold the keys.
 
 - It's off until you turn it on. Requests it knows never leave your Mac.
-- **For other requests**, pick what works them out, in the settings. It starts as nothing.
+- **For other requests**, pick what works them out, in the setup or under **Talk**. It starts as nothing.
   - **Claude Code**: your own, installed and signed in as you have it. Otto starts it and keeps it
     running, with none of its tools, settings or servers.
   - **A model**: an address, a model's name and your key, which stays in your keychain. Anthropic's
