@@ -94,8 +94,54 @@ enum Gtk {
         )
     }
 
-    /// Calls `handler` when Escape is pressed anywhere in `widget`.
-    static func onEscape(in widget: Widget, _ handler: @escaping () -> Void) {
+    /// Whether Shift, Control, Alt or Super is held, as far as a window of this app that has the focus can
+    /// tell.
+    static var isModifierHeld: Bool {
+        guard let display = unsafe gdk_display_get_default(), let seat = unsafe gdk_display_get_default_seat(display),
+              let keyboard = unsafe gdk_seat_get_keyboard(seat) else { return false }
+        let modifiers = [GDK_SHIFT_MASK, GDK_CONTROL_MASK, GDK_ALT_MASK, GDK_SUPER_MASK].reduce(0) { $0 | $1.rawValue }
+        return unsafe gdk_device_get_modifier_state(keyboard).rawValue & modifiers != 0
+    }
+
+    /// Tells `handler` when Control, Alt and the space bar go down anywhere in `widget`, and when they come up;
+    /// a press it answers with true goes no further.
+    static func onHold(in widget: Widget, _ handler: @escaping (_ isDown: Bool) -> Bool) {
+        final class Keys {
+            let handler: (Bool) -> Bool
+            var isDown = false
+            init(_ handler: @escaping (Bool) -> Bool) { self.handler = handler }
+        }
+        let box = unsafe Unmanaged.passRetained(Keys(handler)).toOpaque()
+        let controller = unsafe gtk_event_controller_key_new()!
+        unsafe gtk_event_controller_set_propagation_phase(controller, GTK_PHASE_CAPTURE)
+        let pressed: @convention(c) (OpaquePointer?, UInt32, UInt32, UInt32, UnsafeMutableRawPointer?) -> gboolean = { _, key, _, state, data in
+            guard let data = unsafe data, key == 0x20 || key == 0xA0 else { return 0 }
+            let keys = unsafe Unmanaged<Keys>.fromOpaque(data).takeUnretainedValue()
+            let wanted = GDK_CONTROL_MASK.rawValue | GDK_ALT_MASK.rawValue
+            guard state & (wanted | GDK_SHIFT_MASK.rawValue | GDK_SUPER_MASK.rawValue) == wanted else { return 0 }
+            if keys.isDown { return 1 }
+            keys.isDown = keys.handler(true)
+            return keys.isDown ? 1 : 0
+        }
+        let released: @convention(c) (OpaquePointer?, UInt32, UInt32, UInt32, UnsafeMutableRawPointer?) -> Void = { _, _, _, _, data in
+            guard let data = unsafe data else { return }
+            let keys = unsafe Unmanaged<Keys>.fromOpaque(data).takeUnretainedValue()
+            guard keys.isDown else { return }
+            keys.isDown = false
+            _ = keys.handler(false)
+        }
+        let instance = unsafe UnsafeMutableRawPointer(controller)
+        unsafe g_signal_connect_data(instance, "key-pressed", unsafe unsafeBitCast(pressed, to: GCallback.self), box, nil, GConnectFlags(rawValue: 0))
+        unsafe g_signal_connect_data(instance, "key-released", unsafe unsafeBitCast(released, to: GCallback.self), box, { data, _ in
+            guard let data = unsafe data else { return }
+            unsafe Unmanaged<Keys>.fromOpaque(data).release()
+        }, GConnectFlags(rawValue: 0))
+        unsafe gtk_widget_add_controller(widget.pointer, controller)
+    }
+
+    /// Calls `handler` when Escape is pressed anywhere in `widget`, also with a shortcut's keys held when
+    /// `anyModifiers` says so.
+    static func onEscape(in widget: Widget, anyModifiers: Bool = false, _ handler: @escaping () -> Void) {
         let box = unsafe Unmanaged.passRetained(Handler(handler)).toOpaque()
         let action = unsafe gtk_callback_action_new({ _, _, data in
             guard let data = unsafe data else { return 0 }
@@ -108,7 +154,8 @@ enum Gtk {
         let controller = unsafe gtk_shortcut_controller_new()!
         unsafe gtk_event_controller_set_propagation_phase(controller, GTK_PHASE_CAPTURE)
         let shortcuts: OpaquePointer = unsafe OpaquePointer(UnsafeMutableRawPointer(controller))
-        unsafe gtk_shortcut_controller_add_shortcut(shortcuts, gtk_shortcut_new(gtk_shortcut_trigger_parse_string("Escape"), action))
+        let keys = unsafe gtk_shortcut_trigger_parse_string(anyModifiers ? "Escape|<Control>Escape|<Alt>Escape|<Control><Alt>Escape|<Super>Escape" : "Escape")
+        unsafe gtk_shortcut_controller_add_shortcut(shortcuts, gtk_shortcut_new(keys, action))
         unsafe gtk_widget_add_controller(widget.pointer, controller)
     }
 
@@ -166,6 +213,14 @@ enum Gtk {
         }
         if ellipsize { unsafe gtk_label_set_ellipsize(label, PANGO_ELLIPSIZE_END) }
         style(made, classes)
+        return made
+    }
+
+    /// A link to a page on the web, which opens in the user's browser.
+    static func link(_ text: String, _ address: String) -> Widget {
+        let made = unsafe Widget(gtk_link_button_new_with_label(address, text)!)
+        style(made, ["otto-link"])
+        unsafe gtk_widget_set_halign(made.pointer, GTK_ALIGN_START)
         return made
     }
 

@@ -99,6 +99,7 @@ final class AgentInput: Sendable {
                 try await devices.hold(0)
             }
         }
+        gate.noteKeys()
         try await gate.pass(orThrow: refusal) {
             state.withLock { ($0.modifiers, $0.isUnderWay) = (modifiers, true) }
             try await devices.hold(modifiers)
@@ -114,6 +115,7 @@ final class AgentInput: Sendable {
             try await devices.type(text) { characters, part in
                 try await gate.pass(orThrow: typed == 0 ? refusal : Self.cutShort(after: typed, of: text.count)) {
                     noteActed()
+                    gate.noteKeys()
                     try await part()
                 }
                 typed += characters
@@ -126,7 +128,10 @@ final class AgentInput: Sendable {
     func tap(_ key: String, modifiers: UInt32) async throws {
         try await lettingGo {
             try await checkKeyboard()
-            try await devices.tap(key, modifiers: modifiers) { _, part in try await send(part) }
+            try await devices.tap(key, modifiers: modifiers) { _, part in
+                gate.noteKeys()
+                try await send(part)
+            }
         }
     }
 

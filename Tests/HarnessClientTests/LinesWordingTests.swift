@@ -100,7 +100,10 @@ private let unread: Set<String> = [
 ]
 
 /// A text that names something of another program's by a word of Otto's before 3.0.
-private let parts: Set<String> = ["pipewiresrc fd=3 path=x do-timestamp=true keepalive-time=1000 always-copy=true"]
+private let parts: Set<String> = [
+    "pipewiresrc fd=3 path=x do-timestamp=true keepalive-time=1000 always-copy=true", "--stream-name=What you say",
+    "bindsym --no-repeat Ctrl+Alt+space exec x ask --pressed\nbindsym --release Ctrl+Alt+space exec x ask --released",
+]
 
 /// The sentences the helper, and the client's builds, answer a request with, as the source has them.
 private func messages() throws -> [(file: String, text: String)] {

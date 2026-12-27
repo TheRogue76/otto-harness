@@ -49,11 +49,11 @@ enum Spawn {
     }
 
     /// Starts a tool with a clean signal mask, its standard input from `stdin` (or `/dev/null`),
-    /// its output to `log` (or `/dev/null`), and `descriptors` handed on, by the number the
+    /// its output to `output` alone or with its errors to `log` (or `/dev/null`), and `descriptors` handed on, by the number the
     /// child sees them as; returns the running process.
     static func process(
         _ executable: String, arguments: [String], environment: [String: String] = ProcessInfo.processInfo.environment,
-        stdin: Int32? = nil, descriptors: [Int32: Int32] = [:], log: String? = nil
+        stdin: Int32? = nil, output: Int32? = nil, descriptors: [Int32: Int32] = [:], log: String? = nil
     ) throws -> SpawnedProcess {
         var attributes = posix_spawnattr_t()
         unsafe posix_spawnattr_init(&attributes)
@@ -74,9 +74,13 @@ enum Spawn {
         } else {
             unsafe posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0)
         }
-        let output = log ?? "/dev/null"
-        unsafe posix_spawn_file_actions_addopen(&actions, 1, output, O_WRONLY | O_CREAT | O_APPEND, 0o600)
-        unsafe posix_spawn_file_actions_adddup2(&actions, 1, 2)
+        if let output {
+            unsafe posix_spawn_file_actions_adddup2(&actions, output, 1)
+            unsafe posix_spawn_file_actions_addopen(&actions, 2, "/dev/null", O_WRONLY, 0)
+        } else {
+            unsafe posix_spawn_file_actions_addopen(&actions, 1, log ?? "/dev/null", O_WRONLY | O_CREAT | O_APPEND, 0o600)
+            unsafe posix_spawn_file_actions_adddup2(&actions, 1, 2)
+        }
         for (target, source) in descriptors.sorted(by: { $0.key < $1.key }) {
             unsafe posix_spawn_file_actions_adddup2(&actions, source, target)
         }
@@ -188,6 +192,35 @@ public enum Tools {
         let started = try Spawn.process(executable, arguments: arguments, environment: merged)
         if let onEnd { started.whenEnded(onEnd) }
         return started.pid
+    }
+
+    /// Runs `name` from `PATH` and hands `take` what it writes, piece by piece, on this thread; returns what
+    /// it ended with, or nil when there is no such program. It is ended when `take` throws.
+    public static func stream(_ name: String, arguments: [String], take: (Data) throws -> Void) throws -> Int32? {
+        guard let program = Spawn.which(name) else { return nil }
+        var ends: [Int32] = [-1, -1]
+        guard unsafe pipe(&ends) == 0 else { throw POSIXError(.EMFILE) }
+        defer { close(ends[0]) }
+        for end in ends { _ = fcntl(end, F_SETFD, FD_CLOEXEC) }
+        let started: SpawnedProcess
+        do {
+            defer { close(ends[1]) }
+            started = try Spawn.process(program, arguments: arguments, output: ends[1])
+        }
+        var buffer = [UInt8](repeating: 0, count: 1 << 18)
+        do {
+            while true {
+                let count = unsafe read(ends[0], &buffer, buffer.count)
+                if count < 0, errno == EINTR { continue }
+                guard count > 0 else { break }
+                try take(Data(buffer.prefix(count)))
+            }
+        } catch {
+            started.signal(SIGKILL)
+            throw error
+        }
+        while started.isRunning { usleep(2_000) }
+        return started.exitCode
     }
 
     /// Gives the harness's own window `appID` the focus once it is on screen, which a desktop doesn't by

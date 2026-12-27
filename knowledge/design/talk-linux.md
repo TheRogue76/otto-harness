@@ -4,7 +4,7 @@ title: Talking to Otto on Linux
 description: How the Mac's talk bar, speech, question card and window come to Linux, and in what order.
 tags: [design, linux, voice, talk]
 status: draft
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-27T06:30:00Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-27T10:00:00Z }
 stale_after: 2027-06-27T00:00:00Z
 sources:
   - id: portal
@@ -13,12 +13,6 @@ sources:
   - id: kdehold
     resource: https://bugs.kde.org/show_bug.cgi?id=484525
     title: KDE bug on shortcuts that are held down
-  - id: sherpa
-    resource: https://k2-fsa.github.io/sherpa/onnx/c-api/html/index.html
-    title: sherpa-onnx's C interface
-  - id: vosk
-    resource: https://github.com/alphacep/vosk-api
-    title: Vosk
   - id: held
     resource: "A shortcut bound through the portal and held for 0.1 and 1.5 s with virtual keys, in private desktops with GNOME Shell 50.1 (portal version 1) and KWin 6.6.7 (portal version 2), 27 December 2026"
     title: The shortcut, pressed and held
@@ -50,6 +44,10 @@ sources:
   - id: card
     resource: "The question card with real clicks and keys, and clicks and keys of an agent's, in private desktops with Sway, KWin 6.6.7 and GNOME Shell 50.1, debug build, 27 December 2026"
     title: The question card, tried
+    author: claude-code/claude-opus-5-6
+  - id: speech
+    resource: "Speaking to the bar and to the setup's practice page through a virtual microphone fed with recordings, and the files fetched from a server on 127.0.0.1, in private desktops with Sway, KWin 6.6.7 and GNOME Shell 50.1, debug build, 27 December 2026"
+    title: Speaking, tried and timed
     author: claude-code/claude-opus-5-6
   - id: claude
     resource: https://code.claude.com/docs/en/setup
@@ -304,19 +302,102 @@ user to pause. With the long wait the same step took 1.7 s.
 
 # Speech
 
-Linux has nothing of its own. It has to run on the computer, give words while
-they are said, and say them within a second.
+Linux has nothing of its own, so **Otto uses sherpa-onnx 2.0.4 with NVIDIA's
+Nemotron 0.6B**, 560 ms, which runs on the computer, gives words while they are
+said, and the last ones 80 ms after the sound. The others that were timed, and
+how it has to be used, are in
+[speech engines on Linux](/research/speech-engines-on-linux.md).
 
-| Candidate | Words as they are said | Notes |
+- **The engine runs in a process of its own**, which is `otto-tower` started by
+  the bar. A fault in it ends that process and not the bar. It gets sound and
+  names on its input and writes the words heard so far, a line each time. It
+  loads the model at once, keeps the sound that comes meanwhile, and ends after
+  3 minutes unused, since it holds 0.9 GB.
+- **The library is loaded with `dlopen` there and nowhere else**, onnxruntime
+  first and by its path, so nothing is linked at build time. `CSpeech` declares
+  the structures of exactly version 2.0.4, and refuses any other before it
+  hands one over: they have changed between versions.
+- **Names it may hear** are the app in front, the running ones, what can be
+  pressed in the window in front, and the other apps, 50 at most. The labels can
+  be private: the helper reads them only when the user speaks and only in apps
+  the rules let agents see, they go to that process alone, and its output and
+  errors go nowhere, since the engine prints names it can't spell. Listening
+  doesn't wait for them; they count when they come in the first 0.3 s of sound,
+  before which the engine has nothing to work out anyway.
+- **A name that finds nothing is waited for** as on the Mac, so “click on” waits
+  for “Shirin”; with its label in the window, “Sheeran” presses it too.
+- **Speaking is off until the user turns it on**, and is only offered on the two
+  processors there is an engine for.
+
+## The microphone
+
+`pw-record`, or `parec` where that is missing, so nothing more is linked. It is
+on only while the keys are held, and is started beside the bar, not before it.
+Measured with PipeWire 1.6.2:[^speech]
+
+- **It writes in pieces of 4,096 bytes, 128 ms of sound,** unless it is run
+  through `stdbuf -o0`; then the first sound comes after 8 ms. `parec` needs
+  28 ms and nothing of the kind.
+- **Without a microphone it records what the computer plays**, and so it does
+  when the picked one is unplugged. `node.dont-fallback` and
+  `node.dont-reconnect` make it end instead. With no input at all,
+  WirePlumber's default source is an output, so inputs are told by their class.
+- `setpriv --pdeathsig TERM` ends it with the bar, whatever becomes of that.
+- **No sound is not silence.** With no sound the engine isn't waited for, and
+  the bar says which microphone gave none.
+
+## Holding the keys
+
+The bar comes first, then the microphone; after 0.25 s the press counts as
+speaking, and the sound from the start counts too. An agent's keys never turn
+the microphone on: the helper knows which it sent in the last half second.
+
+- **Sway says nothing of the release** when another key was pressed meanwhile,
+  so while it has the keyboard the bar watches whether Control or Alt is down,
+  and after 2 minutes it stops listening in any case. It needs two lines in
+  Sway's settings, for the press and for the release.
+- **GNOME keeps Ctrl+Alt+Esc for itself**, so Esc doesn't close the bar while
+  the keys are held there.
+- **On the practice page of the setup** the keys go to the page, which waits for
+  them at the helper as the bar does. Before the desktop has given Otto the
+  shortcut, the window takes them itself, as long as it has the keyboard.
+
+## Getting the files
+
+The helper fetches two archives from the project's releases on GitHub, 450 MB,
+and unpacks 670 MB to `otto/speech` in the user's data folder.
+
+- **The page and the setup say first** what is fetched, from where, how large it
+  is and what it uses, and that downloading is agreeing to the NVIDIA Open Model
+  License. The licence is read before, not after.
+- **Addresses, sizes and checksums are in the helper.** Nothing opens a file
+  before its size and SHA-256 are right, and every address has to be https,
+  those it is sent on to as well. A download goes on where it broke off;
+  cancelling removes what came.
+- **Only named files leave an archive**, under Otto's own names, so no name in
+  it can lead elsewhere, and a link in the place of one is refused. `bzip2` and
+  `sha256sum` do the work; unpacking takes about 25 s.
+- **Whole or not at all**: they are unpacked beside their place and moved there,
+  with a mark of which archives they are from. Removing takes away the three
+  folders Otto makes, never through a link, and turns speaking off.
+- **Links are buttons**, since a label with a link in it can
+  [end the app](/research/implementation-notes.md) in GTK 4.22.
+
+## How fast and how well
+
+Through the whole chain, from a virtual microphone to what the bar makes of it,
+with the engine loaded:[^speech]
+
+| | Middle | Range |
 |---|---|---|
-| sherpa-onnx | Yes, with streaming models | A C library with builds for both processors[^sherpa] |
-| Vosk | Yes | Small models of about 50 MB, older[^vosk] |
-| whisper.cpp | No, only by running it over and over | The most exact, and the slowest here |
+| From the keys to the bar | 15 ms | 5 to 25 ms |
+| From the first sound to the first words | 1.0 s | 0.85 to 1.5 s |
+| From letting go to the last words and what comes of them | 0.19 s | 0.13 to 0.3 s |
 
-Undecided until sherpa-onnx and Vosk are timed on the recordings the Mac's
-speech was tried with. Either way the engine and its model are downloaded only
-when the user turns speaking on, after a question that says where from and how
-large, and Otto's packages stay as small as they are.
+The three desktops don't differ. Of 96 requests, a third each clean, fast and
+with noise, 81 were understood; 8 of the 15 others named an app that wasn't on
+the computer, so the engine wasn't told its name. “Open calculator and type seven times eight”
+begins to open the calculator a second before the keys are let go.
 
 # Order
 
@@ -324,7 +405,7 @@ large, and Otto's packages stay as small as they are.
 2. The question card, dry run and hidden passwords: the rules hold for
    everyone or for no one. Built.
 3. The window: home, agents, talk, rules, journal and settings.
-4. Speech, and the setup that begins with it.
+4. Speech, and the setup that begins with it. Built.
 5. Pointing something out, through what draws the window markers: a ring and
    a note, in one more window of that app
    ([Control Tower](/design/ui-control-tower.md#linux)). Built. The bar's AI
@@ -332,13 +413,12 @@ large, and Otto's packages stay as small as they are.
 
 [^portal]: The GlobalShortcuts portal
 [^kdehold]: KDE bug on shortcuts that are held down
-[^sherpa]: sherpa-onnx's C interface
-[^vosk]: Vosk
 [^held]: The shortcut, pressed and held
 [^loop]: The main actor in GLib's loop
 [^binds]: Two shortcuts of one app
 [^bar]: The bar, tried and timed
 [^window]: The providers, tried
+[^speech]: Speaking, tried and timed
 [^claude]: How Claude Code is installed
 [^card]: The question card, tried
 [^keys]: Whose keys they are

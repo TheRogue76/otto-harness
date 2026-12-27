@@ -80,8 +80,9 @@ if pkgConfigFolders.contains(where: { FileManager.default.fileExists(atPath: "\(
     ]
     targets += [
         .systemLibrary(name: "CGtk", pkgConfig: "gtk4 libadwaita-1"),
-        .executableTarget(name: "HarnessTower", dependencies: ["CGtk", "HarnessClient", "HarnessProtocol"], swiftSettings: strictSafety),
-        .testTarget(name: "HarnessTowerTests", dependencies: ["HarnessTower", "HarnessProtocol"], swiftSettings: strictSafety),
+        .target(name: "CSpeech", linkerSettings: [.linkedLibrary("dl")]),
+        .executableTarget(name: "HarnessTower", dependencies: ["CGtk", "CSpeech", "HarnessClient", "HarnessProtocol"], swiftSettings: strictSafety),
+        .testTarget(name: "HarnessTowerTests", dependencies: ["HarnessTower", "HarnessClient", "HarnessProtocol"], swiftSettings: strictSafety),
     ]
 }
 #endif

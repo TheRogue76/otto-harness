@@ -18,9 +18,17 @@ enum TalkTexts {
         "Opens a bar to type what you want done, such as \(SpokenRequest.examples.prefix(3).joined(separator: ", ")). Off, \(HarnessProduct.displayName) works for your agents only."
     }
 
+    /// What the offer to set it up says.
+    static func offer(speaks: Bool) -> String {
+        "\(speaks ? "Hold a shortcut and say what you want, or press it and type" : "Press a shortcut and type what you want"). Simple commands need no AI. For the rest, \(HarnessProduct.displayName) uses the AI you pick."
+    }
+
     /// What is wrong with the bar or its keys, and what to do about it.
     static func problem(of talk: TowerState.Talk) -> String? {
-        talk.unavailable ?? talk.shortcutProblem.map { "\($0) The Ask \(HarnessProduct.displayName) button in the panel opens the bar too." }
+        if talk.unavailable == nil, talk.isOn, talk.canAskForKeys == false {
+            return "This desktop gives apps no shortcuts, so a key has to be set in its own settings. Go through the setup again to see how. The Ask \(HarnessProduct.displayName) button in the panel opens the bar too."
+        }
+        return talk.unavailable ?? talk.shortcutProblem.map { "\($0) The Ask \(HarnessProduct.displayName) button in the panel opens the bar too." }
     }
 
     /// The provider that was picked; nil for none.

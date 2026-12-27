@@ -234,10 +234,14 @@ public final class TalkModel {
 
     private static func plain(_ words: [String]) -> [String] { words.map { $0.lowercased().trimmingCharacters(in: .punctuationCharacters) } }
 
-    /// Takes what is said in reply to which app is meant.
+    /// Takes what is said in reply to which app is meant. An app that is picked while the user still speaks
+    /// ends the listening, or the words that picked it would be taken for more of the request.
     private func answer(_ said: String, isFinished: Bool) {
         guard let open = talk?.open else { return }
-        if let app = KnownApp.picked(by: said, from: open.apps, mayGoOn: !isFinished) { return choose(app) }
+        if let app = KnownApp.picked(by: said, from: open.apps, mayGoOn: !isFinished) {
+            isHearing = false
+            return choose(app)
+        }
         guard isFinished else { return }
         let bare = SpokenRequest.asTyped(said).lowercased()
         if ["cancel", "never mind", "nevermind", "neither", "none", "none of them", "no"].contains(bare) {
@@ -275,6 +279,11 @@ public final class TalkModel {
             goBehind()
         case .known(let request):
             guard part.isClosed || part.text != talk.tried else { return phase = .listening(talk.whole) }
+            guard !request.lines.isEmpty else {
+                guard part.isClosed else { return phase = .listening(talk.whole) }
+                handle(part.count)
+                return advance()
+            }
             begin(request, part: part)
         case .unknown:
             guard part.isClosed else { return phase = .listening(talk.whole) }
@@ -348,6 +357,7 @@ public final class TalkModel {
         var request = request
         if let known { request.app = known.id }
         if talk.inBackground { request.inBackground = true }
+        request.mayGoOn = !part.isClosed
         guard let target = request.app ?? talk.app else { return end(.failed("No app is in front to do it in.")) }
         let shown = request.shown(app: known?.name)
         steps += shown
@@ -366,6 +376,10 @@ public final class TalkModel {
     private func ran(_ request: SpokenRequest, shown: [String], part: SpokenPart, outcome: TalkSession.Outcome) {
         guard outcome.succeeded else {
             steps.removeLast(min(shown.count, steps.count))
+            if outcome.mayMeanMore {
+                talk?.tried = part.text
+                return advance()
+            }
             if outcome.wasDeclined { return end(.failed(outcome.reply)) }
             if outcome.foundNothing { return missed(part, because: outcome.reply) }
             handle(part.count)

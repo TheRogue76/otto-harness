@@ -10,6 +10,8 @@ public struct SpokenRequest: Equatable, Sendable {
     public var lines: [String]
     /// Whether the user asked for it to be done in the background.
     public var inBackground = false
+    /// Whether the user is still speaking and nothing follows it yet, so that a name it gives may go on.
+    var mayGoOn = false
 
     init(_ lines: String..., app: String? = nil) {
         self.lines = lines
@@ -20,6 +22,12 @@ public struct SpokenRequest: Equatable, Sendable {
     var takesValue: Bool {
         guard lines.count == 1, lines[0].hasPrefix("set ") else { return false }
         return !lines[0].hasSuffix(" on") && !lines[0].hasSuffix(" off")
+    }
+
+    /// The name of what it presses, selects or switches; nil when it does something else.
+    var label: String? {
+        guard lines.count == 1, let match = lines[0].wholeMatch(of: /(?:press|select|click twice|click right|hover|scroll-to|set) "(?<label>[^"\\]+)"(?: on| off)?/) else { return nil }
+        return String(match.label)
     }
 
     /// Whether `text` says only to do things in the background.
@@ -97,7 +105,8 @@ public struct SpokenRequest: Equatable, Sendable {
     }
 
     /// The lines for `text` when it asks for more of `last`, the request before it: “again” is the
-    /// same once more, and “a little more” a short way on after a scroll; otherwise what
+    /// same once more, “a little more” a short way on after a scroll, and “two pages” or “to the bottom”
+    /// what is left of that way after a scroll that was begun before it was said; otherwise what
     /// `understood` gives.
     public static func understood(_ text: String, after last: SpokenRequest?) -> SpokenRequest? {
         let said = withoutEnd(plain(text)).lowercased()
@@ -106,13 +115,29 @@ public struct SpokenRequest: Equatable, Sendable {
         if words.count >= 2, words[0] == "scroll" {
             if ["more", "keep going", "keep scrolling"].contains(said) { return SpokenRequest("scroll \(words[1])") }
             if ["a little more", "a bit more", "a little bit more"].contains(said) { return SpokenRequest("scroll \(words[1]) \(Distance.little)") }
+            if words.count == 2, let rest = restOfScroll(String(words[1]), said) { return rest }
         }
         return understood(text)
+    }
+
+    /// What is left to scroll when `far` is how far a scroll `way` should have gone that went the usual
+    /// way; no lines when it went that far already.
+    private static func restOfScroll(_ way: String, _ far: String) -> SpokenRequest? {
+        guard let whole = scrolling("scroll \(way) \(far)"), let last = whole.lines[0].split(separator: " ").last, let distance = Int(last) else { return nil }
+        guard whole.lines[0].hasPrefix("scroll \(way) ") else { return whole }
+        guard distance > Distance.usual else {
+            var done = whole
+            done.lines = []
+            return done
+        }
+        return SpokenRequest("scroll \(way) \(distance - Distance.usual)")
     }
 
     /// How far each way of saying it scrolls, in points.
     enum Distance {
         static let little = 120
+        /// As far as a scroll goes that says nothing of it.
+        static let usual = 300
         static let much = 1_200
         static let page = 600
         static let end = 100_000

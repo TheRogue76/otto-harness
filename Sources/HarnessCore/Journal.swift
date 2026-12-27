@@ -79,7 +79,7 @@ public actor Journal {
 
     package static let skipped: Set<String> = [
         HelloMethod.name, DoctorMethod.name, SpikeMethod.name, TowerStateMethod.name, TowerMarkMethod.name, TowerTalkMethod.name,
-        TowerBarJoinMethod.name, TowerBarTicketMethod.name, TowerBarMethod.name, TowerBarSayMethod.name,
+        TowerBarJoinMethod.name, TowerBarTicketMethod.name, TowerBarMethod.name, TowerBarSayMethod.name, TowerPracticeMethod.name,
         TowerWindowMethod.name, TowerOnScreenMethod.name, TowerModelsMethod.name, TowerOpenMethod.name,
         TowerAnswerMethod.name, TowerRulesMethod.name, TowerPointedMethod.name,
     ]

@@ -2,6 +2,12 @@
 
 ## 2026-12-27
 
+* **Update**: [Talking to Otto](/design/talk.md): why a name waits until it is whole, and what a short distance said after a scroll does.
+* **Creation**: [Speech engines on Linux, timed](/research/speech-engines-on-linux.md): five models on 700 requests, what the chosen one needs, and how it takes names.
+* **Update**: [Talking to Otto on Linux](/design/talk-linux.md): speaking as built: the engine that was chosen, its process, the microphone, holding the keys on each desktop, and how the files are fetched and removed.
+* **Update**: [Platform quirks](/research/implementation-notes.md): what ends a GTK 4.22 app that an accessibility client asks for a window or a link too early, and why the first real input is lost on a headless GNOME desktop.
+* **Update**: [Talking to Otto](/design/talk.md): when “quit” alone counts, and what a distance said after the scroll has begun does.
+* **Update**: [Talking to Otto on Linux](/design/talk-linux.md): the engines and models for speech with their sizes, licences and accuracy, the first to try, and how speaking is built around it.
 * **Update**: [Control Tower](/design/ui-control-tower.md): the ring and note of `point` on Linux: how the window is placed, when it is refused, when it goes, and what differs from the Mac; [Actions](/design/actions.md) and [Talking to Otto on Linux](/design/talk-linux.md) point there; [Platform quirks](/research/implementation-notes.md): how to put a window at a point on GNOME with an extension that only knows edges, and what shows above a window kept above others.
 * **Update**: [Control Tower](/design/ui-control-tower.md): the app's window on Linux, how it runs, what differs from the Mac's and what listing Otto in menus would take; [Talking to Otto on Linux](/design/talk-linux.md): every AI provider, and where a key goes and doesn't.
 * **Update**: [Talking to Otto on Linux](/design/talk-linux.md): the question card, why only a click answers it, and what happens where it can't be shown; [Policy and journal](/design/journal-and-policy.md): asking first, dry run, and passwords in pictures and films on Linux; [Platform quirks](/research/implementation-notes.md): an input region only counts from the next frame.

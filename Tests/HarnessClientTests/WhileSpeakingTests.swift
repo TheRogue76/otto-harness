@@ -19,6 +19,28 @@ private func parts(_ said: String, isFinished: Bool = true) -> [String] {
 }
 
 @Suite struct SpokenPartTests {
+    /// The scroll is under way before it is said how far, so only the rest is left to do.
+    @Test func howFarToScrollCanComeAfterTheScroll() {
+        for (said, line) in [("two pages", "scroll down 900"), ("to the bottom", "scroll down 99700"), ("to the top.", "scroll up 100000")] {
+            #expect(SpokenRequest.understood(said, after: SpokenRequest("scroll down"))?.lines == [line], "\(said)")
+        }
+        for said in ["a bit", "half a page"] { #expect(SpokenRequest.understood(said, after: SpokenRequest("scroll down"))?.lines == [], "\(said)") }
+        for said in ["two", "two pages of notes", ""] { #expect(SpokenRequest.understood(said, after: SpokenRequest("scroll down")) == nil, "\(said)") }
+        #expect(SpokenRequest.understood("two pages", after: SpokenRequest("scroll down 600")) == nil)
+        #expect(SpokenRequest.understood("two pages", after: SpokenRequest("next tab")) == nil)
+    }
+
+    /// Alone it quits the app in front, so it is only that once it is clear that no name follows.
+    @Test func quittingWaitsForTheNameOfTheApp() {
+        for said in ["quit", "Quit.", "scroll down and quit", "close this app"] {
+            #expect(parts(said, isFinished: false) == (said.hasPrefix("scroll") ? ["scroll down"] : []), "\(said)")
+        }
+        #expect(parts("quit Trails", isFinished: false) == ["Trails: quit"])
+        #expect(parts("quit and open Mail", isFinished: false) == ["quit", "Mail: launch"])
+        #expect(parts("Quit.") == ["quit"])
+        #expect(parts("Quit. Trails") == ["? Quit. Trails"])
+    }
+
     @Test(arguments: [
         ("Open Safari and scroll down.", ["Safari: launch", "scroll down"]), ("Open Safari, new tab, then go to example.com", ["Safari: launch", "key \(Lines.shortcutKey)+t", "go example.com"]),
         ("Open Safari. No, Notes.", ["Safari: launch", "? No, Notes."]), ("open Safari in the background and scroll down", ["Safari: launch behind", "scroll down"]),
@@ -99,6 +121,81 @@ private func parts(_ said: String, isFinished: Bool = true) -> [String] {
         #expect(kept.tasks.withLock { $0.isEmpty })
         guard case .done(let steps, _) = model.phase else { Issue.record("\(model.phase)"); return }
         #expect(steps.first == "open Google Chrome")
+    }
+
+    @Test func aScrollThatHasBegunGoesTheRestOfTheWay() async {
+        let kept = Kept()
+        let model = model(kept)
+        model.hear("Scroll down")
+        await settle(kept, until: 1)
+        model.hear("Scroll down two")
+        model.submit(heard: "Scroll down two pages.")
+        await model.finish()
+        #expect(kept.lines.map { $0.split(separator: ":").last } == [" scroll down", " scroll down 900"])
+        guard case .done = model.phase else { Issue.record("\(model.phase)"); return }
+    }
+
+    /// A model in whose window “send” may be the start of “send later”.
+    private func modelWithLongerName(_ kept: Kept) -> TalkModel {
+        let model = TalkModel { request, _, _ in
+            if request.mayGoOn, request.label?.lowercased() == "send" {
+                kept.ran.withLock { $0.append("waits") }
+                var outcome = TalkSession.Outcome(succeeded: false, reply: "")
+                outcome.mayMeanMore = true
+                return outcome
+            }
+            kept.ran.withLock { $0.append(request.lines.joined(separator: ", ")) }
+            return .init(succeeded: true, reply: "pressed")
+        }
+        model.open(app: "42", named: "Notes")
+        model.listen()
+        return model
+    }
+
+    @Test(arguments: [
+        ("Press send later.", #"press "send later""#), ("Press send.", #"press "send""#),
+    ])
+    func aNameThatMayGoOnWaitsForItsEnd(said: String, line: String) async {
+        let kept = Kept()
+        let model = modelWithLongerName(kept)
+        model.hear("Press send")
+        await settle(kept, until: 1)
+        #expect(kept.lines == ["waits"])
+        #expect(model.phase == .listening("Press send"))
+        model.submit(heard: said)
+        await model.finish()
+        #expect(kept.lines == ["waits", line])
+        guard case .done(let steps, _) = model.phase else { Issue.record("\(model.phase)"); return }
+        #expect(steps == [line])
+    }
+
+    @Test func aNameIsWholeOnceSomethingFollowsIt() async {
+        let kept = Kept()
+        let model = modelWithLongerName(kept)
+        model.hear("Press send and scroll")
+        await settle(kept, until: 1)
+        #expect(kept.lines.first == #"press "send""#)
+    }
+
+    @Test func releasingTheKeysWhileItLooksStillPresses() async {
+        let kept = Kept()
+        let model = modelWithLongerName(kept)
+        model.hear("Press send")
+        model.submit(heard: "Press send.")
+        await model.finish()
+        #expect(kept.lines.last == #"press "send""#)
+        guard case .done = model.phase else { Issue.record("\(model.phase)"); return }
+    }
+
+    @Test func aScrollThatWentFarEnoughStaysThere() async {
+        let kept = Kept()
+        let model = model(kept, thinks: false)
+        model.hear("Scroll down")
+        await settle(kept, until: 1)
+        model.submit(heard: "Scroll down a bit.")
+        await model.finish()
+        #expect(kept.lines == ["42: scroll down"])
+        guard case .done = model.phase else { Issue.record("\(model.phase)"); return }
     }
 
     @Test func theThinkerGetsAllThatWasSaidAndDoneAndHearsTheRest() async {

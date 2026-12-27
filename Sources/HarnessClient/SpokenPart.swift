@@ -20,7 +20,8 @@ struct SpokenPart: Equatable {
     var isClosed: Bool
 
     /// The first part of `words`; nil when there is none, or when it has to wait for more: a text to
-    /// type for the end of all that is said, and a value for the end of its part.
+    /// type for the end of all that is said, a value for the end of its part, and quitting for the name of
+    /// an app, without which it would quit the one in front.
     static func first(of words: ArraySlice<String>, isFinished: Bool, after last: SpokenRequest?) -> SpokenPart? {
         let start = words.prefix { joins($0) || bare($0).isEmpty }.count
         let rest = Array(words.dropFirst(start))
@@ -35,7 +36,7 @@ struct SpokenPart: Equatable {
         for end in ends(in: rest) {
             let text = rest[..<end].joined(separator: " ")
             let next = rest[end...].prefix { joins($0) }.count
-            guard var meaning = meaning(of: text, after: last) else { continue }
+            guard var meaning = meaning(of: text, after: last), joins(rest[end]) || !quitsFront(meaning) else { continue }
             let after = Array(rest[(end + next)...])
             let nextEnd = ends(in: after).first ?? after.count
             if case .known(var request) = meaning, SpokenRequest.isBackgroundAlone(after[..<nextEnd].joined(separator: " ")) {
@@ -46,7 +47,7 @@ struct SpokenPart: Equatable {
             return SpokenPart(meaning: meaning, text: text, count: start + end + next, isClosed: true)
         }
         if let meaning = meaning(of: whole, after: last) {
-            if case .known(let request) = meaning, request.takesValue, !isFinished { return nil }
+            if case .known(let request) = meaning, request.takesValue || quitsFront(meaning), !isFinished { return nil }
             return SpokenPart(meaning: meaning, text: whole, count: words.count, isClosed: isFinished)
         }
         return SpokenPart(meaning: .unknown, text: whole, count: words.count, isClosed: isFinished || !ends(in: rest).isEmpty)
@@ -56,6 +57,11 @@ struct SpokenPart: Equatable {
         let said = SpokenRequest.asTyped(text)
         if SpokenRequest.isBackgroundAlone(said) { return .background }
         return SpokenRequest.understood(said, after: last).map(Meaning.known)
+    }
+
+    /// Whether it quits the app in front, without naming it.
+    private static func quitsFront(_ meaning: Meaning) -> Bool {
+        if case .known(let request) = meaning { request.quitsApp && request.app == nil } else { false }
     }
 
     /// Where a part may end: before a word that joins, and after a comma or the end of a sentence.

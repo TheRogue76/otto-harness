@@ -21,6 +21,8 @@ struct WindowActions {
     let show: (TowerPage) -> Void
     /// Opens the window for the desktop's permissions.
     let openSetup: () -> Void
+    /// Shows the setup for talking to Otto in place of the pages.
+    let setUpTalk: () -> Void
     /// Says that the user changed something, so that what was read before isn't shown any more.
     let changed: () -> Void
 
@@ -36,10 +38,18 @@ struct WindowActions {
         client.set(rules) { changed() }
     }
 
+    /// Fetches what turns speech into text, stops that or removes it.
+    func speech(_ step: TowerTalkMethod.Params.SpeechStep) { talk(.init(token: client.token, speech: step)) { _ in } }
+
     /// Changes the bar's settings, then hands on what went wrong, if anything.
     func talk(isOn: Bool? = nil, pick: TowerTalkMethod.Params.Pick? = nil, forgets: String? = nil, _ done: @escaping (String?) -> Void) {
+        talk(.init(token: client.token, isOn: isOn, pick: pick, forgets: forgets), done)
+    }
+
+    /// Changes the bar's settings, then hands on what went wrong, if anything.
+    func talk(_ params: TowerTalkMethod.Params, _ done: @escaping (String?) -> Void) {
         changed()
-        client.talk(.init(token: client.token, isOn: isOn, pick: pick, forgets: forgets)) { problem in
+        client.talk(params) { problem in
             changed()
             done(problem)
         }

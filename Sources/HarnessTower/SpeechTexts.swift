@@ -1,0 +1,79 @@
+import Foundation
+import HarnessProtocol
+
+/// What the window says about speaking to the bar.
+enum SpeechTexts {
+    static let license = "https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/"
+    static let engineLicense = "https://github.com/k2-fsa/sherpa-onnx/blob/v2.0.4/LICENSE"
+    static let source = "https://github.com/k2-fsa/sherpa-onnx/releases"
+
+    /// What is fetched, from where, and what it takes, before the user says yes.
+    static func question(_ speech: TowerState.Talk.Speech) -> String {
+        "To hear you, \(HarnessProduct.displayName) needs a speech engine and NVIDIA's Nemotron speech model, which hears English. Both come from the sherpa-onnx project on GitHub: "
+            + "\(size(speech.download)) to download and \(size(speech.room, up: true)) on the disk. It uses about 1 GB of memory while it listens. Your voice never leaves this computer."
+    }
+
+    /// What the user agrees to by downloading.
+    static let agreement = "By downloading you agree to the \(licenseName)."
+    static let licenseName = "NVIDIA Open Model License"
+    static let engineLicenseName = "Apache License 2.0"
+
+    /// Whose work it is, once it is there.
+    static let credit = "Speech model: Nemotron, licensed by NVIDIA Corporation under the \(licenseName). "
+        + "Speech engine: sherpa-onnx, under the \(engineLicenseName)."
+
+    static func size(_ bytes: Int, up: Bool = false) -> String { TowerState.Talk.Speech.about(bytes, up: up) }
+
+    /// How far it is; nil while nothing is under way.
+    static func progress(_ speech: TowerState.Talk.Speech) -> String? {
+        let percent = Int(speech.progress * 100)
+        return switch speech.standing {
+        case .getting: "Downloading, \(percent)% of \(size(speech.download))"
+        case .checking: "Checking that it is what it should be"
+        case .unpacking: "Unpacking, \(percent)%"
+        case .absent, .ready: nil
+        }
+    }
+
+    /// What is wrong with the microphones, and what to do about it.
+    static func problem(_ inputs: SoundInputs, picked: String) -> String? {
+        if inputs.recorder == nil { return SoundInputs.missing }
+        if inputs.devices.isEmpty { return "No microphone is connected." }
+        if !picked.isEmpty, !inputs.devices.contains(where: { $0.id == picked }) { return "The microphone you picked isn't connected. Until it is, the one your desktop uses listens." }
+        return nil
+    }
+
+    /// The microphones to pick from, by id and name, the desktop's own first.
+    static func choices(_ inputs: SoundInputs, picked: String) -> [MicrophoneDevice] {
+        let missing = picked.isEmpty || inputs.devices.contains { $0.id == picked } ? [] : [MicrophoneDevice(id: picked, name: "Not connected")]
+        return [MicrophoneDevice(id: "", name: "The one your desktop uses")] + inputs.devices + missing
+    }
+
+    /// The lines that give the bar its keys in Sway's settings.
+    static func swayLines(command: String, speaks: Bool) -> String {
+        guard speaks else { return "bindsym Ctrl+Alt+space exec \(command) ask" }
+        return "bindsym --no-repeat Ctrl+Alt+space exec \(command) ask --pressed\nbindsym --release Ctrl+Alt+space exec \(command) ask --released"
+    }
+}
+
+/// Requests to try at the end of the setup, for the apps that are there.
+enum TryRequests {
+    /// The browsers whose tabs Otto can send to an address, by a word of their names.
+    private static let known = ["firefox", "librewolf", "waterfox", "chrome", "chromium", "brave", "edge", "vivaldi", "opera"]
+
+    /// What to say and what it takes. `browser`, `files` and `maps` are the names of the user's apps.
+    static func all(browser: String?, files: String?, maps: String?, thinks: Bool) -> [(said: String, what: String)] {
+        let plain = "No AI"
+        var requests: [(String, String)] = []
+        if let browser {
+            requests.append(("Open \(browser)", plain))
+            if known.contains(where: { browser.lowercased().contains($0) }) { requests.append(("Open \(browser) and go to example.com", plain)) }
+        }
+        if requests.count < 2, let files { requests.append(("Open \(files)", plain)) }
+        if thinks {
+            if let maps { requests.append(("Open \(maps) and find a coffee place in Cupertino", "Your AI works this one out")) }
+            else if let browser { requests.append(("Open \(browser) and find the weather in Cupertino", "Your AI works this one out")) }
+        }
+        return requests
+    }
+}

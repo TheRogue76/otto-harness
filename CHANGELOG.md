@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+- **On Linux, you can speak to Otto**: hold Ctrl+Alt+Space, say what you want, and it acts while you
+  speak. It's off until you turn it on, in the setup or under **Talk** in the window. Otto then downloads
+  a speech engine and NVIDIA's Nemotron speech model, about 450 MB from GitHub; they take about 670 MB on
+  the disk and about 1 GB of memory while Otto listens. It hears English, and your voice never leaves your
+  computer. **Remove…** in the same place takes it all away again. It needs `pw-record` or `parec`. Sway needs
+  [two lines in its settings](docs/ask.md#the-bar-on-linux) for it.
+- When you speak to Otto, “quit” waits for the name of the app and no longer quits the one in front
+  before you have said it, and “scroll down two pages” goes all the way when the scroll has begun by then.
+- **On Linux, a short setup shows you the bar**: a page to practise on, your AI, the keys, and a request
+  to try. Press **Set up** beside **Talk to Otto**.
+- **Pressing something by voice waits until you have said the whole name.** “Press save” used to press
+  **Save** at once, even when you were about to say “as”, and half a word could be enough. Now Otto acts
+  at once only on the whole name of something in the window that no longer name there starts with.
+  Otherwise it waits for your next word, or for you to let go.
+- **“Scroll down a bit” no longer scrolls further than “scroll down”.**
+
 ## 3.1.0-alpha.6
 
 The sixth early version of 3.1. **On Linux, Otto has its window now, with every AI provider.** **If you

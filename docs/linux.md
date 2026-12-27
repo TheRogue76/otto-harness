@@ -69,7 +69,7 @@ phones work as on the Mac (see [Android](android.md)).
 
 `build` and simulators need macOS: Xcode only runs there.
 
-You can [ask Otto yourself](ask.md#the-bar-on-linux) too, in a bar you type into.
+You can [ask Otto yourself](ask.md#the-bar-on-linux) too, in a bar you type into or speak to.
 
 Otto's window has the rest: agents at work and paired, the bar and its AI, your rules, the last steps
 and the settings. Open it with **Open Otto**, in the panel or in the tray icon's menu.

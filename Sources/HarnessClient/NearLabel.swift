@@ -39,6 +39,14 @@ public enum NearLabel {
         }
     }
 
+    /// Whether `said` is all of a label in `listing`, and no other label there goes on with another word,
+    /// as “Save as” does after “Save”.
+    static func isWhole(_ said: String, in listing: String) -> Bool {
+        let whole = said.lowercased()
+        let labels = labels(in: listing).map { $0.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "….:")) }
+        return labels.contains(whole) && !labels.contains { $0.hasPrefix(whole + " ") }
+    }
+
     /// The line `line` with the label it names in double quotes changed to the closest one in
     /// `listing`; nil when it isn't one that presses or selects by a label, or nothing is close.
     static func corrected(_ line: String, by listing: String) -> String? {

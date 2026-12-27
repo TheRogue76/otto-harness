@@ -163,6 +163,10 @@ Code), or one letter wrong in a name of five or more.
   number or a place, the name, the words only one has, or “the normal one”.
   Another known request in its place is done instead; “never mind” drops it.
 - **Quitting looks only among the apps that run.**
+- **“Quit” alone waits until the user has finished**, or goes on with “and”:
+  it quits the app in front, and words come in bursts, so “quit” can be heard
+  half a second before the name of the app. “Quit.” and then a name isn't it
+  either, since an engine that writes punctuation may put a full stop there.
 - **This is the bar's and not the helper's.** Agents still have to give an
   app's whole name: a rule in the policy blocks an app by its name or bundle
   ID, and a looser name in the helper could get past it. The bar gives the
@@ -233,6 +237,19 @@ sequenceDiagram
   said, a value (“set the name to…”) for the end of its part, and a name that
   finds nothing for more words. A name is never matched by a slip of a letter
   while the user is speaking.
+- **A name waits until it is whole.** “Press save” would press Save before
+  “as” is said, and “press send” would send what was to be sent later. The
+  words also come in pieces: “incre” pressed Increment, and the whole word
+  after it then counted as a change of mind and went to the thinker, seconds
+  slower. So while the user speaks and nothing follows yet, `TalkSession`
+  looks for the name first (`find`), and does nothing unless a label there is
+  just that and none goes on with another word. The part is done once
+  something follows it or the user has finished. It costs one listing of 50 to
+  75 ms, and only then. A longer name that is only in the menu bar isn't seen.
+- **How far to scroll may come after the scroll has begun**, as in “scroll down
+  two pages”: then only the rest of the way is left to go. A distance the
+  scroll has gone already, as in “a bit”, adds nothing; scrolling back to it
+  would look like a mistake.
 - **From the first part Otto doesn't know, everything goes to the thinker**,
   with all the words, what was done for them and what came of it, the open
   apps, and every word that follows. It acts on what is complete and writes

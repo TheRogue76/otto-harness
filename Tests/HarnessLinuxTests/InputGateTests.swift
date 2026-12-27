@@ -69,6 +69,16 @@ struct InputGateTests {
         #expect(devices.sent == ["o", "k"])
     }
 
+    @Test func keysAreToldFromThePointer() async throws {
+        let gate = InputGate(), input = input(Recorder(), gate)
+        try await input.move(to: .zero)
+        #expect(!gate.hasTyped(within: .seconds(60)))
+        try await input.tap("space", modifiers: 12)
+        #expect(gate.hasTyped(within: .seconds(60)))
+        try await Task.sleep(for: .milliseconds(5))
+        #expect(!gate.hasTyped(within: .milliseconds(1)))
+    }
+
     @Test func aLongTextStopsAndSaysHowFarItCame() async throws {
         let gate = InputGate(grace: .zero), typed = Mutex(0)
         let devices = Recorder(pace: .milliseconds(5)) { _ in typed.withLock { $0 += 1 } }

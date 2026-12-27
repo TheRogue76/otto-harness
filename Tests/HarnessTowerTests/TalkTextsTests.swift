@@ -24,6 +24,14 @@ struct TalkTextsTests {
         #expect(TalkTexts.problem(of: state) == "This desktop has no bar.")
     }
 
+    @Test func aDesktopWithoutShortcutsLeadsToTheSetupThatShowsHow() {
+        var state = talk()
+        state.canAskForKeys = false
+        #expect(TalkTexts.problem(of: state)?.contains("Go through the setup again") == true)
+        state.isOn = false
+        #expect(TalkTexts.problem(of: state) == nil)
+    }
+
     @Test func theProviderInUseIsKnownByItsToolOrItsAddress() {
         #expect(TalkTexts.current(talk()) == nil)
         #expect(TalkTexts.current(talk("claudeCode")) == .claude)

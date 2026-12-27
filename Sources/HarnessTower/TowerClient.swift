@@ -122,6 +122,11 @@ extension TowerClient {
         ask(TowerTalkMethod.self, params) { done($0 == nil ? "\(HarnessProduct.displayName) didn't answer, so nothing was changed." : $0?.problem) }
     }
 
+    /// Waits for the next thing that happens to the shortcut's keys while the user practises, or ends that.
+    func practise(isOver: Bool, _ done: @escaping (TowerPracticeMethod.Result?) -> Void) {
+        ask(TowerPracticeMethod.self, .init(token: token, isOver: isOver), done)
+    }
+
     /// Asks for the models at `address`, with a key the user typed or the one that is kept.
     func models(at address: String, key: String?, isAsked: Bool, _ done: @escaping (TowerModelsMethod.Result) -> Void) {
         ask(TowerModelsMethod.self, .init(token: token, address: address, key: key, isAsked: isAsked)) {

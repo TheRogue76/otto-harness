@@ -20,6 +20,10 @@ final class MainWindow {
     private var page: TowerPage
     private var state: TowerWindowState?
     private var setup: SetupWindow?
+    /// The window's pages or, over them, the setup for talking to Otto.
+    private let whole: Widget
+    private var talkSetup: TalkSetup?
+    private let tools = ToolFinder()
     /// Goes up with each of the user's changes, so that what was read before one isn't shown after it.
     private var changes = 0
     /// Whether the pages may show a change of the user's that the helper didn't take.
@@ -38,7 +42,8 @@ final class MainWindow {
         unsafe Gtk.connect(UnsafeMutableRawPointer(app), "activate") {
             guard unsafe shown == nil else { return }
             Gtk.useOwnIcons()
-            Gtk.addStyle(Panel.css + SetupWindow.css + css)
+            Gtk.addStyle(Panel.css + SetupWindow.css + css + BarPill.css + PracticePanel.css + SetupParts.css)
+            MainLoop.adoptMainActor()
             unsafe shown = MainWindow(app: app, client: client, page: page)
         }
         _ = unsafe g_application_run(Gtk.cast(app), 0, nil)
@@ -53,6 +58,7 @@ final class MainWindow {
         list = unsafe Widget(gtk_list_box_new()!)
         stack = unsafe Widget(gtk_stack_new()!)
         stop = unsafe Widget(gtk_button_new()!)
+        whole = unsafe Widget(gtk_stack_new()!)
         build()
         follow()
     }
@@ -66,7 +72,14 @@ final class MainWindow {
         unsafe adw_navigation_split_view_set_max_sidebar_width(split.opaque, Self.sidebarWidth)
         unsafe adw_navigation_split_view_set_sidebar(split.opaque, adw_navigation_page_new(sidebar().pointer, client.variant.appName))
         unsafe adw_navigation_split_view_set_content(split.opaque, adw_navigation_page_new(content().pointer, "Page"))
-        unsafe adw_application_window_set_content(window.cast(), split.pointer)
+        unsafe gtk_stack_add_named(whole.opaque, split.pointer, "pages")
+        unsafe gtk_stack_set_transition_type(whole.opaque, GTK_STACK_TRANSITION_TYPE_CROSSFADE)
+        unsafe adw_application_window_set_content(window.cast(), whole.pointer)
+        Gtk.onHold(in: window) { [weak self] isDown in
+            guard let self, let setup = self.talkSetup, self.state?.tower.talk?.keys == nil || !isDown else { return false }
+            return setup.key(isDown ? .pressed : .released)
+        }
+        unsafe Gtk.connect(window.raw, "destroy") { [weak self] in self?.talkSetup?.end() }
         Gtk.shortcut("<Control>w", "window.close", on: window)
         unsafe Gtk.onChange(of: "is-active", on: window.raw) { [weak self] in self?.activeChanged() }
         followDark()
@@ -116,6 +129,7 @@ final class MainWindow {
     private var actions: WindowActions {
         WindowActions(
             client: client, show: { [weak self] in self?.show($0) }, openSetup: { [weak self] in self?.openSetup() },
+            setUpTalk: { [weak self] in self?.setUpTalk() },
             changed: { [weak self] in
                 guard let self else { return }
                 self.changes += 1
@@ -128,7 +142,7 @@ final class MainWindow {
     private func content() -> Widget {
         let actions = actions
         pages = [
-            .home: HomePage(actions), .agents: AgentsPage(actions), .talk: TalkPage(actions), .rules: RulesPage(actions), .journal: JournalPage(actions),
+            .home: HomePage(actions), .agents: AgentsPage(actions), .talk: TalkPage(actions, tools), .rules: RulesPage(actions), .journal: JournalPage(actions),
             .settings: SettingsPage(actions),
         ]
         for page in TowerPage.allCases {
@@ -158,6 +172,26 @@ final class MainWindow {
         self.page = page
         unsafe gtk_stack_set_visible_child_name(stack.opaque, page.rawValue)
         if hasShown { pages[page]?.appear() }
+    }
+
+    /// Shows the setup for talking to Otto in place of the pages.
+    private func setUpTalk() {
+        guard talkSetup == nil, let talk = state?.tower.talk else { return }
+        let tools = tools
+        let made = TalkSetup(talk, actions, find: { tools.find($0) }) { [weak self] in self?.leaveTalkSetup() }
+        talkSetup = made
+        unsafe gtk_stack_add_child(whole.opaque, made.widget.pointer)
+        unsafe gtk_stack_set_visible_child(whole.opaque, made.widget.pointer)
+    }
+
+    /// Goes back to the pages: to the one for talking, or home when the bar wasn't turned on.
+    private func leaveTalkSetup() {
+        guard let setup = talkSetup else { return }
+        talkSetup = nil
+        show(state?.tower.talk?.isOn == true ? .talk : .home)
+        unsafe gtk_stack_set_visible_child_name(whole.opaque, "pages")
+        let old = setup.widget
+        Gtk.after(400) { [whole] in unsafe gtk_stack_remove(whole.opaque, old.pointer) }
     }
 
     private func openSetup() {
@@ -203,6 +237,7 @@ final class MainWindow {
         if state != self.state || isUnsure {
             (self.state, isUnsure) = (state, false)
             for page in pages.values { page.update(state) }
+            if let talk = state.tower.talk { talkSetup?.update(talk) }
             let tower = state.tower
             let resumes = Self.resumes(tower)
             unsafe gtk_button_set_label(stop.cast(), resumes ? "Resume all agents" : "Stop all agents")
@@ -233,6 +268,7 @@ final class MainWindow {
         .otto-detail { opacity: 0.8; }
         .otto-number { font-size: 1.5em; font-weight: 700; font-feature-settings: "tnum"; }
         .otto-time { font-feature-settings: "tnum"; }
+        button.otto-link { padding: 0; min-height: 22px; font-size: 0.9em; font-weight: 400; }
         .otto-dot { background-color: #2E7D32; border-radius: 999px; min-width: 9px; min-height: 9px; }
         .otto-dot.missing { background-color: #FF450F; }
         .otto-good { color: #2E7D32; font-weight: 600; }
