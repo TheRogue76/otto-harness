@@ -29,6 +29,8 @@ with [the seventh's](https://github.com/TheRogue76/otto-harness/releases/tag/v3.
   headset on Linux; not yet on the Mac.
 - **Your AI reads the whole page when you ask about one.** It only got the first 600 characters, so it could
   say a page had no comments when they were further down. It now gets up to 30,000.
+- **What Otto does while you still hold the shortcut is no longer mixed up with its keys.** With Control held, a
+  scroll zoomed the page or did nothing, and a click counted as a right click.
 - **Your AI can look at the window.** Where an app or a page has no names Otto could read, as in a drawing or
   a browser that shares nothing, it gets a picture of that window and says where to click. A model that takes no
   pictures is told so. Passwords are hidden in it when you turned that on under **Rules**.

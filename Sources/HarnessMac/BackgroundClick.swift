@@ -245,6 +245,7 @@ enum BackgroundClick {
             guard let event = CGEvent(mouseEventSource: source, mouseType: step.type, mouseCursorPosition: step.at, mouseButton: mouseButton) else {
                 return false
             }
+            event.flags = []
             SkyLight.setField(event, 0, step.phase)
             SkyLight.setField(event, 1, step.clickState)
             SkyLight.setField(event, 3, step.button)
@@ -285,6 +286,7 @@ extension BackgroundClick {
         let source = CGEventSource(stateID: .hidSystemState)
         let local = CGPoint(x: point.x - windowOrigin.x, y: point.y - windowOrigin.y)
         func stamp(_ event: CGEvent) {
+            event.flags = []
             SkyLight.setField(event, 40, Int64(pid))
             SkyLight.setField(event, 51, Int64(window))
             SkyLight.setField(event, 91, Int64(window))
