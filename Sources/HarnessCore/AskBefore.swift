@@ -86,6 +86,19 @@ public struct AskedStep: Equatable, Sendable {
         (.signIn, ["sign in", "signin", "log in", "login", "continue with google", "continue with apple", "continue with microsoft", "continue with facebook"]),
     ]
 
+    /// The keys of a shortcut by one name each, however they are written: “⇧↩”, “shift return” and
+    /// “shift+enter” are all shift and return.
+    static func parts(of keys: String) -> Set<String> {
+        guard let chord = try? KeyChord.parse(keys) else { return Set(keys.lowercased().split(separator: "+").map(String.init)) }
+        let held: [(KeyModifiers, String)] = [(.command, "cmd"), (.shift, "shift"), (.option, "opt"), (.control, "ctrl")]
+        let key = switch chord.key {
+        case .named(.forwardDelete): "forward_delete"
+        case .named(let name): name.rawValue.lowercased()
+        case .character(let character): String(character)
+        }
+        return Set(held.filter { chord.modifiers.contains($0.0) }.map(\.1) + [key])
+    }
+
     /// The kind of step it is, by the control's name in English, the key and the app; nil for one of
     /// no kind.
     public var kind: AskKind? {
@@ -100,13 +113,13 @@ public struct AskedStep: Equatable, Sendable {
             if isSecure { return .signIn }
             return isChat && text.contains(where: \.isNewline) ? .send : nil
         case .key(let keys):
-            let parts = Set(keys.lowercased().split(separator: "+").map(String.init))
+            let parts = Self.parts(of: keys)
             let isReturn = !parts.isDisjoint(with: ["return", "enter"]), isDelete = !parts.isDisjoint(with: ["delete", "backspace", "forward_delete"])
             let holdsCommand = !parts.isDisjoint(with: isLinux ? ["cmd", "command", "ctrl", "control", "⌘", "⌃"] : ["cmd", "command"])
             if isReturn, isSecure { return .signIn }
             if isReturn, isChat || (holdsCommand && isMail) { return .send }
             if holdsCommand, parts.contains("shift"), parts.contains("d"), id == "com.apple.mail" { return .send }
-            if isLinux, isDelete || parts.contains("forwarddelete"), !linuxNames.isDisjoint(with: KnownLinuxApps.fileManagers) || (isMail && label.isEmpty) { return .delete }
+            if isLinux, isDelete, !linuxNames.isDisjoint(with: KnownLinuxApps.fileManagers) || (isMail && label.isEmpty) { return .delete }
             if isDelete, (holdsCommand && id == "com.apple.finder") || (isMail && label.isEmpty) { return .delete }
             return nil
         case .press, .menu:
@@ -177,7 +190,7 @@ public struct DryRunStop: Error, CustomStringConvertible {
 
     /// What `action` gives; for a dry run it fails, saying what it would do, since what follows it
     /// can't be told.
-    public static func refusal<T>(of action: () async throws -> T) async throws -> T {
+    @discardableResult public static func refusal<T>(of action: () async throws -> T) async throws -> T {
         do {
             return try await action()
         } catch let stop as DryRunStop {
@@ -188,20 +201,35 @@ public struct DryRunStop: Error, CustomStringConvertible {
 
 extension ActionContext {
     /// Ends the action here in a dry run. Otherwise asks the user before `step` when their rules say
-    /// so; throws when they say no or don't answer.
-    public func ask(before step: AskedStep) async throws {
+    /// so; throws when they say no or don't answer. Returns whether that took a while, so that what the
+    /// step is about has to be looked at again.
+    @discardableResult public func ask(before step: AskedStep) async throws -> Bool {
         if isDryRun { throw DryRunStop(step: step) }
-        guard let asking else { return }
+        guard let asking else { return false }
+        let begun = ContinuousClock.now
         switch await asking(step) {
-        case .yes: try await throwIfStopped()
+        case .yes:
+            try await throwIfStopped()
+            return ContinuousClock.now - begun > .milliseconds(200)
         case .no:
             throw RPCError(code: RPCErrorCode.declined, message: "The user was asked “\(step.question)” and said no, so it wasn't done. Don't do the same another way.")
         case .unanswered:
             throw RPCError(code: RPCErrorCode.declined, message: "The user was asked “\(step.question)” and didn't answer, so it wasn't done. Ask them before trying again.")
-        case .outdated:
-            throw RPCError(code: RPCErrorCode.failed, message: "The user said yes to “\(step.question)”, but what it was about had changed by then, so it wasn't done. Look again.")
+        case .outdated: throw Self.outdated(step)
         case .unavailable(let reason):
             throw RPCError(code: RPCErrorCode.declined, message: "The user wants to be asked “\(step.question)” first, and that couldn't be done: \(reason) So it wasn't done. Tell them, and don't do the same another way.")
         }
+    }
+
+    /// The error for a step the user said yes to when what it was about has changed since.
+    public static func outdated(_ step: AskedStep) -> RPCError {
+        RPCError(code: RPCErrorCode.failed, message: "The user said yes to “\(step.question)”, but what it was about had changed by then, so it wasn't done. Look again.")
+    }
+
+    /// The same action once the user has been asked, for looking again without asking twice.
+    public var answered: ActionContext {
+        var context = self
+        context.asking = nil
+        return context
     }
 }

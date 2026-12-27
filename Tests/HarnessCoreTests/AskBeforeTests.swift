@@ -75,6 +75,36 @@ import Testing
         }
     }
 
+    @Test(arguments: ["return", "Return", "enter", "↩"])
+    func returnIsKnownHoweverItIsWritten(keys: String) {
+        #expect(AskedStep(.key(keys), app: Self.chat).kind == .send)
+    }
+
+    @Test(arguments: ["cmd+shift+d", "⇧⌘D", "command shift d", "shift+cmd+D"])
+    func aShortcutIsKnownHoweverItIsWritten(keys: String) {
+        #expect(AskedStep(.key(keys), app: Self.mail).kind == .send)
+    }
+
+    @Test(arguments: ["cmd+delete", "⌘⌫", "cmd+forwarddelete", "⌘⌦", "command backspace"])
+    func deletingIsKnownHoweverItIsWritten(keys: String) {
+        #expect(AskedStep(.key(keys), app: Self.finder).kind == .delete)
+    }
+
+    @Test func onlyAnAnswerThatTookAWhileIsLookedAtAgain() async throws {
+        let step = AskedStep(.press, label: "Delete", app: Self.notes)
+        var context = ActionContext.unattended
+        #expect(try await context.ask(before: step) == false)
+        context.asking = { _ in .yes }
+        #expect(try await context.ask(before: step) == false)
+        context.asking = { _ in
+            try? await Task.sleep(for: .milliseconds(260))
+            return .yes
+        }
+        #expect(try await context.ask(before: step))
+        #expect(context.answered.asking == nil)
+        #expect(ActionContext.outdated(step).message.contains("had changed by then"))
+    }
+
     @Test func textIsOnlyOfAKindWhenItSendsOrIsAPassword() {
         #expect(AskedStep(.text("hello"), app: Self.chat).kind == nil)
         #expect(AskedStep(.text("hello\n"), app: Self.chat).kind == .send)
