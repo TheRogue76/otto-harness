@@ -206,6 +206,12 @@ final class Microphone: @unchecked Sendable {
         return single
     }
 
+    /// How strong a piece of sound is as a whole, from 0 to 1.
+    static func strength(of sound: AVAudioPCMBuffer) -> Float {
+        guard let samples = sound.floatChannelData?[0], sound.frameLength > 0 else { return 0 }
+        return ((0..<Int(sound.frameLength)).reduce(Float(0)) { $0 + samples[$1] * samples[$1] } / Float(sound.frameLength)).squareRoot()
+    }
+
     /// The loudest sample of a piece, from 0 to 1.
     static func peak(of sound: AVAudioPCMBuffer) -> Float {
         guard let samples = sound.floatChannelData?[0] else { return 0 }

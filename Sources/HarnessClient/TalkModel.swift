@@ -99,8 +99,9 @@ public final class TalkModel {
     @ObservationIgnored private var queue: [String] = []
     /// What is being said meanwhile, whose pause hasn't come.
     @ObservationIgnored private var following = ""
-    /// Whether the words up to the next pause have been used up, as an answer to a question.
-    @ObservationIgnored private var isPastAnswer = false
+    /// Whether the words up to the next pause have been used up: as an answer to a question, or by a request that
+    /// ended before it, whose words still come in full.
+    @ObservationIgnored private var isUsedUp = false
 
     @ObservationIgnored private var app: String?
     @ObservationIgnored private let run: Runner
@@ -190,20 +191,22 @@ public final class TalkModel {
         listen()
         guard isHearing else { return }
         isAlwaysListening = true
-        (queue, following, isPastAnswer) = ([], "", false)
+        (queue, following, isUsedUp) = ([], "", false)
     }
 
     /// Takes the longer answer away.
     public func closeCard() { card = nil }
 
-    /// Ends listening to one request after another, and what is being done with it.
-    public func stopAlwaysListening() {
+    /// Ends listening to one request after another, and what is being done with it; says why when there is a
+    /// reason, such as a microphone that has gone.
+    public func stopAlwaysListening(because reason: String? = nil) {
         guard isAlwaysListening else { return }
         isAlwaysListening = false
-        (queue, following, isPastAnswer) = ([], "", false)
+        (queue, following, isUsedUp) = ([], "", false)
         let isDoing = talk.map { $0.isBusy || $0.live != nil } ?? false
         stopHearing()
         if isDoing { stop() } else { end(.waiting) }
+        if let reason { phase = .failed(reason) }
     }
 
     /// Takes in that the microphone that listens gives no real sound yet, only silence or nothing, since
@@ -223,7 +226,7 @@ public final class TalkModel {
         guard isHearing, !heard.isEmpty else { return }
         soundCame()
         guard isAlwaysListening else { return take(heard, isFinished: false) }
-        guard !isPastAnswer else { return }
+        guard !isUsedUp else { return }
         guard !isTaken else { return following = heard }
         beginNext()
         take(heard, isFinished: false)
@@ -248,6 +251,7 @@ public final class TalkModel {
 
     /// Ends listening without a request, and says why when there is a reason.
     public func stopListening(because reason: String? = nil) {
+        guard !isAlwaysListening else { return stopAlwaysListening(because: reason) }
         guard isHearing else { return }
         stopHearing()
         guard let talk else { return }
@@ -273,15 +277,14 @@ public final class TalkModel {
 
     /// Takes what was said up to a pause while it is always listening.
     private func takeUpToPause(_ all: String) {
-        defer { (following, isPastAnswer) = ("", false) }
-        guard !all.isEmpty, !isPastAnswer else { return }
+        defer { (following, isUsedUp) = ("", false) }
+        guard !all.isEmpty, !isUsedUp else { return }
         guard isTaken else {
             beginNext()
             return take(all, isFinished: true)
         }
         let bare = SpokenRequest.asTyped(all).lowercased().trimmingCharacters(in: .punctuationCharacters)
         guard ["stop", "stop it", "cancel", "never mind", "nevermind"].contains(bare) else { return queue.append(all) }
-        queue = []
         stop()
     }
 
@@ -308,9 +311,10 @@ public final class TalkModel {
         start(open.request, in: app, part: open.part)
     }
 
-    /// Stops what is being done, after the line it is at.
+    /// Stops what is being done, after the line it is at, and drops what was said to be done after it.
     public func stop() {
         guard let talk, talk.isBusy || talk.live != nil else { return }
+        queue = []
         talk.cancellation.cancel()
         talk.live?.cancel()
         if talk.live != nil { thinking?.cancel() }
@@ -331,6 +335,7 @@ public final class TalkModel {
     }
 
     private func end(_ phase: Phase) {
+        if isAlwaysListening, let talk, !talk.isFinished { isUsedUp = true }
         talk = nil
         stopHearing()
         self.phase = phase
@@ -372,7 +377,7 @@ public final class TalkModel {
         guard let open = talk?.open else { return }
         if let app = KnownApp.picked(by: said, from: open.apps, mayGoOn: !isFinished) {
             stopHearing()
-            isPastAnswer = isAlwaysListening && !isFinished
+            isUsedUp = isAlwaysListening && !isFinished
             return choose(app)
         }
         guard isFinished else { return }

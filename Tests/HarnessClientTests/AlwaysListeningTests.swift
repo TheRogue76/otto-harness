@@ -16,13 +16,15 @@ import Testing
 
     private static let apps = [KnownApp(name: "Safari", id: "a.safari"), KnownApp(name: "Trails", id: "a.trails"), KnownApp(name: "Trails Dev", id: "a.dev")]
 
-    private func model(_ kept: Kept, points: [String] = []) -> TalkModel {
+    private func model(_ kept: Kept, points: [String] = [], failing: String? = nil, thinks: Bool = true) -> TalkModel {
         let model = TalkModel { request, app, _ in
-            kept.ran.withLock { $0.append("\(app): " + request.lines.joined(separator: ", ")) }
+            let line = "\(app): " + request.lines.joined(separator: ", ")
+            kept.ran.withLock { $0.append(line) }
+            if let failing, line.contains(failing) { return .init(succeeded: false, reply: "It can't be pressed.") }
             return .init(succeeded: true, reply: "done")
         }
         model.apps = { Self.apps }
-        model.thinking = ("Claude Code", { task, _, isCancelled in
+        if thinks { model.thinking = ("Claude Code", { task, _, isCancelled in
             var heard = task.words.now
             while !heard.isFinished || !kept.mayAnswer.withLock({ $0 }), !isCancelled() {
                 await Task.yield()
@@ -33,7 +35,7 @@ import Testing
             var outcome = TalkSession.Outcome(succeeded: true, reply: "It has two.")
             outcome.points = points
             return outcome
-        }, {})
+        }, {}) }
         model.open(app: "42", named: "Notes")
         model.listenAlways()
         return model
@@ -130,6 +132,56 @@ import Testing
         #expect(model.card != nil)
         model.closeCard()
         #expect(model.card == nil)
+    }
+
+    @Test func aPartThatFailsIsNotDoneOverAgain() async {
+        let kept = Kept()
+        let model = model(kept, failing: "Save", thinks: false)
+        model.hear("scroll down and")
+        await settle { kept.lines.count == 1 }
+        for more in [" press Save and", " press Save and go", " press Save and go back"] {
+            model.hear("scroll down and" + more)
+            await settle()
+        }
+        model.submit(heard: "scroll down and press Save and go back")
+        await settle()
+        #expect(kept.lines == ["42: scroll down", #"42: press "Save""#])
+        model.submit(heard: "Next tab.")
+        await settle { kept.lines.count == 3 }
+        #expect(kept.lines.count == 3)
+    }
+
+    @Test func whatWasStoppedDoesNotStartAgain() async {
+        let kept = Kept()
+        let model = model(kept)
+        model.hear("How many comments does it have, and")
+        await settle()
+        model.stop()
+        #expect(model.phase == .failed("Stopped."))
+        model.hear("How many comments does it have, and who")
+        model.submit(heard: "How many comments does it have, and who wrote them?")
+        kept.mayAnswer.withLock { $0 = true }
+        await settle()
+        #expect(kept.requests.isEmpty)
+    }
+
+    @Test func theButtonDropsWhatWaitsToo() async {
+        let kept = Kept()
+        let model = model(kept)
+        model.submit(heard: "How many comments does it have?")
+        await settle()
+        model.submit(heard: "Scroll up.")
+        model.stop()
+        await settle()
+        #expect(kept.lines.isEmpty)
+        #expect(model.isAlwaysListening)
+    }
+
+    @Test func aMicrophoneThatGoesAwaySaysSo() {
+        let model = model(Kept())
+        model.stopListening(because: "The microphone is gone.")
+        #expect(!model.isAlwaysListening)
+        #expect(model.phase == .failed("The microphone is gone."))
     }
 
     @Test func stoppingEndsTheListening() async {

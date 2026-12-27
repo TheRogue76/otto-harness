@@ -315,6 +315,9 @@ enum HelperHandlers {
                 return SpikeMethod.Result(report: KnownApp.matching(said, in: await InstalledApps.shared.known()).map { "\($0.name) (\($0.id))" }.joined(separator: "\n"))
             case "talk-recording":
                 return SpikeMethod.Result(report: await ui.playToTalk(params.arguments.first ?? ""))
+            case "speech-pauses":
+                let seconds = params.arguments.last.flatMap(Double.init) ?? 10
+                return SpikeMethod.Result(report: await SpeechInput.pauses(in: URL(fileURLWithPath: params.arguments.first ?? ""), for: seconds))
             case "speech-trial":
                 let given = params.arguments
                 let file = given.dropFirst().first.map { URL(fileURLWithPath: $0) }
