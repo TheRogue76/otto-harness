@@ -318,8 +318,8 @@ realtime model hears the microphone all the time.
 - **The recognizer is never waited for when no sound came.** It doesn't end then,
   which kept the bar listening for good. The bar says which microphone was
   silent, after 5 s or when the keys are let go.
-- **Names come out with the wrong vowels.** `AnalysisContext.contextualStrings`
-  made no difference with `SpeechTranscriber`, so a label that isn't found is
+- **Names come out with the wrong vowels**, also when the names of the apps are
+  given to the model, so a label that isn't found is
   looked for once more by its letters: one or two may differ, or three when the
   consonants are the same (`NearLabel`). Two as near are not chosen between.
 - **No filter for other voices.** The system's filter for calls (voice
@@ -498,13 +498,11 @@ Drawn on the design canvas and accepted as the direction.[^canvas]
 
 # What the platform offers
 
-- **Speech to text on the Mac.** The Speech framework has
-  `SpeechAnalyzer` with `SpeechTranscriber`, which reports results while
-  the user is still speaking (`volatileResults`, `fastResults`) and
-  keeps its models through `AssetInventory`. They need macOS 26; Otto's
-  minimum is macOS 15, where only the older `SFSpeechRecognizer`
-  exists.[^speech] Talking needs the Microphone permission, which Otto
-  doesn't ask for today.
+- **Speech to text on the Mac.** The Speech framework needs macOS 26 for
+  `SpeechAnalyzer`, and `SpeechTranscriber` takes no names. It was used until
+  3.1.0-alpha.10 and is replaced by [a model of our own
+  choice](#the-speech-model-on-the-mac).[^speech] Talking needs the Microphone
+  permission, which Otto asks for when the user turns speaking on.
 - **A coding agent kept running.** Claude Code's `--print` takes
   `--input-format stream-json` and `--output-format stream-json`, with
   `--include-partial-messages` for the text as it is written,

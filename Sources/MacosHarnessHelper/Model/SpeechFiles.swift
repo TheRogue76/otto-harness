@@ -46,7 +46,7 @@ final class SpeechFiles {
     }
 
     /// What the user is told about where it comes from.
-    nonisolated static let credit = "Speech model: Parakeet Ultra by Moondream, from NVIDIA's Parakeet, CC BY 4.0. Run by FluidAudio."
+    nonisolated static let credit = "Parakeet Ultra by Moondream, from NVIDIA's Parakeet, CC BY 4.0. Run by FluidAudio."
 
     /// How much is fetched, in words.
     nonisolated static var size: String { "about \(files.reduce(0) { $0 + $1.size } / 10_000_000 * 10) MB" }
