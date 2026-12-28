@@ -2,6 +2,7 @@
 
 ## 2026-12-28
 
+* **Update**: [Speech engines on Linux, timed](/research/speech-engines-on-linux.md): Parakeet Ultra against Nemotron, how long it takes and how much names weigh.
 * **Update**: [Talking to Otto on Linux](/design/talk-linux.md): the engine that hears whole phrases, what it is given of the sound, long speech, how names are written for it, and what happens to the files of the earlier model.
 * **Update**: [Release process](/plan/release-process.md): a pre-release gets the tests its changes touch, a release all of them.
 * **Update**: [Talking to Otto](/design/talk.md): the speech model on the Mac, how it compares and what it makes up.
