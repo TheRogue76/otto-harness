@@ -253,7 +253,8 @@ public struct SpokenRequest: Equatable, Sendable {
         let way = asked.way.lowercased()
         guard let far = asked.far?.lowercased() else { return SpokenRequest("scroll \(way)") }
         switch far {
-        case "a bit", "a little", "a little bit", "slightly": return SpokenRequest("scroll \(way) \(Distance.little)")
+        case "more", "some more", "even more", "further": return SpokenRequest("scroll \(way)")
+        case "a bit", "a little", "a little bit", "slightly", "a bit more", "a little more", "a little bit more", "a bit further", "a little further": return SpokenRequest("scroll \(way) \(Distance.little)")
         case "a lot", "far": return SpokenRequest("scroll \(way) \(Distance.much)")
         case "half a page": return SpokenRequest("scroll \(way) \(Distance.page / 2)")
         default:

@@ -181,7 +181,12 @@ extension PointerService {
         if window.isSimulator, params.action == .scroll || params.action == .swipe, start == nil, params.element == nil {
             start = Point(x: (window.space.size.width / 2).rounded(), y: (window.space.size.height / 2).rounded())
         }
-        let target = try await place(params.element, point: start, window: window, app: app, role: "target", read: windowRead)
+        var target = try await place(params.element, point: start, window: window, app: app, role: "target", read: windowRead)
+        if params.action == .scroll, !window.isSimulator, let element = target.element, AX.role(element) == "AXWindow" {
+            let isUpright = abs(params.dy) >= abs(params.dx)
+            let raw: RawNode = windowRead ?? ElementResolver.read(window)
+            if let point = ScrollPlace(raw, isUpright: isUpright).point { target.point = point }
+        }
         return Located(
             app: app, window: window, drop: drop, before: before, dropBefore: dropBefore, target: target, treeNotice: treeNotice,
             dropNotice: dropNotice
