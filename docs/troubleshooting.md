@@ -8,8 +8,7 @@ Something that worked in 2.x and doesn't now is probably in [Moving to Otto 3](m
 ## Setup
 
 **The terminal says `killed` for every `otto` command.** macOS hasn't asked you yet whether to open
-Otto, which came from the internet, and can't ask from a terminal. Open it once with `open -a Otto` or
-from Applications, and choose **Open**. This can come back after an update.
+Otto, which came from the internet, and can't ask from a terminal. Open Otto once from your Applications folder, and choose **Open**. This can come back after an update.
 
 **A permission shows as missing.** Turn on Accessibility and Screen Recording for
 **Otto** in System Settings › Privacy & Security (the dev build is **Otto
