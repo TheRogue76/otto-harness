@@ -22,6 +22,8 @@ public struct ThinkingTask: Sendable {
     /// What the user calls that app, when it is known.
     public var appName: String?
     public var inBackground: Bool
+    /// Whether it was said while always listening, and ends where the user paused.
+    public var isPieceByPiece = false
 }
 
 /// A request that has ended, as the thinker is told of it with the next ones.
@@ -42,7 +44,7 @@ public struct EarlierRequest: Equatable, Sendable {
     /// It in a line for the thinker, not longer than is needed to know what it was.
     var told: String {
         let did = steps.isEmpty ? "" : "; done: \(steps.suffix(8).joined(separator: ", ").prefix(400))"
-        return "“\(words.prefix(300))”\(did)" + (outcome.isEmpty ? "" : "; told the user: \(outcome.prefix(600))")
+        return "“\(words.prefix(2_000))”\(did)" + (outcome.isEmpty ? "" : "; told the user: \(outcome.prefix(600))")
     }
 }
 
@@ -121,6 +123,8 @@ public final class TalkModel {
     public private(set) var isAlwaysListening = false
     /// The last longer answer, which stays until the user closes it or another comes.
     public private(set) var card: LongAnswer?
+    /// Told each request that has ended, with what was heard, done and answered.
+    @ObservationIgnored public var ended: (@MainActor (EarlierRequest) -> Void)?
     /// Whether the bar can show a card; without one, all of a longer answer goes into its text.
     @ObservationIgnored public var hasCards = false
     /// The app in front and what it is called, asked for each request while it is always listening.
@@ -379,10 +383,13 @@ public final class TalkModel {
         switch phase {
         case .answered(let said): outcome = card.map { $0.headline == said ? $0.text : said } ?? said
         case .failed(let why): outcome = why
+        case .unknown: outcome = "not understood"
         case .done: outcome = ""
         default: return
         }
-        earlier.append((EarlierRequest(words: talk.whole, steps: steps, outcome: outcome, wasThought: talk.live != nil), .now))
+        let request = EarlierRequest(words: talk.whole, steps: steps, outcome: outcome, wasThought: talk.live != nil)
+        ended?(request)
+        earlier.append((request, .now))
         earlier = earlier.suffix(EarlierRequest.most)
     }
 
@@ -627,7 +634,7 @@ public final class TalkModel {
             }
         }
         let before = earlier.filter { ContinuousClock.now - $0.at < EarlierRequest.lasts }.map(\.request)
-        let request = ThinkingTask(words: live, done: talk.done, earlier: before, app: app, appName: app == self.app ? appName : nil, inBackground: talk.inBackground)
+        let request = ThinkingTask(words: live, done: talk.done, earlier: before, app: app, appName: app == self.app ? appName : nil, inBackground: talk.inBackground, isPieceByPiece: isAlwaysListening)
         let asked = talk.whole
         task = Task { [weak self] in
             let outcome = await thinking.run(request, step) { cancellation.isCancelled }

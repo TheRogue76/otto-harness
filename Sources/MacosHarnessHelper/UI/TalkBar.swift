@@ -70,6 +70,7 @@ final class TalkBarController {
         }
         model.apps = { await InstalledApps.shared.known() }
         model.hasCards = true
+        model.ended = { [diagnosis] in diagnosis.add(Diagnosis.Request(heard: $0.words, steps: $0.steps, told: $0.outcome)) }
         InstalledApps.shared.refresh()
         hosting = NSHostingView(rootView: TalkBarView(model: model, settings: settings, place: place))
         panel = TalkPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -204,6 +205,7 @@ final class TalkBarController {
             if panel.isVisible, case .choosing = model.phase { panel.makeKeyAndOrderFront(nil) } else { toggle() }
         }
         self.speech = speech
+        SpeechInput.expectNames()
         isHeld = false
         press = (ContinuousClock.now, Diagnosis.Press(at: Date()))
         DispatchQueue.main.async { [weak self] in self?.time { $0.barShown = $1 } }
@@ -224,7 +226,7 @@ final class TalkBarController {
     private func toggleAlways() { model.isAlwaysListening ? stopAlways() : startAlways() }
 
     private func startAlways(playing recording: URL? = nil) {
-        guard #available(macOS 26, *), !model.isWorking else { return }
+        guard SpeechFiles.shared.isReady, !model.isWorking else { return }
         closing?.cancel()
         place.isAlone = false
         let front = Self.appInFront()
@@ -233,6 +235,7 @@ final class TalkBarController {
         model.listenAlways()
         guard model.isAlwaysListening else { return }
         let id = settings.talkMicrophone
+        SpeechInput.expectNames()
         let listener = AlwaysListener { [weak self] in self?.heard($0) } paused: { [weak self] in
             self?.settling?.cancel()
             self?.model.submit(heard: $0)
@@ -400,7 +403,7 @@ final class TalkBarController {
         guard practice != nil || NSWorkspace.shared.frontmostApplication?.localizedName == "Harness Fixture" else {
             return "the bar is only tried in Harness Fixture, which isn't in front"
         }
-        guard let speech = SpeechInput.make() else { return "speech to text needs macOS 26" }
+        guard let speech = SpeechInput.make() else { return "there is no speech model" }
         if !panel.isVisible { toggle() }
         model.listen()
         speech.start(from: .file(URL(fileURLWithPath: path))) { [weak self] in self?.heard($0) }

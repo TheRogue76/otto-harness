@@ -159,7 +159,7 @@ struct TalkPage: View {
     /// How to ask, with the settings as they are.
     static func howTo(_ settings: HelperSettings) -> String {
         let keys = settings.talkShortcut.display
-        guard settings.talkVoice, SpeechInput.isOffered else { return "Press \(keys) and type what you want." }
+        guard settings.talkVoice, SpeechFiles.shared.isReady else { return "Press \(keys) and type what you want." }
         return settings.talkAlways ? "Press \(keys) and say what you want, one request after another." : "Hold \(keys) and say what you want, or press it and type."
     }
 
@@ -178,6 +178,10 @@ struct TalkPage: View {
                         SettingRow(
                             title: "Speak to it", detail: voiceProblem ?? "What you say becomes text on this Mac.", isOn: $settings.talkVoice
                         )
+                        if settings.talkVoice || SpeechFiles.shared.standing != .absent {
+                            RowDivider()
+                            SpeechFilesRow(files: .shared).padding(12)
+                        }
                     }
                     if SpeechInput.isOffered, settings.talkVoice {
                         RowDivider()
@@ -208,7 +212,7 @@ struct TalkPage: View {
             guard on else { return }
             Task {
                 voiceProblem = await SpeechInput.getReady()
-                if voiceProblem != nil { settings.talkVoice = false }
+                if voiceProblem != nil { settings.talkVoice = false } else { SpeechInput.warmUp() }
             }
         }
     }

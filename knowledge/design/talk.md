@@ -278,6 +278,28 @@ silence, a quarter of a second after a command it knows and 1.2 s after
 anything else. Both act during speech in a live mode, where a company's
 realtime model hears the microphone all the time.
 
+# The speech model on the Mac
+
+- **Parakeet Ultra replaces macOS's recognition.** One request in three accents of
+  computer voices, 20 sentences each: Apple's got 34 of 60 whole (24 of 42 names),
+  its careful mode 35 (26), its dictation with names given 37 (29), Nemotron
+  English streaming 34 (27), Parakeet Ultra with names 46 (34). It takes about 50 ms
+  a phrase. A real voice was misheard often enough with Apple's to be the reason.
+- **It hears a phrase as a whole**, so it is run over all that was said so far for
+  every 0.2 s of new sound, and once more at the end. The first words show 0.6 s after
+  the sound starts; with Apple's it was 1.1 s for recordings and 2.1 s for a
+  person.
+- **It makes up words for silence** (“Google.”, “Cool.”). It isn't run before
+  something was as loud as somebody who speaks (`SoundFeed.hasVoice`), and while always
+  listening only half a second before that is kept.
+- **Names** of Otto and up to 60 apps are given to it with weight 6; 8 is treated
+  as none by the library. “Otto” is still heard as “auto” in some accents.
+- **The files are pinned** by revision, size and SHA-256 and fetched only when the user
+  asks (`SpeechFiles`). The library, FluidAudio, is used without its own downloads.
+  It needs Apple silicon.
+- **The first load takes several seconds**, while Core ML prepares the model; later
+  ones don't. It is let go of after ten minutes unused.
+
 # The microphone
 
 - **It starts apart from the interface** (`Microphone`), so the bar shows within

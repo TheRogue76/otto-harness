@@ -319,6 +319,13 @@ enum HelperHandlers {
                 let seconds = min(params.arguments.first.flatMap(Double.init) ?? 3, 10)
                 RealInput.holdControl(for: seconds)
                 return SpikeMethod.Result(report: "Control is down for \(seconds) s")
+            case "speech-files":
+                switch params.arguments.first {
+                case "get": await SpeechFiles.shared.get()
+                case "remove": await SpeechFiles.shared.remove()
+                default: break
+                }
+                return SpikeMethod.Result(report: await "\(SpeechFiles.shared.standing)")
             case "speech-pauses":
                 let seconds = params.arguments.last.flatMap(Double.init) ?? 10
                 return SpikeMethod.Result(report: await SpeechInput.pauses(in: URL(fileURLWithPath: params.arguments.first ?? ""), for: seconds))

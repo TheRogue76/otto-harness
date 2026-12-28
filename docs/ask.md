@@ -44,12 +44,15 @@ press Return, and it's done in the app in front, which stays in front. An app yo
 “open Safari”, comes to the front. The bar closes by itself; Esc closes it before, and ⌃⌥⌘. stops a
 request.
 
-**To speak** (macOS 26 or later), hold ⌃Space and say it. Otto acts while you speak: in “open
+**To speak** (on Apple silicon), press **Download** beside **Speech model** under **Talk** once, about
+630 MB, then hold ⌃Space and say it. Otto acts while you speak: in “open
 Chrome, go to YouTube and find a cat video”, Chrome opens about a second after you start, and letting
 go only says that you have finished. You can change your mind on the way, as in “open Chrome, no,
 Safari”. When a name may go on, it waits: with both **Send** and **Send Later** on screen, “press send”
-is only done once you say something else after it or let go. What you say becomes text on your Mac, with the system's own speech recognition, and is
-never sent anywhere. The microphone is on only while you hold the keys; pick which one under **Talk**.
+is only done once you say something else after it or let go. What you say becomes text on your Mac, with a speech model
+that runs there, and is never sent anywhere. The model is Parakeet Ultra by Moondream, made from NVIDIA's
+Parakeet, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), run by
+[FluidAudio](https://github.com/FluidInference/FluidAudio). The microphone is on only while you hold the keys; pick which one under **Talk**.
 If Otto hears nothing, **Try it** there shows whether any sound comes. A Bluetooth headset needs a
 moment to turn its microphone on: speak once the bar says “Speak now”.
 

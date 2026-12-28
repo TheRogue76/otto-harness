@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- **On the Mac, Otto hears much better.** Parakeet Ultra, a speech model that runs on your Mac, replaces macOS's own
+  recognition. It gets more right, shows the first words after about half a second, and is told the names of your
+  apps. It is fetched once, about 630 MB, when you press **Download** under **Talk** or in the setup, and **Remove**
+  takes it off again. Speaking needs Apple silicon now, and no longer macOS 26.
+- **“Write this in that app” writes it.** Text for an app was sometimes answered by your AI instead of typed, above
+  all when you paused in the middle. What you go on to say after a pause is added to it.
+- **“Open the Claude desktop app”** finds the app, whatever you call it around its name.
+- **Tester's checks can include what Otto heard**, what it did and what it said, when you tick it.
+- The guides say to open Otto once before you run its command. Before that macOS stops it, and the terminal only says
+  `killed`.
+
 ## 3.1.0-alpha.10
 
 The tenth early version of 3.1, built on what testers told us. **If you have an earlier alpha**, update on the

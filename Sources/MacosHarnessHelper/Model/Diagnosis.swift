@@ -25,6 +25,14 @@ final class Diagnosis {
         var events: [Microphone.Event] = []
     }
 
+    /// A request as it was heard, with what was done for it and what the user was told.
+    struct Request: Codable {
+        var at = Date()
+        var heard: String
+        var steps: [String]
+        var told: String
+    }
+
     /// One check: what was to be said, what was heard and how the microphone behaved.
     struct Check: Codable, Identifiable {
         var id = UUID()
@@ -50,6 +58,8 @@ final class Diagnosis {
         var picked: String
         var microphones: [String]
         var presses: [Press]
+        /// Only with the words, when the tester wants them in.
+        var requests: [Request]?
         var checks: [Check]
         var notes: String
     }
@@ -68,6 +78,15 @@ final class Diagnosis {
     @ObservationIgnored private var sounds: [UUID: URL] = [:]
 
     private static let kept = 60
+
+    /// Keeps a request in memory until the app ends, for a report that is to have the words.
+    func add(_ request: Request) {
+        guard Self.isOffered else { return }
+        requests = (requests + [request]).suffix(Self.keptRequests)
+    }
+
+    private(set) var requests: [Request] = []
+    private static let keptRequests = 100
 
     func add(_ press: Press) {
         guard Self.isOffered else { return }
@@ -103,7 +122,7 @@ final class Diagnosis {
     /// Forgets everything, the recordings included.
     func clear() {
         sounds.values.forEach { try? FileManager.default.removeItem(at: $0) }
-        (presses, checks, sounds, notes) = ([], [], [:], "")
+        (presses, requests, checks, sounds, notes) = ([], [], [], [:], "")
     }
 
     /// Asks where to save the report and saves it, with the words and recordings of the checks only
@@ -148,7 +167,7 @@ final class Diagnosis {
         return Report(
             version: HarnessVersion.string, system: ProcessInfo.processInfo.operatingSystemVersionString, mac: String(decoding: model.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self),
             shortcut: settings.talkShortcut.display, picked: MicrophoneDevice.wanted(settings.talkMicrophone)?.name ?? "none",
-            microphones: MicrophoneDevice.all.map { "\($0.name), \($0.kind)" }, presses: presses, checks: checks, notes: notes
+            microphones: MicrophoneDevice.all.map { "\($0.name), \($0.kind)" }, presses: presses, requests: withRecordings ? requests : nil, checks: checks, notes: notes
         )
     }
 }

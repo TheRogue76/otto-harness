@@ -4,6 +4,11 @@ import PackageDescription
 
 let strictSafety: [SwiftSetting] = [.strictMemorySafety(), .treatAllWarnings(as: .error)]
 
+var dependencies: [Package.Dependency] = [
+    .package(url: "https://github.com/apple/swift-argument-parser", from: "1.5.0"),
+    .package(url: "https://github.com/jpsim/Yams.git", from: "6.2.0"),
+]
+
 var products: [Product] = [
     .executable(name: "otto", targets: ["MacosHarnessCLI"]),
 ]
@@ -94,9 +99,15 @@ products += [
 ]
 targets += [
     .target(name: "HarnessMac", dependencies: ["HarnessCore", "HarnessProtocol", .product(name: "Yams", package: "Yams")]),
-    .executableTarget(name: "MacosHarnessHelper", dependencies: ["HarnessMac", "HarnessHelperCore", "HarnessCore", "HarnessClient"]),
+    .executableTarget(
+        name: "MacosHarnessHelper",
+        dependencies: ["HarnessMac", "HarnessHelperCore", "HarnessCore", "HarnessClient", .product(name: "FluidAudio", package: "FluidAudio")]
+    ),
     .executableTarget(name: "HarnessFixture"),
     .testTarget(name: "HarnessMacTests", dependencies: ["HarnessMac", "HarnessCore", "HarnessClient"]),
+]
+dependencies += [
+    .package(url: "https://github.com/FluidInference/FluidAudio.git", exact: "0.18.8", traits: []),
 ]
 #endif
 
@@ -104,9 +115,6 @@ let package = Package(
     name: "macos-harness",
     platforms: [.macOS(.v15)],
     products: products,
-    dependencies: [
-        .package(url: "https://github.com/apple/swift-argument-parser", from: "1.5.0"),
-        .package(url: "https://github.com/jpsim/Yams.git", from: "6.2.0"),
-    ],
+    dependencies: dependencies,
     targets: targets
 )
