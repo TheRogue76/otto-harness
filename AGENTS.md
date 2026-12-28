@@ -90,15 +90,14 @@ python3 scripts/check_examples.py         # read every command, line and flow th
   the sandbox. See [agent hosts](knowledge/references/agent-hosts.md).
 - The first gated command from a new agent shows a pairing prompt that the
   user must approve.
-- Validate locally before every commit and release: CI has no iOS job and
-  its Android job (on Linux) is non-blocking, so run the unit tests, the
-  fixture, app, Mac and Catalyst flows, and `flows/ios` (and `flows/android`
-  when Android code changed) on a simulator or emulator you create. See the
-  [release process](knowledge/plan/release-process.md).
-- **Before merging any PR, run the iOS flows on its head yourself.** CI
-  dropped its iOS job for being too slow, so nothing else checks simulator
-  targets. Install the dev helper built from the PR's head commit
-  (`scripts/build-app.sh dev --install`), then on a simulator you create:
+- **Run the tests a change touches, not every suite.** Unit tests always. The
+  fixture, app, Mac and Catalyst flows when windows, clicks, keys or listings
+  changed; the Chromium flows when browsers did; `flows/ios` and
+  `flows/android`, on a simulator or emulator you create, when their code or
+  what they share did, since CI has no iOS job and its Android job doesn't
+  block. A new dependency or a change to packaging: a release build
+  (`scripts/build-app.sh release`). Say in the PR what ran, on which commit,
+  and what was left out. The iOS flows:
 
   ```bash
   xcrun simctl create "macos-harness tests" "iPhone 18 Pro"
@@ -107,8 +106,6 @@ python3 scripts/check_examples.py         # read every command, line and flow th
   xcrun simctl shutdown "macos-harness tests"
   xcrun simctl delete "macos-harness tests"
   ```
-
-  Merge only when it passes, and say in the PR which commit it passed on.
 - On Linux (see the [Linux plan](knowledge/plan/linux.md)),
   `swift build && swift test` builds and tests what runs there: the
   protocol, client, command line, core, helper core and the headless Linux helper.

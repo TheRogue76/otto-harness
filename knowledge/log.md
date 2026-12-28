@@ -2,6 +2,7 @@
 
 ## 2026-12-28
 
+* **Update**: [Release process](/plan/release-process.md): a pre-release gets the tests its changes touch, a release all of them.
 * **Update**: [Talking to Otto](/design/talk.md): the speech model on the Mac, how it compares and what it makes up.
 * **Update**: [Actions](/design/actions.md): the scroll rule on the Mac, and how browsers there show that a box has more in it.
 * **Update**: [Talking to Otto on Linux](/design/talk-linux.md): what is said to be typed goes through the keyboard in web fields.
