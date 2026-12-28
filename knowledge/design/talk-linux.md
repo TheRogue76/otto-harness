@@ -575,6 +575,10 @@ starts and ends it, and `AlwaysListener` in the bar's process owns the pause.
   memory, open files and processes as they were. The engine needed 63 s of
   processor time for all of it.[^always]
 
+- **What the user says to type goes through the keyboard where a field takes no
+  text through accessibility**, as those of web pages in Chrome do. An agent is
+  refused there and told of `type real`, since it may work in the background; the
+  user is in that window and has asked for it.
 - **What needs the mouse or keyboard waits while the shortcut is held** on GNOME
   and KDE, and scrolls find another way; see
   [Actions](/design/actions.md#keys-the-user-holds-on-linux). The bar's words for
