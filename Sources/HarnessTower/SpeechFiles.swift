@@ -39,6 +39,7 @@ final class SpeechFiles {
         Gtk.set(question, SpeechTexts.question(speech))
         Gtk.set(line, progress ?? "")
         Gtk.set(problem, speech.problem ?? "")
+        unsafe gtk_button_set_label(older.cast(), SpeechTexts.older(speech) ?? "")
         unsafe gtk_progress_bar_set_fraction(bar.opaque, speech.progress)
         for (widget, isShown) in [(question, progress == nil), (credit, progress == nil), (get, progress == nil), (older, progress == nil && speech.older != nil), (bar, progress != nil), (line, progress != nil), (cancel, progress != nil), (problem, progress == nil && speech.problem != nil)] {
             Gtk.show(widget, isShown)
