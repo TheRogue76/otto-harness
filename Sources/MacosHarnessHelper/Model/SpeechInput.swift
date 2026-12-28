@@ -132,26 +132,40 @@ final class SoundFeed: @unchecked Sendable {
     private var pending: AVAudioPCMBuffer?
     private var heard = false
     private var pause: PauseWatch
-    private var voiced = false
+    /// How many samples have been dropped from the start.
+    private var dropped = 0
+    /// Where the last sound ends that was as loud as somebody who speaks, and how far the speech model has come, both
+    /// counted from the first sample that came.
+    private var voicedEnd = 0
+    private var workedEnd = 0
 
     /// A request's sound; `pause` knows how loud it has been in between so far.
     init(after pause: PauseWatch = PauseWatch()) { self.pause = pause }
 
     /// Whether any sound has come.
     var hasHeard: Bool { lock.withLock { heard } }
-    /// Whether anything has been as loud as somebody who speaks. The speech model makes up words for silence, so it
-    /// isn't asked before.
-    var hasVoice: Bool { lock.withLock { voiced } }
+    /// Whether anything that is kept was as loud as somebody who speaks. The speech model makes up words for silence,
+    /// so it isn't asked before.
+    var hasVoice: Bool { lock.withLock { voicedEnd > dropped } }
+    /// Whether somebody has spoken whom the speech model hasn't worked through yet, as while it is being loaded.
+    var hasUnheardVoice: Bool { lock.withLock { voicedEnd > workedEnd } }
     /// All that is kept.
     var samples: [Float] { lock.withLock { kept } }
-    var count: Int { lock.withLock { kept.count } }
+    /// Where the sound ends, counted from the first sample that came.
+    var end: Int { lock.withLock { dropped + kept.count } }
+
+    /// All that is kept, and where it ends.
+    func all() -> (samples: [Float], end: Int) { lock.withLock { (kept, dropped + kept.count) } }
+
+    /// Notes that the speech model has worked through the sound up to `end`.
+    func workedThrough(to end: Int) { lock.withLock { workedEnd = max(workedEnd, end) } }
 
     /// Adds one piece of sound. The pieces come one at a time.
     func take(_ sound: AVAudioPCMBuffer) {
         lock.withLock {
             heard = true
             pause.take(strength: Microphone.strength(of: sound), seconds: Double(sound.frameLength) / sound.format.sampleRate)
-            if pause.quiet == 0 { voiced = true }
+            let isVoice = pause.quiet == 0
             if converter?.inputFormat != sound.format { converter = AVAudioConverter(from: sound.format, to: Self.format) }
             let frames = Double(sound.frameLength) * Self.format.sampleRate / sound.format.sampleRate
             guard let converter, let changed = AVAudioPCMBuffer(pcmFormat: Self.format, frameCapacity: AVAudioFrameCount(frames) + 64) else { return }
@@ -162,6 +176,7 @@ final class SoundFeed: @unchecked Sendable {
                 return pending
             }
             if let samples = changed.floatChannelData?[0] { kept.append(contentsOf: UnsafeBufferPointer(start: samples, count: Int(changed.frameLength))) }
+            if isVoice { voicedEnd = dropped + kept.count }
         }
     }
 
@@ -169,7 +184,9 @@ final class SoundFeed: @unchecked Sendable {
     func keepOnly(last seconds: Double) {
         lock.withLock {
             let most = Int(seconds * Self.format.sampleRate)
-            if kept.count > most { kept.removeFirst(kept.count - most) }
+            guard kept.count > most else { return }
+            dropped += kept.count - most
+            kept.removeFirst(kept.count - most)
         }
     }
 }
@@ -213,10 +230,12 @@ final class SpeechListener: Listening {
             var (last, words) = (0, "")
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(40))
-                let samples = feed.count >= last + Self.step || feed.count < last ? feed.samples : []
-                guard !samples.isEmpty, feed.hasVoice, !Task.isCancelled else { continue }
-                last = samples.count
-                guard let now = try? await Recognizer.shared.words(in: samples, of: request), !Task.isCancelled, now != words else { continue }
+                guard feed.end >= last + Self.step, feed.hasVoice, !Task.isCancelled else { continue }
+                let sound = feed.all()
+                last = sound.end
+                let heardNow = try? await Recognizer.shared.words(in: sound.samples, of: request)
+                feed.workedThrough(to: sound.end)
+                guard let now = heardNow, !Task.isCancelled, now != words else { continue }
                 words = now
                 heard(now)
             }

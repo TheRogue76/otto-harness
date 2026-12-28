@@ -115,8 +115,9 @@ final class AlwaysListener {
     }
 
     /// Keeps only the last moment of sound while nobody speaks, or it would be worked through for as long as it listens.
+    /// What was said while the speech model was still being loaded stays until it has been heard.
     private func dropSilence() {
-        guard words.isEmpty, pause.withLock({ $0.quiet }) > Self.quiet else { return }
+        guard words.isEmpty, current?.feed?.hasUnheardVoice == false, pause.withLock({ $0.quiet }) > Self.quiet else { return }
         current?.feed?.keepOnly(last: Self.lead)
     }
 

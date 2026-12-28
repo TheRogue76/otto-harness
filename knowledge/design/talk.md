@@ -297,6 +297,9 @@ realtime model hears the microphone all the time.
 - **The files are pinned** by revision, size and SHA-256 and fetched only when the user
   asks (`SpeechFiles`). The library, FluidAudio, is used without its own downloads.
   It needs Apple silicon.
+- **What is said while it loads is kept.** Always listening drops silence, and took
+  words that the model hadn't got to yet for it, so the first request after the
+  download was lost (`SoundFeed.hasUnheardVoice`).
 - **The first load takes several seconds**, while Core ML prepares the model; later
   ones don't. It is let go of after ten minutes unused.
 
