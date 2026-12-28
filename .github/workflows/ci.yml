@@ -67,6 +67,8 @@ jobs:
           swift --version
       - name: Install what the speech download unpacks with
         run: apt-get update -qq && apt-get install -y -qq bzip2 > /dev/null
+      - name: Fetch the packages Linux uses
+        run: scripts/fetch-packages-linux.sh
       - name: Build
         run: swift build --build-tests
       - name: Test
@@ -119,6 +121,8 @@ jobs:
           swiftly install 6.4.1 --use --assume-yes --post-install-file /tmp/swift-dependencies.sh
           if command -v dnf >/dev/null && [ -s /tmp/swift-dependencies.sh ]; then sh /tmp/swift-dependencies.sh; fi
           echo "$(swiftly use --print-location)/usr/bin" >> "$GITHUB_PATH"
+      - name: Fetch the packages Linux uses
+        run: scripts/fetch-packages-linux.sh
       - name: Build
         run: |
           swift --version

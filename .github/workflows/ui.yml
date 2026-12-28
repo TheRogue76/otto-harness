@@ -98,6 +98,8 @@ jobs:
           swiftly install 6.4.1 --use --assume-yes --post-install-file /tmp/swift-dependencies.sh
           if [ -s /tmp/swift-dependencies.sh ]; then sh /tmp/swift-dependencies.sh > /dev/null; fi
           echo "$(swiftly use --print-location)/usr/bin" >> "$GITHUB_PATH"
+      - name: Fetch the packages Linux uses
+        run: scripts/fetch-packages-linux.sh
       - name: Build
         run: swift build
       - name: Run the fixture flows in a headless desktop
@@ -162,6 +164,8 @@ jobs:
           echo "using $tools"
           echo no | "$tools/avdmanager" create avd -n macos_harness_tests -k "system-images;android-35;google_apis;x86_64" -d pixel_8
           "$ANDROID_HOME/emulator/emulator" -list-avds | grep -qx macos_harness_tests
+      - name: Fetch the packages Linux uses
+        run: scripts/fetch-packages-linux.sh
       - name: Build
         run: swift build
       - name: Boot the emulator without a window
