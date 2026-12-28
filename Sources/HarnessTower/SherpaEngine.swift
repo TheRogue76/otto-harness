@@ -1,19 +1,13 @@
 import CSpeech
 import Foundation
 
-/// The speech engine Otto fetches when the user says so: sherpa-onnx with a streaming model.
-@safe final class SherpaEngine: SpeechEngine {
+/// The speech model Otto fetches when the user says so, run by sherpa-onnx.
+@safe final class SherpaEngine: PhraseModel {
     /// How much likelier names that are expected are. Much more, and they are heard where nobody said them.
-    private static let namesScore: Float = 1.5
-    /// How much sound is waited for before a request begins, since names can't be added to it later and the
-    /// model works out nothing before that anyway.
-    private static let waits = Samples.rate * 3 / 10
+    private static let namesScore: Float = 2.2
 
-    let silence = SpeechSilence(before: 0.6, after: 1)
     private let ears: OpaquePointer
-    private var names: [String] = []
-    private var early: [Int16] = []
-    private var hasBegun = false
+    private let spelling: NameSpelling
 
     struct Problem: LocalizedError {
         var errorDescription: String?
@@ -29,6 +23,7 @@ import Foundation
         }
         guard let made = unsafe made else { throw Problem(errorDescription: nil) }
         unsafe ears = made
+        spelling = NameSpelling(vocabulary: (try? String(contentsOfFile: "\(folder)/bpe.vocab", encoding: .utf8)) ?? "")
     }
 
     deinit { unsafe otto_ears_close(ears) }
@@ -36,42 +31,39 @@ import Foundation
     /// How many threads it uses: half of the computer's, up to four, after which more don't help.
     static func threads(cores: Int) -> Int { min(max(cores / 2, 1), 4) }
 
-    func expect(_ names: [String]) { self.names = names }
-
-    func hear(_ samples: [Int16]) throws -> String {
-        early += samples
-        guard hasBegun || early.count >= Self.waits + Int(silence.before * Double(Samples.rate)) else { return "" }
-        return try listen()
-    }
-
-    /// Has it listen to what has come.
-    private func listen() throws -> String {
-        if !hasBegun {
-            guard unsafe otto_ears_begin(ears, names.joined(separator: "\n")) != 0 else { throw Problem(errorDescription: "The engine takes no request.") }
-            hasBegun = true
+    func words(in samples: [Int16], names: [String]) throws -> String {
+        let floats = samples.map { Float($0) / 32_768 }
+        guard let words = unsafe otto_ears_words(ears, names.compactMap(spelling.spelled).joined(separator: "/"), floats, Int32(floats.count)) else {
+            throw Problem(errorDescription: "The engine takes no request.")
         }
-        let floats = early.map { Float($0) / 32_768 }
-        early = []
-        unsafe otto_ears_hear(ears, floats, Int32(floats.count))
-        return words
-    }
-
-    private var words: String {
-        guard let words = unsafe otto_ears_words(ears) else { return "" }
         defer { unsafe free(words) }
         return unsafe String(cString: words).trimmingCharacters(in: .whitespaces)
     }
+}
 
-    func finish() throws -> String {
-        guard hasBegun || !early.isEmpty else { return "" }
-        defer { reset() }
-        _ = try listen()
-        unsafe otto_ears_finish(ears)
-        return words
+/// Writes names so that the engine takes them. It takes none of them when it can't spell one, and ends when a
+/// word begins with a sign that means something to it.
+struct NameSpelling {
+    private let characters: Set<Character>
+    private static let meaningful: Set<Character> = ["/", ":", "#", "@"]
+
+    /// `vocabulary` has one token at the beginning of each line.
+    init(vocabulary: String) {
+        characters = Set(vocabulary.split(separator: "\n").compactMap { line in
+            let token = line.prefix { $0 != "\t" }
+            return token.count == 1 ? token.first : nil
+        })
     }
 
-    func reset() {
-        unsafe otto_ears_drop(ears)
-        (names, early, hasBegun) = ([], [], false)
+    /// `name` without the signs it can't have; nil when letters can't be spelled or too little is left.
+    func spelled(_ name: String) -> String? {
+        var plain = ""
+        for character in name.precomposedStringWithCanonicalMapping.replacing("’", with: "'") {
+            if characters.contains(character), !Self.meaningful.contains(character) { plain.append(character) }
+            else if character.isLetter || character.isNumber { return nil }
+            else { plain.append(" ") }
+        }
+        let words = plain.split(separator: " ").joined(separator: " ")
+        return words.count > 1 ? words : nil
     }
 }

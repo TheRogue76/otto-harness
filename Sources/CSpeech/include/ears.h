@@ -6,7 +6,7 @@
 /** The version of sherpa-onnx whose structures ears.c declares. No other one is used. */
 #define OTTO_EARS_VERSION "2.0.4"
 
-/** A loaded speech engine with the request it listens to. */
+/** A loaded speech engine with its model. */
 typedef struct otto_ears otto_ears;
 
 /**
@@ -15,20 +15,11 @@ typedef struct otto_ears otto_ears;
  */
 char *otto_ears_open(const char *folder, int32_t threads, float names_score, otto_ears **ears);
 
-/** Begins a request in which the names on the lines of `names` are likelier; returns 0 when it can't. */
-int32_t otto_ears_begin(otto_ears *ears, const char *names);
-
-/** Listens to samples from -1 to 1, 16,000 a second. */
-void otto_ears_hear(otto_ears *ears, const float *samples, int32_t count);
-
-/** Listens to what is left, now that no more sound comes. */
-void otto_ears_finish(otto_ears *ears);
-
-/** All the words of the request so far, to be freed by the caller. */
-char *otto_ears_words(otto_ears *ears);
-
-/** Forgets the request. */
-void otto_ears_drop(otto_ears *ears);
+/**
+ * The words in samples from -1 to 1, 16,000 a second, to be freed by the caller; NULL when the engine takes
+ * none. The names in `names`, with a slash between them, are likelier.
+ */
+char *otto_ears_words(otto_ears *ears, const char *names, const float *samples, int32_t count);
 
 /** Unloads the engine. */
 void otto_ears_close(otto_ears *ears);

@@ -18,64 +18,91 @@ typedef struct {
       const char *decoder;
       const char *joiner;
     } transducer;
-    const char *paraformer[2];
-    const char *zipformer2_ctc;
+    const char *paraformer;
+    const char *nemo_ctc;
+    struct {
+      const char *paths[4];
+      int32_t numbers[3];
+    } whisper;
+    const char *tdnn;
     const char *tokens;
     int32_t num_threads;
-    const char *provider;
     int32_t debug;
+    const char *provider;
     const char *model_type;
     const char *modeling_unit;
     const char *bpe_vocab;
-    const char *tokens_buf;
-    int32_t tokens_buf_size;
-    const char *nemo_ctc;
-    const char *t_one_ctc;
+    const char *telespeech_ctc;
+    struct {
+      const char *paths[2];
+      int32_t number;
+    } sense_voice;
+    const char *moonshine[5];
+    const char *fire_red_asr[2];
+    const char *dolphin;
+    const char *zipformer_ctc;
+    struct {
+      const char *paths[4];
+      int32_t number;
+    } canary;
+    const char *wenet_ctc;
+    const char *omnilingual;
+    const char *medasr;
+    struct {
+      const char *paths[6];
+      int32_t numbers[4];
+      const char *language;
+      int32_t itn;
+      const char *hotwords;
+    } funasr_nano;
+    const char *fire_red_asr_ctc;
+    struct {
+      const char *paths[4];
+      int32_t numbers[5];
+      const char *hotwords;
+    } qwen3_asr;
+    struct {
+      const char *paths[3];
+      int32_t numbers[2];
+    } cohere_transcribe;
+    const char *w2v_bert_ctc;
     const char *kaldi;
   } model;
+  struct {
+    const char *model;
+    float scale;
+  } language_model;
   const char *decoding_method;
   int32_t max_active_paths;
-  int32_t enable_endpoint;
-  float endpoint_rules[3];
   const char *hotwords_file;
   float hotwords_score;
+  const char *rule_fsts;
+  const char *rule_fars;
+  float blank_penalty;
+  const char *homophones[3];
   struct {
     const char *graph;
     int32_t max_active;
   } ctc_fst;
-  const char *rule_fsts;
-  const char *rule_fars;
-  float blank_penalty;
-  const char *hotwords_buf;
-  int32_t hotwords_buf_size;
-  const char *homophones[3];
 } recognizer_config;
 
-/** The words heard so far, laid out as in c-api.h of sherpa-onnx 2.0.4. */
+/** The beginning of what was heard, laid out as in c-api.h of sherpa-onnx 2.0.4. */
 typedef struct {
   const char *text;
-  const char *tokens;
-  const char *const *tokens_arr;
-  float *timestamps;
-  int32_t count;
-  const char *json;
 } recognizer_result;
 
 struct otto_ears {
   void *runtime;
   void *library;
   const void *recognizer;
-  const void *stream;
   const void *(*create_recognizer)(const recognizer_config *);
   void (*destroy_recognizer)(const void *);
   const void *(*create_stream)(const void *);
   const void *(*create_stream_with_names)(const void *, const char *);
   void (*destroy_stream)(const void *);
   void (*accept)(const void *, int32_t, const float *, int32_t);
-  int32_t (*is_ready)(const void *, const void *);
   void (*decode)(const void *, const void *);
-  void (*input_finished)(const void *);
-  const recognizer_result *(*result)(const void *, const void *);
+  const recognizer_result *(*result)(const void *);
   void (*destroy_result)(const recognizer_result *);
 };
 
@@ -102,17 +129,15 @@ static char *load(otto_ears *ears, const char *folder) {
     const char *name;
     void **place;
   } functions[] = {
-      {"SherpaOnnxCreateOnlineRecognizer", (void **)&ears->create_recognizer},
-      {"SherpaOnnxDestroyOnlineRecognizer", (void **)&ears->destroy_recognizer},
-      {"SherpaOnnxCreateOnlineStream", (void **)&ears->create_stream},
-      {"SherpaOnnxCreateOnlineStreamWithHotwords", (void **)&ears->create_stream_with_names},
-      {"SherpaOnnxDestroyOnlineStream", (void **)&ears->destroy_stream},
-      {"SherpaOnnxOnlineStreamAcceptWaveform", (void **)&ears->accept},
-      {"SherpaOnnxIsOnlineStreamReady", (void **)&ears->is_ready},
-      {"SherpaOnnxDecodeOnlineStream", (void **)&ears->decode},
-      {"SherpaOnnxOnlineStreamInputFinished", (void **)&ears->input_finished},
-      {"SherpaOnnxGetOnlineStreamResult", (void **)&ears->result},
-      {"SherpaOnnxDestroyOnlineRecognizerResult", (void **)&ears->destroy_result},
+      {"SherpaOnnxCreateOfflineRecognizer", (void **)&ears->create_recognizer},
+      {"SherpaOnnxDestroyOfflineRecognizer", (void **)&ears->destroy_recognizer},
+      {"SherpaOnnxCreateOfflineStream", (void **)&ears->create_stream},
+      {"SherpaOnnxCreateOfflineStreamWithHotwords", (void **)&ears->create_stream_with_names},
+      {"SherpaOnnxDestroyOfflineStream", (void **)&ears->destroy_stream},
+      {"SherpaOnnxAcceptWaveformOffline", (void **)&ears->accept},
+      {"SherpaOnnxDecodeOfflineStream", (void **)&ears->decode},
+      {"SherpaOnnxGetOfflineStreamResult", (void **)&ears->result},
+      {"SherpaOnnxDestroyOfflineRecognizerResult", (void **)&ears->destroy_result},
   };
   for (size_t i = 0; i < sizeof functions / sizeof *functions; i++) {
     *functions[i].place = dlsym(ears->library, functions[i].name);
@@ -122,8 +147,9 @@ static char *load(otto_ears *ears, const char *folder) {
 }
 
 static char *set_up(otto_ears *ears, const char *folder, int32_t threads, float names_score) {
-  enum { encoder, decoder, joiner, tokens, vocabulary, all };
-  static const char *const names[all] = {"encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt", "bpe.vocab"};
+  enum { encoder, weights, decoder, joiner, tokens, vocabulary, all };
+  static const char *const names[all] = {"encoder.int8.onnx", "encoder.int8.weights", "decoder.int8.onnx",
+                                         "joiner.int8.onnx",  "tokens.txt",           "bpe.vocab"};
   char *paths[all];
   char *problem = NULL;
   for (int i = 0; i < all; i++) {
@@ -143,6 +169,7 @@ static char *set_up(otto_ears *ears, const char *folder, int32_t threads, float 
     config.model.tokens = paths[tokens];
     config.model.num_threads = threads;
     config.model.provider = "cpu";
+    config.model.model_type = "nemo_transducer";
     config.model.modeling_unit = "bpe";
     config.model.bpe_vocab = paths[vocabulary];
     config.decoding_method = "modified_beam_search";
@@ -165,44 +192,21 @@ char *otto_ears_open(const char *folder, int32_t threads, float names_score, ott
   return problem;
 }
 
-int32_t otto_ears_begin(otto_ears *ears, const char *names) {
-  otto_ears_drop(ears);
-  if (names && *names) ears->stream = ears->create_stream_with_names(ears->recognizer, names);
-  if (!ears->stream) ears->stream = ears->create_stream(ears->recognizer);
-  return ears->stream != NULL;
-}
-
-static void listen(otto_ears *ears) {
-  while (ears->is_ready(ears->recognizer, ears->stream)) ears->decode(ears->recognizer, ears->stream);
-}
-
-void otto_ears_hear(otto_ears *ears, const float *samples, int32_t count) {
-  if (!ears->stream || count <= 0) return;
-  ears->accept(ears->stream, 16000, samples, count);
-  listen(ears);
-}
-
-void otto_ears_finish(otto_ears *ears) {
-  if (!ears->stream) return;
-  ears->input_finished(ears->stream);
-  listen(ears);
-}
-
-char *otto_ears_words(otto_ears *ears) {
-  const recognizer_result *result = ears->stream ? ears->result(ears->recognizer, ears->stream) : NULL;
+char *otto_ears_words(otto_ears *ears, const char *names, const float *samples, int32_t count) {
+  const void *stream = names && *names ? ears->create_stream_with_names(ears->recognizer, names) : NULL;
+  if (!stream) stream = ears->create_stream(ears->recognizer);
+  if (!stream) return NULL;
+  ears->accept(stream, 16000, samples, count);
+  ears->decode(ears->recognizer, stream);
+  const recognizer_result *result = ears->result(stream);
   char *words = strdup(result && result->text ? result->text : "");
   if (result) ears->destroy_result(result);
+  ears->destroy_stream(stream);
   if (!words) abort();
   return words;
 }
 
-void otto_ears_drop(otto_ears *ears) {
-  if (ears->stream) ears->destroy_stream(ears->stream);
-  ears->stream = NULL;
-}
-
 void otto_ears_close(otto_ears *ears) {
-  otto_ears_drop(ears);
   if (ears->recognizer) ears->destroy_recognizer(ears->recognizer);
   if (ears->library) dlclose(ears->library);
   if (ears->runtime) dlclose(ears->runtime);
