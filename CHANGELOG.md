@@ -1,6 +1,22 @@
 # Changelog
 
-## Unreleased
+## 3.1.0-alpha.11
+
+The eleventh early version of 3.1. **Otto hears much better now, and needs a new download for it**: after
+updating, open Otto, go to **Talk** and press **Download**. If you have an earlier alpha, update on the Mac with:
+
+```bash
+brew update
+brew upgrade --cask otto-harness@rc
+open -a Otto
+```
+
+If Homebrew says the tap isn't trusted, run `brew trust therogue76/tap` first. On Linux, install the package
+below over the one you have, or run `install.sh` from the tarball again, then `systemctl --user restart
+otto.service`. New to Otto's talking? Start with [the first alpha's
+notes](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-alpha.1), and see what a request goes
+through in [How talking to Otto
+works](https://github.com/TheRogue76/otto-harness/blob/main/docs/how-talking-works.md).
 
 - **On the Mac, Otto hears much better.** Parakeet Ultra, a speech model that runs on your Mac, replaces macOS's own
   recognition. It gets more right, shows the first words after about half a second, and is told the names of your

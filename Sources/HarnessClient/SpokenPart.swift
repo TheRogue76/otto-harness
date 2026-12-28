@@ -33,7 +33,7 @@ struct SpokenPart: Equatable {
                 return SpokenPart(meaning: .known(request), text: whole, count: words.count, isClosed: true)
             }
         }
-        for end in ends(in: rest) {
+        for end in ends(in: rest) where isFinished || joins(rest[end]) || rest.count - end >= leastAfterStop {
             let text = rest[..<end].joined(separator: " ")
             let next = rest[end...].prefix { joins($0) }.count
             guard var meaning = meaning(of: text, after: last), joins(rest[end]) || !quitsFront(meaning) else { continue }
@@ -50,8 +50,12 @@ struct SpokenPart: Equatable {
             if case .known(let request) = meaning, request.takesValue || quitsFront(meaning), !isFinished { return nil }
             return SpokenPart(meaning: meaning, text: whole, count: words.count, isClosed: isFinished)
         }
-        return SpokenPart(meaning: .unknown, text: whole, count: words.count, isClosed: isFinished || !ends(in: rest).isEmpty)
+        return SpokenPart(meaning: .unknown, text: whole, count: words.count, isClosed: isFinished || ends(in: rest).contains { joins(rest[$0]) || rest.count - $0 >= leastAfterStop })
     }
+
+    /// How many words have to follow a comma or a full stop while the user still speaks. The recognizer puts them in as
+    /// it goes and takes them back, as in “press save. As”.
+    private static let leastAfterStop = 2
 
     private static func meaning(of text: String, after last: SpokenRequest?) -> Meaning? {
         let said = SpokenRequest.asTyped(text)

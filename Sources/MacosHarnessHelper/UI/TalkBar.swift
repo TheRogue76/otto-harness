@@ -198,6 +198,7 @@ final class TalkBarController {
     /// the shortcut goes on with.
     private func pressed() {
         RealInput.shortcutIsHeld.withLock { $0 = true }
+        if settings.talkVoice, practice == nil, !model.isWorking, SpeechFiles.isOffered, !SpeechFiles.shared.isReady { return askForSpeechModel() }
         if model.isAlwaysListening || settings.talkVoice && settings.talkAlways && practice == nil && SpeechInput.isOffered { return toggleAlways() }
         guard settings.talkVoice || practice != nil, !model.isWorking, let speech = SpeechInput.make() else { return toggle() }
         let wasOpen = panel.isVisible && panel.isKeyWindow
@@ -220,6 +221,17 @@ final class TalkBarController {
             await self.watchForSilence(speech)
         }
         closesOnPress = wasOpen
+    }
+
+    /// Opens the bar for typing, and says what speaking still needs.
+    private func askForSpeechModel() {
+        toggle()
+        guard panel.isVisible else { return }
+        model.listen()
+        let isComing = if case .getting = SpeechFiles.shared.standing { true } else { false }
+        model.stopListening(because: isComing
+            ? "The speech model is still being downloaded. You can type until then."
+            : "To hear you, \(HarnessProduct.displayName) needs its speech model once: open \(HarnessProduct.displayName), go to Talk and press Download. You can type until then.")
     }
 
     /// Starts listening to one request after another, or stops it.
