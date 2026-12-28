@@ -220,8 +220,14 @@ public enum TowerBarMethod: RPCMethod {
         public var request: String?
         /// The shortcut's keys as people write them; nil when they aren't known.
         public var keys: String?
+        /// How far the files are that turn speech into text, for a user who wants to speak and can't without them.
+        public var lacks: TowerState.Talk.Speech.Standing?
 
-        public init(id: Int, app: String? = nil, name: String? = nil, isDryRun: Bool? = nil, request: String? = nil, keys: String? = nil) {
+        public init(
+            id: Int, app: String? = nil, name: String? = nil, isDryRun: Bool? = nil, request: String? = nil, keys: String? = nil,
+            lacks: TowerState.Talk.Speech.Standing? = nil
+        ) {
+            self.lacks = lacks
             self.keys = keys
             self.request = request
             self.id = id
@@ -643,6 +649,8 @@ public struct TowerState: Codable, Sendable, Equatable {
             public var folder: String
             /// Why the last try to fetch or remove them came to nothing.
             public var problem: String?
+            /// How many bytes files take up that an earlier version used and this one doesn't; nil without any.
+            public var older: Int?
 
             /// A size as it is said to the user, to the nearest ten megabytes, or with `up` the next ones.
             public static func about(_ bytes: Int, up: Bool = false) -> String {
@@ -653,8 +661,9 @@ public struct TowerState: Codable, Sendable, Equatable {
 
             public init(
                 isOn: Bool = false, microphone: String = "", standing: Standing = .absent, progress: Double = 0, download: Int = 0, room: Int = 0,
-                folder: String = "", problem: String? = nil, isAlways: Bool? = nil
+                folder: String = "", problem: String? = nil, isAlways: Bool? = nil, older: Int? = nil
             ) {
+                self.older = older
                 self.isAlways = isAlways
                 self.isOn = isOn
                 self.microphone = microphone

@@ -30,7 +30,6 @@ struct SpeechServingTests {
     private final class Counting: SpeechEngine {
         struct Broken: Error {}
         var (count, resets) = (0, 0)
-        var silence = SpeechSilence()
         /// Every piece it was given: how many samples, and whether they were silent.
         var pieces: [String] = []
         func expect(_ names: [String]) { pieces.append(names.joined(separator: ", ")) }
@@ -74,18 +73,6 @@ struct SpeechServingTests {
         let lines = try served([.sound(Data(count: 8)), .drop, .sound(Data(count: 8)), .end], by: engine)
         #expect(engine.resets == 1)
         #expect(lines.map(\.request) == [0, 1, 2, 2])
-    }
-
-    @Test func eachRequestHasTheSilenceTheEngineNeedsAroundIt() throws {
-        let engine = Counting()
-        engine.silence = SpeechSilence(before: 0.001, after: 0.002)
-        let sound = Data([1, 1, 1, 1])
-        let inbox = SpeechProcess.Inbox()
-        for frame in [SoundFrame.sound(sound), .drop, .end, .sound(sound), .end] { inbox.add(frame) }
-        inbox.end()
-        try SpeechProcess.serve(engine, inbox) { _ in }
-        #expect(engine.pieces == ["18 silent to loud", "18 silent to loud", "32 silent to silent"])
-        #expect(SpeechSilence.samples(0.6).count == 9_600)
     }
 
     @Test func anEngineThatFailsEndsIt() {

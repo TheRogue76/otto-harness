@@ -26,9 +26,10 @@ struct SpeechKit: Codable, Equatable, Sendable {
 
     /// What is written beside the model.
     static let notice = """
-        Speech model: NVIDIA Nemotron Speech Streaming En 0.6B, as converted by the sherpa-onnx project.
-        Licensed by NVIDIA Corporation under the NVIDIA Open Model License
-        https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/
+        Speech model: Parakeet Ultra by Moondream, from NVIDIA's Parakeet, CC BY 4.0
+        https://huggingface.co/moondream/parakeet-ultra
+        https://creativecommons.org/licenses/by/4.0/
+        Converted to ONNX and to smaller numbers by the sherpa-onnx project.
 
         Speech engine: sherpa-onnx 2.0.4, under the Apache License 2.0
         https://github.com/k2-fsa/sherpa-onnx/blob/v2.0.4/LICENSE
@@ -39,9 +40,10 @@ struct SpeechKit: Codable, Equatable, Sendable {
     private static let libraries = ["lib/libonnxruntime.so": "libonnxruntime.so", "lib/libsherpa-onnx-c-api.so": "libsherpa-onnx-c-api.so"]
 
     private static let model = Archive(
-        address: URL(string: "\(releases)/asr-models/sherpa-onnx-nemotron-speech-streaming-en-0.6b-560ms-int8-2026-04-25.tar.bz2")!,
-        size: 463_945_051, sha256: "78e2b79fcf7271553a74402a76b771b09ea40117a39566a79f52235b23db6358",
-        files: Dictionary(uniqueKeysWithValues: ["encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"].map { ($0, $0) }), unpacked: 661_919_416
+        address: URL(string: "\(releases)/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8.tar.bz2")!,
+        size: 487_805_035, sha256: "daf0c8a415d98707b4d0815387d9fce02449725710f7447062578a5dd823d50b",
+        files: Dictionary(uniqueKeysWithValues: ["encoder.int8.onnx", "encoder.int8.weights", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt", "bpe.vocab"].map { ($0, $0) }),
+        unpacked: 671_765_559
     )
 
     /// The kit for this computer; nil where there is none.
@@ -75,15 +77,5 @@ struct SpeechKit: Codable, Equatable, Sendable {
         if address.scheme == "http", address.host == "127.0.0.1" { return true }
         #endif
         return address.scheme == "https" && address.host?.isEmpty == false
-    }
-
-    /// The vocabulary the engine needs to be given names, which the model comes without: each token with a
-    /// weight by its line.
-    static func vocabulary(from tokens: String) -> String {
-        tokens.split(separator: "\n").enumerated().compactMap { index, line in
-            guard let space = line.lastIndex(of: " "), space != line.startIndex else { return nil }
-            let token = line[..<space]
-            return "\(token)\t\(token == "<unk>" || token == "<blk>" ? 0 : -(index + 1))\n"
-        }.joined()
     }
 }

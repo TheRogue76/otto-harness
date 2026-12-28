@@ -7,22 +7,31 @@ import HarnessProtocol
 final class SpeechFiles {
     let widget = Gtk.box(vertical: true, spacing: 10)
     private let question = Gtk.label("", classes: ["otto-detail"], wrap: true)
-    private let agreement = Gtk.box(vertical: true)
+    private let credit = SpeechFiles.credits()
     private let bar: Widget
     private let line = Gtk.label("", classes: ["tower-dim"], wrap: true)
     private let problem = Gtk.label("", classes: ["tower-warning"], wrap: true)
     private let get: Widget
     private let cancel: Widget
+    private let older: Widget
 
     init(_ actions: WindowActions) {
         bar = unsafe Widget(gtk_progress_bar_new()!)
         get = Gtk.button("Download", classes: ["suggested-action"]) { actions.speech(.get) }
         cancel = Gtk.button("Cancel") { actions.speech(.cancel) }
         Gtk.name(bar, "Download")
-        Gtk.append(agreement, PageParts.note(SpeechTexts.agreement), Gtk.link("Read the license", SpeechTexts.license))
+        older = Gtk.button("") { actions.speech(.remove) }
         let buttons = Gtk.box(vertical: false, spacing: 8)
-        Gtk.append(buttons, get, cancel)
-        Gtk.append(widget, question, agreement, problem, line, bar, buttons)
+        Gtk.append(buttons, get, older, cancel)
+        Gtk.append(widget, question, credit, problem, line, bar, buttons)
+    }
+
+    /// Whose work the model and the engine are, with links to them.
+    static func credits() -> Widget {
+        let (credit, links) = (Gtk.box(vertical: true), Gtk.box(vertical: false, spacing: 16))
+        Gtk.append(links, Gtk.link(SpeechTexts.modelName, SpeechTexts.model), Gtk.link(SpeechTexts.licenseName, SpeechTexts.license), Gtk.link(SpeechTexts.engineLicenseName, SpeechTexts.engineLicense))
+        Gtk.append(credit, PageParts.note(SpeechTexts.credit), links)
+        return credit
     }
 
     func update(_ speech: TowerState.Talk.Speech) {
@@ -31,7 +40,7 @@ final class SpeechFiles {
         Gtk.set(line, progress ?? "")
         Gtk.set(problem, speech.problem ?? "")
         unsafe gtk_progress_bar_set_fraction(bar.opaque, speech.progress)
-        for (widget, isShown) in [(question, progress == nil), (agreement, progress == nil), (get, progress == nil), (bar, progress != nil), (line, progress != nil), (cancel, progress != nil), (problem, progress == nil && speech.problem != nil)] {
+        for (widget, isShown) in [(question, progress == nil), (credit, progress == nil), (get, progress == nil), (older, progress == nil && speech.older != nil), (bar, progress != nil), (line, progress != nil), (cancel, progress != nil), (problem, progress == nil && speech.problem != nil)] {
             Gtk.show(widget, isShown)
         }
     }
@@ -46,7 +55,7 @@ final class SpeechRows {
     private var (toggle, always): (SwitchRow?, SwitchRow?)
     private let microphones: Widget
     private let problem = Gtk.label("", classes: ["tower-warning"], wrap: true)
-    private let credit = Gtk.box(vertical: true)
+    private let credit = SpeechFiles.credits()
     private let removal: Widget
     private let remove: Widget
     private let (sure, keep): (Widget, Widget)
@@ -81,9 +90,6 @@ final class SpeechRows {
         self.always = always
         for row in [toggle.widget, always.widget, microphones, removal] { PageParts.add(row, to: rows) }
         Gtk.append(filesCard, files.widget)
-        let licenses = Gtk.box(vertical: false, spacing: 16)
-        Gtk.append(licenses, Gtk.link(SpeechTexts.licenseName, SpeechTexts.license), Gtk.link(SpeechTexts.engineLicenseName, SpeechTexts.engineLicense))
-        Gtk.append(credit, PageParts.note(SpeechTexts.credit), licenses)
         Gtk.append(widget, Gtk.label("Speaking", classes: ["tower-section"]), filesCard, rows, problem, credit)
         Gtk.show(widget, false)
         press = { [weak self] in self?.askToRemove($0) }

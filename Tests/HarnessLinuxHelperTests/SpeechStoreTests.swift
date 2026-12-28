@@ -182,15 +182,62 @@ struct SpeechStoreTests {
         #expect(!store.isReady && store.taken == 0)
         #expect(await get(store) == .nothing)
         #expect(store.isReady)
-        #expect(place.files(store.engine) == ["Notice", "Whole", "bpe.vocab", "encoder.onnx", "libsound.so", "tokens.txt"])
+        #expect(place.files(store.engine) == ["Notice", "Whole", "encoder.onnx", "libsound.so", "tokens.txt"])
         #expect(place.files(store.folder) == ["engine"])
-        #expect(try String(contentsOfFile: "\(store.engine)/bpe.vocab", encoding: .utf8) == "<unk>\t0\n▁t\t-2\n▁th\t-3\n<blk>\t0\n")
-        #expect(try String(contentsOfFile: "\(store.engine)/Notice", encoding: .utf8).contains("Licensed by NVIDIA Corporation under the NVIDIA Open Model License"))
+        #expect(try String(contentsOfFile: "\(store.engine)/Notice", encoding: .utf8).contains("Parakeet Ultra by Moondream, from NVIDIA's Parakeet, CC BY 4.0"))
         #expect(store.taken > 65_000)
         try Data().write(to: URL(fileURLWithPath: "\(place.path)/data/mine"))
         #expect(await store.remove() == nil)
         #expect(!store.isReady)
         #expect(place.files("\(place.path)/data") == ["mine"])
+    }
+
+    /// Puts files where those of an earlier version were.
+    private func leaveOlder(_ store: SpeechStore) throws {
+        try FileManager.default.createDirectory(atPath: store.engine, withIntermediateDirectories: true)
+        for (name, content) in ["Whole": "another", "encoder.onnx": "old", "libsound.so": "old", "tokens.txt": "old"] {
+            try Data(content.utf8).write(to: URL(fileURLWithPath: "\(store.engine)/\(name)"))
+        }
+    }
+
+    @Test func filesOfAnEarlierVersionStayUntilTheNewOnesAreWhole() async throws {
+        var changed = model
+        changed[changed.count / 2] ^= 1
+        let store = SpeechStore(kit: try await kit(sent: changed), folder: place.data)
+        #expect(store.older == nil)
+        try leaveOlder(store)
+        #expect(!store.isReady)
+        #expect(store.older == 16)
+        #expect(await get(store) == .failed(SpeechDownloadError.different.errorDescription!))
+        #expect(store.older == 16)
+        let slow = SpeechStore(kit: try await kit(model: .slow), folder: place.data)
+        slow.get {}
+        try await Task.sleep(for: .milliseconds(100))
+        await slow.cancel()
+        #expect(slow.older == 16)
+        #expect(place.files(place.data) == ["engine"])
+        let good = SpeechStore(kit: try await kit(), folder: place.data)
+        #expect(await get(good) == .nothing)
+        #expect(good.isReady && good.older == nil)
+        #expect(try Data(contentsOf: URL(fileURLWithPath: "\(good.engine)/encoder.onnx")).count == 60_000)
+    }
+
+    @Test func filesOfAnEarlierVersionCanBeRemoved() async throws {
+        let store = SpeechStore(kit: try await kit(), folder: place.data)
+        try leaveOlder(store)
+        #expect(await store.remove() == nil)
+        #expect(!FileManager.default.fileExists(atPath: place.data))
+    }
+
+    @Test func anArchiveThatWasReplacedAsksForANewerOtto() async throws {
+        for sent in [Data(model.dropLast(20_000)), model + Data([0])] {
+            let store = SpeechStore(kit: try await kit(sent: sent), folder: place.data)
+            #expect(await get(store) == .failed(SpeechDownloadError.different.errorDescription!))
+            try FileManager.default.createDirectory(atPath: "\(place.data)/parts", withIntermediateDirectories: true)
+            try Data(count: 1_000).write(to: URL(fileURLWithPath: "\(place.data)/parts/\(store.kit!.archives[1].sha256).part"))
+            #expect(await get(store) == .failed(SpeechDownloadError.different.errorDescription!))
+        }
+        #expect(SpeechDownloadError.different.errorDescription!.contains("try a newer Otto"))
     }
 
     @Test func aBrokenConnectionIsGoneOnFrom() async throws {
@@ -320,11 +367,11 @@ struct SpeechUnpackerTests {
     @Test func theOwnKitIsWhole() throws {
         let kit = try #require(SpeechKit.own)
         #expect(kit.archives.allSatisfy { $0.sha256.count == 64 && SpeechKit.isAllowed($0.address) && $0.address.scheme == "https" })
-        #expect(kit.archives.flatMap(\.files.values).sorted() == ["decoder.int8.onnx", "encoder.int8.onnx", "joiner.int8.onnx", "libonnxruntime.so", "libsherpa-onnx-c-api.so", "tokens.txt"])
+        #expect(kit.archives.flatMap(\.files.values).sorted() == ["bpe.vocab", "decoder.int8.onnx", "encoder.int8.onnx", "encoder.int8.weights", "joiner.int8.onnx", "libonnxruntime.so", "libsherpa-onnx-c-api.so", "tokens.txt"])
         #if arch(arm64)
-        let sizes = ["about 460 MB", "about 680 MB"]
+        let sizes = ["about 480 MB", "about 690 MB"]
         #else
-        let sizes = ["about 450 MB", "about 670 MB"]
+        let sizes = ["about 480 MB", "about 680 MB"]
         #endif
         #expect([TowerState.Talk.Speech.about(kit.download), TowerState.Talk.Speech.about(kit.room, up: true)] == sizes)
     }

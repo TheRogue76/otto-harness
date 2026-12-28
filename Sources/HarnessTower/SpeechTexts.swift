@@ -4,24 +4,39 @@ import HarnessProtocol
 
 /// What the window says about speaking to the bar.
 enum SpeechTexts {
-    static let license = "https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/"
+    static let license = "https://creativecommons.org/licenses/by/4.0/"
+    static let model = "https://huggingface.co/moondream/parakeet-ultra"
     static let engineLicense = "https://github.com/k2-fsa/sherpa-onnx/blob/v2.0.4/LICENSE"
     static let source = "https://github.com/k2-fsa/sherpa-onnx/releases"
 
     /// What is fetched, from where, and what it takes, before the user says yes.
     static func question(_ speech: TowerState.Talk.Speech) -> String {
-        "To hear you, \(HarnessProduct.displayName) needs a speech engine and NVIDIA's Nemotron speech model, which hears English. Both come from the sherpa-onnx project on GitHub: "
-            + "\(size(speech.download)) to download and \(size(speech.room, up: true)) on the disk. It uses about 1 GB of memory while it listens. Your voice never leaves this computer."
+        (speech.older == nil ? "To hear you, \(name) needs a speech engine and the speech model Parakeet Ultra once." : "\(name) hears much better with a new speech model, Parakeet Ultra. To speak to it again, download that once; the files used before are removed then.")
+            + " The engine and the model come from the sherpa-onnx project on GitHub: \(size(speech.download)) to download and \(size(speech.room, up: true)) on the disk. "
+            + "They use about 1.2 GB of memory while \(name) listens. Your voice never leaves this computer."
     }
 
-    /// What the user agrees to by downloading.
-    static let agreement = "By downloading you agree to the \(licenseName)."
-    static let licenseName = "NVIDIA Open Model License"
+    private static let name = HarnessProduct.displayName
+
+    /// What the bar says to a user who wants to speak to it when the files for that aren't there.
+    static func lacks(_ standing: TowerState.Talk.Speech.Standing) -> String {
+        standing == .absent
+            ? "To hear you, \(name) needs its speech model once: open \(name), go to Talk and press Download. You can type until then."
+            : "The speech model is still being downloaded. You can type until then."
+    }
+
+    /// What removing the files of an earlier version frees; nil without any.
+    static func older(_ speech: TowerState.Talk.Speech) -> String? {
+        speech.older.map { "Remove the old files (\(size($0)))" }
+    }
+
+    static let licenseName = "CC BY 4.0"
+    static let modelName = "Parakeet Ultra"
     static let engineLicenseName = "Apache License 2.0"
 
     /// Whose work it is, once it is there.
-    static let credit = "Speech model: Nemotron, licensed by NVIDIA Corporation under the \(licenseName). "
-        + "Speech engine: sherpa-onnx, under the \(engineLicenseName)."
+    static let credit = "Speech model: Parakeet Ultra by Moondream, from NVIDIA's Parakeet, \(licenseName), converted by the sherpa-onnx project. "
+        + "Speech engine: sherpa-onnx, \(engineLicenseName)."
 
     static func size(_ bytes: Int, up: Bool = false) -> String { TowerState.Talk.Speech.about(bytes, up: up) }
 

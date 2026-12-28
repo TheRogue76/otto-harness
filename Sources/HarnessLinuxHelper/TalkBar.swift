@@ -219,12 +219,18 @@ final class TalkBar {
     /// Where the files are that turn speech into text; nil while the bar can't be spoken to.
     private var speechFolder: String? { Self.isScripted ? "" : speech.isReady ? speech.engine : nil }
 
+    /// How far the files are for a user who wants to speak and can't without them; nil for everyone else.
+    private var lacksForSpeech: TowerState.Talk.Speech.Standing? {
+        guard settings.talkVoice, let standing = speechState?.standing, standing != .ready else { return nil }
+        return standing
+    }
+
     /// Speaking as the window shows it; nil on a computer there is no engine for.
     private var speechState: TowerState.Talk.Speech? {
         guard let kit = speech.kit else {
             return Self.isScripted ? .init(isOn: settings.talkVoice, microphone: settings.talkMicrophone, standing: .ready, isAlways: settings.talkAlways) : nil
         }
-        var state = TowerState.Talk.Speech(isOn: settings.talkVoice, microphone: settings.talkMicrophone, download: kit.download, room: kit.room, folder: speech.engine, isAlways: settings.talkAlways)
+        var state = TowerState.Talk.Speech(isOn: settings.talkVoice, microphone: settings.talkMicrophone, download: kit.download, room: kit.room, folder: speech.engine, isAlways: settings.talkAlways, older: speech.older)
         switch speech.now {
         case .getting(let count): (state.standing, state.progress) = (.getting, Double(count) / Double(max(kit.download, 1)))
         case .checking: (state.standing, state.progress) = (.checking, 1)
@@ -305,7 +311,8 @@ final class TalkBar {
         if practises(.pressed) { return }
         let press = presses.press(at: time ?? BarPresses.now)
         if isListening { return stopListening() }
-        let listens = settings.talkVoice && speechFolder != nil && !OwnUI.keyboard.hasTyped(within: .milliseconds(500))
+        if let lacks = lacksForSpeech { return try await toggle(lacks: lacks) }
+        let listens = settings.talkVoice && !OwnUI.keyboard.hasTyped(within: .milliseconds(500))
         if listens, settings.talkAlways { return try await listen() }
         try await toggle(press: listens ? press : nil)
     }
@@ -359,8 +366,8 @@ final class TalkBar {
         Task { await EscapeKey.shared.release() }
     }
 
-    private func described(_ id: Int, _ front: BarWindow.Front?, _ keys: String?, request: String? = nil) -> TowerBarMethod.Opening {
-        .init(id: id, app: front?.pid.map(String.init), name: front?.name, isDryRun: settings.dryRun, request: request, keys: keys)
+    private func described(_ id: Int, _ front: BarWindow.Front?, _ keys: String?, request: String? = nil, lacks: TowerState.Talk.Speech.Standing? = nil) -> TowerBarMethod.Opening {
+        .init(id: id, app: front?.pid.map(String.init), name: front?.name, isDryRun: settings.dryRun, request: request, keys: keys, lacks: lacks)
     }
 
     /// Takes in that they came up again.
@@ -386,8 +393,8 @@ final class TalkBar {
     }
 
     /// Opens the bar over the window the user is in, or closes it when it has the focus, as a short press of
-    /// its shortcut does. Says why when it can't.
-    func toggle(fromPanel: Bool = false, press: Int? = nil, request: String? = nil) async throws {
+    /// its shortcut does. Says why when it can't. `lacks` is what the user can't speak without.
+    func toggle(fromPanel: Bool = false, press: Int? = nil, request: String? = nil, lacks: TowerState.Talk.Speech.Standing? = nil) async throws {
         try checkIsOn()
         guard !isUnlocking else { return }
         guard !isListening else {
@@ -395,7 +402,7 @@ final class TalkBar {
             throw RPCError(code: RPCErrorCode.failed, message: "The bar is listening. Say it, or stop the listening first.")
         }
         try await readyThinker()
-        try await inTurn { try await self.open(fromPanel: fromPanel, press: press, request: request) }
+        try await inTurn { try await self.open(fromPanel: fromPanel, press: press, request: request, lacks: lacks) }
     }
 
     /// Throws while the user has the bar turned off, and sees to it that it runs.
@@ -420,7 +427,7 @@ final class TalkBar {
         isPrepared = true
     }
 
-    private func open(fromPanel: Bool, press: Int?, request: String?) async throws {
+    private func open(fromPanel: Bool, press: Int?, request: String?, lacks: TowerState.Talk.Speech.Standing?) async throws {
         guard let window = await BarWindow(appID: appID) else {
             throw RPCError(code: RPCErrorCode.failed, message: await BarWindow.problem() ?? "The windows on this desktop can't be told.")
         }
@@ -436,7 +443,7 @@ final class TalkBar {
         tell {
             $0.closes = false
             $0.press = told
-            $0.opening = described(id, front, keys, request: request)
+            $0.opening = described(id, front, keys, request: request, lacks: lacks)
         }
         refreshApps()
         if told != nil { readLabels() }
