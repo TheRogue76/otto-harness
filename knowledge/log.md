@@ -2,6 +2,7 @@
 
 ## 2026-12-28
 
+* **Update**: [Actions](/design/actions.md): the scroll rule on the Mac, and how browsers there show that a box has more in it.
 * **Update**: [Talking to Otto on Linux](/design/talk-linux.md): what is said to be typed goes through the keyboard in web fields.
 * **Update**: [Actions](/design/actions.md): which part of a window a scroll is meant for and what is said when nothing moved, what keys the user holds do on each Linux desktop and when Otto waits for them, and points on no screen; [Talking to Otto on Linux](/design/talk-linux.md): how the end of a hold is noticed on GNOME; [Platform quirks](/research/implementation-notes.md): the first wheel event in X11 windows and scrolling Chrome through accessibility.
 

@@ -11,10 +11,14 @@ brew upgrade --cask otto-harness@rc
 ```
 
 On Linux, install the package below over the one you have, or run `install.sh` from the tarball again,
-then `systemctl --user restart otto.service`. New to Otto's talking? Start with [the first alpha's
+then `systemctl --user restart otto.service`. **On GNOME, log out and in once after that.** New to Otto's
+talking? Start with [the first alpha's
 notes](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-alpha.1), on Linux with [the
 fourth's](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-alpha.4), and for speaking there
 with [the seventh's](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-alpha.7).
+
+Each way a request can go, and what your AI is given, is drawn in [How talking to Otto
+works](https://github.com/TheRogue76/otto-harness/blob/main/docs/how-talking-works.md).
 
 - **Otto can listen all the time.** Turn on **Always listening** under **Talk**, press the shortcut once, and say
   one request after another, each done as you say it. A pause ends a request. What you say while Otto is busy is
@@ -34,6 +38,8 @@ with [the seventh's](https://github.com/TheRogue76/otto-harness/releases/tag/v3.
   scroll zoomed the page or did nothing, and a click counted as a right click. On GNOME and KDE scrolls go on
   while you hold the keys, and what needs the mouse or keyboard, such as a new tab, waits: the bar says “Let go of
   the keys to go on.” On GNOME this is at its best once you have logged out and in after the update.
+- **On the Mac, “scroll down” moves the page or the chat**, also where a box with its own scrolling, such as one of
+  code, lies in the middle of the window. It used to take the scroll.
 - **On Linux a scroll does what it says.** “Scroll up” in a chat often moved nothing, since a box inside it took it,
   and was still reported as done. Otto now picks a free spot in the main part of the window, tries another one when
   nothing moved, and tells you when it is at the top or end already. In apps that still use X11 on GNOME, 300 points were 252.

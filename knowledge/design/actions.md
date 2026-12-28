@@ -929,8 +929,12 @@ AX presses or screenshot coordinates there.[^m3]
 ## Scrolling a window
 
 `scroll <direction>` without an element is meant for the window's main
-content. The rule fits both platforms; Linux has it, in `ScrollArea` (geometry
-only) and `LinuxScrolling`; the Mac has yet to take it over.
+content. Linux has the whole rule, in `ScrollArea` (geometry only) and
+`LinuxScrolling`. The Mac has its first two points, in `ScrollPlace`, and says
+what it always said when nothing moved. Browsers there don't give the place of
+what is out of view: it is one point high at the edge of its box, and a text has
+the height that shows, with all its lines in the value. A chat with a box of code
+in its middle moved in none of six scrolls before, and in all six since.
 
 1. **The area:** of everything in the window that scrolls along the asked way,
    the one with the largest visible part. A smaller one inside it that covers
