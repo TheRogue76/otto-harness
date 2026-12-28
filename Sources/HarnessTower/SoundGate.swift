@@ -40,7 +40,7 @@ struct SoundGate: Sendable {
     private var levels: [Float] = []
     private var smooth: [Float] = []
     private var loudness: [Bool] = []
-    private var (lastIn, lastOut): (Float, Float) = (0, 0)
+    private var meter = SoundMeter()
     private var isLoud = false
     private var quiet = 0
     /// Whether somebody is taken to be speaking.
@@ -85,7 +85,7 @@ struct SoundGate: Sendable {
     /// Notes how loud a piece is, and for how long nobody has been speaking. Silence without any sound at all is
     /// a microphone that isn't on and says nothing about the room.
     private mutating func note(_ piece: Data) {
-        guard let level = level(of: piece) else { return hear(false) }
+        guard let level = meter.level(of: Samples.all(in: piece)) else { return hear(false) }
         smooth = Array((smooth + [level]).suffix(5))
         levels = Array((levels + [smooth.reduce(0, +) / Float(smooth.count)]).suffix(measures.memory))
         var room = max(levels.min() ?? level, measures.quietest)
@@ -102,18 +102,85 @@ struct SoundGate: Sendable {
         loudness = Array((loudness + [isLoud]).suffix(measures.among))
         quiet = loudness.filter { $0 }.count >= measures.loud ? 0 : quiet + 1
     }
+}
+
+/// Measures how loud pieces of sound are that follow one another.
+struct SoundMeter: Sendable {
+    private var (lastIn, lastOut): (Float, Float) = (0, 0)
 
     /// How loud a piece is without its deepest tones, in decibels below the loudest there can be; nil for no
     /// sound at all.
-    private mutating func level(of piece: Data) -> Float? {
+    mutating func level(of piece: some Collection<Int16>) -> Float? {
         var (sum, isSilent) = (Float(0), true)
-        for sample in Samples.all(in: piece) {
+        for sample in piece {
             if sample != 0 { isSilent = false }
             let value = Float(sample) / 32_768
             lastOut = 0.925 * (lastOut + value - lastIn)
             lastIn = value
             sum += lastOut * lastOut
         }
-        return isSilent ? nil : 10 * log10(sum / Float(Self.piece) + 1e-12)
+        return isSilent ? nil : 10 * log10(sum / Float(SoundGate.piece) + 1e-12)
     }
+}
+
+/// Finds where in a phrase somebody speaks. It tells that as the gate does, by how much louder something is than
+/// the room, but it may look ahead: a room that isn't known yet is judged by the next quiet moment, so quiet
+/// speech is found and noise that is always as loud isn't.
+struct VoiceFinder {
+    /// How many decibels above the room a voice is.
+    private static let above: Float = 8
+    /// The quietest a room is taken to be, in decibels below the loudest there can be.
+    private static let quietest: Float = -72
+    /// How many of the last pieces have to be loud, of how many, so that a click isn't speech.
+    private static let (loud, among) = (3, 10)
+    /// How long a room is looked for before a piece, and after it, in pieces.
+    static let (memory, ahead) = (250, 50)
+
+    /// What is known of a piece of 20 ms.
+    private struct Piece {
+        /// How loud it is, with the one before it and with the four before it.
+        var (now, smooth): (Float, Float)
+        /// How loud the room is.
+        var room: Float
+        /// Whether it is one of enough loud ones.
+        var isVoice = false
+        var isLoud: Bool { now > room + VoiceFinder.above }
+    }
+
+    private var meter = SoundMeter()
+    private var levels: [Float] = []
+    private var pieces: [Piece] = []
+
+    /// How many pieces there are.
+    var count: Int { pieces.count }
+    /// Those in which somebody speaks.
+    var places: [Int] { pieces.indices.filter { pieces[$0].isVoice } }
+    /// The last one of them.
+    var last: Int? { pieces.lastIndex(where: \.isVoice) }
+
+    /// Adds the next piece.
+    mutating func take(_ samples: ArraySlice<Int16>) {
+        guard let level = meter.level(of: samples) else {
+            levels = []
+            return pieces.append(Piece(now: -.infinity, smooth: .infinity, room: .infinity))
+        }
+        levels = (levels + [level]).suffix(5)
+        let smooth = levels.reduce(0, +) / Float(levels.count)
+        let room = pieces.suffix(Self.memory).reduce(smooth) { min($0, $1.smooth) }
+        pieces.append(Piece(now: levels.suffix(2).reduce(0, +) / Float(min(levels.count, 2)), smooth: smooth, room: max(room, Self.quietest)))
+        let from = max(0, count - 1 - Self.ahead)
+        for index in from..<count { pieces[index].room = max(min(pieces[index].room, smooth), Self.quietest) }
+        for index in from..<count where !pieces[index].isVoice {
+            pieces[index].isVoice = pieces[max(0, index + 1 - Self.among)...index].count(where: \.isLoud) >= Self.loud
+        }
+    }
+
+    /// The middle of the quietest tenth of a second in `range`.
+    func quietest(in range: Range<Int>) -> Int {
+        let quietest = range.min { pieces[$0].smooth < pieces[$1].smooth } ?? range.upperBound
+        return max(quietest - 2, 1)
+    }
+
+    /// Forgets the first `pieces`.
+    mutating func removeFirst(_ pieces: Int) { self.pieces.removeFirst(pieces) }
 }

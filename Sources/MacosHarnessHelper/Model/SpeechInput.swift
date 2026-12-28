@@ -1,7 +1,6 @@
 import AVFoundation
 import Foundation
 import HarnessProtocol
-import Speech
 
 /// Turns what is said into text, on this Mac.
 @MainActor
@@ -33,36 +32,22 @@ enum SpeechInput {
         case handed
     }
 
-    /// Whether this macOS can do it.
-    static var isOffered: Bool {
-        if #available(macOS 26, *) { true } else { false }
-    }
+    /// Whether this Mac can do it.
+    static var isOffered: Bool { SpeechFiles.isOffered }
 
-    /// Something to listen with; nil where it isn't offered.
-    @MainActor static func make() -> (any Listening)? {
-        if #available(macOS 26, *) { SpeechListener() } else { nil }
-    }
+    /// Something to listen with; nil where it isn't offered, or without the speech model.
+    @MainActor static func make() -> (any Listening)? { SpeechFiles.shared.isReady ? SpeechListener() : nil }
 
-    /// Has the system load what it needs to know its languages, which takes a quarter of a second the
-    /// first time.
-    static func warmUp() {
-        guard #available(macOS 26, *) else { return }
-        Task {
-            guard let transcriber = await SpeechListener.transcriber() else { return }
-            _ = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber])
-        }
-    }
-
-    /// The language listened for: the user's own kind of English, or American English, since only
-    /// requests in English are known.
-    static var locale: Locale {
-        Locale.current.language.languageCode == .english ? .current : Locale(identifier: "en-US")
+    /// Has the speech model loaded, which takes a moment the first time.
+    @MainActor static func warmUp() {
+        if SpeechFiles.shared.isReady { Recognizer.shared.warmUp() }
     }
 
     /// Listens to `source` for `seconds` and says when each word came and how it ended, for finding out
     /// what a kind of sound does.
     @MainActor static func trial(_ source: Source, for seconds: Double) async -> String {
-        guard let speech = make() else { return "needs macOS 26" }
+        guard let speech = make() else { return "there is no speech model" }
+        expectNames()
         let start = ContinuousClock.now
         func time() -> String { ((ContinuousClock.now - start) / .seconds(1)).formatted(.number.precision(.fractionLength(2)).locale(Locale(identifier: "en_US"))) }
         var lines: [String] = []
@@ -85,7 +70,7 @@ enum SpeechInput {
 
     /// Listens to a recording as when it always listens, and says what each pause gave, from when to when.
     @MainActor static func pauses(in url: URL, for seconds: Double) async -> String {
-        guard #available(macOS 26, *) else { return "needs macOS 26" }
+        expectNames()
         let start = ContinuousClock.now
         func time() -> String { ((ContinuousClock.now - start) / .seconds(1)).formatted(.number.precision(.fractionLength(2)).locale(Locale(identifier: "en_US"))) }
         var lines: [String] = []
@@ -100,123 +85,133 @@ enum SpeechInput {
         return lines.joined(separator: "\n")
     }
 
-    /// Asks for the microphone and gets the system's speech model if it is missing; says what is
-    /// wrong when speaking can't be used.
+    /// Tells the speech model which names may come up: Otto's own and those of the apps, the open ones first.
+    @MainActor static func expectNames() {
+        let apps = InstalledApps.shared.all
+        let names = [HarnessProduct.displayName] + (apps.filter(\.isRunning) + apps.filter { !$0.isRunning }).map(\.name)
+        var seen = Set<String>()
+        let some = Array(names.filter { $0.count > 2 && seen.insert($0.lowercased()).inserted }.prefix(mostNames))
+        Task { await Recognizer.shared.expect(some) }
+    }
+
+    private static let mostNames = 60
+
+    /// Asks for the microphone; says what is wrong when it can't be used.
     static func getReady() async -> String? {
-        guard #available(macOS 26, *) else { return "Speaking needs macOS 26." }
+        guard isOffered else { return "Speaking needs a Mac with Apple silicon." }
         guard await AVCaptureDevice.requestAccess(for: .audio) else {
             return "\(HarnessProduct.displayName) may not use the microphone. Allow it in System Settings, under Privacy & Security, Microphone."
         }
-        do {
-            guard let transcriber = await SpeechListener.transcriber() else { return "This Mac has no speech to text for English." }
-            if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) { try await request.downloadAndInstall() }
-            return nil
-        } catch {
-            return "The speech model couldn't be set up: \(error.localizedDescription)"
-        }
+        return nil
     }
 }
 
-/// Why nothing was understood.
+/// Why nothing was understood, or why it can't be.
 enum SpeechProblem: LocalizedError, Equatable {
     /// The microphone gave no sound at all.
     case noSound(from: String)
     case tooSlow
+    case download(String)
 
     var errorDescription: String? {
         switch self {
         case .noSound(let name): "No sound came from \(name.isEmpty ? "the microphone" : name). Pick another microphone under Talk in \(HarnessProduct.displayName)."
         case .tooSlow: "The words took too long to come. Try again."
+        case .download(let why): why
         }
     }
 }
 
-/// Changes sound into the form the recognizer takes and passes it on.
-@available(macOS 26, *)
+/// Keeps the sound of a request in the form the speech model takes: one channel, 16,000 samples a second.
 final class SoundFeed: @unchecked Sendable {
     private let lock = NSLock()
-    private var format: AVAudioFormat?
-    private let input: AsyncStream<AnalyzerInput>.Continuation
-    /// The sound that came before the recognizer said which form it takes.
-    private var waiting: [AVAudioPCMBuffer] = []
-    private var hasEnded = false
+    private static let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false)!
+    private var kept: [Float] = []
     private var converter: AVAudioConverter?
     /// The piece the converter hasn't taken yet.
     private var pending: AVAudioPCMBuffer?
     private var heard = false
+    private var pause: PauseWatch
+    /// How many samples have been dropped from the start.
+    private var dropped = 0
+    /// Where the last sound ends that was as loud as somebody who speaks, and how far the speech model has come, both
+    /// counted from the first sample that came.
+    private var voicedEnd = 0
+    private var workedEnd = 0
+
+    /// A request's sound; `pause` knows how loud it has been in between so far.
+    init(after pause: PauseWatch = PauseWatch()) { self.pause = pause }
 
     /// Whether any sound has come.
     var hasHeard: Bool { lock.withLock { heard } }
+    /// Whether anything that is kept was as loud as somebody who speaks. The speech model makes up words for silence,
+    /// so it isn't asked before.
+    var hasVoice: Bool { lock.withLock { voicedEnd > dropped } }
+    /// Whether somebody has spoken whom the speech model hasn't worked through yet, as while it is being loaded.
+    var hasUnheardVoice: Bool { lock.withLock { voicedEnd > workedEnd } }
+    /// All that is kept.
+    var samples: [Float] { lock.withLock { kept } }
+    /// Where the sound ends, counted from the first sample that came.
+    var end: Int { lock.withLock { dropped + kept.count } }
 
-    init(input: AsyncStream<AnalyzerInput>.Continuation) {
-        self.input = input
-    }
+    /// All that is kept, and where it ends.
+    func all() -> (samples: [Float], end: Int) { lock.withLock { (kept, dropped + kept.count) } }
 
-    /// Passes on one piece of sound, or keeps it until the form is known. The pieces come one at a
-    /// time.
+    /// Notes that the speech model has worked through the sound up to `end`.
+    func workedThrough(to end: Int) { lock.withLock { workedEnd = max(workedEnd, end) } }
+
+    /// Adds one piece of sound. The pieces come one at a time.
     func take(_ sound: AVAudioPCMBuffer) {
         lock.withLock {
             heard = true
-            guard let format else { return waiting.append(sound) }
-            pass(sound, as: format)
+            pause.take(strength: Microphone.strength(of: sound), seconds: Double(sound.frameLength) / sound.format.sampleRate)
+            let isVoice = pause.quiet == 0
+            if converter?.inputFormat != sound.format { converter = AVAudioConverter(from: sound.format, to: Self.format) }
+            let frames = Double(sound.frameLength) * Self.format.sampleRate / sound.format.sampleRate
+            guard let converter, let changed = AVAudioPCMBuffer(pcmFormat: Self.format, frameCapacity: AVAudioFrameCount(frames) + 64) else { return }
+            pending = sound
+            converter.convert(to: changed, error: nil) { [self] _, status in
+                defer { pending = nil }
+                status.pointee = pending == nil ? .noDataNow : .haveData
+                return pending
+            }
+            if let samples = changed.floatChannelData?[0] { kept.append(contentsOf: UnsafeBufferPointer(start: samples, count: Int(changed.frameLength))) }
+            if isVoice { voicedEnd = dropped + kept.count }
         }
     }
 
-    /// Passes on what was kept, and from now on every piece, in this form.
-    func begin(_ format: AVAudioFormat) {
+    /// Drops all but the last `seconds`, in which nobody has begun to speak.
+    func keepOnly(last seconds: Double) {
         lock.withLock {
-            self.format = format
-            waiting.forEach { pass($0, as: format) }
-            waiting = []
-            if hasEnded { input.finish() }
-        }
-    }
-
-    private func pass(_ sound: AVAudioPCMBuffer, as format: AVAudioFormat) {
-        if converter?.inputFormat != sound.format { converter = AVAudioConverter(from: sound.format, to: format) }
-        let frames = Double(sound.frameLength) * format.sampleRate / sound.format.sampleRate
-        guard let converter, let changed = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames) + 64) else { return }
-        pending = sound
-        converter.convert(to: changed, error: nil) { [self] _, status in
-            defer { pending = nil }
-            status.pointee = pending == nil ? .noDataNow : .haveData
-            return pending
-        }
-        if changed.frameLength > 0 { input.yield(AnalyzerInput(buffer: changed)) }
-    }
-
-    /// Ends the sound, once what was kept has been passed on.
-    func end() {
-        lock.withLock {
-            hasEnded = true
-            if format != nil { input.finish() }
+            let most = Int(seconds * Self.format.sampleRate)
+            guard kept.count > most else { return }
+            dropped += kept.count - most
+            kept.removeFirst(kept.count - most)
         }
     }
 }
 
-/// Listens with the system's recognizer, which works without the network.
-@available(macOS 26, *)
+/// Listens with the speech model, which works without the network. The model hears a phrase as a whole, so it
+/// is run again and again over all that was said so far.
 @MainActor
 final class SpeechListener: Listening {
     private var microphone: Microphone?
     private(set) var feed: SoundFeed?
-    private var setup: Task<Void, any Error>?
-    private var hearing: Task<String, any Error>?
-    private var analyzer: SpeechAnalyzer?
+    private var hearing: Task<Void, Never>?
     private var playing: Task<Void, any Error>?
+    private let request = Recognizer.Hearing()
 
     /// How long the microphone stays on after the shortcut is let go, for the piece it is filling.
     private static let lastPiece: Duration = .milliseconds(60)
+    /// How many samples have to come before the words are worked out again.
+    private static let step = 3_200
+    /// How long the last words may take.
+    private static let lastWords: Duration = .seconds(20)
 
-    /// A recognizer for the language listened for; nil when the system has none.
-    static func transcriber() async -> SpeechTranscriber? {
-        guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: SpeechInput.locale) else { return nil }
-        return SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [.volatileResults, .fastResults], attributeOptions: [])
-    }
+    func start(from source: SpeechInput.Source, heard: @escaping @MainActor (String) -> Void) { start(from: source, into: SoundFeed(), heard: heard) }
 
-    func start(from source: SpeechInput.Source, heard: @escaping @MainActor (String) -> Void) {
-        let (sounds, input) = AsyncStream<AnalyzerInput>.makeStream()
-        let feed = SoundFeed(input: input)
+    /// Starts listening, keeping the sound in `feed`.
+    func start(from source: SpeechInput.Source, into feed: SoundFeed, heard: @escaping @MainActor (String) -> Void) {
         self.feed = feed
         switch source {
         case .microphone(let id, let filtersNoise, let isKept):
@@ -230,25 +225,20 @@ final class SpeechListener: Listening {
         case .nothing, .handed: break
         case .cut(let url, let seconds): Task.detached { try? await Self.play(url, until: seconds) { feed.take($0) } }
         }
-        setup = Task {
-            guard let transcriber = await Self.transcriber(),
-                  let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else {
-                throw RPCError(code: RPCErrorCode.failed, message: "This Mac has no speech to text for English.")
+        let request = request
+        hearing = Task {
+            var (last, words) = (0, "")
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(40))
+                guard feed.end >= last + Self.step, feed.hasVoice, !Task.isCancelled else { continue }
+                let sound = feed.all()
+                last = sound.end
+                let heardNow = try? await Recognizer.shared.words(in: sound.samples, of: request)
+                feed.workedThrough(to: sound.end)
+                guard let now = heardNow, !Task.isCancelled, now != words else { continue }
+                words = now
+                heard(now)
             }
-            try Task.checkCancellation()
-            feed.begin(format)
-            let analyzer = SpeechAnalyzer(modules: [transcriber])
-            self.analyzer = analyzer
-            hearing = Task {
-                var settled = ""
-                for try await result in transcriber.results {
-                    let words = String(result.text.characters)
-                    heard(settled + words)
-                    if result.isFinal { settled += words }
-                }
-                return settled
-            }
-            try await analyzer.start(inputSequence: sounds)
         }
     }
 
@@ -261,21 +251,15 @@ final class SpeechListener: Listening {
             microphone?.stop()
         }
         try await playing?.value
-        feed?.end()
-        guard feed?.hasHeard == true else {
+        hearing?.cancel()
+        guard let feed, feed.hasHeard else {
             cancel()
             throw SpeechProblem.noSound(from: microphone?.now.device ?? "")
         }
-        try await setup?.value
-        let (analyzer, hearing) = (analyzer, hearing)
-        return try await Self.within(Self.lastWords) {
-            try await analyzer?.finalizeAndFinishThroughEndOfInput()
-            return try await hearing?.value ?? ""
-        }
+        guard feed.hasVoice else { return "" }
+        let (samples, request) = (feed.samples, request)
+        return try await Self.within(Self.lastWords) { try await Recognizer.shared.words(in: samples, of: request) }
     }
-
-    /// How long the recognizer may take for the last words.
-    private static let lastWords: Duration = .seconds(5)
 
     /// What `body` gives, or an error when it takes longer than `limit`.
     private nonisolated static func within(_ limit: Duration, _ body: @escaping @Sendable () async throws -> String) async throws -> String {
@@ -291,13 +275,9 @@ final class SpeechListener: Listening {
     }
 
     func cancel() {
-        setup?.cancel()
         playing?.cancel()
         hearing?.cancel()
         microphone?.stop()
-        feed?.end()
-        let analyzer = analyzer
-        Task { await analyzer?.cancelAndFinishNow() }
     }
 
     /// Passes on a recording a tenth of a second at a time, as it would be said.

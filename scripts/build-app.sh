@@ -103,6 +103,8 @@ cp Resources/branding/otto/otto-symbolic.svg "$HELPER_APP/Contents/Resources/Sta
 mkdir -p "$HELPER_APP/Contents/Resources/skills" "$HELPER_APP/Contents/Resources/providers"
 cp Resources/branding/providers/* "$HELPER_APP/Contents/Resources/providers/"
 cp -R skills/otto "$HELPER_APP/Contents/Resources/skills/"
+mkdir -p "$HELPER_APP/Contents/Resources/licenses"
+cp .build/checkouts/FluidAudio/LICENSE "$HELPER_APP/Contents/Resources/licenses/FluidAudio.txt"
 plutil -insert CFBundleIconFile -string AppIcon "$HELPER_APP/Contents/Info.plist"
 sign --identifier "$BUNDLE_ID.cli" "$HELPER_APP/Contents/MacOS/otto"
 plutil -insert NSMicrophoneUsageDescription -string "$APP_NAME listens while you hold its shortcut, and turns what you say into text on this Mac." "$HELPER_APP/Contents/Info.plist"

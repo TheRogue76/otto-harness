@@ -1,10 +1,10 @@
 ---
 type: Analysis
 title: Speech engines on Linux, timed
-description: Five streaming models for English timed on 700 made-up requests, and why Otto uses sherpa-onnx with NVIDIA's Nemotron.
+description: Five streaming models for English timed on 700 made-up requests, and Parakeet Ultra, which hears a phrase at a time and is what Otto uses since 3.1.0-alpha.11, against the best of them.
 tags: [research, linux, voice, talk]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-27T08:00:00Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-28T02:30:00Z }
 stale_after: 2027-06-27T00:00:00Z
 sources:
   - id: runs
@@ -25,7 +25,66 @@ sources:
     resource: "31 commands in 6 voices, 54 other requests in 4 and 24 sentences made to sound like commands in 4, each as it is, as a headset gives it, with noise at a signal to noise ratio of 7 dB and with the first 0.15 s cut off, with 50 names of apps and labels and with 7 commands and 43 names, 27 December 2026"
     title: Commands among the names
     author: claude-code/claude-opus-5-6
+  - id: ultra
+    resource: "15 sentences in 12 synthetic voices each (piper's libritts_r), 31 commands in 6 voices, 54 other requests and 24 sentences made to sound like commands in 4, each as it is, as a headset gives it and with noise at a signal to noise ratio of 7 dB, 2,034 recordings in all, with 50 names of apps and labels; sherpa-onnx 2.0.4 on one desktop processor of 2024 with 8 cores, 28 December 2026"
+    title: Parakeet Ultra against Nemotron
+    author: claude-code/claude-opus-5-6
+  - id: export
+    resource: https://github.com/k2-fsa/sherpa-onnx/issues/4595
+    title: The int8 files of Ultra made anew on 24 December 2026
+  - id: repeats
+    resource: https://github.com/k2-fsa/sherpa-onnx/pull/4278
+    title: Names repeated many times in one frame
+  - id: suffix
+    resource: https://github.com/k2-fsa/sherpa-onnx/pull/4193
+    title: Words lost after half a name
 ---
+
+# Parakeet Ultra, a phrase at a time
+
+Moondream's Parakeet Ultra took Nemotron's place in 3.1.0-alpha.11, on the Mac
+and on Linux, so that both hear the same. It isn't a streaming model: it is run
+over the whole phrase again and again while somebody speaks.[^ultra]
+
+| Right word for word | Nemotron, names at 1.5 | Ultra, names at 2.2 |
+|---|---|---|
+| 15 sentences with names of apps and people, 540 recordings | 300 | 356 |
+| Names in them, of 396 | 305 | 312 |
+| 31 commands, 558 | 388 | 413 |
+| 54 other requests, 648 | 453 | 459 |
+| 24 that sound like commands, 288 | 186 | 201 |
+| All 2,034 | 1,327 | 1,429 |
+
+What it gains is mostly in noise and over a headset. On clean everyday requests
+it is a little behind (172 against 177 of 216).
+
+**How long one run takes**, with 50 names, in milliseconds:
+
+| Threads | 1 s of sound | 2 s | 5 s | 10 s | 20 s |
+|---|---|---|---|---|---|
+| 1 | 81 | 138 | 289 | 559 | 1115 |
+| 2 | 49 | 83 | 169 | 323 | 642 |
+| 4 | 37 | 59 | 112 | 212 | 401 |
+| 8 | 54 | 82 | 124 | 193 | 368 |
+
+It loads in 0.7 s and takes 1.16 GB.
+
+- **How much names weigh**: of the 2,034 recordings, 1,409 were right at 1.5,
+  1,429 at 2.2, 1,441 at 3 and 1,425 at 4, and names nobody said came up 12, 19,
+  43 and 121 times. So they weigh 2.2.
+- **Silence around the phrase gains nothing**, unlike with Nemotron.
+- **It makes up words for silence** (“Google.”, “Cool.”), so it may only be run
+  once somebody speaks.
+- **Its first words change** as more is said: “Talk that to” became “Type back
+  to school”, and it puts stops in and takes them back.
+- **The int8 files were made anew on 24 December 2026**: the first ones heard
+  clearly worse.[^export] The project replaces such files under the same name, so
+  a pinned size and checksum can stop matching one day.
+- **Two faults with names in sherpa-onnx 2.0.4**: with a wider search than 4 a
+  name can be repeated many times over, mended after 2.0.4,[^repeats] and heavy
+  names can lose the words after half a name, still open.[^suffix]
+
+Everything below is about the streaming models, and holds for Nemotron.
 
 # Requests understood word for word
 
@@ -132,3 +191,7 @@ Telling 57 gained nothing.
 [^runs]: The runs
 [^starts]: Short commands as a headset gives them
 [^commands]: Commands among the names
+[^ultra]: Parakeet Ultra against Nemotron
+[^export]: The int8 files made anew
+[^repeats]: Names repeated
+[^suffix]: Words lost after half a name

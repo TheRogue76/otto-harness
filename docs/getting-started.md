@@ -25,13 +25,22 @@ brew update && brew upgrade --cask otto-harness
 
 ## Permissions
 
+Open Otto once, before you run any `otto` command:
+
 ```bash
-otto doctor
+open -a Otto
 ```
+
+macOS asks whether to open an app from the internet: choose **Open**. Until then it stops the `otto`
+command, and all your terminal says is `killed`.
 
 The **Otto** menu bar app opens a setup window. Turn on **Accessibility** and
 **Screen Recording** for it in System Settings, then choose **Restart Helper** from its
-menu. Run `doctor` again until everything is green.
+menu. Then see that everything is green:
+
+```bash
+otto doctor
+```
 
 The menu bar app holds these permissions, so you never give them to your terminal or your
 agent. Agents talk to it through the `otto` command, which ships inside the app

@@ -19,6 +19,16 @@ public struct KnownApp: Equatable, Sendable, Hashable {
     public static func matching(_ said: String, in apps: [KnownApp], allowsSlips: Bool = true) -> [KnownApp] {
         let wanted = words(said)
         guard !wanted.isEmpty else { return [] }
+        let found = matching(wanted, in: apps, allowsSlips: allowsSlips)
+        let bare = wanted.filter { !around.contains($0) }
+        guard found.isEmpty, !bare.isEmpty, bare.count < wanted.count else { return found }
+        return matching(bare, in: apps, allowsSlips: allowsSlips)
+    }
+
+    /// Words people put around an app's name, as in “the Claude desktop app”.
+    private static let around: Set<String> = ["the", "my", "this", "that", "app", "application", "desktop", "program", "window"]
+
+    private static func matching(_ wanted: [String], in apps: [KnownApp], allowsSlips: Bool) -> [KnownApp] {
         let joined = wanted.joined()
         let found = apps.compactMap { app -> (app: KnownApp, rank: Int)? in
             let has = words(app.name)

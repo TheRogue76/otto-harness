@@ -278,6 +278,31 @@ silence, a quarter of a second after a command it knows and 1.2 s after
 anything else. Both act during speech in a live mode, where a company's
 realtime model hears the microphone all the time.
 
+# The speech model on the Mac
+
+- **Parakeet Ultra replaces macOS's recognition.** One request in three accents of
+  computer voices, 20 sentences each: Apple's got 34 of 60 whole (24 of 42 names),
+  its careful mode 35 (26), its dictation with names given 37 (29), Nemotron
+  English streaming 34 (27), Parakeet Ultra with names 46 (34). It takes about 50 ms
+  a phrase. A real voice was misheard often enough with Apple's to be the reason.
+- **It hears a phrase as a whole**, so it is run over all that was said so far for
+  every 0.2 s of new sound, and once more at the end. The first words show 0.6 s after
+  the sound starts; with Apple's it was 1.1 s for recordings and 2.1 s for a
+  person.
+- **It makes up words for silence** (“Google.”, “Cool.”). It isn't run before
+  something was as loud as somebody who speaks (`SoundFeed.hasVoice`), and while always
+  listening only half a second before that is kept.
+- **Names** of Otto and up to 60 apps are given to it with weight 6; 8 is treated
+  as none by the library. “Otto” is still heard as “auto” in some accents.
+- **The files are pinned** by revision, size and SHA-256 and fetched only when the user
+  asks (`SpeechFiles`). The library, FluidAudio, is used without its own downloads.
+  It needs Apple silicon.
+- **What is said while it loads is kept.** Always listening drops silence, and took
+  words that the model hadn't got to yet for it, so the first request after the
+  download was lost (`SoundFeed.hasUnheardVoice`).
+- **The first load takes several seconds**, while Core ML prepares the model; later
+  ones don't. It is let go of after ten minutes unused.
+
 # The microphone
 
 - **It starts apart from the interface** (`Microphone`), so the bar shows within
@@ -296,8 +321,8 @@ realtime model hears the microphone all the time.
 - **The recognizer is never waited for when no sound came.** It doesn't end then,
   which kept the bar listening for good. The bar says which microphone was
   silent, after 5 s or when the keys are let go.
-- **Names come out with the wrong vowels.** `AnalysisContext.contextualStrings`
-  made no difference with `SpeechTranscriber`, so a label that isn't found is
+- **Names come out with the wrong vowels**, also when the names of the apps are
+  given to the model, so a label that isn't found is
   looked for once more by its letters: one or two may differ, or three when the
   consonants are the same (`NearLabel`). Two as near are not chosen between.
 - **No filter for other voices.** The system's filter for calls (voice
@@ -476,13 +501,11 @@ Drawn on the design canvas and accepted as the direction.[^canvas]
 
 # What the platform offers
 
-- **Speech to text on the Mac.** The Speech framework has
-  `SpeechAnalyzer` with `SpeechTranscriber`, which reports results while
-  the user is still speaking (`volatileResults`, `fastResults`) and
-  keeps its models through `AssetInventory`. They need macOS 26; Otto's
-  minimum is macOS 15, where only the older `SFSpeechRecognizer`
-  exists.[^speech] Talking needs the Microphone permission, which Otto
-  doesn't ask for today.
+- **Speech to text on the Mac.** The Speech framework needs macOS 26 for
+  `SpeechAnalyzer`, and `SpeechTranscriber` takes no names. It was used until
+  3.1.0-alpha.10 and is replaced by [a model of our own
+  choice](#the-speech-model-on-the-mac).[^speech] Talking needs the Microphone
+  permission, which Otto asks for when the user turns speaking on.
 - **A coding agent kept running.** Claude Code's `--print` takes
   `--input-format stream-json` and `--output-format stream-json`, with
   `--include-partial-messages` for the text as it is written,

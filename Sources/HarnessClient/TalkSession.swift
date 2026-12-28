@@ -146,7 +146,7 @@ public final class TalkSession: @unchecked Sendable {
         guard let thinker = thinking.withLock({ self.thinker }) else { return Outcome(succeeded: false, reply: "Nothing is set up to work that out.") }
         let user = inBackground ? front() : nil
         let loop = ThinkingLoop(
-            openApps: apps().filter(\.isRunning).map(\.name), earlier: Self.untold(task.earlier, to: thinker), startingName: task.appName, find: { try Self.find($0, in: self.apps()) }, run: { inBackground ? self.answersBehind($0, in: $1, user: user, isCancelled: isCancelled) : self.answers($0, in: $1, isCancelled: isCancelled) },
+            openApps: apps().filter(\.isRunning).map(\.name), earlier: Self.untold(task.earlier, to: thinker), isPieceByPiece: task.isPieceByPiece, startingName: task.appName, find: { try Self.find($0, in: self.apps()) }, run: { inBackground ? self.answersBehind($0, in: $1, user: user, isCancelled: isCancelled) : self.answers($0, in: $1, isCancelled: isCancelled) },
             bringForward: inBackground ? nil : { self.bringForward($0) }, isCancelled: isCancelled, step: step
         )
         do {

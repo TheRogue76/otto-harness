@@ -76,18 +76,18 @@ struct DiagnosisPage: View {
                     }
                 }
             }
-            CardSection("2. Use Otto as usual", note: "The times are kept, not what you said.") {
+            CardSection("2. Use Otto as usual", note: "The times are kept, and what Otto heard until you quit it. The words only leave with the report if you say so below.") {
                 Text(diagnosis.presses.isEmpty ? "Hold \(settings.talkShortcut.display) a few times and come back." : "\(diagnosis.presses.count) times you held \(settings.talkShortcut.display) are in the report.")
                     .foregroundStyle(Theme.textSecondary).padding(12)
             }
             CardSection("3. Send the report", note: "It has your Mac's model, its macOS version, the names of your microphones, the times and what failed.") {
                 TextField("What went wrong?", text: $diagnosis.notes, axis: .vertical).lineLimit(2...5).textFieldStyle(.roundedBorder).padding(12)
                 RowDivider()
-                Toggle("Include the recordings of the tests and the words", isOn: $withRecordings).padding(12)
+                Toggle("Include what you said to Otto, and the recordings of the tests", isOn: $withRecordings).padding(12)
                 RowDivider()
                 HStack {
                     Button("Export…") { diagnosis.export(settings: settings, withRecordings: withRecordings) }.buttonStyle(.tower(.primary, height: 34))
-                        .disabled(diagnosis.checks.isEmpty && diagnosis.presses.isEmpty)
+                        .disabled(diagnosis.checks.isEmpty && diagnosis.presses.isEmpty && diagnosis.requests.isEmpty)
                     Button("Start over") { diagnosis.clear() }.buttonStyle(.tower(.outline, height: 34))
                 }
                 .padding(12)

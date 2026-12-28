@@ -23,8 +23,8 @@ cask "@CASK@" do
   ]
 
   caveats <<~EOS
-    Run `otto doctor`, grant the two permissions from the menu bar icon, then
-    connect your agent with `otto setup claude` (or codex, cursor, gemini,
-    opencode or pi).
+    Open Otto once and choose Open when macOS asks, then grant the two permissions
+    from its menu bar icon. `otto doctor` checks them. Connect your agent with
+    `otto setup claude` (or codex, cursor, gemini, opencode or pi).
   EOS
 end

@@ -216,8 +216,8 @@ final class SpeechListener: Listening {
         }
     }
 
-    /// Tells it names that may come up in what is said. They can come later than the start, and then help only
-    /// while the first word is still being said.
+    /// Tells it names that may come up in what is said. They can come later than the start, and count
+    /// from then on.
     func expect(_ names: [String]) {
         if !hasEnded { worker?.expect(names) }
     }

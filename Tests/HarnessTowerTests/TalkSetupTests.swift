@@ -43,20 +43,34 @@ struct TalkSetupTests {
 }
 
 struct SpeechTextsTests {
-    private let speech = TowerState.Talk.Speech(download: 474_441_130, room: 696_245_905)
+    private let speech = TowerState.Talk.Speech(download: 498_301_114, room: 706_092_048)
 
     @Test func theQuestionSaysWhatItTakes() {
         let question = SpeechTexts.question(speech)
-        for part in ["GitHub", "sherpa-onnx", "about 450 MB", "about 670 MB", "about 1 GB of memory", "Your voice never leaves"] { #expect(question.contains(part), "\(part)") }
-        #expect(SpeechTexts.agreement == "By downloading you agree to the NVIDIA Open Model License.")
-        #expect(SpeechTexts.credit.contains("licensed by NVIDIA Corporation under the NVIDIA Open Model License"))
+        for part in ["GitHub", "sherpa-onnx", "Parakeet Ultra", "about 480 MB", "about 680 MB", "about 1.2 GB of memory", "Your voice never leaves"] { #expect(question.contains(part), "\(part)") }
+        #expect(SpeechTexts.credit.hasPrefix("Speech model: Parakeet Ultra by Moondream, from NVIDIA's Parakeet, CC BY 4.0"))
+        #expect(!question.contains("used before"))
+        #expect(SpeechTexts.older(speech) == nil)
+    }
+
+    @Test func whoSpokeToItBeforeIsToldWhatIsNewAndWhatGoes() {
+        var speech = speech
+        speech.older = 696_245_905
+        let question = SpeechTexts.question(speech)
+        for part in ["To speak to it again", "removed then", "about 480 MB"] { #expect(question.contains(part), "\(part)") }
+        #expect(SpeechTexts.older(speech) == "Remove the old files (about 660 MB)")
+    }
+
+    @Test func theBarSaysWhatSpeakingStillNeeds() {
+        #expect(SpeechTexts.lacks(.absent).contains("go to Talk and press Download"))
+        for standing in [TowerState.Talk.Speech.Standing.getting, .checking, .unpacking] { #expect(SpeechTexts.lacks(standing).contains("still being downloaded")) }
     }
 
     @Test func progressIsSaidWhileItIsUnderWay() {
         var speech = speech
         #expect(SpeechTexts.progress(speech) == nil)
         (speech.standing, speech.progress) = (.getting, 0.419)
-        #expect(SpeechTexts.progress(speech) == "Downloading, 41% of about 450 MB")
+        #expect(SpeechTexts.progress(speech) == "Downloading, 41% of about 480 MB")
         speech.standing = .ready
         #expect(SpeechTexts.progress(speech) == nil)
         #expect(TowerState.Talk.Speech.about(1_300_000_000, up: true) == "about 1.3 GB")

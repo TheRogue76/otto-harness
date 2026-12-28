@@ -1,5 +1,40 @@
 # Changelog
 
+## 3.1.0-alpha.11
+
+The eleventh early version of 3.1. **Otto hears much better now, and needs a new download for it**: after
+updating, open Otto, go to **Talk** and press **Download**. If you have an earlier alpha, update on the Mac with:
+
+```bash
+brew update
+brew upgrade --cask otto-harness@rc
+open -a Otto
+```
+
+If Homebrew says the tap isn't trusted, run `brew trust therogue76/tap` first. On Linux, install the package
+below over the one you have, or run `install.sh` from the tarball again, then `systemctl --user restart
+otto.service`. New to Otto's talking? Start with [the first alpha's
+notes](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-alpha.1), and see what a request goes
+through in [How talking to Otto
+works](https://github.com/TheRogue76/otto-harness/blob/main/docs/how-talking-works.md).
+
+- **Otto hears much better, on the Mac and on Linux.** Parakeet Ultra, a speech model that runs on your computer,
+  replaces macOS's own recognition and the model Otto used on Linux. It gets more right, shows the first words after
+  about half a second, and is told the names of your apps. It is fetched once, about 630 MB on the Mac and 480 MB on
+  Linux, when you press **Download** under **Talk** or in the setup, and **Remove** takes it off again. On the Mac,
+  speaking needs Apple silicon now, and no longer macOS 26.
+- **On Linux, speaking waits for that download**, also when you spoke to Otto before. Until then the shortcut opens the
+  bar for typing and says what is missing. The old speech files are removed once the new ones are there and checked, or
+  before with **Remove the old files**. There is no license to agree to any more.
+- **On Linux you can speak for longer.** What you say is written down in parts of about 15 seconds, so it stays quick
+  and right however long you go on, and silence and steady noise don't become words.
+- **“Write this in that app” writes it.** Text for an app was sometimes answered by your AI instead of typed, above
+  all when you paused in the middle. What you go on to say after a pause is added to it.
+- **“Open the Claude desktop app”** finds the app, whatever you call it around its name.
+- **Tester's checks can include what Otto heard**, what it did and what it said, when you tick it.
+- The guides say to open Otto once before you run its command. Before that macOS stops it, and the terminal only says
+  `killed`.
+
 ## 3.1.0-alpha.10
 
 The tenth early version of 3.1, built on what testers told us. **If you have an earlier alpha**, update on the

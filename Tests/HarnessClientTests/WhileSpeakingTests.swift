@@ -53,6 +53,14 @@ private func parts(_ said: String, isFinished: Bool = true) -> [String] {
         #expect(parts(said).prefix(found.count) == found[...])
     }
 
+    /// The recognizer puts stops in while the user speaks, and takes them back.
+    @Test func aStopCountsOnceEnoughFollowsIt() {
+        #expect(SpokenPart.first(of: ["press", "save.", "As"], isFinished: false, after: nil)?.isClosed == false)
+        #expect(SpokenPart.first(of: ["Open", "Safari.", "Scroll", "down"], isFinished: false, after: nil)?.isClosed == true)
+        #expect(SpokenPart.first(of: ["press", "save", "and"], isFinished: false, after: nil)?.isClosed == true)
+        #expect(parts("Open Safari. Reload.") == ["Safari: launch", "reload"])
+    }
+
     @Test func aTextAndAValueWaitForTheirEnd() {
         #expect(parts("type hello", isFinished: false).isEmpty)
         #expect(parts("open Notes and type hello and", isFinished: false) == ["Notes: launch"])

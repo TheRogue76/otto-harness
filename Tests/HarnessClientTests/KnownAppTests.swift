@@ -34,4 +34,16 @@ private let apps = ["Google Chrome", "Safari", "Trails", "Trails Dev", "Visual S
         #expect(try TalkSession.find("Unheard Of", in: apps) == "Unheard Of")
         #expect(throws: LineProblem.self) { try TalkSession.find("Trails", in: [app("Trails Dev"), app("Trails Beta")]) }
     }
+
+    @Test(arguments: ["Claude", "Claude desktop", "the Claude desktop app", "my Claude window"])
+    func anAppIsFoundWithTheWordsAroundItsName(said: String) {
+        let apps = [KnownApp(name: "Claude", id: "a.claude"), KnownApp(name: "Calendar", id: "a.calendar"), KnownApp(name: "Clock", id: "a.clock"), KnownApp(name: "Remote Desktop", id: "a.remote")]
+        #expect(KnownApp.matching(said, in: apps).map(\.name) == ["Claude"])
+    }
+
+    @Test func aNameWithSuchAWordIsFoundFirst() {
+        let apps = [KnownApp(name: "Trails", id: "a.trails"), KnownApp(name: "Remote Desktop", id: "a.remote")]
+        #expect(KnownApp.matching("remote desktop", in: apps).map(\.name) == ["Remote Desktop"])
+        #expect(KnownApp.matching("the app", in: apps).isEmpty)
+    }
 }

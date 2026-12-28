@@ -43,12 +43,12 @@ panel showing what it does.</sub>
 ```bash
 brew trust therogue76/tap
 brew install --cask therogue76/tap/otto-harness
-otto doctor
+open -a Otto
 ```
 
-The **Otto** menu bar app opens a setup window: turn on Accessibility and Screen Recording
-for it, then choose **Restart Helper** from its menu. Run `doctor` again until everything is
-green. To upgrade, refresh the tap first: `brew update && brew upgrade --cask otto-harness`.
+Choose **Open** when macOS asks. The **Otto** menu bar app opens a setup window: turn on
+Accessibility and Screen Recording for it, then choose **Restart Helper** from its menu. Run
+`otto doctor` to see that everything is green. To upgrade, refresh the tap first: `brew update && brew upgrade --cask otto-harness`.
 Keep the `--cask`: without it, Homebrew picks the Linux formula of the same name.
 
 ### Linux

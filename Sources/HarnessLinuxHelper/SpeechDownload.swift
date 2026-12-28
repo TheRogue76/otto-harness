@@ -21,7 +21,7 @@ enum SpeechDownloadError: LocalizedError, Equatable {
         switch self {
         case .notAllowed: "The download was sent on to an address that isn't encrypted, so it was stopped."
         case .answered(let code): "The server answered with \(code), so nothing was downloaded. Try again later."
-        case .tooLong, .different: "What was downloaded isn't what was expected, so it was thrown away unopened. Try again."
+        case .tooLong, .different: "What was downloaded isn't what this version of \(HarnessProduct.displayName) expects, so it was thrown away unopened. The files may have been replaced since: try a newer \(HarnessProduct.displayName), or try again."
         case .stopped(let why): "The download stopped: \(why) What is here so far is kept, so trying again goes on from there."
         case .noRoom(let needed, let free): "There isn't enough room on the disk: it takes \(TowerState.Talk.Speech.about(needed, up: true)) while it is set up, and \(TowerState.Talk.Speech.about(free)) is free."
         case .damaged(let name): "\(name) couldn't be unpacked, so nothing was kept. Try again."
@@ -87,10 +87,24 @@ final class SpeechDownload: NSObject, URLSessionDataDelegate, @unchecked Sendabl
         completionHandler(request)
     }
 
+    /// How many bytes the whole file has at the server, from an answer that says so.
+    private static func whole(_ answer: HTTPURLResponse) -> Int? {
+        switch answer.statusCode {
+        case 200: answer.value(forHTTPHeaderField: "Content-Length").flatMap { Int($0) }
+        case 206, 416: answer.value(forHTTPHeaderField: "Content-Range")?.split(separator: "/").last.flatMap { Int($0) }
+        default: nil
+        }
+    }
+
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse, completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void) {
         let answer = response as? HTTPURLResponse
         let have = Self.length(of: place)
         let goesOn = answer?.statusCode == 206 && have > 0 && answer?.value(forHTTPHeaderField: "Content-Range")?.hasPrefix("bytes \(have)-") == true
+        if let whole = answer.flatMap(Self.whole), whole != size {
+            try? FileManager.default.removeItem(atPath: place)
+            lock.withLock { problem = problem ?? .different }
+            return completionHandler(.cancel)
+        }
         guard goesOn || answer?.statusCode == 200 else {
             if have > 0, [206, 416].contains(answer?.statusCode) { try? FileManager.default.removeItem(atPath: place) }
             lock.withLock { problem = problem ?? .answered(answer?.statusCode ?? 0) }

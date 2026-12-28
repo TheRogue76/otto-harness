@@ -2,6 +2,10 @@
 
 ## 2026-12-28
 
+* **Update**: [Speech engines on Linux, timed](/research/speech-engines-on-linux.md): Parakeet Ultra against Nemotron, how long it takes and how much names weigh.
+* **Update**: [Talking to Otto on Linux](/design/talk-linux.md): the engine that hears whole phrases, what it is given of the sound, long speech, how names are written for it, and what happens to the files of the earlier model.
+* **Update**: [Release process](/plan/release-process.md): a pre-release gets the tests its changes touch, a release all of them.
+* **Update**: [Talking to Otto](/design/talk.md): the speech model on the Mac, how it compares and what it makes up.
 * **Update**: [Actions](/design/actions.md): the scroll rule on the Mac, and how browsers there show that a box has more in it.
 * **Update**: [Talking to Otto on Linux](/design/talk-linux.md): what is said to be typed goes through the keyboard in web fields.
 * **Update**: [Actions](/design/actions.md): which part of a window a scroll is meant for and what is said when nothing moved, what keys the user holds do on each Linux desktop and when Otto waits for them, and points on no screen; [Talking to Otto on Linux](/design/talk-linux.md): how the end of a hold is noticed on GNOME; [Platform quirks](/research/implementation-notes.md): the first wheel event in X11 windows and scrolling Chrome through accessibility.

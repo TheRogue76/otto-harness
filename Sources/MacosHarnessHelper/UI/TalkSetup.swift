@@ -127,7 +127,10 @@ private struct VoiceStep: View {
     var models: WindowModels
     var go: (TalkSetupStep?) -> Void
     @State private var practice = PracticePage()
-    @State private var hears = SpeechInput.isOffered && AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
+    @State private var mayListen = SpeechInput.isOffered && AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
+    private var files: SpeechFiles { .shared }
+    /// Whether it can be spoken to: with the microphone and the speech model.
+    private var hears: Bool { mayListen && files.isReady }
     @State private var isAsking = false
     @State private var problem: String?
 
@@ -139,11 +142,12 @@ private struct VoiceStep: View {
                     detail: hears ? "Hold \(models.settings.talkShortcut.display) and say it. The page on the right moves as you speak." : "Type “scroll down” on the right and press Return. The page moves."
                 )
                 VStack(alignment: .leading, spacing: 12) {
-                    point(SpeechInput.isOffered ? "Your voice becomes text on this Mac. Nothing is sent anywhere." : "Speaking needs macOS 26. Typing works here.")
+                    point(SpeechInput.isOffered ? "Your voice becomes text on this Mac. Nothing is sent anywhere." : "Speaking needs a Mac with Apple silicon. Typing works here too.")
                     point("Commands like this one need no AI and no account.")
                 }
                 .padding(.top, 26)
-                if SpeechInput.isOffered, !hears {
+                if SpeechInput.isOffered, !files.isReady { SpeechFilesRow(files: files).padding(.top, 20) }
+                if SpeechInput.isOffered, files.isReady, !mayListen {
                     Button(isAsking ? "Getting ready…" : "Use my microphone", action: ask).buttonStyle(.tower(.outline, height: 38)).disabled(isAsking).padding(.top, 26)
                 }
                 if let problem { Text(problem).font(.system(size: 13)).foregroundStyle(Theme.accentText).fixedSize(horizontal: false, vertical: true).padding(.top, 12) }
@@ -175,7 +179,7 @@ private struct VoiceStep: View {
         isAsking = true
         Task {
             problem = await SpeechInput.getReady()
-            (isAsking, hears) = (false, problem == nil)
+            (isAsking, mayListen) = (false, problem == nil)
         }
     }
 

@@ -54,8 +54,17 @@ final class SpeechStore: Sendable {
         return kit.archives.allSatisfy { $0.files.values.allSatisfy { FileManager.default.isReadableFile(atPath: "\(engine)/\($0)") } }
     }
 
+    /// How many bytes files take up that an earlier version of Otto fetched and this one doesn't use; nil without
+    /// any. They stay until the new ones are here and whole.
+    var older: Int? {
+        guard Self.isFolder(engine), !isReady else { return nil }
+        return Self.taken(engine)
+    }
+
     /// How many bytes the folder takes up now.
-    var taken: Int {
+    var taken: Int { Self.taken(folder) }
+
+    private static func taken(_ folder: String) -> Int {
         FileManager.default.enumerator(atPath: folder)?.reduce(0) { $0 + SpeechDownload.length(of: "\(folder)/\($1)") } ?? 0
     }
 
@@ -74,7 +83,7 @@ final class SpeechStore: Sendable {
                 try? FileManager.default.removeItem(atPath: unpacking)
                 set(Task.isCancelled || error is CancellationError ? .nothing : .failed(Self.words(for: error)))
             }
-            if Task.isCancelled, !isReady { clearAll() }
+            if Task.isCancelled, !isReady { clear() }
         }
         task.withLock { $0 = made }
     }
@@ -85,19 +94,19 @@ final class SpeechStore: Sendable {
 
     private func set(_ new: Work) { work.withLock { $0 = new } }
 
-    /// Stops fetching and throws away what came.
+    /// Stops fetching and throws away what came. Files of an earlier version stay.
     func cancel() async {
         let running = task.withLock { $0 }
         running?.cancel()
         await running?.value
         set(.nothing)
-        if !isReady { clearAll() }
+        if !isReady { clear() }
     }
 
     /// Removes the files, and says why when it can't.
     func remove() async -> String? {
         await cancel()
-        clearAll()
+        clear(withEngine: true)
         return Self.exists(engine) ? "\(engine) couldn't be removed." : nil
     }
 
@@ -112,11 +121,11 @@ final class SpeechStore: Sendable {
         return unsafe lstat(path, &status) == 0 && status.st_mode & S_IFMT == S_IFDIR
     }
 
-    /// Takes away the three folders by their names, and theirs when it is empty then. A link in the place of
-    /// the folder isn't followed.
-    private func clearAll() {
+    /// Takes away what came and wasn't finished, and the engine when that is wanted, by their names, and their
+    /// folder when it is empty then. A link in the place of the folder isn't followed.
+    private func clear(withEngine: Bool = false) {
         guard Self.isFolder(folder) else { return }
-        for path in [parts, unpacking, engine] { try? FileManager.default.removeItem(atPath: path) }
+        for path in [parts, unpacking] + (withEngine ? [engine] : []) { try? FileManager.default.removeItem(atPath: path) }
         _ = unsafe rmdir(folder)
     }
 
@@ -132,9 +141,6 @@ final class SpeechStore: Sendable {
         for (index, archive) in kit.archives.enumerated() {
             try await unpack(archive, before: kit.archives[..<index].reduce(0) { $0 + $1.unpacked })
             try? files.removeItem(atPath: part(archive))
-        }
-        if let tokens = try? String(contentsOfFile: "\(unpacking)/tokens.txt", encoding: .utf8) {
-            try SpeechKit.vocabulary(from: tokens).write(toFile: "\(unpacking)/bpe.vocab", atomically: false, encoding: .utf8)
         }
         try SpeechKit.notice.write(toFile: "\(unpacking)/Notice", atomically: false, encoding: .utf8)
         try kit.mark.write(toFile: "\(unpacking)/\(Self.whole)", atomically: false, encoding: .utf8)

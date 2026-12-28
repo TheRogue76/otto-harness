@@ -328,6 +328,9 @@ final class Bar {
         if let request = opening.request {
             model.text = request
             model.submit()
+        } else if let lacks = opening.lacks {
+            model.listen()
+            model.stopListening(because: SpeechTexts.lacks(lacks))
         }
         let session = session
         DispatchQueue.global(qos: .userInitiated).async { session.prepare() }

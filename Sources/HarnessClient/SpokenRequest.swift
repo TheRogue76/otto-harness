@@ -223,6 +223,7 @@ public struct SpokenRequest: Equatable, Sendable {
     private static func typing(_ said: String) -> SpokenRequest? {
         guard let start = said.firstMatch(of: /^(?:type|write|enter)\s+(?<text>\S.*)$/.ignoresCase()) else { return nil }
         var text = start.text
+        guard !isMeantElsewhere(text) else { return nil }
         if let field = text.wholeMatch(of: /(?<value>.+?) (?:into|in) (?<field>(?:the )?.+? (?:field|box))[.!]?/.ignoresCase())
             ?? text.wholeMatch(of: /(?<value>.+?) into (?<field>.+?)[.!]?/.ignoresCase()) {
             return name(field.field).map { SpokenRequest("set \(quoted($0)) \(quoted(unquoted(field.value)))") }
@@ -236,6 +237,13 @@ public struct SpokenRequest: Equatable, Sendable {
         var request = SpokenRequest("type \(quoted(unquoted(text)))")
         if let ending { request.lines.append(ending) }
         return request
+    }
+
+    /// Whether what follows “write” isn't the text itself: a word for what was said before, or a text and the app or the
+    /// chat it is for.
+    private static func isMeantElsewhere(_ text: Substring) -> Bool {
+        text.wholeMatch(of: /(?:this|that|it|all (?:of )?(?:this|that)|what i (?:just )?said)(?: (?:down|in|into|to|on|for|there|here)\b.*)?[.!]?/.ignoresCase()) != nil
+            || text.wholeMatch(of: /.+ (?:in|into|to|on) (?:the |that |this |my )?(?:\S+ ){0,3}(?:app|window|chat|conversation|channel)[.!]?/.ignoresCase()) != nil
     }
 
     /// `text` without the quotation marks around all of it.

@@ -16,12 +16,12 @@ sources:
 0. Validate locally, since CI doesn't cover everything: it has no iOS job (dropped on 4
    November 2026 as too slow, after failing on GitHub's loaded runners,
    [#35](https://github.com/TheRogue76/macos-harness/issues/35)), and its Android job runs
-   on Linux and doesn't block. Every PR also gets `flows/ios` run locally before it's merged
-   (see AGENTS.md). With the dev helper installed from the release commit: `swift build &&
+   on Linux and doesn't block. Before a pre-release, what its changes touch is enough
+   (see AGENTS.md). Before a release, all of it, with the dev helper installed from the release commit: `swift build &&
    swift test`; `python3 scripts/gen_reference.py --check`, `python3 scripts/check_examples.py` and
    `python3 scripts/okf_lint.py`; `flow run flows/fixture flows/apps flows/mac flows/catalyst`; `flows/ios` on
    a simulator created for the run; and `flows/android` on an emulator created for the run.
-   This is required before every commit and release (since 2026-10-15). Run `flows/ios` with
+   Run `flows/ios` with
    nothing heavy in memory: on the development Mac it failed three times in December 2026
    only while a local model was loaded and under a quarter of memory was free, at a setup
    step that timed out or at the long press, which ran and didn't register, and passed first

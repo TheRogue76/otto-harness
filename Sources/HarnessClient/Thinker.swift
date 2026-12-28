@@ -41,6 +41,8 @@ struct ThinkingLoop {
     var openApps: [String] = []
     /// The requests before this one, the oldest first.
     var earlier: [EarlierRequest] = []
+    /// Whether the user speaks one request after another, each cut off at a pause.
+    var isPieceByPiece = false
     /// The name of the app the request starts in.
     var startingName: String?
     /// The app a name means, as the helper knows it.
@@ -84,6 +86,10 @@ struct ThinkingLoop {
         or a video, write see and then click <x>,<y> at a pixel of the picture. A picture may come with the listing by itself. \
         It shows only what is in view: when what the user means isn't there, scroll to it and see again, or say that it isn't \
         there. Never press or click something else in its place.
+        When the user wants something written, typed, sent or posted somewhere, the words are text for that place and not for you, \
+        also when they are about you, about \(HarnessProduct.displayName) or a complaint: put them there as they were said, without \
+        "write" and the like, and never answer them. "Write this in that app" means what they said just before. Where the text goes is \
+        the field for messages of that app; send it only when they say so.
         A request may go on from an earlier one, as "some more" or "the second one" do: the earlier ones say what it means. \
         Never do those over again.
         The user may call an app by another one's name, or mean something that is open already: judge by what is in the window and \
@@ -102,6 +108,13 @@ struct ThinkingLoop {
         set w4 on
         press w9
         look
+        """
+
+    /// What is said with a request that a pause may have cut off.
+    private static let pieces = """
+        They speak without holding a key, so a pause cuts what they say into requests, and this may only be the next piece of the \
+        one before. If they were dictating a text, type this at its end as well, with a space before it, and say nothing. If it \
+        isn't meant for an app or for you, as in a talk with somebody else, write done.\n
         """
 
     /// What the user is told in the end.
@@ -139,6 +152,7 @@ struct ThinkingLoop {
         var listing = look(app)
         var heard = live.now
         var message = "Request: \(heard.words)\n\(heard.isFinished ? "" : "The user is still speaking.\n")"
+        if isPieceByPiece { message += Self.pieces }
         if !earlier.isEmpty { message += "Earlier requests, all ended:\n\(earlier.map(\.told).joined(separator: "\n"))\n" }
         if !done.isEmpty { message += "Already done for it:\n\(done.joined(separator: "\n"))\n" }
         if !openApps.isEmpty { message += "Open apps: \(openApps.joined(separator: ", "))\n" }

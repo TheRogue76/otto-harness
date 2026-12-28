@@ -9,6 +9,13 @@ struct PauseWatch: Sendable {
     /// For how many seconds nobody has been as loud as somebody who speaks.
     private(set) var quiet = 0.0
 
+    /// One for the next request, which knows how loud it is in between.
+    var anew: PauseWatch {
+        var next = self
+        next.quiet = 1
+        return next
+    }
+
     /// Takes in a piece of sound by its strength and its length in seconds.
     mutating func take(strength: Float, seconds: Double) {
         floor = strength < floor ? max(strength, 0.0005) : min(floor * 1.02, 0.05)
@@ -18,7 +25,6 @@ struct PauseWatch: Sendable {
 
 /// Listens to one request after another until it is stopped. The microphone stays on, and each request
 /// gets a recognizer of its own, since one that goes on after a pause misses short requests.
-@available(macOS 26, *)
 @MainActor
 final class AlwaysListener {
     /// What the sound goes to now.
@@ -80,6 +86,7 @@ final class AlwaysListener {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(40))
                 guard !Task.isCancelled, let self else { return }
+                self.dropSilence()
                 if self.hasPaused { self.endRequest() }
             }
         }
@@ -93,7 +100,7 @@ final class AlwaysListener {
 
     private func listenAnew() {
         let next = SpeechListener()
-        next.start(from: .handed) { [weak self, weak next] in
+        next.start(from: .handed, into: SoundFeed(after: pause.withLock { $0.anew })) { [weak self, weak next] in
             guard let self, self.current === next else { return }
             self.take($0)
         }
@@ -106,6 +113,16 @@ final class AlwaysListener {
         (words, changed) = (said, .now)
         if ending == nil { heard(said) }
     }
+
+    /// Keeps only the last moment of sound while nobody speaks, or it would be worked through for as long as it listens.
+    /// What was said while the speech model was still being loaded stays until it has been heard.
+    private func dropSilence() {
+        guard words.isEmpty, current?.feed?.hasUnheardVoice == false, pause.withLock({ $0.quiet }) > Self.quiet else { return }
+        current?.feed?.keepOnly(last: Self.lead)
+    }
+
+    /// How many seconds before a loud sound belong to a request, whose first letters are often soft.
+    private static let lead = 0.5
 
     private var hasPaused: Bool {
         guard !words.isEmpty else { return false }
