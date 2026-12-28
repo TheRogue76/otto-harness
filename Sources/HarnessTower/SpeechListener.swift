@@ -19,6 +19,8 @@ protocol Listening: AnyObject {
 enum SpeechProblem: LocalizedError, Equatable {
     /// The microphone gave no sound at all, or only silence.
     case noSound(from: String)
+    /// The microphone that listened isn't connected any more.
+    case gone(String)
     /// Nothing on this computer records.
     case noRecorder(String)
     case tooSlow
@@ -28,6 +30,7 @@ enum SpeechProblem: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .noSound(let name): "No sound came from \(name.isEmpty ? "the microphone" : name). Pick another microphone under Talk in \(HarnessProduct.displayName)."
+        case .gone(let name): "\(name.isEmpty ? "The microphone" : name) isn't connected any more, so nobody is listening."
         case .noRecorder(let why): why
         case .tooSlow: "The words took too long to come. Try again."
         case .ended(let why?): "What turns speech into text couldn't start: \(why)"

@@ -8,6 +8,12 @@ import HarnessProtocol
 
 /// Actions on Linux desktop apps' elements through AT-SPI, without the mouse or keyboard.
 extension LinuxDesktop {
+    /// Whether text for `item` is typed with the real keyboard though that wasn't said: what the user asks for themselves, in a
+    /// field that takes none through accessibility, such as one of a web page. An agent is told of `type real` instead.
+    static func needsKeyboard(_ item: ATSPIItem, for owner: String?) -> Bool {
+        owner == CallerIdentity.personKey && item.states.contains(.editable) && !item.interfaces.contains(Element.editableText)
+    }
+
     public static func act(_ params: ActMethod.Params, context: ActionContext) async throws -> ActionResult {
         if params.element?.ocr == true {
             throw RPCError(
@@ -27,6 +33,7 @@ extension LinuxDesktop {
         let isAddressBar = putsText && AddressBar.holds(item, in: place.window.path, of: place.items, pid: place.ref.pid)
         if isAddressBar, !item.interfaces.contains(Element.editableText) { throw AddressBar.refusal(of: params.value ?? "", name: name) }
         if putsText { _ = try ActionService.required(params.value, params.action == .type ? "type needs text" : "set needs a value") }
+        if params.action == .type, !context.backgroundOnly, needsKeyboard(item, for: RequestCaller.owner) { return try await realKeys(params, context: context) }
         if params.action == .point { try await checkPointing(at: element, in: place) }
         try await context.ask(before: asked(params, located))
         let changes = await watch(place)

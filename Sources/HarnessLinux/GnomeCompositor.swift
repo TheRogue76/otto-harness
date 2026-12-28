@@ -87,6 +87,19 @@ struct GnomeCompositor: Compositor {
         return owner == true
     }
 
+    /// The version of the extension that comes with this helper.
+    static let newestExtension = 10
+
+    /// Whether GNOME runs an extension from before the one that comes with this helper, as it does after an
+    /// update until the next login.
+    static func isOutdated(_ version: Int?) -> Bool { version.map { $0 < newestExtension } ?? false }
+
+    /// The version of the extension that runs; nil where none does.
+    static func runningVersion() async -> Int? {
+        guard let connection = try? await SessionBus.shared.connection() else { return nil }
+        return try? await connection.property(busName, objectPath, interface, "Version").int
+    }
+
     func call(_ method: String, _ arguments: [DBusValue] = []) async throws -> [DBusValue] {
         let connection = try await SessionBus.shared.connection()
         return try await connection.call(Self.busName, Self.objectPath, Self.interface, method, arguments)
@@ -143,10 +156,19 @@ struct GnomeCompositor: Compositor {
     }
 
     func placeBar(_ window: CompositorWindow, over front: CompositorWindow?) async throws {
+        try await putBar(window, over: front)
+        try await raise(window)
+    }
+
+    func placeBarAside(_ window: CompositorWindow, over front: CompositorWindow?) async throws {
+        try await putBar(window, over: front)
+        try await refocus(front, from: window)
+    }
+
+    private func putBar(_ window: CompositorWindow, over front: CompositorWindow?) async throws {
         let top = Self.topCentre(ofMonitor: (front ?? window).output, in: try await json("Layout") as? [String: Any] ?? [:])
         _ = try await call("PlaceNear", [.uint64(UInt64(clamping: window.id)), .int32(Int32(bounded: top.x)), .int32(Int32(bounded: top.y))])
         _ = try await call("KeepAbove", [.uint64(UInt64(clamping: window.id))])
-        try await raise(window)
     }
 
     /// The middle of the top edge of the monitor numbered `index`, or of the first one.
@@ -260,8 +282,21 @@ struct GnomeCompositor: Compositor {
                 "input",
                 "GNOME didn't allow the mouse and keyboard. Run `\(HarnessProduct.commandName) permissions grant input`, turn on Allow Remote Interaction and choose Share."
             )
+        } catch DBusError.timedOut {
+            throw await LinuxPermissions.missing("input", LinuxPermissions.unanswered(by: "GNOME"))
         }
     }
+
+    /// Through the Shell extension's `Modifiers`, which version 10 added; before that only Otto's own shortcuts are known.
+    func holdsModifiers() async -> Bool {
+        if let held = await tellsModifiers() { held } else { await LinuxShortcuts.shared.isHeld() }
+    }
+
+    /// Whether a modifier is down; nil where the extension doesn't say.
+    func tellsModifiers() async -> Bool? { try? await call("Modifiers").first?.int.map { $0 & Self.modifiers != 0 } }
+
+    /// The Shell's bits for Shift, Control, Alt, Super and AltGr.
+    static let modifiers = 1 | 1 << 2 | 1 << 3 | 1 << 6 | 1 << 7
 
     /// The whole screen as a PNG, from the Screenshot portal, which asks the user the first time.
     static func screenshot(on connection: DBusConnection, timeout: Duration = .seconds(60)) async throws -> Data {

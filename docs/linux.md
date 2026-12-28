@@ -83,9 +83,10 @@ Some things differ from the Mac:
 - **Screenshots of one window** show that window alone on GNOME and KDE. On Sway they show
   the screen area the window covers, and a notice names any other app's window in front.
 - **Some apps build their accessibility tree only when asked**, Chromium and Electron
-  among them. `launch` starts them with it switched on. One that you started yourself shows
-  agents only its window: they can still open an address in your browser (`launch <url>`), and
-  see it in pictures, or start a browser of their own.
+  among them. `launch` starts them with it switched on, and Otto asks one that you started
+  yourself the first time an agent reads or acts in it. The tree then stays on until you quit the
+  app, which uses more memory with it and takes longer over very long pages. An app that gives none
+  even so can still be worked in from pictures (`see`, then `click <x>,<y>`).
 - **Addresses and files for a running browser** open in the window you used last. Another one
   can't be chosen without bringing it forward first. Browsers from snap or Flatpak can't be
   given any.
@@ -93,9 +94,8 @@ Some things differ from the Mac:
   `open` stays in the background in both, and opens the tab in the window you used last. `go`
   stays in the background in Firefox. (On KDE the browser may come forward for a moment, and your
   window then gets the front back.) In Chrome it takes the real keyboard for about a second
-  and brings the window forward, so it needs the permission for input on GNOME and KDE, isn't
-  available to an agent kept to the background, and needs a Chrome that shows its accessibility
-  tree. Use `open` there instead.
+  and brings the window forward, so it needs the permission for input on GNOME and KDE and isn't
+  available to an agent kept to the background. Use `open` there instead.
 - **Pointing something out** (`point`) needs GNOME with the Otto extension, KDE Plasma or Sway. On KDE
   and Sway it is refused in a full screen window and inside an open menu, which show above the ring.
   On GNOME, minimizing a window while a ring is in it only takes the ring away; minimize it again.

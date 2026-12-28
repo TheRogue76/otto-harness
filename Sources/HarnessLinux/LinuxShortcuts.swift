@@ -82,6 +82,14 @@ struct HeldShortcuts {
     static let forgotten: Duration = .seconds(2.5)
 
     private var held: [LinuxShortcut: ContinuousClock.Instant] = [:]
+    private var lastUp: ContinuousClock.Instant?
+
+    /// Whether the modifiers of a shortcut may be down at `now`: while it is held and for `trailing` after. A desktop that
+    /// `repeats` pressed has let go of one it is silent about.
+    func mayHoldModifiers(at now: ContinuousClock.Instant = .now, trailing: Duration = HeldKeys.trailing, repeats: Bool) -> Bool {
+        if held.values.contains(where: { !repeats || now - $0 <= Self.forgotten }) { return true }
+        return lastUp.map { now - $0 <= trailing } ?? false
+    }
 
     /// What a pressed at `now` means: nothing while the keys are held.
     mutating func activated(_ shortcut: LinuxShortcut, at now: ContinuousClock.Instant = .now) -> [LinuxShortcut.Press] {
@@ -91,8 +99,10 @@ struct HeldShortcuts {
     }
 
     /// What a released means: nothing for keys that weren't down.
-    mutating func deactivated(_ shortcut: LinuxShortcut) -> [LinuxShortcut.Press] {
-        held.removeValue(forKey: shortcut) == nil ? [] : [.released]
+    mutating func deactivated(_ shortcut: LinuxShortcut, at now: ContinuousClock.Instant = .now) -> [LinuxShortcut.Press] {
+        guard held.removeValue(forKey: shortcut) != nil else { return [] }
+        lastUp = now
+        return [.released]
     }
 
     /// The shortcuts whose keys were down when the desktop let go of them all.
@@ -272,6 +282,9 @@ public actor LinuxShortcuts {
         restoreSoon()
     }
 
+    /// What looks out for the modifiers of the shortcuts that are down.
+    private var watches: [LinuxShortcut: Task<Void, Never>] = [:]
+
     /// Drops the connection, which a new portal knows nothing of.
     private func forgetPortal() {
         connection?.close()
@@ -282,7 +295,10 @@ public actor LinuxShortcuts {
     /// go of.
     private func letGo() {
         (session, bound) = (nil, [:])
-        for shortcut in held.lost() { onPress?(shortcut, .lost) }
+        for shortcut in held.lost() {
+            watches.removeValue(forKey: shortcut)?.cancel()
+            onPress?(shortcut, .lost)
+        }
         onChange?()
     }
 
@@ -445,6 +461,9 @@ public actor LinuxShortcuts {
 
     /// Whether the desktop has bound a shortcut, with keys or without, or will again.
     public func isBound(_ shortcut: LinuxShortcut) -> Bool { bound[shortcut] != nil || isGone(shortcut) }
+
+    /// Whether the modifiers of one of the shortcuts may be down now, by what the desktop says of its keys.
+    func isHeld() -> Bool { held.mayHoldModifiers(repeats: LinuxPermissions.Desktop.current() == .gnome) }
 
     /// Whether the desktop has let go of a shortcut the user allowed.
     private func isGone(_ shortcut: LinuxShortcut) -> Bool { standing.state == .lost && isMarked(shortcut) }
@@ -696,8 +715,11 @@ public actor LinuxShortcuts {
     private func take(_ signal: Signal) {
         guard signal.session == session else { return }
         switch signal.news {
-        case .pressed(let shortcut): for press in held.activated(shortcut) { onPress?(shortcut, press) }
-        case .released(let shortcut): for press in held.deactivated(shortcut) { onPress?(shortcut, press) }
+        case .pressed(let shortcut):
+            let presses = held.activated(shortcut)
+            for press in presses { onPress?(shortcut, press) }
+            if presses.contains(.pressed) { watch(shortcut) }
+        case .released(let shortcut): release(shortcut)
         case .changed(let list):
             let now = Self.keys(in: list, of: Array(bound.keys))
             guard now != bound else { return }
@@ -708,6 +730,34 @@ public actor LinuxShortcuts {
             letGo()
             restoreSoon()
         }
+    }
+
+    private func release(_ shortcut: LinuxShortcut) {
+        watches.removeValue(forKey: shortcut)?.cancel()
+        for press in held.deactivated(shortcut) { onPress?(shortcut, press) }
+    }
+
+    /// Counts a shortcut as let go of once its modifiers are up: GNOME says nothing when one of them goes up before the
+    /// last key does.
+    private func watch(_ shortcut: LinuxShortcut) {
+        watches.removeValue(forKey: shortcut)?.cancel()
+        guard LinuxPermissions.Desktop.current() == .gnome else { return }
+        watches[shortcut] = Task {
+            guard let gnome = await Compositors.current() as? GnomeCompositor, await Self.areLetGo({ await gnome.tellsModifiers() }), !Task.isCancelled else { return }
+            self.release(shortcut)
+        }
+    }
+
+    /// Waits until modifiers that were down are up, and says whether that was seen: not where `areDown` doesn't tell, nor
+    /// for a shortcut without any.
+    static func areLetGo(every interval: Duration = .milliseconds(50), _ areDown: @Sendable () async -> Bool?) async -> Bool {
+        guard await areDown() == true else { return false }
+        while !Task.isCancelled {
+            try? await Task.sleep(for: interval)
+            guard let isDown = await areDown() else { return false }
+            if !isDown { return true }
+        }
+        return false
     }
 
     /// The keys of the shortcuts in a portal's list, and none for those of `asked` that it leaves out or

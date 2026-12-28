@@ -58,9 +58,14 @@ flowchart TD
   When a line made something new appear, such as a sheet, the window is
   shown to the model again even if it said it was done: a small model often
   says so too soon ([measured](/research/talk-loop-timings.md)).
-- **A picture is sent only when it is asked for**, as an agent does
-  with `see` today. To be measured: how much sooner a model starts on a
-  listing than on a picture.
+- **A picture is sent when it is asked for**, as an agent does with `see`, and
+  by itself when a window lists next to nothing.
+- **Once the thinker has taken over, it keeps the request**: a part Otto
+  knows that comes later, such as “and scroll down”, goes to it too. That is
+  slower than doing it here, and keeps the order right.
+- **Each path a request can take is drawn** in
+  [how talking to Otto works](../../docs/how-talking-works.md), with what is
+  passed to the thinker in each round. A change to either belongs there too.
 - While the user speaks, the window can be read, so the listing is
   ready when the speech ends. To be measured.
 
@@ -371,6 +376,24 @@ the start is nothing.
 - **A key goes only where it was meant for**: kept in the login keychain by
   address, sent by https unless the server is on this computer or network,
   and no redirect is followed.
+- **It can be shown a picture** of the window, 1,200 pixels at most: when it
+  writes `see`, which ends its answer, and by itself with a listing of fewer than
+  eight elements. It then clicks at a pixel. Claude Code and Anthropic take
+  one as an image block, other servers as `image_url`, OpenCode when it says that
+  it passes images on. A model that answers a picture with an error is asked again
+  without, and gets none after that. Only the last picture is sent, not those
+  before it. What `see` refuses stays refused.
+- **Tried on a page that is one drawing**, with Claude Code's Haiku: three of
+  five clicks asked for were on the right thing, and what wasn't on the page was
+  scrolled for and said to be missing. Twice it clicked something else in place of
+  what was out of view.
+- **What it did itself it isn't told again**: Claude Code keeps its last requests
+  in its own conversation (`Thinker.remembers`), so only the others are listed.
+- **It is told the three requests before**, for ten minutes: what was said, the
+  lines that were run and what the user was told, each cut short. Without them
+  “the second one” after a search meant nothing to it. They are passed as text
+  with each request, not kept in the program's own conversation, so that every
+  provider gets the same.
 - **What was asked to be read is passed on whole**, up to 30,000 characters,
   with a note when it was cut. Other replies end at 600. That limit held for
   everything at first, and a page with comments far down “had none”.

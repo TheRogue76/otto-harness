@@ -216,6 +216,38 @@ private func parts(_ said: String, isFinished: Bool = true) -> [String] {
         #expect(kept.tasks.withLock { $0.count } == 1)
     }
 
+    @Test func aRequestKnowsTheOnesBeforeIt() async {
+        let kept = Kept()
+        let model = model(kept)
+        model.submit(heard: "Scroll up.")
+        await model.finish()
+        model.listen()
+        model.submit(heard: "Find a video about cats.")
+        await model.finish()
+        for said in ["Open the second one.", "Is it long?", "Who made it?"] {
+            model.listen()
+            model.submit(heard: said)
+            await model.finish()
+        }
+        let tasks = kept.tasks.withLock { $0 }
+        #expect(tasks.first?.earlier == [EarlierRequest(words: "Scroll up.", steps: ["scroll up"], outcome: "")])
+        #expect(tasks[1].earlier.last == EarlierRequest(words: "Find a video about cats.", steps: [], outcome: "Find a video about cats.", wasThought: true))
+        #expect(tasks.last?.earlier.map(\.words) == ["Find a video about cats.", "Open the second one.", "Is it long?"])
+    }
+
+    @Test(arguments: ["More.", "Some more.", "Scroll more.", "Even more.", "Further."])
+    func moreAfterAScrollNeedsNoThinker(said: String) async {
+        let kept = Kept()
+        let model = model(kept)
+        model.submit(heard: "Scroll up.")
+        await model.finish()
+        model.listen()
+        model.submit(heard: said)
+        await model.finish()
+        #expect(kept.lines == ["42: scroll up", "42: scroll up"])
+        #expect(kept.tasks.withLock { $0.isEmpty })
+    }
+
     @Test func whichOneCanBeAnsweredInTheSameBreath() async {
         let kept = Kept()
         let model = model(kept)

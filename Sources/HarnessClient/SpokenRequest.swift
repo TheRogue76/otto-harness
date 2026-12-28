@@ -113,8 +113,8 @@ public struct SpokenRequest: Equatable, Sendable {
         if let last, ["again", "once more", "do it again", "do that again", "one more time"].contains(said) { return last }
         let words = last?.lines.count == 1 ? last?.lines[0].split(separator: " ") ?? [] : []
         if words.count >= 2, words[0] == "scroll" {
-            if ["more", "keep going", "keep scrolling"].contains(said) { return SpokenRequest("scroll \(words[1])") }
-            if ["a little more", "a bit more", "a little bit more"].contains(said) { return SpokenRequest("scroll \(words[1]) \(Distance.little)") }
+            if ["more", "some more", "even more", "more please", "scroll more", "scroll some more", "further", "scroll further", "keep going", "keep scrolling", "go on"].contains(said) { return SpokenRequest("scroll \(words[1])") }
+            if ["a little more", "a bit more", "a little bit more", "scroll a little more", "scroll a bit more", "a little further", "a bit further"].contains(said) { return SpokenRequest("scroll \(words[1]) \(Distance.little)") }
             if words.count == 2, let rest = restOfScroll(String(words[1]), said) { return rest }
         }
         return understood(text)
@@ -253,7 +253,8 @@ public struct SpokenRequest: Equatable, Sendable {
         let way = asked.way.lowercased()
         guard let far = asked.far?.lowercased() else { return SpokenRequest("scroll \(way)") }
         switch far {
-        case "a bit", "a little", "a little bit", "slightly": return SpokenRequest("scroll \(way) \(Distance.little)")
+        case "more", "some more", "even more", "further": return SpokenRequest("scroll \(way)")
+        case "a bit", "a little", "a little bit", "slightly", "a bit more", "a little more", "a little bit more", "a bit further", "a little further": return SpokenRequest("scroll \(way) \(Distance.little)")
         case "a lot", "far": return SpokenRequest("scroll \(way) \(Distance.much)")
         case "half a page": return SpokenRequest("scroll \(way) \(Distance.page / 2)")
         default:

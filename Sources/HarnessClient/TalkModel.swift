@@ -15,11 +15,35 @@ public struct ThinkingTask: Sendable {
     public var words: LiveWords
     /// What was already done for its first words, a line for each.
     public var done: [String]
+    /// The requests before it, the oldest first, for one that goes on from them.
+    public var earlier: [EarlierRequest] = []
     /// The app it starts in.
     public var app: String
     /// What the user calls that app, when it is known.
     public var appName: String?
     public var inBackground: Bool
+}
+
+/// A request that has ended, as the thinker is told of it with the next ones.
+public struct EarlierRequest: Equatable, Sendable {
+    /// What the user said.
+    public var words: String
+    /// The lines that were run for it.
+    public var steps: [String]
+    /// What came of it, in the words the user was told.
+    public var outcome: String
+    /// Whether the thinker did it, or a part of it.
+    var wasThought = false
+
+    /// How many are told, and for how long after they ended.
+    static let most = 3
+    static let lasts: Duration = .seconds(600)
+
+    /// It in a line for the thinker, not longer than is needed to know what it was.
+    var told: String {
+        let did = steps.isEmpty ? "" : "; done: \(steps.suffix(8).joined(separator: ", ").prefix(400))"
+        return "“\(words.prefix(300))”\(did)" + (outcome.isEmpty ? "" : "; told the user: \(outcome.prefix(600))")
+    }
 }
 
 /// An answer of more than one sentence: what sums it up, and its points.
@@ -31,8 +55,13 @@ public struct LongAnswer: Equatable, Sendable {
         (self.headline, self.points) = (headline, points)
     }
 
-    /// The whole of it as text, for the clipboard.
-    public var text: String { ([headline] + points.map { "- \($0)" }).filter { !$0.isEmpty }.joined(separator: "\n") }
+    /// The whole of it as plain text, for the clipboard and for a bar without cards.
+    public var text: String { ([headline] + points.map { "- \($0)" }).filter { !$0.isEmpty }.map(Self.plain).joined(separator: "\n") }
+
+    /// A line without the marks for bold text and code.
+    private static func plain(_ line: String) -> String {
+        line.replacing(/\*\*(?<bold>[^*]+)\*\*/) { String($0.output.bold) }.replacing(/`(?<code>[^`]+)`/) { String($0.output.code) }
+    }
 }
 
 /// What the talk bar shows and does: it takes a request, typed or as it is being said, does each part
@@ -108,6 +137,7 @@ public final class TalkModel {
     @ObservationIgnored private var app: String?
     @ObservationIgnored private let run: Runner
     @ObservationIgnored private var last: SpokenRequest?
+    @ObservationIgnored private var earlier: [(request: EarlierRequest, at: ContinuousClock.Instant)] = []
     @ObservationIgnored private var talk: Talk?
     @ObservationIgnored private var task: Task<Void, Never>?
     /// Whether the words that come belong to what is being said now.
@@ -135,7 +165,7 @@ public final class TalkModel {
         /// Set once the rest is being worked out, which then gets every word that follows.
         var live: LiveWords?
         var isBusy = false
-        let started = ContinuousClock.now
+        var started = ContinuousClock.now
         let cancellation = Cancellation()
 
         var whole: String { words.joined(separator: " ") }
@@ -284,8 +314,9 @@ public final class TalkModel {
 
     /// Takes what was said up to a pause while it is always listening.
     private func takeUpToPause(_ all: String) {
-        defer { (following, isUsedUp) = ("", false) }
-        guard !all.isEmpty, !isUsedUp else { return }
+        let isNew = !all.isEmpty && !isUsedUp
+        (following, isUsedUp) = ("", false)
+        guard isNew else { return }
         guard isTaken else {
             beginNext()
             return take(all, isFinished: true)
@@ -341,8 +372,23 @@ public final class TalkModel {
         steps = []
     }
 
+    /// Keeps a request that ended, for those that go on from it.
+    private func remember(_ talk: Talk, endedIn phase: Phase) {
+        guard !talk.words.isEmpty else { return }
+        let outcome: String
+        switch phase {
+        case .answered(let said): outcome = card.map { $0.headline == said ? $0.text : said } ?? said
+        case .failed(let why): outcome = why
+        case .done: outcome = ""
+        default: return
+        }
+        earlier.append((EarlierRequest(words: talk.whole, steps: steps, outcome: outcome, wasThought: talk.live != nil), .now))
+        earlier = earlier.suffix(EarlierRequest.most)
+    }
+
     private func end(_ phase: Phase) {
         if isAlwaysListening, let talk, !talk.isFinished { isUsedUp = true }
+        if let talk { remember(talk, endedIn: phase) }
         talk = nil
         stopHearing()
         self.phase = phase
@@ -358,6 +404,7 @@ public final class TalkModel {
             answer(said, isFinished: isFinished)
             return
         }
+        if isAlwaysListening, talk.words.isEmpty { talk.started = .now }
         talk.words = words
         talk.isFinished = isFinished
         self.talk = talk
@@ -579,7 +626,8 @@ public final class TalkModel {
                 self.steps.append(line)
             }
         }
-        let request = ThinkingTask(words: live, done: talk.done, app: app, appName: app == self.app ? appName : nil, inBackground: talk.inBackground)
+        let before = earlier.filter { ContinuousClock.now - $0.at < EarlierRequest.lasts }.map(\.request)
+        let request = ThinkingTask(words: live, done: talk.done, earlier: before, app: app, appName: app == self.app ? appName : nil, inBackground: talk.inBackground)
         let asked = talk.whole
         task = Task { [weak self] in
             let outcome = await thinking.run(request, step) { cancellation.isCancelled }

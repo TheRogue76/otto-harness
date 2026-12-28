@@ -43,7 +43,7 @@ final class SpeechRows {
     private let files: SpeechFiles
     private let filesCard = Gtk.box(vertical: true, classes: ["card", "tower-card"])
     private let rows = PageParts.rows()
-    private var toggle: SwitchRow?
+    private var (toggle, always): (SwitchRow?, SwitchRow?)
     private let microphones: Widget
     private let problem = Gtk.label("", classes: ["tower-warning"], wrap: true)
     private let credit = Gtk.box(vertical: true)
@@ -55,6 +55,7 @@ final class SpeechRows {
     private var inputs: SoundInputs?
     private var speech: TowerState.Talk.Speech?
     private var isFollowing = false
+    private var keys: String?
     private var isAsking = false
     private var said: String?
 
@@ -70,11 +71,15 @@ final class SpeechRows {
         let buttons = Gtk.box(vertical: false, spacing: 8)
         Gtk.append(buttons, remove, keep, sure)
         removal = PageParts.row("Speech files", nil, end: buttons)
-        let toggle = SwitchRow("Hold it to speak", "What you say becomes text on this computer. The microphone is on only while you hold the keys.") { [weak self] in
+        let toggle = SwitchRow("Hold it to speak", SpeechTexts.hears(isAlways: false)) { [weak self] in
             self?.send(.init(token: actions.client.token, speaks: $0))
         }
         self.toggle = toggle
-        for row in [toggle.widget, microphones, removal] { PageParts.add(row, to: rows) }
+        let always = SwitchRow("Always listening", SpeechTexts.always(isOn: false, keys: nil, isHeadset: false)) { [weak self] in
+            self?.send(.init(token: actions.client.token, always: $0))
+        }
+        self.always = always
+        for row in [toggle.widget, always.widget, microphones, removal] { PageParts.add(row, to: rows) }
         Gtk.append(filesCard, files.widget)
         let licenses = Gtk.box(vertical: false, spacing: 16)
         Gtk.append(licenses, Gtk.link(SpeechTexts.licenseName, SpeechTexts.license), Gtk.link(SpeechTexts.engineLicenseName, SpeechTexts.engineLicense))
@@ -119,7 +124,8 @@ final class SpeechRows {
         }
     }
 
-    func update(_ speech: TowerState.Talk.Speech?) {
+    func update(_ speech: TowerState.Talk.Speech?, keys: String?) {
+        self.keys = keys
         let wasReady = self.speech?.standing == .ready
         self.speech = speech
         Gtk.show(widget, speech != nil)
@@ -135,6 +141,13 @@ final class SpeechRows {
         Gtk.show(filesCard, !isReady)
         if !isReady { files.update(speech) }
         toggle?.update(isOn: speech.isOn)
+        let isAlways = speech.isAlways == true
+        always?.update(isOn: isAlways)
+        if let toggle { PageParts.name(toggle.widget, "Hold it to speak", SpeechTexts.hears(isAlways: isAlways)) }
+        if let always {
+            unsafe gtk_widget_set_sensitive(always.widget.pointer, speech.isOn ? 1 : 0)
+            PageParts.name(always.widget, "Always listening", SpeechTexts.always(isOn: isAlways, keys: keys, isHeadset: inputs?.wanted(speech.microphone)?.isHeadset == true, escapeWaits: speech.escapeWaitsForLogin == true))
+        }
         let room = SpeechTexts.size(speech.room, up: true)
         PageParts.name(removal, "Speech files", isAsking ? "Remove them? That frees \(room) and turns speaking off." : "The engine and its model take \(room).")
         Gtk.show(remove, !isAsking)
@@ -144,7 +157,7 @@ final class SpeechRows {
         Gtk.set(problem, wrong ?? "")
         Gtk.show(problem, isReady && wrong != nil)
         list(speech.microphone)
-        PageParts.name(microphones, "Microphone", inputs.flatMap { SpeechTexts.note($0, picked: speech.microphone) })
+        PageParts.name(microphones, "Microphone", inputs.flatMap { SpeechTexts.note($0, picked: speech.microphone, isAlways: speech.isOn && isAlways) })
     }
 
     /// Shows the microphones there are, with the picked one.

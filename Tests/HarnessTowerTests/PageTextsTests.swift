@@ -71,7 +71,7 @@ struct PageTextsTests {
 
     @Test func aThinkerThatIsNotReadySaysWhy() {
         let thinker = UnreadyThinker(name: "trail-large-1", problem: "The keyring is locked.")
-        #expect(throws: (any Error).self) { try thinker.ask("hello", startsAnew: true) { _ in } }
-        do { try thinker.ask("hello", startsAnew: true) { _ in } } catch { #expect(error.localizedDescription == "The keyring is locked.") }
+        #expect(throws: (any Error).self) { try thinker.ask("hello", picture: nil, startsAnew: true) { _ in } }
+        do { try thinker.ask("hello", picture: nil, startsAnew: true) { _ in } } catch { #expect(error.localizedDescription == "The keyring is locked.") }
     }
 }

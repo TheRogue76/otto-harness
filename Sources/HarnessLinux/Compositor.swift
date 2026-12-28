@@ -64,15 +64,12 @@ struct Scene: Sendable, Equatable {
     var windows: [CompositorWindow]
     var screens: [CGRect]
 
-    /// Where the pointer ends up when it's sent to `point`: there, or at the nearest edge when that
-    /// is on no screen.
-    func landing(of point: CGPoint) -> CGPoint {
-        let edges = screens.map { screen in
-            CGPoint(x: min(max(point.x, screen.minX), screen.maxX - 1), y: min(max(point.y, screen.minY), screen.maxY - 1))
-        }
-        let distance = { (edge: CGPoint) in hypot(edge.x - point.x, edge.y - point.y) }
-        let isOnScreen = screens.contains { $0.contains(point) }
-        return isOnScreen ? point : edges.min { distance($0) < distance($1) } ?? point
+    /// Whether the pointer can be at `point`; true when the screens aren't known.
+    func isOnScreen(_ point: CGPoint) -> Bool { screens.isEmpty || screens.contains { $0.contains(point) } }
+
+    /// The largest part of `area` that is on one screen; nil when none is, and all of it when the screens aren't known.
+    func part(onScreen area: CGRect) -> CGRect? {
+        screens.isEmpty ? area : screens.compactMap(area.visiblePart).max { $0.area < $1.area }
     }
 }
 
@@ -93,6 +90,8 @@ protocol Compositor: Sendable {
     func arrange(_ window: CompositorWindow, _ change: WindowChange) async throws
     /// Real input devices, until they're closed; an agent's steps use them through `input`.
     func devices() async throws -> any RealInput
+    /// Whether the user holds a modifier that would get into what those devices send, as far as can be told.
+    func holdsModifiers() async -> Bool
     /// Puts one of the harness's own windows just below (or above) a point, such as where its
     /// tray icon was clicked, inside the work area; a point at the origin means the top right.
     func place(_ window: CompositorWindow, near point: CGPoint) async throws
@@ -120,6 +119,11 @@ protocol Compositor: Sendable {
     /// Puts the talk bar at the top of the screen `front` is on, in the middle of the work area, above
     /// other windows, and gives it the focus.
     func placeBar(_ window: CompositorWindow, over front: CompositorWindow?) async throws
+    /// Puts the talk bar where `placeBar` does, and leaves the focus with `front`, or gives it back.
+    func placeBarAside(_ window: CompositorWindow, over front: CompositorWindow?) async throws
+    /// Has Escape, pressed without other keys, tell Otto and nobody else until it is let go of; nil where the
+    /// compositor can't.
+    func catchEscape(_ pressed: @escaping @Sendable () -> Void) async throws -> (any EscapeHold)?
     /// Puts the card with a question at the top of the screen `front` is on, clear of `bar`, above other
     /// windows and without the focus, unless it is there already. The card has `space` above it in its
     /// window; returns the room it is to have.
@@ -138,6 +142,7 @@ protocol Compositor: Sendable {
 
 extension Compositor {
     var drawsMarkers: Bool { false }
+    func holdsModifiers() async -> Bool { await LinuxShortcuts.shared.isHeld() }
     func outline(_ window: CompositorWindow, caption: String) async throws {}
     func ripple(_ window: CompositorWindow, at point: CGPoint) async throws {}
     func prepareMarker(appID: String) async throws {}
@@ -145,6 +150,8 @@ extension Compositor {
     func placeInCorner(_ window: CompositorWindow, focused: CompositorWindow?) async throws {}
     func covering(_ window: CompositorWindow) async -> [CompositorWindow] { [] }
     func prepareBar(appID: String) async throws {}
+    func catchEscape(_ pressed: @escaping @Sendable () -> Void) async throws -> (any EscapeHold)? { nil }
+    func placeBarAside(_ window: CompositorWindow, over front: CompositorWindow?) async throws { try await refocus(front, from: window) }
     func placeCard(_ window: CompositorWindow, space: Double, over front: CompositorWindow?, clearOf bar: CGRect?) async throws -> Double { 0 }
 
     /// Gives focus back to `focused` when the harness's `window` took it on appearing, unless
@@ -512,18 +519,28 @@ struct SwayCompositor: Compositor {
 
     func prepareBar(appID: String) async throws {
         let pattern = "^" + appID.replacingOccurrences(of: ".", with: "\\.") + "$"
+        _ = try SwayIPC.request(SwayIPC.command, "no_focus [app_id=\"\(pattern)\"]", socket: socket)
         for command in ["floating enable", "border none", "sticky enable"] {
             _ = try SwayIPC.request(SwayIPC.command, "for_window [app_id=\"\(pattern)\"] \(command)", socket: socket)
         }
     }
 
     func placeBar(_ window: CompositorWindow, over front: CompositorWindow?) async throws {
+        try putBar(window, over: front, then: ", focus")
+    }
+
+    func placeBarAside(_ window: CompositorWindow, over front: CompositorWindow?) async throws {
+        try putBar(window, over: front, then: "")
+        try await refocus(front, from: window)
+    }
+
+    private func putBar(_ window: CompositorWindow, over front: CompositorWindow?, then command: String) throws {
         let areas = try SwayIPC.workAreas(socket: socket)
         guard let area = areas.first(where: { $0.output == front?.output }) ?? areas.first(where: \.isFocused) ?? areas.first else { return }
         let x = area.x + (area.width - window.frame.width) / 2, y = area.y + BarWindow.gap
         _ = try SwayIPC.request(
             SwayIPC.command,
-            "[con_id=\(window.id)] floating enable, border none, sticky enable, move absolute position \(Int(bounded: x.rounded())) \(Int(bounded: y.rounded())), focus",
+            "[con_id=\(window.id)] floating enable, border none, sticky enable, move absolute position \(Int(bounded: x.rounded())) \(Int(bounded: y.rounded()))\(command)",
             socket: socket
         )
     }
@@ -531,6 +548,9 @@ struct SwayCompositor: Compositor {
     func devices() async throws -> any RealInput {
         try await InputDevices.shared.input(socket: socket)
     }
+
+    /// A virtual keyboard has modifiers of its own there, so the user's never get into what Otto sends.
+    func holdsModifiers() async -> Bool { false }
 
     /// Sway has no minimizing, so a minimized window goes to the scratchpad, and comes back
     /// tiled; restoring one that isn't there gives it focus. A tiled window floats to be moved or
@@ -659,6 +679,8 @@ final class WlrootsInput: RealInput, @unchecked Sendable {
     private var pointers: [String: WaylandPointer] = [:]
     private var current: WaylandPointer?
     private var modifierKeyboard: WaylandKeyboard?
+    /// The modifiers the step holds itself.
+    private var held: UInt32 = 0
 
     init(connection: WaylandConnection, devices: WaylandInput, outputs: [SwayOutput]) {
         self.connection = connection
@@ -688,6 +710,7 @@ final class WlrootsInput: RealInput, @unchecked Sendable {
 
     func button(_ button: UInt32, pressed: Bool) async throws {
         guard let current else { throw RPCError(code: RPCErrorCode.failed, message: "The pointer hasn't moved anywhere yet.") }
+        if pressed { try liftModifiers() }
         try current.button(button, pressed: pressed)
     }
 
@@ -695,6 +718,7 @@ final class WlrootsInput: RealInput, @unchecked Sendable {
         guard let current else { throw RPCError(code: RPCErrorCode.failed, message: "The pointer hasn't moved anywhere yet.") }
         let parts = ScrollScale.parts(dx: dx, dy: dy)
         var hasBegun = false
+        try liftModifiers()
         let outcome = await Result {
             for _ in 0..<parts.count {
                 try await send(0) { try current.scroll(dx: parts.dx, dy: parts.dy) }
@@ -708,9 +732,25 @@ final class WlrootsInput: RealInput, @unchecked Sendable {
     }
 
     func hold(_ modifiers: UInt32) async throws {
+        try setModifiers(modifiers)
+        held = modifiers
+    }
+
+    private func setModifiers(_ modifiers: UInt32) throws {
         let keyboard = try modifierKeyboard ?? devices.keyboard(keys: [])
         modifierKeyboard = keyboard
         try keyboard.setModifiers(modifiers)
+    }
+
+    /// A modifier that no key gives and no app looks at.
+    private static let unusedModifier: UInt32 = 1 << 5
+
+    /// Has apps see none of the modifiers the user holds, until the next key they press or let go of: apps are told of
+    /// those of the keyboard that changed last, and this one's change is one that means nothing.
+    private func liftModifiers() throws {
+        guard held == 0 else { return }
+        try setModifiers(Self.unusedModifier)
+        try setModifiers(0)
     }
 
     /// How many characters are typed before the compositor is waited for and the next ones may be

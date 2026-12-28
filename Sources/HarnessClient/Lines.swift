@@ -975,10 +975,13 @@ extension Lines {
     /// What a reply says of an action that has shown nothing yet.
     static let nothingYet = "sent; nothing has shown yet"
 
+    /// The kinds of the notices that say what became of an action that shows nothing.
+    private static let said = ["addressNotLoaded", ScrollNotice.atEnd, ScrollNotice.nothingMoved]
+
     /// Whether an action whose window is still settling has shown nothing of its effect, and doesn't
-    /// say what an element holds instead, or that an address wasn't loaded.
+    /// say what an element holds instead, or that an address wasn't loaded or nothing scrolled.
     private static func isUnseen(_ result: ActionResult) -> Bool {
-        guard result.following == true, result.effect != "confirmed", !result.notices.contains(where: { $0.kind == "addressNotLoaded" }) else { return false }
+        guard result.following == true, result.effect != "confirmed", !result.notices.contains(where: { said.contains($0.kind) }) else { return false }
         return HeldValue.stated(in: result.performed) == nil
     }
 

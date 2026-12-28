@@ -96,6 +96,7 @@ import Testing
         model.submit(heard: "How many comments does it have?")
         await settle()
         model.submit(heard: "Scroll up.")
+        model.hear("Stop")
         model.submit(heard: "Stop.")
         await settle()
         #expect(model.phase == .failed("Stopped."))
@@ -133,6 +134,20 @@ import Testing
         #expect(model.card != nil)
         model.closeCard()
         #expect(model.card == nil)
+    }
+
+    @Test func whatIsCopiedHasNoMarks() {
+        #expect(LongAnswer(headline: "**Two** are open", points: ["`main` has 2 * 3 checks", "**Ada** wrote one"]).text == "Two are open\n- main has 2 * 3 checks\n- Ada wrote one")
+    }
+
+    @Test func theTimeCountsFromTheFirstWord() async throws {
+        let kept = Kept()
+        let model = model(kept)
+        try await Task.sleep(for: .milliseconds(400))
+        model.submit(heard: "Scroll down.")
+        await settle { kept.lines.count == 1 }
+        guard case .done(_, let seconds) = model.phase else { Issue.record("\(model.phase)"); return }
+        #expect(seconds < 0.3)
     }
 
     @Test func withoutCardsTheBarSaysAllOfIt() async {

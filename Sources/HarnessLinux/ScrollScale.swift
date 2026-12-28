@@ -24,6 +24,24 @@ enum ScrollScale {
         return (count, dx / Double(count), dy / Double(count))
     }
 
+    /// The distance in parts of whole units, with a tiny one before them. An app in an X11 window loses the first after the
+    /// mouse came to it, since that only tells it where the wheel stands, and cuts each down to whole points; so each is a
+    /// hair longer too. Together they are less than half a point too far in any app.
+    static func primed(dx: Double, dy: Double) -> [(dx: Double, dy: Double)] {
+        let count = parts(dx: dx, dy: dy).count
+        func part(_ index: Int, of distance: Double) -> Double {
+            let whole = distance.rounded(.towardZero)
+            let units = (whole * Double(index + 1) / Double(count)).rounded() - (whole * Double(index) / Double(count)).rounded()
+            let sent = units + (index == count - 1 ? distance - whole : 0)
+            return sent == 0 ? 0 : sent + (distance < 0 ? -hair : hair)
+        }
+        func first(_ distance: Double) -> Double { distance == 0 ? 0 : distance < 0 ? -hair * 2 : hair * 2 }
+        return [(first(dx), first(dy))] + (0..<count).map { (part($0, of: dx), part($0, of: dy)) }
+    }
+
+    /// The least of a unit that every desktop passes on.
+    static let hair = 0.004
+
     /// The same for a desktop that only takes whole units, at least one of them.
     static func steps(_ distance: Double, longest: Double = 4) -> [Int32] {
         let whole = distance.magnitude < 1 ? (distance < 0 ? -1 : 1) : distance.rounded()

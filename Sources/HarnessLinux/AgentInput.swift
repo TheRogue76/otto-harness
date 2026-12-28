@@ -55,8 +55,10 @@ final class AgentInput: Sendable {
         gate.enter(ObjectIdentifier(self)) { [weak self] in await self?.quiet() }
     }
 
+    /// Moves the pointer; throws instead for a point on no screen, where it would stop at the edge over something else.
     func move(to point: CGPoint) async throws {
         try await lettingGo {
+            try await checkScreen(point)
             try await gate.pass(orThrow: refusal) {
                 state.withLock { $0.isUnderWay = true }
                 try await devices.move(to: point)
@@ -128,10 +130,18 @@ final class AgentInput: Sendable {
     func tap(_ key: String, modifiers: UInt32) async throws {
         try await lettingGo {
             try await checkKeyboard()
-            try await devices.tap(key, modifiers: modifiers) { _, part in
-                gate.noteKeys()
-                try await send(part)
+            guard key == "Escape", modifiers == 0 else { return try await press(key, modifiers) }
+            try await EscapeKey.shared.lettingThrough {
+                try await self.press(key, modifiers)
+                try await self.flush()
             }
+        }
+    }
+
+    private func press(_ key: String, _ modifiers: UInt32) async throws {
+        try await devices.tap(key, modifiers: modifiers) { _, part in
+            gate.noteKeys()
+            try await send(part)
         }
     }
 
@@ -165,9 +175,19 @@ final class AgentInput: Sendable {
         state.withLock { $0.hasActed } ? Self.stoppedPartway : InputGate.nothingDone
     }
 
-    /// Throws when a drag would begin or end in a window of Otto's.
+    /// Throws when a drag would begin or end in a window of Otto's or on no screen.
     func checkDrag(from start: CGPoint, to end: CGPoint) async throws {
+        for point in [start, end] { try await checkScreen(point) }
         try await checkClear(start, end)
+    }
+
+    /// Throws when `point` is on no screen, and notes when it is found clear of Otto's windows. On its way, a drag may cross
+    /// a gap between two screens.
+    private func checkScreen(_ point: CGPoint) async throws {
+        guard state.withLock({ $0.buttons.isEmpty }) else { return }
+        let scene = try await scene()
+        guard scene.isOnScreen(point) else { throw Self.offScreen(point) }
+        if own.cover(at: point, in: scene.windows) == nil { state.withLock { $0.clear = (point, .now) } }
     }
 
     private func checkPointer() async throws {
@@ -181,7 +201,7 @@ final class AgentInput: Sendable {
         let isClear = state.withLock { $0.clear.map { $0.point == point && .now - $0.at < Self.clearance } ?? false }
         guard !isClear || end != nil else { return }
         try await waitOut { scene in
-            for spot in [point, end].compactMap(\.self).map(scene.landing) {
+            for spot in [point, end].compactMap(\.self) {
                 if let window = own.cover(at: spot, in: scene.windows) { return (window, Self.covered(spot, by: window)) }
             }
             return nil
@@ -217,6 +237,13 @@ final class AgentInput: Sendable {
         return RPCError(
             code: RPCErrorCode.failed,
             message: "(\(Int(bounded: point.x)), \(Int(bounded: point.y))) is covered by a window of \(HarnessProduct.displayName)'s own, “\(window.title)”, which is for the user, so the mouse wasn't used there. \(advice)"
+        )
+    }
+
+    static func offScreen(_ point: CGPoint) -> RPCError {
+        RPCError(
+            code: RPCErrorCode.failed,
+            message: "(\(Int(bounded: point.x)), \(Int(bounded: point.y))) isn't on any screen. Scroll it into view, or move or resize the window."
         )
     }
 
@@ -269,8 +296,9 @@ final class AgentInput: Sendable {
 }
 
 extension Compositor {
-    /// The real mouse and keyboard for one step of an agent.
+    /// The real mouse and keyboard for one step of an agent, once the user holds no key that would get into it.
     func input() async throws -> AgentInput {
-        AgentInput(devices: try await devices()) { try await scene() }
+        try await HeldKeys.shared.untilUp(on: self)
+        return AgentInput(devices: try await devices()) { try await scene() }
     }
 }

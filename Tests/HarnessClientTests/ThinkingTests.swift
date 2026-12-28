@@ -7,16 +7,23 @@ import Testing
 /// Answers with what it was given to say, a few letters at a time, and keeps what it was asked.
 private final class ScriptedThinker: Thinker {
     let name = "Scripted"
-    private let state: Mutex<(answers: [String], asked: [String])>
+    let takesPictures: Bool
+    let remembers: Int
+    private let state: Mutex<(answers: [String], asked: [String], pictures: [String?])>
     var asked: [String] { state.withLock { $0.asked } }
+    var pictures: [String?] { state.withLock { $0.pictures } }
 
-    init(_ answers: [String]) { state = Mutex((answers, [])) }
+    init(_ answers: [String], takesPictures: Bool = false, remembers: Int = 0) {
+        (self.takesPictures, self.remembers) = (takesPictures, remembers)
+        state = Mutex((answers, [], []))
+    }
 
     func prepare() {}
     func cancel() {}
-    func ask(_ message: String, startsAnew: Bool, hear: (String) throws -> Void) throws {
+    func ask(_ message: String, picture: String?, startsAnew: Bool, hear: (String) throws -> Void) throws {
         let answer = state.withLock { state in
             state.asked.append(message)
+            state.pictures.append(picture)
             return state.answers.isEmpty ? "done" : state.answers.removeFirst()
         }
         for start in stride(from: 0, to: answer.count, by: 5) {
@@ -115,6 +122,89 @@ private final class Window {
             .work(LiveWords("in Chrome, open the first one", isFinished: true), app: "42", with: thinker)
         #expect(thinker.asked[0].contains("\nWindow of Firefox, the app in front: w1 window"))
         #expect(thinker.asked[1].contains("\nWindow of Safari: w1 window"))
+    }
+
+    @Test func theThinkerIsToldOfEarlierRequests() throws {
+        let (window, thinker) = (Window(), ScriptedThinker(["done"]))
+        var loop = ThinkingLoop(run: window.run, isCancelled: { false }, step: { _ in })
+        loop.earlier = [
+            EarlierRequest(words: "scroll up", steps: ["scroll up"], outcome: ""),
+            EarlierRequest(words: "find cat videos", steps: ["app Safari", "go example.com"], outcome: "Here are some."),
+        ]
+        _ = try loop.work(LiveWords("open the second one", isFinished: true), app: "42", with: thinker)
+        #expect(thinker.asked[0].hasPrefix("""
+            Request: open the second one
+            Earlier requests, all ended:
+            “scroll up”; done: scroll up
+            “find cat videos”; done: app Safari, go example.com; told the user: Here are some.
+            Window of
+            """))
+    }
+
+    /// The lines that were run.
+    private final class Ran {
+        var lines: [String] = []
+    }
+
+    /// Runs lines in a window whose listing is `listing`, and pictures it.
+    private func pictured(_ listing: String, _ ran: Ran) -> ([String], String) -> [AnswerPiece] {
+        { lines, _ in
+            lines.map { line in
+                if line == "look" { return .reply(listing, to: line) }
+                ran.lines.append(line)
+                var piece = AnswerPiece.reply("picture 10x10", to: line)
+                guard line == "see" else { return piece }
+                let app = AppRef(name: "Trails", bundleIdentifier: nil, pid: 1)
+                let window = WindowInfo(
+                    id: 7, app: app, title: "Trails", frame: Rect(x: 0, y: 0, width: 10, height: 10), onScreen: true, minimized: false, focused: true, main: true, subrole: nil, hasSheet: false
+                )
+                piece.picture = ScreenshotMethod.Result(window: window, pngBase64: "UE5H", width: 10, height: 10, scale: 1, crop: nil, notices: [])
+                return piece
+            }
+        }
+    }
+
+    private static let full = "w1 window \"Trails\" | " + (2...12).map { "w\($0) button \"Trail \($0)\"" }.joined(separator: " | ")
+
+    @Test func aWindowThatTellsNothingIsShownAsAPicture() throws {
+        let ran = Ran()
+        let thinker = ScriptedThinker(["click 40,20\nlook", "done"], takesPictures: true)
+        let loop = ThinkingLoop(run: pictured("w1 window \"Trails\" | w2 group", ran), isCancelled: { false }, step: { _ in })
+        #expect(try loop.work(LiveWords("open the first one", isFinished: true), app: "42", with: thinker).succeeded)
+        #expect(thinker.pictures == ["UE5H", "UE5H"])
+        #expect(ran.lines == ["see", "click 40,20", "see"])
+    }
+
+    @Test func aPictureIsGivenWhenItIsAskedFor() throws {
+        let ran = Ran()
+        let thinker = ScriptedThinker(["see\npress w2", "click 40,20\ndone"], takesPictures: true)
+        let loop = ThinkingLoop(run: pictured(Self.full, ran), isCancelled: { false }, step: { _ in })
+        #expect(try loop.work(LiveWords("click the cat", isFinished: true), app: "42", with: thinker).succeeded)
+        #expect(thinker.pictures == [nil, "UE5H"])
+        #expect(ran.lines == ["see", "click 40,20"])
+    }
+
+    @Test func oneThatTakesNoPicturesIsSentNone() throws {
+        let ran = Ran()
+        let thinker = ScriptedThinker(["done"])
+        let loop = ThinkingLoop(run: pictured("w1 window \"Trails\"", ran), isCancelled: { false }, step: { _ in })
+        _ = try loop.work(LiveWords("open the first one", isFinished: true), app: "42", with: thinker)
+        #expect(thinker.pictures == [nil])
+        #expect(ran.lines.isEmpty)
+    }
+
+    @Test func aPictureHasTheFormOfItsServer() {
+        #expect(ModelThinker.image("UE5H", isAnthropic: true)["source"]?["data"]?.stringValue == "UE5H")
+        #expect(ModelThinker.image("UE5H", isAnthropic: false)["image_url"]?["url"]?.stringValue == "data:image/png;base64,UE5H")
+        #expect(ModelThinker.problem(status: 400, body: Data(), name: "x").mayBePicture)
+        #expect(!ModelThinker.problem(status: 401, body: Data(), name: "x").mayBePicture)
+    }
+
+    @Test func whatTheThinkerDidItselfIsNotToldTwice() {
+        let done = [("one", false), ("two", true), ("three", false), ("four", true)].map { EarlierRequest(words: $0.0, steps: [], outcome: "", wasThought: $0.1) }
+        #expect(TalkSession.untold(done, to: ScriptedThinker([])).map(\.words) == ["one", "two", "three", "four"])
+        #expect(TalkSession.untold(done, to: ScriptedThinker([], remembers: 1)).map(\.words) == ["one", "two", "three"])
+        #expect(TalkSession.untold(done, to: ScriptedThinker([], remembers: 9)).map(\.words) == ["one", "three"])
     }
 
     @Test func aPageThatIsReadIsPassedOnWhole() {

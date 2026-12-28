@@ -138,10 +138,9 @@ final class PortalInput: RealInput, @unchecked Sendable {
 
     func scroll(dx: Double, dy: Double, send: Send) async throws {
         guard LinuxPermissions.Desktop.current() == .kde else {
-            let parts = ScrollScale.parts(dx: -dx, dy: -dy)
             let outcome = await Result {
-                for _ in 0..<parts.count {
-                    try await send(0) { try await notify("NotifyPointerAxis", [.double(parts.dx), .double(parts.dy)]) }
+                for part in ScrollScale.primed(dx: -dx, dy: -dy) {
+                    try await send(0) { try await notify("NotifyPointerAxis", [.double(part.dx), .double(part.dy)]) }
                     try await Task.sleep(for: .milliseconds(8))
                 }
                 try await Task.sleep(for: .milliseconds(200))

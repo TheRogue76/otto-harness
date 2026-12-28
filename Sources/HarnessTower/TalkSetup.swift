@@ -355,7 +355,7 @@ private final class ShortcutStep: SetupStepView {
         let command = actions.client.variant.commandName
         let (canAsk, hasKeys) = (talk.canAskForKeys != false, talk.keys != nil)
         let speaks = talk.speech?.isOn == true
-        Gtk.set(detail, speaks ? "Hold them to speak. Press them once to type." : "Press them once and type.")
+        Gtk.set(detail, talk.speech?.isAlways == true && speaks ? "Press them to start speaking and again to stop." : speaks ? "Hold them to speak. Press them once to type." : "Press them once and type.")
         Gtk.set(keys, SetupParts.keys(talk))
         Gtk.set(standing, SetupParts.standing(canAsk: canAsk, hasKeys: hasKeys, isSway: Self.isSway, command: command))
         Gtk.set(lines, SpeechTexts.swayLines(command: command, speaks: speaks))
@@ -405,7 +405,7 @@ private final class TryStep: SetupStepView {
 
     func update(_ talk: TowerState.Talk) {
         let keys = SetupParts.keys(talk)
-        Gtk.set(detail, talk.keys == nil ? "Click one." : talk.speech?.isOn == true ? "Hold \(keys) and say it, or click it." : "Press \(keys) and type it, or click it.")
+        Gtk.set(detail, talk.keys == nil ? "Click one." : talk.speech?.isOn == true ? "\(talk.speech?.isAlways == true ? "Press" : "Hold") \(keys) and say it, or click it." : "Press \(keys) and type it, or click it.")
         let thinks = talk.thinker != "none"
         guard thinks != self.thinks else { return }
         self.thinks = thinks

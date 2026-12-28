@@ -78,7 +78,9 @@ you close it, and when the answer is about something on screen, Otto points at i
   your keychain. A server outside your network has to be https.
 
   Whoever you pick gets your request, what was already done for it, the names of the apps that are
-  open and the text of the window in front, and writes lines that Otto runs as they come. The bar
+  open and the text of the window in front, and writes lines that Otto runs as they come. Where a window
+  has little text to read, or when the AI asks for it, it gets a picture of that window too. Each way a
+  request can go is drawn in [How talking to Otto works](how-talking-works.md). The bar
   turns orange and shows them, with a stop button. It asks nothing before it acts unless you turn on
   [Ask me before](security-model.md#asking-you-first), so mind what you ask in apps where a step
   can't be undone.
@@ -88,7 +90,9 @@ you close it, and when the answer is about something on screen, Otto points at i
 - **Say “in the background”** before or after a request and it's done behind the app you're in. A
   step that only works in front, such as a menu command, comes forward for a moment and your app is
   put back.
-- `again` repeats the last request, and `a little more` scrolls on.
+- **Go on from what you asked before**: `again` repeats the last request, and `more` or `a little more`
+  scrolls on. The AI you picked is told your last three requests with what came of them, for ten
+  minutes, so “open the second one” works after a search.
 - What you ask is your own doing: it needs no pairing, stopping the agents doesn't stop it, and it
   doesn't wait for an agent that is working in the same window. The policy file applies to it, and
   the journal lists it under “You”, without what you type into apps.
@@ -121,8 +125,11 @@ under **Speaking** on the page **Talk**:
 - **What it needs**: `pw-record` (package `pipewire-bin` on Debian and Ubuntu, `pipewire-utils` on
   Fedora) or `parec` (`pulseaudio-utils`), and `bzip2`. The page **Talk** says when they're missing.
 - **Your voice stays on your computer**, where it becomes text. If you picked an AI, it gets that text
-  for requests Otto doesn't know, as when you type. The microphone is on only while you hold the keys;
-  pick which one under **Speaking**.
+  for requests Otto doesn't know, as when you type. The microphone is on only while you hold the keys, or
+  as long as you have it always listening; pick which one under **Speaking**.
+- **“Let go of the keys to go on”** shows on GNOME and KDE when a request needs the mouse or keyboard, such
+  as a new tab or typing, which the keys you hold would get into. Scrolling, switching tabs and pressing
+  buttons go on while you hold them.
 - **With a Bluetooth headset**, keep holding the keys until the bar says “Speak now”. While a headset plays
   music its microphone is off, and it takes a few seconds to turn on; what you say before that is lost. The
   bar says “Getting your headset ready…” meanwhile. Until about two seconds after you let go, music
@@ -136,6 +143,20 @@ under **Speaking** on the page **Talk**:
   you agree to by downloading it. Speech engine:
   [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), under the [Apache License
   2.0](https://github.com/k2-fsa/sherpa-onnx/blob/v2.0.4/LICENSE).
+
+**To speak without holding the keys**, turn on **Always listening** under **Speaking**. Press the keys once
+and say one request after another; press them again to stop. It works as on the Mac, described above, and you
+go on working in your app meanwhile: the bar never takes the keyboard. Three things to know:
+
+- **Escape stops it too, and your app doesn't get that one press.** Otto takes Escape only while it listens,
+  and no other key. With Shift, Ctrl or Alt it still reaches your app. On GNOME this needs the Otto extension
+  that comes with this version, which counts after you log out and in; until then, use the shortcut. On
+  Sway, Escape stays yours in binding modes of your own, such as `resize`.
+- **With a Bluetooth headset**, music plays in call quality as long as Otto listens.
+- **If the microphone goes away**, listening ends and the bar says why.
+
+**Longer answers** come on a card, as on the Mac. It never takes the keyboard by itself. Press the keys to
+open the bar above it, and Tab gets you to the answer and to **Copy**; Esc closes both.
 
 If another app has the same keys, GNOME doesn't say so, and the bar may never open. The page **Talk**
 then names that app: turn **Ask Otto** off and on, and pick other keys in the dialog. `otto
@@ -154,7 +175,8 @@ bindsym --no-repeat Ctrl+Alt+space exec otto ask --pressed
 bindsym --release Ctrl+Alt+space exec otto ask --released
 ```
 
-`otto ask` with no request opens the bar on GNOME and KDE as well. Only you can open it that way: an
+`otto ask` with no request opens the bar on GNOME and KDE as well, and with **Always listening** on it starts
+and stops the listening. Only you can open it that way: an
 agent that tries is refused.
 
 - **It asks nothing before it acts** unless you turn on [Ask me before](security-model.md#asking-you-first)

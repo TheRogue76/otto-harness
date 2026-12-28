@@ -2,6 +2,7 @@ import Foundation
 import HarnessProtocol
 import HarnessDBus
 @testable import HarnessLinux
+import Synchronization
 import Testing
 
 struct LinuxPermissionsTests {
@@ -13,6 +14,18 @@ struct LinuxPermissionsTests {
         #expect(LinuxPermissions.Desktop.current(["WAYLAND_DISPLAY": "wayland-0", "XDG_CURRENT_DESKTOP": "KDE"]) == .kde)
         #expect(LinuxPermissions.Desktop.current(["WAYLAND_DISPLAY": "wayland-0", "XDG_CURRENT_DESKTOP": "Hyprland"]) == .other("Hyprland"))
         #expect(LinuxPermissions.Desktop.current(["WAYLAND_DISPLAY": "wayland-0"]) == .other("this desktop"))
+    }
+
+    @Test func saysWhenGnomeStillRunsTheExtensionFromBeforeAnUpdate() throws {
+        let newest = GnomeCompositor.newestExtension
+        #expect(GnomeCompositor.isOutdated(newest - 1))
+        #expect(!GnomeCompositor.isOutdated(newest))
+        #expect(!GnomeCompositor.isOutdated(nil))
+        #expect(LinuxPermissions.runningDetail(isOutdated: true).contains("Log out and back in"))
+        #expect(LinuxPermissions.runningDetail(isOutdated: false) == "The \(HarnessProduct.displayName) extension is running.")
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(contentsOf: root.appendingPathComponent("packaging/linux/gnome-extension/otto@therogue76.github.io/extension.js"), encoding: .utf8)
+        #expect(source.contains(try Regex(#"get Version\(\) \{\s+return \#(newest);"#)))
     }
 
     @Test func findsTheExtensionInstalledForTheUserOrEveryone() throws {
@@ -100,6 +113,25 @@ struct LinuxShortcutsTests {
         let start = ContinuousClock.now
         #expect(held.activated(.ask, at: start) == [.pressed])
         #expect(held.activated(.ask, at: start + .seconds(5)) == [.released, .pressed])
+    }
+
+    @Test(arguments: [([true, true, false], true), ([false, true, false], false), ([nil], false), ([true, nil], false)])
+    func modifiersThatGoUpEndAPress(told: [Bool?], isLetGo: Bool) async {
+        let left = Mutex(told)
+        #expect(await LinuxShortcuts.areLetGo(every: .milliseconds(1)) { left.withLock { $0.isEmpty ? nil : $0.removeFirst() } } == isLetGo)
+    }
+
+    @Test func modifiersMayBeDownForAMomentAfterAShortcut() {
+        var held = HeldShortcuts()
+        let start = ContinuousClock.now
+        #expect(!held.mayHoldModifiers(at: start, repeats: true))
+        _ = held.activated(.ask, at: start)
+        #expect(held.mayHoldModifiers(at: start + .seconds(2), repeats: true))
+        #expect(!held.mayHoldModifiers(at: start + .seconds(3), repeats: true))
+        #expect(held.mayHoldModifiers(at: start + .seconds(60), repeats: false))
+        _ = held.deactivated(.ask, at: start + .seconds(4))
+        #expect(held.mayHoldModifiers(at: start + .seconds(4.2), repeats: false))
+        #expect(!held.mayHoldModifiers(at: start + .seconds(4.5), repeats: false))
     }
 
     @Test func keysHeldWhenTheDesktopLetsGoAreToldOnce() {

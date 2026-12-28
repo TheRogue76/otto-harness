@@ -11,24 +11,58 @@ brew upgrade --cask otto-harness@rc
 ```
 
 On Linux, install the package below over the one you have, or run `install.sh` from the tarball again,
-then `systemctl --user restart otto.service`. New to Otto's talking? Start with [the first alpha's
+then `systemctl --user restart otto.service`. **On GNOME, log out and in once after that.** New to Otto's
+talking? Start with [the first alpha's
 notes](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-alpha.1), on Linux with [the
 fourth's](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-alpha.4), and for speaking there
 with [the seventh's](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-alpha.7).
+
+Each way a request can go, and what your AI is given, is drawn in [How talking to Otto
+works](https://github.com/TheRogue76/otto-harness/blob/main/docs/how-talking-works.md).
 
 - **Otto can listen all the time.** Turn on **Always listening** under **Talk**, press the shortcut once, and say
   one request after another, each done as you say it. A pause ends a request. What you say while Otto is busy is
   done next, and “stop” ends what it's doing. Press the shortcut again or Escape to stop listening. The bar stays
   on screen meanwhile. Everything that isn't a simple request goes to your AI. Holding the keys stays the default.
-  On the Mac for now.
+  On Linux, Escape stops the listening and doesn't reach your app; on GNOME that works once you have logged out
+  and in after the update.
 - **Longer answers are easier to read**: a card with a headline, a short list and **Copy**, which stays until you
-  close it. When the answer is about something on screen, Otto points at it. The card is on the Mac for now.
+  close it. When the answer is about something on screen, Otto points at it.
 - **With a Bluetooth headset, Otto says when you can speak.** Its microphone is off while it plays sound and
   needs a moment to come on. The bar showed “Listening…” at once, so the first words were lost. Now it shows
   “Getting your headset ready…” and then “Speak now”, and says so when you let go too early. Tried with a real
   headset on Linux; not yet on the Mac.
 - **Your AI reads the whole page when you ask about one.** It only got the first 600 characters, so it could
   say a page had no comments when they were further down. It now gets up to 30,000.
+- **What Otto does while you still hold the shortcut is no longer mixed up with its keys.** With Control held, a
+  scroll zoomed the page or did nothing, and a click counted as a right click. On GNOME and KDE scrolls go on
+  while you hold the keys, and what needs the mouse or keyboard, such as a new tab, waits: the bar says “Let go of
+  the keys to go on.” On GNOME this is at its best once you have logged out and in after the update.
+- **On the Mac, “scroll down” moves the page or the chat**, also where a box with its own scrolling, such as one of
+  code, lies in the middle of the window. It used to take the scroll.
+- **On Linux a scroll does what it says.** “Scroll up” in a chat often moved nothing, since a box inside it took it,
+  and was still reported as done. Otto now picks a free spot in the main part of the window, tries another one when
+  nothing moved, and tells you when it is at the top or end already. In apps that still use X11 on GNOME, 300 points were 252.
+- **On GNOME, letting go of Ctrl or Alt first ends the listening too.** The bar used to go on.
+- **On Linux Otto no longer clicks beside the screen.** A click at a point outside it landed at the screen's edge, on
+  something else. Now it is refused, with what helps.
+- **On Linux “type hello” works in web pages.** Their fields take no text the way other apps' do, so Otto refused.
+  What you ask for yourself is now typed with the keyboard there.
+- **On Linux Otto can work in the Chrome you already have open.** Until now a browser that Otto hadn't started
+  itself showed it only a window with nothing in it, so “open a cat video” got as far as the page and no further.
+  Now Otto asks it for the names of what it shows, which takes under a tenth of a second on an ordinary page, and
+  presses links and reads pages in it like anywhere else. Your browser isn't restarted, nor are its settings
+  changed. Apps made with Electron, such as VS Code, work the same way.
+- **On Linux `go <url>` works in Chrome on GNOME and KDE.** It said the address bar didn't take the keyboard.
+- **Otto says when it waited for your permission.** The first click on GNOME or KDE has the desktop ask you
+  whether Otto may use the mouse and keyboard. When nobody answered, your AI was told only that something
+  “didn't answer in time”.
+- **Your AI can look at the window.** Where an app or a page has no names Otto could read, as in a drawing or
+  a browser that shares nothing, it gets a picture of that window and says where to click. A model that takes no
+  pictures is told so. Passwords are hidden in it when you turned that on under **Rules**.
+- **You can go on from what you asked before**: “open the second one” after a search, or a question about the
+  last answer. Your AI is told the last three requests, for ten minutes, with what was done and what it said.
+  “Some more”, “scroll more” and “further” after a scroll need no AI.
 - **Your AI knows which app is in front by name**, and is told that you may call an app by another one's name.
   Asked for something “in Chrome” that was open in another browser, it used to start Chrome.
 - **On Linux, Otto is in your app menu**, and choosing it opens its window, or brings the open one forward. That

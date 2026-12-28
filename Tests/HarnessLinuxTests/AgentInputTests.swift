@@ -73,6 +73,19 @@ struct AgentInputTests {
         #expect(devices.sent == ["move 50,50", "press", "release"])
     }
 
+    @Test func nothingIsSentForAPointOnNoScreen() async throws {
+        let devices = Recorder(), input = input(devices, Desktop([editor]))
+        let error = await #expect(throws: RPCError.self) { try await input.move(to: CGPoint(x: -339, y: 260)) }
+        #expect(error?.message.hasPrefix("(-339, 260) isn't on any screen.") == true)
+        await #expect(throws: RPCError.self) { try await input.checkDrag(from: CGPoint(x: 50, y: 50), to: CGPoint(x: 50, y: 900)) }
+        #expect(devices.sent.isEmpty)
+        try await input.move(to: CGPoint(x: 50, y: 50))
+        try await input.button(0x110, pressed: true)
+        try await input.move(to: CGPoint(x: 50, y: 900))
+        #expect(devices.sent == ["move 50,50", "press", "move 50,900"])
+        try await input.button(0x110, pressed: false)
+    }
+
     @Test func aPressWhereOttoIsOnTopIsntSent() async throws {
         let devices = Recorder(), input = input(devices, Desktop([editor, panel]))
         try await input.move(to: CGPoint(x: 50, y: 50))
@@ -97,12 +110,6 @@ struct AgentInputTests {
         let input = input(Recorder(), Desktop([editor, panel]))
         await #expect(throws: RPCError.self) { try await input.checkDrag(from: CGPoint(x: 150, y: 50), to: CGPoint(x: 50, y: 50)) }
         try await input.checkDrag(from: CGPoint(x: 150, y: 50), to: CGPoint(x: 250, y: 50))
-    }
-
-    @Test func aPointPastTheEdgeIsCheckedWhereThePointerStops() async throws {
-        let input = input(Recorder(), Desktop([window("Otto", "io.github.therogue76.Otto", x: 1180, stack: 1)]))
-        try await input.move(to: CGPoint(x: 5000, y: 50))
-        await #expect(throws: RPCError.self) { try await input.button(0x110, pressed: true) }
     }
 
     @Test func keysArentSentWhileOttoHasTheKeyboard() async throws {
