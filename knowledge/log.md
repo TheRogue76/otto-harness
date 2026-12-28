@@ -2,6 +2,7 @@
 
 ## 2026-12-28
 
+* **Update**: [Talking to Otto on Linux](/design/talk-linux.md): the engine that hears whole phrases, what it is given of the sound, long speech, how names are written for it, and what happens to the files of the earlier model.
 * **Update**: [Release process](/plan/release-process.md): a pre-release gets the tests its changes touch, a release all of them.
 * **Update**: [Talking to Otto](/design/talk.md): the speech model on the Mac, how it compares and what it makes up.
 * **Update**: [Actions](/design/actions.md): the scroll rule on the Mac, and how browsers there show that a box has more in it.

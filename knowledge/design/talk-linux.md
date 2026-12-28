@@ -4,7 +4,7 @@ title: Talking to Otto on Linux
 description: How the Mac's talk bar, speech, question card and window come to Linux, and in what order.
 tags: [design, linux, voice, talk]
 status: draft
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-27T22:26:35Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-28T01:39:06Z }
 stale_after: 2027-06-27T00:00:00Z
 sources:
   - id: portal
@@ -67,6 +67,10 @@ sources:
   - id: always
     resource: "Requests spoken one after another into a virtual microphone fed with recordings, letters typed in another app with a virtual keyboard meanwhile, a stand-in for the AI, and 15 minutes with a request now and then, in private desktops with Sway, KWin 6.6.7 and GNOME Shell 50.1, debug build, 27 December 2026"
     title: Always listening, tried
+    author: claude-code/claude-opus-5-6
+  - id: phrases
+    resource: "Recordings of computer voices, 31 commands and 54 other requests in up to 6 voices, clean, quiet, as from a headset, noisy, after a wait and cut short, 52 made noises, and 45 s of requests joined, all through the built speech process with 4 threads on one desktop processor of 2024 with 8 cores, debug build, 28 December 2026"
+    title: Whole phrases, measured
     author: claude-code/claude-opus-5-6
   - id: gate
     resource: "40 spoken requests with quiet between them, as they are and with white, pink and humming noise and the clicks of a keyboard mixed in, through the level check alone, 27 December 2026"
@@ -418,17 +422,38 @@ user to pause. With the long wait the same step took 1.7 s.
 
 # Speech
 
-Linux has nothing of its own, so **Otto uses sherpa-onnx 2.0.4 with NVIDIA's
-Nemotron 0.6B**, 560 ms, which runs on the computer, gives words while they are
-said, and the last ones 80 ms after the sound. The others that were timed, and
-how it has to be used, are in
-[speech engines on Linux](/research/speech-engines-on-linux.md).
+Linux has nothing of its own, so **Otto uses sherpa-onnx 2.0.4 with Parakeet
+Ultra**, as [on the Mac](/design/talk.md#the-speech-model-on-the-mac), which runs
+on the computer. It replaced NVIDIA's Nemotron, which gave words as sound came
+but got fewer right; there is no second engine to switch to. The others that were
+timed are in [speech engines on Linux](/research/speech-engines-on-linux.md).
+
+- **It hears a phrase as a whole**, so `PhraseEngine` keeps the sound of the phrase
+  and runs the model over all of it for every 0.2 s of new sound, and once more at
+  the end unless nothing has come since. Sound that piled up is taken in one go,
+  so a slow computer runs it less often.
+- **It gets only sound with a voice in it**, since it makes up words for silence and
+  noise: from 0.5 s before a voice to 0.3 s after it. Longer breaks are left out,
+  and nothing runs in them. `VoiceFinder` tells a voice as `SoundGate` does, 8 dB
+  above the room in 3 of 10 pieces, but may look 1 s ahead. So a room it doesn't
+  know yet is judged by the next quiet moment and not by a guess, which finds
+  speech at 3% volume and lets steady noise of any loudness pass by. It takes a room
+  to be -72 dB at the quietest. The gate takes -58, so it lets through only what is
+  above -50 dB, which nearly half of the short requests at 3% volume aren't.
+- **What that costs and gains**: of 1,634 requests understood without it, in 12 sets
+  from quiet to noisy, 1,631 are with it; 46 changed for the worse and 43 for the
+  better, one was taken for no speech. None of 52 made noises, among them hum,
+  hiss, clicks of keys and noise that begins or swells, gave a word.[^phrases]
+- **Long speech is settled piece by piece**, since the model gets slower and worse
+  with length: after 15 s at the next pause, and after 25 s at the quietest place of
+  the last 5 s. 45 s of 22 requests in a row came out whole, with the last words
+  0.2 s after the sound.[^phrases]
 
 - **The engine runs in a process of its own**, which is `otto-tower` started by
   the bar. A fault in it ends that process and not the bar. It gets sound and
   names on its input and writes the words heard so far, a line each time. It
-  loads the model at once, keeps the sound that comes meanwhile, and ends after
-  3 minutes unused, since it holds 0.9 GB.
+  loads the model at once, in 0.7 s, keeps the sound that comes meanwhile, and ends
+  after 3 minutes unused, since it holds up to 1.2 GB.
 - **The library is loaded with `dlopen` there and nowhere else**, onnxruntime
   first and by its path, so nothing is linked at build time. `CSpeech` declares
   the structures of exactly version 2.0.4, and refuses any other before it
@@ -442,8 +467,11 @@ how it has to be used, are in
   be private: the helper reads them only when the user speaks and only in apps
   the rules let agents see, they go to that process alone, and its output and
   errors go nowhere, since the engine prints names it can't spell. Listening
-  doesn't wait for them; they count when they come in the first 0.3 s of sound,
-  before which the engine has nothing to work out anyway.
+  doesn't wait for them; they count from the next run on.
+- **Names are written for the engine first** (`NameSpelling`). It takes none at all
+  when one has a letter it can't spell, so such a name is left out; `/` separates
+  names; and a word that begins with `:` ends the process, so such signs go. Their
+  weight is 2.2: at 3, twice as many names came up that nobody had said.
 - **A name that finds nothing is waited for** as on the Mac, so “click on” waits
   for “Shirin”; with its label in the window, “Sheeran” presses it too.
 - **Speaking is off until the user turns it on**, and is only offered on the two
@@ -536,7 +564,8 @@ starts and ends it, and `AlwaysListener` in the bar's process owns the pause.
   loud moment too. In silence it used no processor time in 30 s, the bar 0.7%
   of a core and the recorder 0.1%.[^always] The check itself takes 0.04 s for
   10 minutes of sound in a release build. The engine's process doesn't end
-  after 3 minutes while the bar listens.
+  after 3 minutes while the bar listens. What this gate lets through, the engine
+  looks at again with a finer measure.
 - **40 of 40 requests were told apart** in quiet, with white noise 20 and 12 dB
   below the voice and with pink noise 12 and 7 dB below it. With white noise at
   7 dB it missed 2. Clicks of a keyboard in a silent room began 17 needless
@@ -595,12 +624,20 @@ the app. An agent can't click or point at what the card covers, and is told so.
 
 ## Getting the files
 
-The helper fetches two archives from the project's releases on GitHub, 450 MB,
-and unpacks 670 MB to `otto/speech` in the user's data folder.
+The helper fetches two archives from the project's releases on GitHub, 480 MB,
+and unpacks 680 MB to `otto/speech` in the user's data folder.
 
 - **The page and the setup say first** what is fetched, from where, how large it
-  is and what it uses, and that downloading is agreeing to the NVIDIA Open Model
-  License. The licence is read before, not after.
+  is, what it uses and whose work it is. CC BY 4.0 asks for the credit and has
+  nothing to agree to.
+- **Files of an earlier model aren't used.** The mark beside them says which
+  archives they are from. Speaking stays on, the shortcut opens the bar for typing
+  and says what is missing or still coming, and the page has the button for it.
+  Nothing is fetched by itself. The old files go once the new ones are whole, or
+  when the user removes them.
+- **The project replaces archives under the same name.** An answer of another size is
+  refused before it is fetched, and that or another checksum says to try a newer
+  Otto, since trying again wouldn't help.
 - **Addresses, sizes and checksums are in the helper.** Nothing opens a file
   before its size and SHA-256 are right, and every address has to be https,
   those it is sent on to as well. A download goes on where it broke off;
@@ -617,7 +654,7 @@ and unpacks 670 MB to `otto/speech` in the user's data folder.
 ## How fast and how well
 
 Through the whole chain, from a virtual microphone to what the bar makes of it,
-with the engine loaded:[^speech]
+with the engine loaded, measured with the model before Parakeet Ultra:[^speech]
 
 | | Middle | Range |
 |---|---|---|
@@ -629,6 +666,9 @@ The three desktops don't differ. Of 96 requests, a third each clean, fast and
 with noise, 81 were understood; 8 of the 15 others named an app that wasn't on
 the computer, so the engine wasn't told its name. “Open calculator and type seven times eight”
 begins to open the calculator a second before the keys are let go.
+
+The speech process alone, fed at the speed of speech, now gives the first words 0.6 to
+1 s after the sound begins and the last ones 40 to 70 ms after it ends.[^phrases]
 
 # Order
 
@@ -655,6 +695,7 @@ begins to open the calculator a second before the keys are let go.
 [^autoswitch]: WirePlumber 0.5.13, how a headset's microphone is turned on
 [^always]: Always listening, tried
 [^gate]: The level check, measured
+[^phrases]: Whole phrases, measured
 [^claude]: How Claude Code is installed
 [^card]: The question card, tried
 [^keys]: Whose keys they are

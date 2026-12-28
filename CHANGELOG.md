@@ -18,10 +18,16 @@ notes](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-alpha.1), 
 through in [How talking to Otto
 works](https://github.com/TheRogue76/otto-harness/blob/main/docs/how-talking-works.md).
 
-- **On the Mac, Otto hears much better.** Parakeet Ultra, a speech model that runs on your Mac, replaces macOS's own
-  recognition. It gets more right, shows the first words after about half a second, and is told the names of your
-  apps. It is fetched once, about 630 MB, when you press **Download** under **Talk** or in the setup, and **Remove**
-  takes it off again. Speaking needs Apple silicon now, and no longer macOS 26.
+- **Otto hears much better, on the Mac and on Linux.** Parakeet Ultra, a speech model that runs on your computer,
+  replaces macOS's own recognition and the model Otto used on Linux. It gets more right, shows the first words after
+  about half a second, and is told the names of your apps. It is fetched once, about 630 MB on the Mac and 480 MB on
+  Linux, when you press **Download** under **Talk** or in the setup, and **Remove** takes it off again. On the Mac,
+  speaking needs Apple silicon now, and no longer macOS 26.
+- **On Linux, speaking waits for that download**, also when you spoke to Otto before. Until then the shortcut opens the
+  bar for typing and says what is missing. The old speech files are removed once the new ones are there and checked, or
+  before with **Remove the old files**. There is no license to agree to any more.
+- **On Linux you can speak for longer.** What you say is written down in parts of about 15 seconds, so it stays quick
+  and right however long you go on, and silence and steady noise don't become words.
 - **“Write this in that app” writes it.** Text for an app was sometimes answered by your AI instead of typed, above
   all when you paused in the middle. What you go on to say after a pause is added to it.
 - **“Open the Claude desktop app”** finds the app, whatever you call it around its name.

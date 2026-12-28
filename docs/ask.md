@@ -121,10 +121,13 @@ before; the stop shortcut stops a request. **Ask Otto** in the panel opens the b
 that you have finished. It is off until you download what hears you, in the first step of the setup or
 under **Speaking** on the page **Talk**:
 
-- **What is downloaded**: a speech engine (sherpa-onnx) and NVIDIA's Nemotron speech model, about 450 MB
-  from the sherpa-onnx project on GitHub. They take about 670 MB on the disk, and about 1 GB of memory
+- **What is downloaded**: a speech engine (sherpa-onnx) and the speech model Parakeet Ultra, about 480 MB
+  from the sherpa-onnx project on GitHub. They take about 680 MB on the disk, and about 1.2 GB of memory
   while Otto listens and for 3 minutes after. Otto checks them before it uses them, and you can cancel
   at any time.
+- **If you spoke to Otto before 3.1.0-alpha.11**, it needs this download once more, for the better model. Until then
+  the keys open the bar for typing, and it says what is missing. The old files are removed once the new
+  ones are there.
 - **What it needs**: `pw-record` (package `pipewire-bin` on Debian and Ubuntu, `pipewire-utils` on
   Fedora) or `parec` (`pulseaudio-utils`), and `bzip2`. The page **Talk** says when they're missing.
 - **Your voice stays on your computer**, where it becomes text. If you picked an AI, it gets that text
@@ -141,9 +144,9 @@ under **Speaking** on the page **Talk**:
 - **It hears English**, one voice at a time: when somebody else talks beside you, it often mishears.
 - **To remove it**, press **Remove…** beside **Speech files**. That deletes the engine and the model and
   turns speaking off.
-- Speech model: Nemotron, licensed by NVIDIA Corporation under the [NVIDIA Open Model
-  License](https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/), which
-  you agree to by downloading it. Speech engine:
+- Speech model: [Parakeet Ultra](https://huggingface.co/moondream/parakeet-ultra) by Moondream, from NVIDIA's
+  Parakeet, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), converted by the sherpa-onnx
+  project. Speech engine:
   [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), under the [Apache License
   2.0](https://github.com/k2-fsa/sherpa-onnx/blob/v2.0.4/LICENSE).
 
