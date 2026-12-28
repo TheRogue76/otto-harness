@@ -40,6 +40,8 @@ with [the seventh's](https://github.com/TheRogue76/otto-harness/releases/tag/v3.
 - **On GNOME, letting go of Ctrl or Alt first ends the listening too.** The bar used to go on.
 - **On Linux Otto no longer clicks beside the screen.** A click at a point outside it landed at the screen's edge, on
   something else. Now it is refused, with what helps.
+- **On Linux “type hello” works in web pages.** Their fields take no text the way other apps' do, so Otto refused.
+  What you ask for yourself is now typed with the keyboard there.
 - **On Linux Otto can work in the Chrome you already have open.** Until now a browser that Otto hadn't started
   itself showed it only a window with nothing in it, so “open a cat video” got as far as the page and no further.
   Now Otto asks it for the names of what it shows, which takes under a tenth of a second on an ordinary page, and
