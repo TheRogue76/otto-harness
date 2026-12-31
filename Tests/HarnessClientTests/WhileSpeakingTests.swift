@@ -42,6 +42,19 @@ private func parts(_ said: String, isFinished: Bool = true) -> [String] {
         #expect(SpokenPart.sentences(in: later) == 2)
     }
 
+    @Test func thePlaceIsFoundWhereTheWordsChanged() {
+        func rest(_ all: String, _ before: String) -> String {
+            SpokenPart.rest(of: all.split(separator: " ").map(String.init), after: before.split(separator: " ").map(String.init)).joined(separator: " ")
+        }
+        #expect(rest("Go on", "") == "Go on")
+        #expect(rest("Open YouTube. Then find", "Open you tube.") == "Then find")
+        #expect(rest("Press it 3 times. Go back", "Press it three times.") == "Go back")
+        #expect(rest("Open Safari.", "Open Safari.") == "")
+        #expect(rest("Open", "Open Safari.") == "")
+        #expect(rest("Yes. Yes. Yes. No", "Yes. Yes.") == "Yes. No")
+        #expect(rest("Set the colour to grey. Then close it. And open the map", "Set the color to gray. Then clothes it.") == "And open the map")
+    }
+
     @Test func onlyWhatIsKnownThroughoutIsKnown() {
         func isKnown(_ said: String) -> Bool { SpokenPart.known(in: said.split(separator: " ").map(String.init)[...], after: nil) != nil }
         for said in ["Open Safari and scroll down.", "Next tab.", "Open Safari in the background.", "Close this tab.", "scroll down two pages"] { #expect(isKnown(said), "\(said)") }
@@ -302,6 +315,20 @@ private func parts(_ said: String, isFinished: Bool = true) -> [String] {
         model.submit(heard: "Open Trails. The dev one.")
         await model.finish()
         #expect(kept.lines == ["a.dev: launch"])
+    }
+
+    /// With a question of Otto's still open, what is no answer to it goes on.
+    @Test func whoeverTalksOnIsNotHeldUpByAQuestion() async {
+        let kept = Kept()
+        let model = model(kept)
+        model.hear("Open Trails. Find me a")
+        for _ in 0..<200 { await Task.yield() }
+        guard case .choosing = model.phase else { Issue.record("\(model.phase)"); return }
+        model.submit(heard: "Open Trails. Find me a flight.")
+        await model.finish()
+        #expect(kept.tasks.withLock { $0.map(\.words) } == ["Find me a flight."])
+        let task = kept.tasks.withLock { $0.last }
+        #expect(task?.history.told(before: .max)?.contains("Otto asked the user: Which one do you mean: Trails, Trails Dev?") == true)
     }
 
     @Test func aQuestionLeftOpenIsAnsweredNext() async {

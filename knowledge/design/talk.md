@@ -252,8 +252,11 @@ and what the thinker told, asked or waited for, since Otto was started.
   (`SpokenPart.sentences`), since the recognizer puts stops in and takes them back. A pause or letting go of the keys ends the
   last one. Within a sentence nothing is done, so that “close this tab, no wait, not this one” is taken as a whole; only a
   scroll begins at once.
-- **Words may be heard otherwise in the end.** What is left after the sentences that were handed on is found by its letters. When
-  they aren't in it any more, the thinker is given all of it once more, marked as heard better.
+- **Words may be heard otherwise later.** What is left after the sentences that were handed on is found by the last letters
+  before it (`SpokenPart.rest`), and what was handed on isn't given again: the speech model rewrites some earlier word in most
+  long talks, and a thinker that got all of it once more could do things twice.
+- **A question of Otto's own, such as which of two apps, holds nobody up.** What is no answer to it goes to the thinker as the next
+  request.
 - **Otto does all of a request or none of it.** `SpokenPart.known` takes what was
   said apart and gives nothing when a part is unknown; the thinker then gets the
   whole. With no thinker, what is known is done up to the first part that isn't.

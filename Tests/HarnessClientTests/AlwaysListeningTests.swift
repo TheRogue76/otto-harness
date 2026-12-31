@@ -142,7 +142,7 @@ import Testing
         #expect(kept.all == ["Open Safari.", "Go to example.com.", "Find the trail map.", "Then open the first one."])
     }
 
-    @Test func wordsHeardOtherwiseInTheEndAreGivenAgainAsAWhole() async {
+    @Test func whatWasHandedOnIsNotGivenAgainWhenItIsHeardOtherwise() async {
         let kept = Kept()
         kept.mayAnswer.withLock { $0 = true }
         let model = model(kept)
@@ -150,12 +150,13 @@ import Testing
         await settle { kept.all.count == 1 }
         model.submit(heard: "Open Trails. And go back.")
         await settle { kept.all.count == 2 }
-        #expect(kept.all == ["Open Tales.", "(all of it, heard better now) Open Trails. And go back."])
         model.hear("Open you tube. Then find")
         await settle { kept.all.count == 3 }
-        model.submit(heard: "Open YouTube. Then find a cat.")
+        model.hear("Open YouTube. Then find a cat. It has")
         await settle { kept.all.count == 4 }
-        #expect(kept.all.last == "Then find a cat.")
+        model.submit(heard: "Open YouTube. Then find a cat. It has two tails.")
+        await settle { kept.all.count == 5 }
+        #expect(kept.all == ["Open Tales.", "And go back.", "Open you tube.", "Then find a cat.", "It has two tails."])
     }
 
     @Test func whatComesTooLateForOneRequestIsTheNext() async {

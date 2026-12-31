@@ -282,8 +282,8 @@ public final class TalkModel {
         soundCame()
         guard !isUsedUp else { return }
         let words = heard.split(whereSeparator: \.isWhitespace).map(String.init)
-        guard words.count > handedOn.count else { return }
-        var rest = words.dropFirst(handedOn.count)
+        var rest = SpokenPart.rest(of: words, after: handedOn)
+        guard handedOn.isEmpty || !rest.isEmpty else { return }
         let count = talk?.open == nil ? SpokenPart.sentences(in: rest) : 0
         if count > 0 {
             handedOn += rest.prefix(count)
@@ -306,7 +306,7 @@ public final class TalkModel {
         forget()
         if !isAlwaysListening { stopHearing() }
         guard !wasUsedUp else { return settle() }
-        let rest = rest(of: all, after: before)
+        let rest = SpokenPart.rest(of: all.split(whereSeparator: \.isWhitespace).map(String.init), after: before).joined(separator: " ")
         guard rest.isEmpty else { return handOn(rest) }
         guard let talk, !isTaken else { return settle() }
         if talk.open != nil {
@@ -323,18 +323,6 @@ public final class TalkModel {
             return end(.failed(source.tooEarly))
         }
         end(.failed("Nothing was heard."))
-    }
-
-    /// What is left of all that was said after the words that were handed on, which may be written otherwise by now; all of
-    /// it, for the thinker to compare, when they aren't in it any more.
-    private func rest(of all: String, after before: [String]) -> String {
-        let words = all.split(whereSeparator: \.isWhitespace).map(String.init)
-        guard !before.isEmpty else { return all }
-        func letters(_ words: some Sequence<String>) -> String { words.joined().lowercased().filter { $0.isLetter || $0.isNumber } }
-        let known = letters(before)
-        if let end = words.indices.first(where: { letters(words[...$0]) == known }) { return words[(end + 1)...].joined(separator: " ") }
-        guard thinking != nil, !words.isEmpty else { return words.dropFirst(before.count).joined(separator: " ") }
-        return "(all of it, heard better now) \(all)"
     }
 
     /// Ends listening without a request, and says why when there is a reason.
@@ -526,7 +514,7 @@ public final class TalkModel {
             text = ""
             return end(.waiting)
         }
-        guard SpokenRequest.understood(SpokenRequest.asTyped(said)) != nil else {
+        guard thinking != nil || SpokenRequest.understood(SpokenRequest.asTyped(said)) != nil else {
             text = ""
             phase = .choosing(open.apps)
             return
@@ -618,6 +606,7 @@ public final class TalkModel {
             if count < words.count { (part.count, part.isClosed) = (part.count - (words.count - count), true) }
             if found.count == 1 { return start(request, in: found[0], part: part) }
             handle(part.count)
+            history.asked("Which one do you mean: \(found.prefix(5).map(\.name).joined(separator: ", "))?", by: "Otto")
             talk?.open = (request, SpokenPart(meaning: part.meaning, text: part.text, count: 0, isClosed: true), Array(found.prefix(5)))
             text = ""
             return advance()

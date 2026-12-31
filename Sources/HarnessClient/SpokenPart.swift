@@ -66,6 +66,40 @@ struct SpokenPart: Equatable {
         return SpokenPart(meaning: .unknown, text: whole, count: words.count, isClosed: isFinished || ends(in: rest).contains { joins(rest[$0]) || rest.count - $0 >= leastAfterStop })
     }
 
+    /// What `words` have after those that were `before` them, which may be written otherwise by now, as “YouTube” after
+    /// “you tube”: the place is found by the last letters before it.
+    static func rest(of words: [String], after before: [String]) -> ArraySlice<String> {
+        guard !before.isEmpty else { return words[...] }
+        let known = lastLetters(before[...])
+        let places = (0...words.count).filter { abs($0 - before.count) <= mostMoved }
+        let found = places.map { (place: $0, difference: difference(known, lastLetters(words[..<$0]))) }
+            .min { ($0.difference, abs($0.place - before.count)) < ($1.difference, abs($1.place - before.count)) }
+        guard let found, found.difference <= known.count / 2 else { return words.dropFirst(before.count) }
+        return words[found.place...]
+    }
+
+    /// By how many words the place where a sentence ended may move as words are written otherwise.
+    private static let mostMoved = 8
+
+    private static func lastLetters(_ words: ArraySlice<String>) -> [Character] {
+        words.suffix(12).joined().lowercased().filter { $0.isLetter || $0.isNumber }.suffix(40)
+    }
+
+    /// How many letters have to be changed, added or left out to make one of the other.
+    private static func difference(_ one: [Character], _ other: [Character]) -> Int {
+        var row = Array(0...other.count)
+        for (line, letter) in one.enumerated() {
+            var corner = row[0]
+            row[0] = line + 1
+            for column in other.indices {
+                let changed = corner + (letter == other[column] ? 0 : 1)
+                corner = row[column + 1]
+                row[column + 1] = min(changed, row[column] + 1, corner + 1)
+            }
+        }
+        return row[other.count]
+    }
+
     /// How many of `words` make up the sentences that have ended while the user goes on speaking; 0 for none.
     static func sentences(in words: ArraySlice<String>) -> Int {
         let ended = words.indices.dropLast(leastAfterStop).last { index in
