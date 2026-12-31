@@ -239,6 +239,7 @@ final class Bar {
         view.pill.canListen = true
         let listener = AlwaysListener(keeper, folder: wanted.folder, outlets: .init(
             names: { [weak self] in await self?.namesNow() ?? [] },
+            speaks: { [weak self] in self?.model.voiceCame() },
             heard: { [weak self] in self?.model.hear($0) },
             paused: { [weak self] in self?.model.submit(heard: $0) },
             stands: { [weak self] in self?.take($0) },

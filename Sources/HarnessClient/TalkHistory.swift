@@ -8,6 +8,8 @@ public final class TalkHistory: Sendable {
         var number: Int
         var at: Date
         var text: String
+        /// Whether the thinker left it there to hear more.
+        var awaitsMore = false
     }
 
     private struct Kept {
@@ -49,16 +51,19 @@ public final class TalkHistory: Sendable {
     func told(_ words: String) { add("You told the user: \(words.prefix(Self.mostOfWords))") }
 
     /// Keeps what the thinker asked the user.
-    func asked(_ question: String) { add("You asked the user: \(question.prefix(Self.mostOfWords))") }
+    func asked(_ question: String) { add("You asked the user: \(question.prefix(Self.mostOfWords))", awaitsMore: true) }
 
     /// Keeps that the thinker left it at waiting for more.
-    func waited() { add("You waited for what the user says next.") }
+    func waited() { add("You waited for what the user says next.", awaitsMore: true) }
 
     /// Keeps that what was said wasn't meant for an app.
-    func ignored() { add("You took that as not meant for you.") }
+    func ignored() { add("You took that as not meant for you, so they are still at what came before it, such as a text they dictate.") }
 
     /// Keeps how a request ended that wasn't done.
     func ended(_ how: String) { add("That ended there: \(how.prefix(Self.mostOfWords))") }
+
+    /// Whether the thinker was waiting for what has this number.
+    func wasAwaited(_ number: Int) -> Bool { kept.withLock { $0.entries.last { $0.number < number }?.awaitsMore ?? false } }
 
     /// The newest entries before the one with this number, with the times, for a thinker; nil when there are none.
     func told(before number: Int) -> String? {
@@ -88,9 +93,9 @@ public final class TalkHistory: Sendable {
         return wanted.isEmpty || found.isEmpty ? nil : Self.timed(found.suffix(Self.mostFound))
     }
 
-    @discardableResult private func add(_ text: some StringProtocol) -> Int {
+    @discardableResult private func add(_ text: String, awaitsMore: Bool = false) -> Int {
         kept.withLock { kept in
-            kept.entries.append(Entry(number: kept.next, at: Date(), text: String(text)))
+            kept.entries.append(Entry(number: kept.next, at: Date(), text: text, awaitsMore: awaitsMore))
             if kept.entries.count > Self.mostKept { kept.entries.removeFirst(Self.mostKept / 10) }
             kept.next += 1
             return kept.next - 1

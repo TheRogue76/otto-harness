@@ -79,7 +79,8 @@ private final class Window {
         #expect(window.ran == ["42: press w3", "42: press w3"])
         #expect(steps == ["press w3", "press w3"])
         #expect(thinker.asked.count == 1)
-        #expect(thinker.asked[0].hasPrefix("The user says now: press it twice\nWindow of the app in front: w1 window"))
+        #expect(thinker.asked[0].hasPrefix("Window of the app in front: w1 window"))
+        #expect(thinker.asked[0].hasSuffix("\nThe user says now: press it twice"))
     }
 
     @Test func doneWithSomethingNewOpenIsLookedAtOnce() throws {
@@ -112,7 +113,8 @@ private final class Window {
         window.openApps = ["Safari", "Notes"]
         _ = try ThinkingLoop(openApps: window.openApps, run: window.run, isCancelled: { false }, step: { _ in })
             .work("open Safari, no, Notes", done: ["open Safari: open Safari -> launched"], app: "a.safari", with: thinker)
-        #expect(thinker.asked[0].hasPrefix("The user says now: open Safari, no, Notes\nAlready done of it:\nopen Safari: open Safari -> launched\nOpen apps: Safari, Notes\nWindow of a.safari: "))
+        #expect(thinker.asked[0].hasPrefix("Open apps: Safari, Notes\nWindow of a.safari: "))
+        #expect(thinker.asked[0].contains("\nThe user says now: open Safari, no, Notes\nAlready done of it:\nopen Safari: open Safari -> launched"))
     }
 
     @Test func theAppInFrontIsNamedAndOthersToo() throws {
@@ -131,7 +133,8 @@ private final class Window {
         history.said("Scroll up.", in: "Notes")
         history.ottoDid("scroll up", in: "Notes", reply: "scrolled")
         #expect(try ask("Add one.").reply == "It is 1.")
-        #expect(thinker.asked[0].contains("“Scroll up.”\nOtto did by itself, in Notes: scroll up -> scrolled\n\nThe user says now: Add one.\nWindow of"))
+        #expect(thinker.asked[0].contains("“Scroll up.”\nOtto did by itself, in Notes: scroll up -> scrolled\n\nWindow of Notes, the app in front: "))
+        #expect(!thinker.asked[0].contains("You were waiting"))
         let asked = try ask("Press it.")
         #expect(asked.awaitsMore && asked.reply == "Which one?")
         #expect(try ask("Now write this.").awaitsMore)
@@ -145,8 +148,9 @@ private final class Window {
             The user said, with Notes in front: “Now write this.”
             You waited for what the user says next.
 
-            The user says now: Hello.
+            Window of
             """))
+        #expect(thinker.asked[3].contains("\nYou were waiting for what they say now, so it is for you.\nThe user says now: Hello."))
         #expect(!thinker.asked[3].contains("“Hello.”"))
     }
 
@@ -266,7 +270,8 @@ private final class Window {
         let (window, thinker) = (Window(), ScriptedThinker(["press w3\npress w3\ndone", "set w4 Ada\ndone"]))
         #expect(try interrupted(by: "No, one is enough. Put Ada in.", thinker, window).succeeded)
         #expect(window.count == 1 && window.name == "Ada")
-        #expect(thinker.asked[1].contains("Not done, of your answer:\npress w3\ndone\nWhile you were at it, the user said: No, one is enough. Put Ada in.\nWindow of"))
+        #expect(thinker.asked[1].contains("Not done, of your answer:\npress w3\ndone\nWindow of"))
+        #expect(thinker.asked[1].contains("\nWhile you were at it, the user said: No, one is enough. Put Ada in.\nGo on"))
     }
 
     @Test func aNoiseOnlyHoldsItUp() throws {

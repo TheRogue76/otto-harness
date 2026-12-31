@@ -82,7 +82,7 @@ sources:
 ---
 
 The behaviour is the Mac's, as [talking to Otto](/design/talk.md) has it: one
-way of working, parts done while they are said, and the thinker for the rest.
+way of working, one history, and the thinker for all Otto doesn't know.
 `TalkModel`, `TalkSession`, `SpokenPart` and the thinkers are in
 `HarnessClient`, which builds on Linux already. What is missing is what the
 Mac takes from the system.

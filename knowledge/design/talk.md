@@ -23,6 +23,10 @@ sources:
     resource: "`SpeechTranscriber` (en-US, volatile and fast results) given twelve phrases of the `say` voice in pieces of 100 ms, on the development Mac (M3 Pro), macOS 27.2, 26 December 2026"
     title: Speech to text on the Mac, timed
     author: claude-code/claude-opus-5-6
+  - id: talks
+    resource: "Conversations of 10 to 22 sentences given as text to the talk model and Claude Code's Haiku 5.5 in made-up windows of four apps, 31 December 2026; Claude Code asked for one answer to each step"
+    title: Conversations with the shared history, tried
+    author: claude-code/claude-opus-5-6
   - id: live
     resource: "Five requests (press three times, set two controls, open and close a sheet, set a slider to about a third, a question) twice through the bar, each checked in the fixture, on the development Mac (M3 Pro), macOS 27.2, Claude Code 2.1.354, 27 December 2026"
     title: The bar with Claude Code, timed
@@ -37,13 +41,19 @@ Built so far: [the requests Otto knows](#the-requests-otto-knows), as
 
 ```mermaid
 flowchart TD
-    you["You: hold a key and speak, or type"] --> stt["Speech to text, on the computer"]
-    stt --> known{"A request Otto knows?"}
+    you["You speak or type"] --> hold["Otto takes no new step until you have finished"]
+    hold --> who{"Always listening, or is the AI at work or waiting for you?"}
+    who -- yes --> brain["The thinking you chose, in a new conversation"]
+    who -- no --> known{"Does Otto know all of it?"}
+    known -- no --> brain
     known -- yes --> lines["Lines of do"]
-    known -- no --> brain["The thinking you chose"]
-    brain -- "lines, as a stream" --> lines
-    lines --> apps["Apps: Mac, Linux, simulators, Android"]
-    lines -- "what changed" --> brain
+    lines -- "it didn't work" --> brain
+    brain -- "lines, as a stream" --> run["Runs each"]
+    run -- "what changed" --> brain
+    brain -. "you speak while it works" .-> hold
+    history[("The history: what was said, done and told")] --> brain
+    lines --> history
+    run --> history
 ```
 
 - **A request Otto knows** is matched to [lines](/design/lines.md) and
@@ -60,9 +70,6 @@ flowchart TD
   says so too soon ([measured](/research/talk-loop-timings.md)).
 - **A picture is sent when it is asked for**, as an agent does with `see`, and
   by itself when a window lists next to nothing.
-- **Once the thinker has taken over, it keeps the request**: a part Otto
-  knows that comes later, such as “and scroll down”, goes to it too. That is
-  slower than doing it here, and keeps the order right.
 - **Each path a request can take is drawn** in
   [how talking to Otto works](../../docs/how-talking-works.md), with what is
   passed to the thinker in each round. A change to either belongs there too.
@@ -203,73 +210,65 @@ A person's own request waits only 0.2 s for them to pause, where an agent's
 waits up to 1.5 s (`UserActivity.pause`): the last thing they did was to ask,
 and the wait is only for that Return to be over.
 
+# The history
+
+`TalkHistory` keeps what was said, each step with the app and what it answered,
+and what the thinker told, asked or waited for, since Otto was started.
+
+- **Otto keeps it, not the thinker.** Every request is a new conversation, for
+  every provider. Tools differ in how long one conversation can go on, and
+  OpenCode and a model at an address had begun a new one each time anyway. An
+  open conversation that is reused was left out: it answers about half a second
+  sooner, but it also behaves otherwise than a new one, which nobody can see.
+- **Claude Code clears its own conversation** with `/clear`, which takes 0.2 s at
+  most and is done after each request. It answers with a `conversation_reset`
+  event; without that, another process is started.
+- **The newest 300 entries are told**, up to 40,000 characters. Older ones are
+  looked up with `earlier <words>`. No model writes a summary.
+- **What it is waiting for is said beside the request.** Without “you were
+  waiting for what they say now”, a text that sounds like small talk was
+  taken for that.
+- It is in memory only.
+
+# While something is being worked out
+
+- **No step is taken while the user speaks.** `SaidMeanwhile` holds the
+  thread that runs the lines from the first sound of a voice while it always
+  listens (`voiceCame`), or from the moment the keys count as held. A noise lets it
+  go on where it was, with no new answer.
+- **What was said takes the place of the rest of the answer.** The thinker is
+  told what was done, what wasn't and what the user said, and judges whether it
+  is a correction, the rest of a sentence, more to do or nothing of its
+  business. Otto has no word that means one of these.
+- **This is also what mends a pause in the middle of a sentence**: “send it …
+  to me first” is one request as long as the user goes on before the first line
+  of the answer, which takes about a second.
+- **What is said while Otto does something by itself waits**, for the fraction of
+  a second that takes.
+- **Nothing waits in a line.** A line was drawn first and tried: a correction
+  then came after all was done.
+
 # While the user is still speaking
 
-There is one way it works and no live mode beside it: each part of a request
-is done as soon as it has been said, and letting the shortcut go only says
-that the user has finished. A typed request goes the same way, all at once.
-
-```mermaid
-sequenceDiagram
-    participant You
-    participant Speech
-    participant Otto
-    participant AI as Your AI
-    participant Apps
-    You->>Speech: "open Chrome,"
-    Speech->>Otto: that part
-    Note over Otto: known, and the rules allow it
-    Otto->>Apps: opens Chrome
-    You->>Speech: "no, Safari and find..."
-    Speech->>Otto: that part
-    Note over Otto: not one it knows
-    Otto->>AI: all that was said, and what was done
-    You->>Speech: "...a flight", lets go
-    Otto->>AI: the rest
-    AI->>Otto: lines, as they are written
-    Otto->>Apps: each one the rules allow
-```
-
-- **`SpokenPart` takes the first part off the words so far.** A part ends at
-  “and”, “then”, a comma or the end of a sentence, when what comes before is a
-  known request or nothing known follows. Commas alone don't split “press,
-  command, shift, T”.
-- **No pause is waited for.** Words come in bursts about a second apart, and
-  within one a word is spelled out a few letters at a time, so the words are
-  taken 60 ms after the last change. The first thing happens about 1.3 s into
-  the speech.
-- **What may be cut off waits**: a text to type for the end of all that is
-  said, a value (“set the name to…”) for the end of its part, and a name that
-  finds nothing for more words. A name is never matched by a slip of a letter
-  while the user is speaking.
-- **A name waits until it is whole.** “Press save” would press Save before
-  “as” is said, and “press send” would send what was to be sent later. The
-  words also come in pieces: “incre” pressed Increment, and the whole word
-  after it then counted as a change of mind and went to the thinker, seconds
-  slower. So while the user speaks and nothing follows yet, `TalkSession`
-  looks for the name first (`find`), and does nothing unless a label there is
-  just that and none goes on with another word. The part is done once
-  something follows it or the user has finished. It costs one listing of 50 to
-  75 ms, and only then. A longer name that is only in the menu bar isn't seen.
+- **Only a scroll is begun before the user has finished.** Everything else may
+  turn out to be meant otherwise. Parts used to be done as they were said, which
+  closed the tab in “close this tab, no wait, not this one”.
+- **Otto does all of a request or none of it.** `SpokenPart.known` takes what was
+  said apart and gives nothing when a part is unknown; the thinker then gets the
+  whole. With no thinker, what is known is done up to the first part that isn't.
+- **A text to type goes to the thinker** when there is one, since “write an email
+  to Sam saying I'll be late” is no text.
 - **How far to scroll may come after the scroll has begun**, as in “scroll down
   two pages”: then only the rest of the way is left to go. A distance the
   scroll has gone already, as in “a bit”, adds nothing; scrolling back to it
   would look like a mistake.
-- **From the first part Otto doesn't know, everything goes to the thinker**,
-  with all the words, what was done for them and what came of it, the open
-  apps, and every word that follows. It acts on what is complete and writes
-  `listen` for the rest.
 - **Changes of mind are the thinker's to work out.** Otto has no code for
   “no, Safari”. Nor for words that were acted on and are heard otherwise
   later: those go to the thinker too.
 - **The next part is for the app that was opened**, not the one the user was
-  in.
-- **“In the background” said last** puts the user's app back in front.
-- **“Which one?” can be answered in the same breath**: “open Trails Dev” asks
-  after “Trails” and goes on at “Dev”.
-- No kind of step is held back for being said early. Only the rules the user
-  has set do that; a deletion they allow is done before a correction can come,
-  which is accepted.
+  in, and so is the next request.
+- **After `listen` or `ask` the next request goes to the thinker**, whatever it
+  is, and only that one.
 
 Freefall does something like it when it listens all the time: once a second a
 small model says whether the words so far are a whole request, and at 70% it
@@ -339,17 +338,19 @@ realtime model hears the microphone all the time.
 # Always listening
 
 - **One switch, the same shortcut.** A press starts, the next one or Escape
-  stops. Off by default. Everything said goes on: simple requests are done, the
-  rest goes to the thinker, with no name to say first, no filter, and no turning
+  stops, but Escape stops what is being done first. Off by default. Everything
+  said goes to the thinker, with no name to say first, no filter, and no turning
   itself off after a while or with the screen locked. Whoever turned it on
-  stops it. The bar stays in sight as long as the microphone is on.
+  stops it. The bar stays in sight as long as the microphone is on. With no
+  thinker picked, Otto does what it knows.
+- **`ignore` is the thinker's answer to what isn't meant for it.** The bar then
+  stays as it was. It asks nothing here, since the next yes in the room would
+  answer it.
 - **`TalkModel` takes one request after another.** Whoever has the microphone
   owns the pause: `hear` gets the words since the last one, `submit(heard:)`
   all of them at the next. A request that ends before its pause, as when a part
   fails or it is stopped, uses up the words until then; they still come in
   full, and would be done over again.
-- **What is said while one is being done waits** and is done after it. “Stop”
-  or “cancel” alone ends it and drops what waits.
 - **Each request is for the app in front by then**, asked at its start.
 - **The bar never takes the keyboard** in this mode. Escape is only watched, not
   taken from the app in front, so one press may do both.
@@ -396,8 +397,7 @@ the start is nothing.
   the instructions shows a ref for the same reason.
 - **Claude Code is the user's own**: found where it installs itself, started
   unmodified, signed in as they are; Otto never reads its credentials. It
-  gets no tools, no settings, no servers and an empty folder. After twenty
-  requests a new process takes over, since each stays in its conversation.
+  gets no tools, no settings, no servers and an empty folder.
 - **A key goes only where it was meant for**: kept in the login keychain by
   address, sent by https unless the server is on this computer or network,
   and no redirect is followed.
@@ -412,13 +412,6 @@ the start is nothing.
   five clicks asked for were on the right thing, and what wasn't on the page was
   scrolled for and said to be missing. Twice it clicked something else in place of
   what was out of view.
-- **What it did itself it isn't told again**: Claude Code keeps its last requests
-  in its own conversation (`Thinker.remembers`), so only the others are listed.
-- **It is told the three requests before**, for ten minutes: what was said, the
-  lines that were run and what the user was told, each cut short. Without them
-  “the second one” after a search meant nothing to it. They are passed as text
-  with each request, not kept in the program's own conversation, so that every
-  provider gets the same.
 - **What was asked to be read is passed on whole**, up to 30,000 characters,
   with a note when it was cut. Other replies end at 600. That limit held for
   everything at first, and a page with comments far down “had none”.
@@ -431,6 +424,18 @@ the start is nothing.
   guarantee; asking before some kinds of action is the option to come.
 - The bar's border and dot are orange while it works, since that is an agent.
   The journal has its lines under the person, who asked.
+
+**The wording was tried on whole conversations** with Claude Code (Haiku) in made-up
+windows: open an app, “now write this”, a text, a correction, in three apps, then questions
+about it.[^talks] With the final wording it waited for the text 14 times of 15 while always listening
+and 3 of 3 with the keys held; before, it never did. What was learned:
+
+- An example text in the instructions gets typed. Describe the text, don't give one.
+- “Type this at its end”, said of a dictation, was taken for the request itself.
+- The user's words come last in the message, after the window; before it they were
+  often passed over.
+- Words that sound like a command and are said to somebody else, such as “let's go back”,
+  are still done.
 
 Ten plain requests in the fixture through Claude Code (Haiku) were all done,
 in 1.4 to 4.2 s with the check's own time, 0.2 s of it each.[^live] The local model
@@ -533,3 +538,4 @@ Drawn on the design canvas and accepted as the direction.[^canvas]
 [^cli]: Claude Code's command line options
 [^heard]: Speech to text on the Mac, timed
 [^live]: The bar with Claude Code, timed
+[^talks]: Conversations with the shared history, tried

@@ -83,6 +83,24 @@ struct HoldToSpeakTests {
         #expect(speech.isFinished && !speech.isCancelled)
     }
 
+    @Test func whatIsSaidWhileItWorksGoesToWhatWorks() async {
+        model.thinking = ("Trail AI", { _, _, isCancelled in
+            while !isCancelled() { try? await Task.sleep(for: .milliseconds(5)) }
+            return .init(succeeded: false, reply: "Stopped.")
+        }, {})
+        model.text = "find the hut"
+        model.submit()
+        #expect(model.isWorking)
+        hold.press(speech, from: "")
+        await until { model.phase == .listening("") }
+        #expect(model.isWorking)
+        speech.last = .success("the nearest one")
+        #expect(!hold.letGo())
+        await until { model.phase == .thinking("Trail AI") }
+        #expect(model.phase == .thinking("Trail AI"))
+        model.stop()
+    }
+
     @Test func quittingWaitsForTheNameOfTheApp() async throws {
         hold.press(speech, from: "")
         await until { model.phase == .listening("") }

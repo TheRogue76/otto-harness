@@ -275,6 +275,16 @@ public final class TalkModel {
         if case .awaited = sound { sound = .arrived }
     }
 
+    /// Takes in that somebody speaks, whose words are still to come: what is being worked out waits for them.
+    public func voiceCame() {
+        if isAlwaysListening, isTaken, !isUsedUp { talk?.meanwhile?.begin() }
+    }
+
+    /// Takes in that it is quiet again and that there were no words.
+    public func voiceWent() {
+        if isAlwaysListening, following.isEmpty { talk?.meanwhile?.end(with: "") }
+    }
+
     /// Takes the words heard so far. Once what they asked for has ended, more of them are nothing new.
     public func hear(_ heard: String) {
         guard isHearing, !heard.isEmpty else { return }

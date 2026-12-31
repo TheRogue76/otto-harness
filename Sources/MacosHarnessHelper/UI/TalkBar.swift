@@ -249,7 +249,7 @@ final class TalkBarController {
         guard model.isAlwaysListening else { return }
         let id = settings.talkMicrophone
         SpeechInput.expectNames()
-        let listener = AlwaysListener { [weak self] in self?.heard($0) } paused: { [weak self] in
+        let listener = AlwaysListener { [weak self] in $0 ? self?.model.voiceCame() : self?.model.voiceWent() } heard: { [weak self] in self?.heard($0) } paused: { [weak self] in
             self?.settling?.cancel()
             self?.model.submit(heard: $0)
         }

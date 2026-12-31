@@ -105,6 +105,34 @@ import Testing
         #expect(kept.added.withLock { $0 } == ["And who wrote them?", "Scroll down."])
     }
 
+    @Test func aVoiceHoldsWhatIsBeingWorkedOutBeforeThereAreWords() async {
+        let kept = Kept()
+        let model = TalkModel { _, _, _ in .init(succeeded: true, reply: "") }
+        let steps = Mutex<[SaidMeanwhile]>([])
+        model.thinking = ("Claude Code", { task, _, isCancelled in
+            steps.withLock { $0.append(task.meanwhile) }
+            while !kept.mayAnswer.withLock({ $0 }), !isCancelled() { await Task.yield() }
+            return .init(succeeded: true, reply: "")
+        }, {})
+        model.open(app: "42", named: "Notes")
+        model.listenAlways()
+        model.voiceCame()
+        model.submit(heard: "Send it.")
+        await settle { steps.withLock { $0.count } == 1 }
+        let meanwhile = steps.withLock { $0[0] }
+        #expect(!meanwhile.hold())
+        model.voiceCame()
+        #expect(meanwhile.isHeldUp)
+        model.voiceWent()
+        #expect(!meanwhile.isHeldUp)
+        #expect(model.phase == .thinking("Claude Code"))
+        model.voiceCame()
+        model.submit(heard: "To me first.")
+        #expect(meanwhile.take() == ["To me first."])
+        kept.mayAnswer.withLock { $0 = true }
+        await settle()
+    }
+
     @Test func whatIsNotMeantForItLeavesTheBarAsItWas() async {
         let kept = Kept()
         kept.mayAnswer.withLock { $0 = true }

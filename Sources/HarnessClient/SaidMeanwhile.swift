@@ -19,6 +19,9 @@ public final class SaidMeanwhile: @unchecked Sendable {
         }
     }
 
+    /// Whether the user speaks.
+    var isHeldUp: Bool { change { isSpeaking } }
+
     /// Takes in what they said, or that it was nothing. False once the request has ended.
     @discardableResult public func end(with words: String) -> Bool {
         change {

@@ -24,6 +24,8 @@ final class AlwaysListener {
     struct Outlets {
         /// Asks for the names that may come up in what the user begins to say.
         var names: @MainActor () async -> [String]
+        /// Is told as long as somebody speaks, before there are words.
+        var speaks: @MainActor () -> Void = {}
         /// Gets the words heard since the last pause, each time they change.
         var heard: @MainActor (String) -> Void
         /// Gets all of them at the next one.
@@ -114,8 +116,12 @@ final class AlwaysListener {
     private func take(_ step: SoundGate.Step) {
         guard isOn else { return }
         switch step {
-        case .begins(let sound): begin(with: sound)
-        case .goesOn(let sound): pass(sound)
+        case .begins(let sound):
+            outlets.speaks()
+            begin(with: sound)
+        case .goesOn(let sound):
+            outlets.speaks()
+            pass(sound)
         case .pauses: finish()
         }
     }

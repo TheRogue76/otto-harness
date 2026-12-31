@@ -1,5 +1,22 @@
 # Changelog
 
+## 3.1.0-alpha.12
+
+- **Otto and your AI share one history now.** What you said, what was done and in which app, and what your AI told you is kept
+  as long as Otto runs, and your AI gets it with every request. “Now write this” waits for the text and knows where it goes,
+  “make that eleven” changes what was just written, and “what was the first thing I had you write?” has an answer. Before, it
+  got your last three requests, and nothing of the apps they were in.
+- **You can talk to Otto while it works.** Hold the keys again, or just speak while it's always listening. It takes no step while
+  you speak, and then your AI goes by what you said: a correction, something more to do, or nothing that concerns it.
+- **While it's always listening, everything you say goes to your AI**, so words that only sound like a command are judged by
+  what you mean. That makes simple requests such as scrolling about a second slower there. If you picked no AI, Otto does what
+  it knows, as before.
+- **When you hold the keys, only scrolling begins before you let go.** “Close this tab, no wait, not this one” closed it before.
+  Otto does a request by itself only when it knows all of it, and leaves writing to your AI if you picked one.
+- **Escape stops the work first**, and the listening when pressed again.
+- **Every request is a new conversation for your AI**, so it works the same with Claude Code, OpenCode, an API key or a model
+  of your own.
+
 ## 3.1.0-alpha.11
 
 The eleventh early version of 3.1. **Otto hears much better now, and needs a new download for it**: after
