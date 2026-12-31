@@ -16,8 +16,6 @@ struct SpokenPart: Equatable {
     var text: String
     /// How many words it takes, the ones that join it to the next included.
     var count: Int
-    /// Whether it has ended: something follows it, or the user has finished.
-    var isClosed: Bool
 
     /// The parts of all that was said, when Otto knows each of them and none is a text to type; nil otherwise.
     static func known(in words: ArraySlice<String>, after last: SpokenRequest?) -> [SpokenPart]? {
@@ -44,7 +42,7 @@ struct SpokenPart: Equatable {
         if ["type", "write", "enter"].contains(bare(rest[0])) {
             guard isFinished else { return nil }
             if let request = SpokenRequest.understood(SpokenRequest.asTyped(whole)) {
-                return SpokenPart(meaning: .known(request), text: whole, count: words.count, isClosed: true)
+                return SpokenPart(meaning: .known(request), text: whole, count: words.count)
             }
         }
         for end in ends(in: rest) where isFinished || joins(rest[end]) || rest.count - end >= leastAfterStop {
@@ -56,14 +54,14 @@ struct SpokenPart: Equatable {
             if case .known(var request) = meaning, SpokenRequest.isBackgroundAlone(after[..<nextEnd].joined(separator: " ")) {
                 request.inBackground = true
                 meaning = .known(request)
-                return SpokenPart(meaning: meaning, text: text, count: start + end + next + nextEnd, isClosed: true)
+                return SpokenPart(meaning: meaning, text: text, count: start + end + next + nextEnd)
             }
-            return SpokenPart(meaning: meaning, text: text, count: start + end + next, isClosed: true)
+            return SpokenPart(meaning: meaning, text: text, count: start + end + next)
         }
         if let meaning = meaning(of: whole, after: last) {
-            return SpokenPart(meaning: meaning, text: whole, count: words.count, isClosed: isFinished)
+            return SpokenPart(meaning: meaning, text: whole, count: words.count)
         }
-        return SpokenPart(meaning: .unknown, text: whole, count: words.count, isClosed: isFinished || ends(in: rest).contains { joins(rest[$0]) || rest.count - $0 >= leastAfterStop })
+        return SpokenPart(meaning: .unknown, text: whole, count: words.count)
     }
 
     /// What `words` have after those that were `before` them, which may be written otherwise by now, as “YouTube” after

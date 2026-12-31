@@ -603,11 +603,11 @@ public final class TalkModel {
             let found = KnownApp.matching(words.prefix(count).joined(separator: " "), in: among, allowsSlips: count == words.count)
             guard !found.isEmpty else { continue }
             var part = part
-            if count < words.count { (part.count, part.isClosed) = (part.count - (words.count - count), true) }
+            part.count -= words.count - count
             if found.count == 1 { return start(request, in: found[0], part: part) }
             handle(part.count)
             history.asked("Which one do you mean: \(found.prefix(5).map(\.name).joined(separator: ", "))?", by: "Otto")
-            talk?.open = (request, SpokenPart(meaning: part.meaning, text: part.text, count: 0, isClosed: true), Array(found.prefix(5)))
+            talk?.open = (request, SpokenPart(meaning: part.meaning, text: part.text, count: 0), Array(found.prefix(5)))
             text = ""
             return advance()
         }

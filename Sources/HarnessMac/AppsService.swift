@@ -1,6 +1,5 @@
 import AppKit
 import CoreGraphics
-import HarnessCore
 import HarnessProtocol
 
 public enum AppsService {

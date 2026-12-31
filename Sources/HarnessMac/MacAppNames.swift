@@ -1,4 +1,3 @@
-import AppKit
 import Foundation
 import HarnessCore
 import HarnessProtocol

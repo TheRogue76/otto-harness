@@ -66,15 +66,12 @@ public final class HarnessConnection {
         ["1", "true", "yes"].contains(HarnessProduct.environmentValue("BACKGROUND_ONLY")?.lowercased() ?? "")
     }
 
-    /// The variable that makes every action of this process say what it would do and do nothing.
-    public static let dryRunVariable = HarnessProduct.environmentVariable("DRY_RUN")
-
     private static let dryRun = Mutex(false)
 
     /// Makes the actions of this process's later connections only say what they would do.
     public static func startDryRun() { dryRun.withLock { $0 = true } }
 
-    /// Whether this process's actions only say what they would do.
+    /// Whether this process's actions only say what they would do, which its environment variable `DRY_RUN` asks for too.
     public static var isDryRun: Bool {
         dryRun.withLock { $0 } || ["1", "true", "yes"].contains(HarnessProduct.environmentValue("DRY_RUN")?.lowercased() ?? "")
     }

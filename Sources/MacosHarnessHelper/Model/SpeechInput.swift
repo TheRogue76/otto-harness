@@ -1,21 +1,7 @@
 import AVFoundation
 import Foundation
+import HarnessClient
 import HarnessProtocol
-
-/// Turns what is said into text, on this Mac.
-@MainActor
-protocol Listening: AnyObject {
-    /// What has come from the microphone so far; nil when there is none, as for a recording.
-    var state: Microphone.State? { get }
-    /// The sound that was heard, as a file, where a tester's check keeps it.
-    var recording: URL? { get }
-    /// Starts listening, passing on the words heard so far each time they change.
-    func start(from source: SpeechInput.Source, heard: @escaping @MainActor (String) -> Void)
-    /// Ends listening and gives all that was said.
-    func finish() async throws -> String
-    /// Ends listening and drops what was said.
-    func cancel()
-}
 
 /// Speech to text for the talk bar: where it is offered, and getting it ready.
 enum SpeechInput {
@@ -36,7 +22,7 @@ enum SpeechInput {
     static var isOffered: Bool { SpeechFiles.isOffered }
 
     /// Something to listen with; nil where it isn't offered, or without the speech model.
-    @MainActor static func make() -> (any Listening)? { SpeechFiles.shared.isReady ? SpeechListener() : nil }
+    @MainActor static func make() -> SpeechListener? { SpeechFiles.shared.isReady ? SpeechListener() : nil }
 
     /// Has the speech model loaded, which takes a moment the first time.
     @MainActor static func warmUp() {
@@ -106,19 +92,48 @@ enum SpeechInput {
     }
 }
 
-/// Why nothing was understood, or why it can't be.
-enum SpeechProblem: LocalizedError, Equatable {
-    /// The microphone gave no sound at all.
-    case noSound(from: String)
-    case tooSlow
-    case download(String)
+/// Listens to a recording in place of the microphone, for trying what the keys do.
+@MainActor
+final class PlayedSpeech: Listening {
+    private let speech: SpeechListener
+    private let recording: URL
 
-    var errorDescription: String? {
-        switch self {
-        case .noSound(let name): "No sound came from \(name.isEmpty ? "the microphone" : name). Pick another microphone under Talk in \(HarnessProduct.displayName)."
-        case .tooSlow: "The words took too long to come. Try again."
-        case .download(let why): why
+    init(_ speech: SpeechListener, _ recording: URL) { (self.speech, self.recording) = (speech, recording) }
+
+    var sound: TalkSound { .arrived }
+    let (isDead, hasGivenUp) = (false, false)
+
+    func start(from microphone: String, heard: @escaping @MainActor (String) -> Void, failed: @escaping @MainActor (any Error) -> Void) {
+        speech.start(from: .file(recording), heard: heard)
+    }
+
+    /// Waits until all of it has been played.
+    func played() async { await speech.played() }
+    func finish() async throws -> String { try await speech.finish() }
+    func cancel() { speech.cancel() }
+}
+
+/// Tells from what comes out of a microphone whether it can hear yet.
+struct SoundWatch {
+    private let isHeadset: Bool
+    private var silentSince: ContinuousClock.Instant?
+
+    /// How long pure silence counts as a microphone that isn't on yet; some headsets give nothing else when nobody
+    /// speaks.
+    private static let mostSilence: Duration = .milliseconds(2_500)
+
+    /// For the input with this id, or the usual one.
+    init(microphone id: String) { isHeadset = MicrophoneDevice.wanted(id)?.kind == "bluetooth" }
+
+    /// How it stands by `state`, which is nil for a recording.
+    mutating func sound(_ state: Microphone.State?) -> TalkSound {
+        guard let state, state.peak == 0 else { return .arrived }
+        if state.pieces > 0 {
+            let since = silentSince ?? .now
+            silentSince = since
+            if .now - since > Self.mostSilence { return .arrived }
         }
+        return isHeadset ? .awaited(from: .headset) : .expected
     }
 }
 
@@ -200,6 +215,7 @@ final class SpeechListener: Listening {
     private var hearing: Task<Void, Never>?
     private var playing: Task<Void, any Error>?
     private let request = Recognizer.Hearing()
+    private var watch: SoundWatch?
 
     /// How long the microphone stays on after the shortcut is let go, for the piece it is filling.
     private static let lastPiece: Duration = .milliseconds(60)
@@ -242,7 +258,20 @@ final class SpeechListener: Listening {
         }
     }
 
+    func start(from microphone: String, heard: @escaping @MainActor (String) -> Void, failed: @escaping @MainActor (any Error) -> Void) {
+        start(from: .microphone(microphone), heard: heard)
+        watch = SoundWatch(microphone: microphone)
+    }
+
+    /// Waits until the recording it listens to has been played.
+    func played() async { try? await playing?.value }
+
+    /// What has come from the microphone so far; nil when there is none, as for a recording.
     var state: Microphone.State? { microphone?.now }
+    var sound: TalkSound { watch?.sound(state) ?? .arrived }
+    var isDead: Bool { state?.pieces == 0 }
+    let hasGivenUp = false
+    /// The sound that was heard, as a file, where a tester's check keeps it.
     private(set) var recording: URL?
 
     func finish() async throws -> String {

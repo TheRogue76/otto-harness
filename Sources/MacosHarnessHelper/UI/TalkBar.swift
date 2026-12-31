@@ -46,11 +46,8 @@ final class TalkBarController {
     /// What a tester's Mac did each time the keys were held.
     let diagnosis = Diagnosis()
     private var press: (begun: ContinuousClock.Instant, kept: Diagnosis.Press)?
-    private var speech: (any Listening)?
-    private var holding: Task<Void, Never>?
-
-    /// How long the shortcut is held before it means speaking and not a press.
-    private static let hold: Duration = .milliseconds(250)
+    private let hold: HoldToSpeak
+    private let bursts = WordBursts()
 
     /// How long the bar stays once a request is done.
     private static let lingers: Duration = .seconds(1.6)
@@ -68,6 +65,7 @@ final class TalkBarController {
                 queue.async { continuation.resume(returning: session.run(request, app: app, isCancelled: isCancelled)) }
             }
         }
+        hold = HoldToSpeak(model, times: .init(slow: Self.slowStart, longest: .seconds(3_600)))
         model.apps = { await InstalledApps.shared.known() }
         model.hasCards = true
         model.front = { practising.page == nil ? Self.appInFront() : (nil, nil) }
@@ -84,6 +82,7 @@ final class TalkBarController {
         panel.contentView = hosting
         panel.title = "Ask \(HarnessProduct.displayName)"
         panel.onCancel = { [weak self] in self?.close() }
+        hold.noted = { [weak self] in self?.keep($0, of: $1) }
         watchSettings()
         watchThinker()
         watchPhase()
@@ -207,21 +206,10 @@ final class TalkBarController {
         if !wasOpen, !comesForward {
             if panel.isVisible, case .choosing = model.phase { panel.makeKeyAndOrderFront(nil) } else { toggle() }
         }
-        self.speech = speech
         SpeechInput.expectNames()
-        isHeld = false
         press = (ContinuousClock.now, Diagnosis.Press(at: Date()))
         DispatchQueue.main.async { [weak self] in self?.time { $0.barShown = $1 } }
-        speech.start(from: .microphone(settings.talkMicrophone)) { [weak self] in self?.heard($0) }
-        holding = Task { [weak self] in
-            try? await Task.sleep(for: Self.hold)
-            guard !Task.isCancelled, let self else { return }
-            self.isHeld = true
-            self.model.listen()
-            if MicrophoneDevice.wanted(self.settings.talkMicrophone)?.kind == "bluetooth", !Self.hears(speech.state) { self.model.awaitSound(from: .headset) }
-            self.awaiting = Task { [weak self] in await self?.awaitSound(from: { speech.state }, while: { self?.speech === speech }) }
-            await self.watchForSilence(speech)
-        }
+        hold.press(speech, from: settings.talkMicrophone)
         closesOnPress = wasOpen
     }
 
@@ -250,17 +238,23 @@ final class TalkBarController {
         let id = settings.talkMicrophone
         SpeechInput.expectNames()
         let listener = AlwaysListener { [weak self] in self?.heard($0) } paused: { [weak self] in
-            self?.settling?.cancel()
+            self?.bursts.cancel()
             self?.model.submit(heard: $0)
         }
         if let recording { listener.start(playing: recording) } else { listener.start(microphone: id) }
         always = (listener, { listener.stop() })
-        if recording == nil, MicrophoneDevice.wanted(id)?.kind == "bluetooth" { model.awaitSound(from: .headset) }
         awaiting = Task { [weak self] in
-            await self?.awaitSound(from: { listener.state }, while: { self?.model.isAlwaysListening == true })
-            try? await Task.sleep(for: Self.silence)
-            guard !Task.isCancelled, let state = listener.state, state.pieces == 0 else { return }
-            self?.stopAlways(because: SpeechProblem.noSound(from: state.device).localizedDescription)
+            var (watch, passed) = (SoundWatch(microphone: id), Duration.zero)
+            while !Task.isCancelled, let self, self.model.isAlwaysListening {
+                let sound = watch.sound(listener.state)
+                if sound == .arrived { return self.model.soundCame() }
+                if case .awaited(let source) = sound { self.model.awaitSound(from: source) } else if passed > Self.slowStart { self.model.awaitSound(from: .microphone) }
+                if passed > Self.silence, let state = listener.state, state.pieces == 0 {
+                    return self.stopAlways(because: SpeechProblem.noSound(from: state.device).localizedDescription)
+                }
+                try? await Task.sleep(for: Self.look)
+                passed += Self.look
+            }
         }
         escape = [
             NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -287,7 +281,7 @@ final class TalkBarController {
         escape.forEach(NSEvent.removeMonitor)
         escape = []
         awaiting?.cancel()
-        settling?.cancel()
+        bursts.cancel()
         always?.stop()
         always = nil
         model.stopAlwaysListening(because: reason)
@@ -313,108 +307,45 @@ final class TalkBarController {
         note(&press!.kept, (ContinuousClock.now - begun) / .seconds(1))
     }
 
-    /// Tells the model when the microphone can hear: at the first sound that isn't pure silence, or once it has
-    /// given nothing but that for a while, as some headsets do when nobody speaks. One that takes long to give
-    /// any is said to be turned on meanwhile.
-    private func awaitSound(from state: () -> Microphone.State?, while isWanted: () -> Bool) async {
-        let begun = ContinuousClock.now
-        var silentSince: ContinuousClock.Instant?
-        while !Task.isCancelled, isWanted() {
-            let now = ContinuousClock.now
-            if Self.hears(state()) { return model.soundCame() }
-            if let state = state(), state.pieces > 0 { silentSince = silentSince ?? now }
-            if let silentSince, now - silentSince > Self.mostSilence { return model.soundCame() }
-            if now - begun > Self.slowStart { model.awaitSound(from: .microphone) }
-            try? await Task.sleep(for: .milliseconds(30))
-        }
-    }
-
-    /// Whether anything but pure silence has come.
-    private static func hears(_ state: Microphone.State?) -> Bool { (state?.peak ?? 0) > 0 }
-
-    /// How long a microphone may take before the bar says that it's being turned on.
+    /// How long a microphone may take before the bar says that it's being turned on, and how long it may give nothing.
     private static let slowStart: Duration = .milliseconds(700)
-    /// How long pure silence counts as a microphone that isn't on yet.
-    private static let mostSilence: Duration = .milliseconds(2_500)
-    private var awaiting: Task<Void, Never>?
-
-    /// Ends the listening when the microphone still gives nothing after all its starts.
-    private func watchForSilence(_ speech: any Listening) async {
-        try? await Task.sleep(for: Self.silence)
-        guard !Task.isCancelled, self.speech === speech, let state = speech.state, state.pieces == 0 else { return }
-        self.speech = nil
-        finish(speech, gaveUp: true)
-    }
-
-    /// How long a microphone may give nothing while the user speaks.
     private static let silence: Duration = .seconds(5)
+    /// How often it is looked whether there is sound.
+    private static let look: Duration = .milliseconds(30)
+    private var awaiting: Task<Void, Never>?
 
     /// Whether a short press should close the bar, which was open already, or bring it forward, since it was left
     /// where it is in case the user speaks to what is being done.
     private var closesOnPress = false
     private var comesForward = false
-    /// Whether the shortcut has been held long enough to be speaking.
-    private var isHeld = false
-    private var settling: Task<Void, Never>?
-
-    /// How long no word changes before the words so far are taken: they come in bursts, in which a word
-    /// is spelled out a few letters at a time.
-    private static let settles: Duration = .milliseconds(60)
 
     /// Takes the words heard so far once a burst of them has ended.
     private func heard(_ words: String) {
-        time { $0.firstWord = $0.firstWord ?? $1 }
-        settling?.cancel()
-        settling = Task { [weak self] in
-            try? await Task.sleep(for: Self.settles)
-            if !Task.isCancelled { self?.model.hear(words) }
-        }
+        bursts.take(words) { [weak self] in self?.model.hear($0) }
     }
 
     /// Ends what was said while the shortcut was held; after a short press only the bar stays.
     private func letGo() {
         RealInput.shortcutIsHeld.withLock { $0 = false }
-        guard let speech else { return }
-        self.speech = nil
-        holding?.cancel()
-        awaiting?.cancel()
-        time { $0.heldFor = $1 }
-        guard isHeld else {
-            settling?.cancel()
-            speech.cancel()
-            if closesOnPress { close() } else if comesForward { toggle() }
-            return
-        }
-        finish(speech)
-    }
-
-    /// Has the rest of what was said turned into words and takes it. A microphone that gave nothing by then was
-    /// let go of too early, unless Otto `gaveUp` on it.
-    private func finish(_ speech: any Listening, gaveUp: Bool = false) {
-        Task { [weak self] in
-            do {
-                let all = try await speech.finish()
-                self?.settling?.cancel()
-                self?.model.submit(heard: all)
-                self?.keepPress(speech, words: all.split(separator: " ").count)
-            } catch {
-                if !gaveUp, case .awaited = self?.model.sound { self?.model.submit(heard: "") }
-                self?.model.stopListening(because: error.localizedDescription)
-                self?.keepPress(speech, failure: error.localizedDescription)
-            }
-        }
+        guard hold.letGo() else { return }
+        if closesOnPress { close() } else if comesForward { toggle() }
     }
 
     /// Keeps the times of the press for a tester's report.
-    private func keepPress(_ speech: any Listening, words: Int = 0, failure: String? = nil) {
-        time { kept, now in (kept.ended, kept.words, kept.failure) = (now, words, failure) }
+    private func keep(_ moment: HoldToSpeak.Moment, of speech: any Listening) {
+        switch moment {
+        case .firstWord: return time { $0.firstWord = $1 }
+        case .letGo: return time { $0.heldFor = $1 }
+        case .ended(let words): time { ($0.ended, $0.words) = ($1, words) }
+        case .failed(let why): time { ($0.ended, $0.failure) = ($1, why) }
+        }
         guard var kept = press?.kept else { return }
-        if let state = speech.state { (kept.microphone, kept.peak, kept.events) = (state.device, state.peak, state.events) }
+        if let state = (speech as? SpeechListener)?.state { (kept.microphone, kept.peak, kept.events) = (state.device, state.peak, state.events) }
         diagnosis.add(kept)
         press = nil
     }
 
-    /// Plays a recording to the bar as if it were said, for checking it in the test app; says why
+    /// Plays a recording to the bar as if the keys were held while it lasts, for checking it in the test app; says why
     /// when it can't.
     func demonstrate(recording path: String) -> String {
         guard practice != nil || NSWorkspace.shared.frontmostApplication?.localizedName == "Harness Fixture" else {
@@ -422,9 +353,12 @@ final class TalkBarController {
         }
         guard let speech = SpeechInput.make() else { return "there is no speech model" }
         if !panel.isVisible { toggle() }
-        model.listen()
-        speech.start(from: .file(URL(fileURLWithPath: path))) { [weak self] in self?.heard($0) }
-        finish(speech)
+        let played = PlayedSpeech(speech, URL(fileURLWithPath: path))
+        hold.press(played, from: "")
+        Task { [weak self] in
+            await played.played()
+            self?.letGo()
+        }
         return "playing \(path) to the bar"
     }
 
@@ -463,10 +397,7 @@ final class TalkBarController {
         stopAlways()
         model.closeCard()
         closing?.cancel()
-        holding?.cancel()
-        speech?.cancel()
-        speech = nil
-        model.stopListening()
+        hold.cancel()
         model.stop()
         panel.orderOut(nil)
     }
@@ -502,7 +433,7 @@ final class TalkBarController {
             closing?.cancel()
             closing = Task { [weak self] in
                 try? await Task.sleep(for: lingers)
-                while !Task.isCancelled, self?.speech != nil { try? await Task.sleep(for: Self.lingers) }
+                while !Task.isCancelled, self?.hold.isBusy == true { try? await Task.sleep(for: Self.lingers) }
                 if !Task.isCancelled, self?.model.card == nil { self?.panel.orderOut(nil) }
             }
         }

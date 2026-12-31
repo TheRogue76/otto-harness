@@ -1,7 +1,6 @@
 import Carbon
 import CoreGraphics
 import Foundation
-import HarnessCore
 
 /// Where a keyboard layout puts the characters it types: for each character, the key that types
 /// it and whether Shift is needed, both plain and with Command held.

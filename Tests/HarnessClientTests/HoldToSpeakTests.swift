@@ -1,12 +1,12 @@
 import Foundation
 import HarnessClient
 import Testing
-@testable import HarnessTower
 
 /// Speech that a test makes up.
 @MainActor
 private final class MadeUpSpeech: Listening {
-    var state = Microphone.State(device: "Desk Microphone", pieces: 1)
+    var sound = TalkSound.arrived
+    var (isDead, hasGivenUp) = (false, false)
     var last: Result<String, any Error> = .success("")
     private(set) var (startedFrom, isCancelled, isFinished): (String?, Bool, Bool) = (nil, false, false)
     private var heard: (String) -> Void = { _ in }
@@ -37,6 +37,7 @@ struct HoldToSpeakTests {
         func add(_ request: SpokenRequest) { lock.withLock { all += request.lines } }
     }
 
+    private static let missing = "Nothing here can record."
     private let ran = Ran()
     private let model: TalkModel
     private let hold: HoldToSpeak
@@ -143,7 +144,7 @@ struct HoldToSpeakTests {
     }
 
     @Test func aMicrophoneWithNoSoundIsNamedWhileTheKeysAreDown() async {
-        speech.state = Microphone.State(device: "Desk Microphone")
+        (speech.sound, speech.isDead) = (.expected, true)
         speech.last = .failure(SpeechProblem.noSound(from: "Desk Microphone"))
         hold.press(speech, from: "")
         await until { if case .failed = model.phase { true } else { false } }
@@ -153,12 +154,12 @@ struct HoldToSpeakTests {
     }
 
     @Test func aHeadsetIsWaitedForAndThenSpokenTo() async {
-        speech.state = Microphone.State(device: "Camp Headset", pieces: 1, isGettingReady: true)
+        speech.sound = .awaited(from: .headset)
         hold.press(speech, from: "")
         await until { model.phase == .listening("") }
         await until { model.sound != .expected }
         #expect(model.sound == .awaited(from: .headset))
-        speech.state.isGettingReady = false
+        speech.sound = .arrived
         await until { model.sound == .arrived }
         #expect(model.sound == .arrived)
         speech.last = .success("scroll down")
@@ -168,7 +169,7 @@ struct HoldToSpeakTests {
     }
 
     @Test func keysThatComeUpBeforeAHeadsetIsOnAreTooEarly() async {
-        speech.state = Microphone.State(device: "Camp Headset", pieces: 1, isGettingReady: true)
+        speech.sound = .awaited(from: .headset)
         hold.press(speech, from: "")
         await until { model.phase == .listening("") }
         #expect(!hold.letGo())
@@ -178,7 +179,7 @@ struct HoldToSpeakTests {
     }
 
     @Test func aHeadsetIsWaitedForLongerThanAMicrophoneThatGivesNothing() async throws {
-        speech.state = Microphone.State(device: "Camp Headset", isGettingReady: true)
+        speech.sound = .awaited(from: .headset)
         hold.press(speech, from: "")
         try await Task.sleep(for: .milliseconds(400))
         #expect(hold.isDown)
@@ -187,7 +188,7 @@ struct HoldToSpeakTests {
     }
 
     @Test func aHeadsetThatNeverComesOnIsNamed() async {
-        speech.state = Microphone.State(device: "Camp Headset", pieces: 1, isGettingReady: true, neverCameOn: true)
+        (speech.sound, speech.hasGivenUp) = (.awaited(from: .headset), true)
         speech.last = .failure(SpeechProblem.noSound(from: "Camp Headset"))
         hold.press(speech, from: "")
         await until { if case .failed = model.phase { true } else { false } }
@@ -207,24 +208,24 @@ struct HoldToSpeakTests {
     }
 
     @Test func aSlowMicrophoneIsSaidToBeTurnedOn() async {
-        speech.state = Microphone.State(device: "Desk Microphone")
+        (speech.sound, speech.isDead) = (.expected, true)
         hold.press(speech, from: "")
         await until { model.sound == .awaited(from: .microphone) }
         #expect(model.sound == .awaited(from: .microphone))
-        speech.state.pieces = 1
+        (speech.sound, speech.isDead) = (.arrived, false)
         await until { model.sound == .arrived }
         #expect(model.sound == .arrived)
         hold.cancel()
     }
 
     @Test func whyNothingCanRecordIsSaidAtOnce() async {
-        speech.state = Microphone.State(failure: SoundInputs.missing)
-        speech.last = .failure(SpeechProblem.noRecorder(SoundInputs.missing))
+        (speech.sound, speech.isDead, speech.hasGivenUp) = (.expected, true, true)
+        speech.last = .failure(SpeechProblem.noRecorder(Self.missing))
         let hold = HoldToSpeak(model, times: .init(hold: .milliseconds(40), silence: .seconds(3)))
         let started = ContinuousClock.now
         hold.press(speech, from: "")
-        await until { model.phase == .failed(SoundInputs.missing) }
-        #expect(model.phase == .failed(SoundInputs.missing))
+        await until { model.phase == .failed(Self.missing) }
+        #expect(model.phase == .failed(Self.missing))
         #expect(ContinuousClock.now - started < .seconds(2))
     }
 

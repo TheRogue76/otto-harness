@@ -1,8 +1,5 @@
 import AppKit
-import HarnessCore
-import HarnessHelperCore
 import HarnessMac
-import HarnessProtocol
 import SwiftUI
 
 /// On-screen feedback while agents work: a ring and tab around the window they touch, a ripple

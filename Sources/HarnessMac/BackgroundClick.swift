@@ -1,9 +1,7 @@
 import AppKit
-import ApplicationServices
 import CoreGraphics
 import Darwin
 import Foundation
-import HarnessCore
 import HarnessProtocol
 
 /// Private SkyLight calls that deliver mouse events to one process and make one of its windows

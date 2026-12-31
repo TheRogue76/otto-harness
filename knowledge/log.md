@@ -2,6 +2,8 @@
 
 ## 2026-12-31
 
+* **Update**: [Talking to Otto](/design/talk.md): holding the keys to speak is one class on both systems.
+* **Update**: [Otto live](/design/live.md): marked as deprecated; what holds now is in the notes it links.
 * **Update**: [Talking to Otto](/design/talk.md): requests that begin with no app in front.
 * **Update**: [Talking to Otto on Linux](/design/talk-linux.md): speaking while the AI works, which no longer holds its steps, what Escape does there, and when a press doesn't listen.
 * **Update**: [Talking to Otto](/design/talk.md): one history kept by Otto, a new conversation for every request, what happens to words said while something is worked out, only scrolling before the end, and what was learned about the wording.

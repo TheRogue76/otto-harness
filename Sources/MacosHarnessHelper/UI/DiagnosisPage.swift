@@ -1,6 +1,5 @@
 import HarnessCore
 import HarnessHelperCore
-import HarnessProtocol
 import SwiftUI
 
 /// How loud a microphone is, from 0 to 1, as a bar.

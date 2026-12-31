@@ -1,5 +1,3 @@
-import AppKit
-import CoreText
 import Foundation
 import HarnessProtocol
 import ImageIO
