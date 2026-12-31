@@ -5,13 +5,27 @@ public enum AIProvider: String, CaseIterable, Sendable {
     case claude, openAI, gemini, openRouter, deepSeek, local
 
     /// A program of the user's own that reaches a provider with their sign-in.
-    public enum Tool: Sendable {
-        case claudeCode, openCode
+    /// Its raw value is what the settings call it.
+    public enum Tool: String, CaseIterable, Sendable {
+        case claudeCode, openCode, codex
 
         public var name: String {
             switch self {
             case .claudeCode: "Claude Code"
             case .openCode: "OpenCode"
+            case .codex: "Codex"
+            }
+        }
+
+        /// Whether the user picks which of its models answers.
+        public var hasModels: Bool { self != .claudeCode }
+
+        /// The models it can use, asked of the program at `program`.
+        public func models(of program: URL) throws -> [String] {
+            switch self {
+            case .claudeCode: []
+            case .openCode: try OpenCodeThinker.models(of: program)
+            case .codex: try CodexThinker.models(of: program)
             }
         }
 
@@ -20,6 +34,7 @@ public enum AIProvider: String, CaseIterable, Sendable {
             switch self {
             case .claudeCode: CodingAgentThinker.find()
             case .openCode: OpenCodeThinker.find()
+            case .codex: CodexThinker.find()
             }
         }
     }
@@ -39,7 +54,8 @@ public enum AIProvider: String, CaseIterable, Sendable {
     public var detail: String {
         switch self {
         case .claude: "Claude Code or an API key"
-        case .openAI, .gemini: "An API key"
+        case .openAI: "Codex or an API key"
+        case .gemini: "An API key"
         case .openRouter, .deepSeek: "OpenCode or an API key"
         case .local: "Private and free. On this computer or your network"
         }
@@ -49,9 +65,16 @@ public enum AIProvider: String, CaseIterable, Sendable {
     public var tool: Tool? {
         switch self {
         case .claude: .claudeCode
+        case .openAI: .codex
         case .openRouter, .deepSeek: .openCode
-        case .openAI, .gemini, .local: nil
+        case .gemini, .local: nil
         }
+    }
+
+    /// What to call having its tool choose the model; nil where one has to be picked or none can be.
+    public var usualModel: String? {
+        guard self != .deepSeek, let tool, tool.hasModels else { return nil }
+        return "The model \(tool.name) uses"
     }
 
     /// Where its models answer; nil for a server of the user's own.

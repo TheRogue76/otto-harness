@@ -225,6 +225,8 @@ public enum TalkThinkerKind: String, Sendable, CaseIterable {
     case claudeCode
     /// The user's own OpenCode.
     case openCode
+    /// The user's own Codex.
+    case codex
     /// A model at an address, with the user's key or on their own computer.
     case model
 }

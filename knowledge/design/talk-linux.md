@@ -208,7 +208,9 @@ Mac takes from the system.
   something. Dismissed, the bar says so for requests that need the AI, and
   Connect on the page Talk asks again. Reading the state never asks.
 - **Lists are fetched when the user presses for them**, or opens the provider
-  in use. OpenCode takes a moment to list its models, so its button says so.
+  in use, and when they pick a tool. OpenCode takes a moment to list its models,
+  so its button says so. Codex takes 50 ms, and a list that only came when the
+  window got the focus could slip under the pointer before the click did.
 - **An agent sees that there is a key field and nothing in it.** Its text isn't
   in `look`, and GTK doesn't copy out of it. Pictures black it out unless the
   user turned that off, and then show dots; on GNOME there are none of Otto's

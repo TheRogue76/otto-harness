@@ -203,6 +203,7 @@ final class Bar {
         switch wanted.kind {
         case "claudeCode": return CodingAgentThinker.find().map { CodingAgentThinker(program: $0, model: "haiku", directory: folder) }
         case "openCode": return OpenCodeThinker.find().map { OpenCodeThinker(program: $0, model: wanted.model, directory: folder) }
+        case "codex": return CodexThinker.find().map { CodexThinker(program: $0, model: wanted.model, directory: folder) }
         case "model": return try? ModelThinker(address: wanted.address, key: wanted.key, model: wanted.model)
         default: return nil
         }

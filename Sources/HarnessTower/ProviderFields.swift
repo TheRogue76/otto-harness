@@ -45,8 +45,8 @@ final class ToolFields {
         Gtk.widen(detail)
         Gtk.append(line, found, detail, use)
         Gtk.append(widget, line)
-        if tool == .openCode {
-            let chooser = ModelChooser(usual: provider == .openRouter ? "The model OpenCode uses" : nil) { [weak self] in self?.take($0) }
+        if tool.hasModels {
+            let chooser = ModelChooser(usual: provider.usualModel) { [weak self] in self?.take($0) }
             self.chooser = chooser
             unsafe gtk_widget_set_halign(look.pointer, GTK_ALIGN_START)
             Gtk.append(widget, chooser.widget, look)
@@ -62,7 +62,7 @@ final class ToolFields {
 
     /// Looks for the models of a tool that is in use, once the user has opened the provider.
     func appear() {
-        if tool == .openCode, isInUse, models == nil { lookUp() }
+        if tool.hasModels, isInUse, models == nil { lookUp() }
         show()
     }
 
@@ -78,7 +78,7 @@ final class ToolFields {
             : "Not on this computer. Install \(tool.name) and sign in, then come back.")
         Gtk.show(use, isThere && !isInUse)
         guard let chooser else { return }
-        Gtk.show(chooser.widget, isThere && (provider == .openRouter || models?.isEmpty == false || isInUse))
+        Gtk.show(chooser.widget, isThere && (provider.usualModel != nil || models?.isEmpty == false || isInUse))
         Gtk.show(look, isThere && models == nil)
         Gtk.enable(look, !isLooking)
         unsafe gtk_button_set_label(look.cast(), isLooking ? "Looking…" : "Show its models")
@@ -86,15 +86,18 @@ final class ToolFields {
     }
 
     private func pressedUse() {
-        guard tool == .openCode, provider == .deepSeek else { return take("") }
+        guard provider == .deepSeek else {
+            take("")
+            if tool.hasModels, models == nil { lookUp() }
+            return
+        }
         lookUp { [weak self] models in
             if let first = models.first { self?.take(first) }
         }
     }
 
     private func take(_ model: String) {
-        let kind = tool == .claudeCode ? "claudeCode" : "openCode"
-        actions.use(.init(thinker: kind, provider: provider.rawValue, model: model), problem: problem)
+        actions.use(.init(thinker: tool.rawValue, provider: provider.rawValue, model: model), problem: problem)
     }
 
     /// Asks the tool for its models away from GTK's thread.
@@ -113,8 +116,8 @@ final class ToolFields {
             Gtk.reveal(self.widget)
             then(own)
         }
-        DispatchQueue.global(qos: .userInitiated).async {
-            let all = (try? OpenCodeThinker.models(of: program)) ?? []
+        DispatchQueue.global(qos: .userInitiated).async { [tool] in
+            let all = (try? tool.models(of: program)) ?? []
             Gtk.onMain { finish.value(all) }
         }
     }

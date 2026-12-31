@@ -27,6 +27,14 @@ sources:
     resource: "Conversations of 10 to 22 sentences given as text to the talk model and Claude Code's Haiku 5.5 in made-up windows of four apps, 31 December 2026; Claude Code asked for one answer to each step"
     title: Conversations with the shared history, tried
     author: claude-code/claude-opus-5-6
+  - id: codex
+    resource: "Codex 0.180.0 (`codex app-server`) against a stand-in for its model, without a network, in an ordinary conversation and an isolated one, and behind the bar in a private Sway desktop, 31 December 2026"
+    title: Codex without its tools, tried
+    author: claude-code/claude-opus-5-6
+  - id: codex-readme
+    resource: https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/app-server/README.md
+    title: Codex app server, isolated dynamic tools
+    author: team:openai
   - id: live
     resource: "Five requests (press three times, set two controls, open and close a sheet, set a slider to about a third, a question) twice through the bar, each checked in the fixture, on the development Mac (M3 Pro), macOS 27.2, Claude Code 2.1.354, 27 December 2026"
     title: The bar with Claude Code, timed
@@ -489,10 +497,26 @@ out as a stream.
 - **OpenCode speaks the Agent Client Protocol** (`opencode acp`). Its
   conversations are deleted after use, those of a run that was cut off at the
   next start.
-- **Codex and Gemini CLI are left out.** Neither's documentation gives a sure way
-  to turn off all of its tools (December 2026), and Gemini CLI was replaced for
-  free accounts in June 2026. Both should be tried installed before they are
-  added; Codex has `codex app-server`, Gemini CLI has `--acp`.
+- **Codex runs as `codex app-server`, in an isolated conversation**, which
+  0.179.0 of 17 December 2026 brought: `thread/start` with
+  `isolatedDynamicTools`, `ephemeral`, no `environments` and both kinds of
+  instructions.[^codex-readme] An ordinary conversation offered the model 11
+  tools and ran a command it asked for; an isolated one offered none, refused
+  the same command, started none of the user's MCP servers or hooks and sent
+  neither `AGENTS.md`.[^codex] It is marked experimental, and an older Codex
+  ignores the field, so Otto goes no further unless the answer repeats it.
+- **What Otto does about Codex's ways**:
+  - It finishes an answer before it obeys a signal to quit, up to its end, so
+    Stop interrupts the answer first.
+  - It tries again by itself when the connection breaks, from the start of the
+    answer. Lines that were heard have run, so Otto gives up then; before the
+    first of them it waits for the third try.
+  - It is asked for low reasoning effort, whatever the user's own settings say,
+    since a step has to come soon. The model is the user's own unless they pick
+    one.
+- **Gemini CLI is left out.** Its documentation gives no sure way to turn off all
+  of its tools (December 2026), and it was replaced for free accounts in June
+  2026. It should be tried installed before it is added; it has `--acp`.
 - **The model is picked from the provider's own list**, which also says whether
   the key is right.
 - The logos are in `Resources/branding/providers`: Claude and DeepSeek from
@@ -553,7 +577,7 @@ Drawn on the design canvas and accepted as the direction.[^canvas]
 # Not settled
 
 - Speech to text on Linux, where the system has none.
-- Codex as a tool for OpenAI, which wasn't at hand to try.
+- How fast Codex is with a real sign-in, and which of its models does best.
 - Which of Claude's models to use, a choice the settings don't offer yet.
 
 [^canvas]: The design canvas
@@ -561,4 +585,6 @@ Drawn on the design canvas and accepted as the direction.[^canvas]
 [^cli]: Claude Code's command line options
 [^heard]: Speech to text on the Mac, timed
 [^live]: The bar with Claude Code, timed
+[^codex]: Codex without its tools, tried
+[^codex-readme]: Codex app server, isolated dynamic tools
 [^talks]: Conversations with the shared history, tried

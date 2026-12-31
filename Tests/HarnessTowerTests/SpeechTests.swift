@@ -1,5 +1,6 @@
 import Foundation
 import Glibc
+import HarnessClient
 import HarnessProtocol
 import Testing
 @testable import HarnessTower

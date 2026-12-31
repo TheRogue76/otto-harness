@@ -37,6 +37,7 @@ enum TalkTexts {
         switch talk.thinker {
         case "claudeCode": return .claude
         case "openCode": return picked?.tool == .openCode ? picked : .openRouter
+        case "codex": return .openAI
         case "model": return .at(talk.address)
         default: return nil
         }
@@ -45,7 +46,7 @@ enum TalkTexts {
     /// How the provider that was picked is reached; nil for none.
     static func way(_ talk: TowerState.Talk) -> Way? {
         switch talk.thinker {
-        case "claudeCode", "openCode": .tool
+        case "claudeCode", "openCode", "codex": .tool
         case "model": .key
         default: nil
         }
@@ -65,7 +66,7 @@ enum TalkTexts {
             guard isThere(tool) else {
                 return "\(tool.name) was picked and isn’t on this computer, so only the commands \(HarnessProduct.displayName) knows work. Your choice is kept until you pick another."
             }
-            return tool == .claudeCode ? "Claude Code \(what)" : "OpenCode, and the model it uses, \(what)"
+            return tool == .openCode ? "OpenCode, and the model it uses, \(what)" : "\(tool.name) \(what)"
         }
         return provider == .local ? "Your server \(what)" : "\(provider.name) \(what)"
     }

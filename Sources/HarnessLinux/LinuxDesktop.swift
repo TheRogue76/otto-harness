@@ -346,8 +346,13 @@ public enum LinuxDesktop {
 
     /// The app a query names: a pid, or a name matched against the app's name, its last
     /// part (`Nautilus` for `org.gnome.Nautilus`), its executable, and the name and ID of its desktop
-    /// entry.
+    /// entry. Of an app that is on the bus more than once, the entry that comes first in `apps`.
     static func pick(_ query: String, from apps: [ATSPIApp], installed: InstalledApps = .shared) throws -> ATSPIApp {
+        let found = try match(query, in: apps, installed: installed)
+        return apps.first { $0.pid != nil && $0.pid == found.pid } ?? found
+    }
+
+    private static func match(_ query: String, in apps: [ATSPIApp], installed: InstalledApps) throws -> ATSPIApp {
         let wanted = query.trimmingCharacters(in: .whitespaces).lowercased()
         if let pid = Int32(wanted), let app = apps.first(where: { $0.pid == pid }) { return app }
         let named = apps.map { app in (app, names(of: app).map { $0.lowercased() }) }
@@ -424,13 +429,13 @@ public enum LinuxDesktop {
         )
     }
 
-    /// Each app's windows, read without its whole tree.
-    static func topLevels(of apps: [ATSPIApp], on connection: DBusConnection) async -> [[ATSPIItem]] {
+    /// Each app's windows, read without its whole tree; with `windowsOnly` false, all it has at the top.
+    static func topLevels(of apps: [ATSPIApp], on connection: DBusConnection, windowsOnly: Bool = true) async -> [[ATSPIItem]] {
         await withTaskGroup(of: (Int, [ATSPIItem]).self) { group in
             for (index, app) in apps.enumerated() {
                 group.addTask {
                     let items = (try? await ATSPI.walk(app.bus, on: connection, from: ATSPI.root, limit: 200, depth: 2)) ?? []
-                    return (index, items.filter { $0.parent == ATSPI.root && windowRoles.contains($0.role) })
+                    return (index, items.filter { $0.parent == ATSPI.root && (!windowsOnly || windowRoles.contains($0.role)) })
                 }
             }
             var result = Array(repeating: [ATSPIItem](), count: apps.count)
