@@ -98,14 +98,22 @@ struct SpokenPart: Equatable {
         return row[other.count]
     }
 
-    /// How many of `words` make up the sentences that have ended while the user goes on speaking; 0 for none.
-    static func sentences(in words: ArraySlice<String>) -> Int {
+    /// How many of `words` can be handed on while the user goes on speaking: up to the end of a sentence, or up to a comma
+    /// when that is enough to go by; 0 for none. The speech model writes commas between requests that are said in one go.
+    static func handable(in words: ArraySlice<String>, after last: SpokenRequest?) -> Int {
         let ended = words.indices.dropLast(leastAfterStop).last { index in
             let word = words[index].trimmingCharacters(in: CharacterSet(charactersIn: "\"”’')"))
-            return word.last.map { ".!?".contains($0) } == true && !["mr.", "mrs.", "ms.", "dr.", "st.", "vs."].contains(word.lowercased())
+            guard let mark = word.last else { return false }
+            if ".!?".contains(mark) { return !["mr.", "mrs.", "ms.", "dr.", "st.", "vs."].contains(word.lowercased()) }
+            guard mark == "," else { return false }
+            let part = words[...index]
+            return part.count >= leastBeforeComma || known(in: part, after: last)?.isEmpty == false
         }
         return ended.map { $0 - words.startIndex + 1 } ?? 0
     }
+
+    /// How many words a part has at least that ends at a comma, unless Otto knows it: “no wait,” says nothing yet.
+    private static let leastBeforeComma = 3
 
     /// How many words have to follow a comma or a full stop while the user still speaks. The recognizer puts them in as
     /// it goes and takes them back, as in “press save. As”.

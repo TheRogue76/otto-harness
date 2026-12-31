@@ -17,11 +17,15 @@ public final class TalkSession: @unchecked Sendable {
         public var awaitsMore = false
         /// Whether what was said wasn't meant for an app.
         public var wasIgnored = false
+        /// What the user said last that it didn't come to.
+        var unheard: [String] = []
+        /// Whether there is nothing to tell the user.
+        var isSilent: Bool { succeeded && reply.isEmpty && points.isEmpty && !awaitsMore }
         /// The app it ended in, which is then in front, and what that is called.
         public var app: String?
         public var appName: String?
-        /// Whether nothing else is to be tried: the user was asked first and didn't agree, or what was to scroll is at its
-        /// end.
+        /// Whether nothing else is to be tried: the user was asked first and didn't agree, what was to scroll is at its
+        /// end, or the app has no window to do it in.
         public var wasDeclined = false
 
         public init(succeeded: Bool, reply: String, foundNothing: Bool = false) {
@@ -35,6 +39,13 @@ public final class TalkSession: @unchecked Sendable {
             guard let notice = (result as? ActionResult)?.notices.first(where: { [ScrollNotice.atEnd, ScrollNotice.nothingMoved].contains($0.kind) }) else { return nil }
             self.init(succeeded: false, reply: notice.message)
             wasDeclined = notice.kind == ScrollNotice.atEnd
+        }
+
+        /// What a step comes to in an app that has no window; nil when `error` is another one.
+        init?(windowless error: RPCError?) {
+            guard let error, error.message.contains(" no windows") else { return nil }
+            self.init(succeeded: false, reply: error.message)
+            wasDeclined = true
         }
 
         /// What a step the user didn't agree to comes to; nil when `error` is another one.
@@ -184,7 +195,7 @@ public final class TalkSession: @unchecked Sendable {
         }
         if request.opensApp, !request.inBackground, !pieces.contains(where: { $0.status == .failed }) { bringForward(target) }
         let told = pieces.first { $0.status == .failed } ?? pieces.last { $0.status == .ran }
-        if let declined = Outcome(declined: told?.error) { return declined }
+        if let declined = Outcome(declined: told?.error) ?? Outcome(windowless: told?.error) { return declined }
         if let unmoved = Outcome(unmoved: told?.result) { return unmoved }
         return Outcome(
             succeeded: told.map { $0.status == .ran } ?? false, reply: told.map { String($0.text.dropFirst(2)) } ?? "",
