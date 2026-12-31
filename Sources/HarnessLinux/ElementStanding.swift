@@ -30,7 +30,7 @@ enum ElementStanding: Equatable {
             if ATSPIRoles.ax(current.role, states: current.states)?.role == "AXWebArea" { page = current }
             if current.path == ATSPI.root || current.parent == ATSPI.root {
                 let isMinimized = current.states.contains(.iconified)
-                let isClosed = AppWindows.isWindow(current) && !current.states.contains(.showing) && !isMinimized
+                let isClosed = (AppWindows.isWindow(current) || current.role == PlainWindows.filler) && !current.states.contains(.showing) && !isMinimized
                 let isCovered = page.map { !$0.states.contains(.showing) } ?? false
                 self = showingKnown && (isClosed || isCovered)
                     ? .gone : .shown(window: AppWindows.isWindow(current) && !isMinimized ? current : nil)

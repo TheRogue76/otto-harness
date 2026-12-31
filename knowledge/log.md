@@ -2,6 +2,7 @@
 
 ## 2026-12-31
 
+* **Creation**: [Qt windows that call themselves fillers, and apps on the bus twice](/research/qt-windows-on-linux.md): why Otto found no window in some Qt apps, and which entry stands for an app that is on the bus twice.
 * **Update**: [Talking to Otto](/design/talk.md): holding the keys to speak is one class on both systems.
 * **Update**: [Otto live](/design/live.md): marked as deprecated; what holds now is in the notes it links.
 * **Update**: [Talking to Otto](/design/talk.md): requests that begin with no app in front.
