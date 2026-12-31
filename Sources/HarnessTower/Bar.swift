@@ -401,6 +401,7 @@ final class Bar {
         draw()
         guard isShown, model.phase != seen else { return }
         seen = model.phase
+        closing?.cancel()
         if listener != nil { return goOnListening() }
         switch model.phase {
         case .waiting, .listening, .working, .thinking: break
@@ -412,7 +413,6 @@ final class Bar {
 
     /// Shows that it listens again, a while after a request.
     private func goOnListening() {
-        closing?.cancel()
         switch model.phase {
         case .waiting, .listening, .working, .thinking, .choosing: break
         case .done: linger("") { $0.model.rest() }
