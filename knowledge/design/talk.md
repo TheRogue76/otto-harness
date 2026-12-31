@@ -235,7 +235,7 @@ and what the thinker told, asked or waited for, since Otto was started.
 - **No step is taken while the user speaks.** `SaidMeanwhile` holds the
   thread that runs the lines from the first sound of a voice while it always
   listens (`voiceCame`), or from the moment the keys count as held. A noise lets it
-  go on where it was, with no new answer.
+  go on where it was, with no new answer, and so does a voice that has had no words for 3 s.
 - **What was said takes the place of the rest of the answer.** The thinker is
   told what was done, what wasn't and what the user said, and judges whether it
   is a correction, the rest of a sentence, more to do or nothing of its

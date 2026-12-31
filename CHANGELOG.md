@@ -2,6 +2,21 @@
 
 ## 3.1.0-alpha.12
 
+The twelfth early version of 3.1: **you and your AI can now talk about what just happened, and you can go on talking while it
+works.** If you have an earlier alpha, update on the Mac with:
+
+```bash
+brew update
+brew upgrade --cask otto-harness@rc
+open -a Otto
+```
+
+If Homebrew says the tap isn't trusted, run `brew trust therogue76/tap` first. On Linux, install the package
+below over the one you have, or run `install.sh` from the tarball again, then `systemctl --user restart
+otto.service`. If you come from alpha 10 or older, speaking needs a new download: open Otto, go to **Talk** and press
+**Download**. See what a request goes through in [How talking to Otto
+works](https://github.com/TheRogue76/otto-harness/blob/main/docs/how-talking-works.md).
+
 - **Otto and your AI share one history now.** What you said, what was done and in which app, and what your AI told you is kept
   as long as Otto runs, and your AI gets it with every request. “Now write this” waits for the text and knows where it goes,
   “make that eleven” changes what was just written, and “what was the first thing I had you write?” has an answer. Before, it

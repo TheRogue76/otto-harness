@@ -280,9 +280,12 @@ public final class TalkModel {
         if isAlwaysListening, isTaken, !isUsedUp { talk?.meanwhile?.begin() }
     }
 
-    /// Takes in that it is quiet again and that there were no words.
+    /// Takes in that there were no words after all, also when some had been heard and were taken back.
     public func voiceWent() {
-        if isAlwaysListening, following.isEmpty { talk?.meanwhile?.end(with: "") }
+        guard isAlwaysListening, let meanwhile = talk?.meanwhile else { return }
+        following = ""
+        phase = .thinking(thinking?.name ?? "")
+        meanwhile.end(with: "")
     }
 
     /// Takes the words heard so far. Once what they asked for has ended, more of them are nothing new.
