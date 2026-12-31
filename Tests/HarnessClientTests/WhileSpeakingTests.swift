@@ -177,6 +177,27 @@ private func parts(_ said: String, isFinished: Bool = true) -> [String] {
         guard case .done = model.phase else { Issue.record("\(model.phase)"); return }
     }
 
+    /// A scroll that fails while the keys are still held is worked out once, and what follows goes with it.
+    @Test func whatFailsBeforeTheEndIsGivenOnce() async {
+        for (final, more) in [("Scroll up.", []), ("Scroll up, and then find me a flight.", ["and then find me a flight."])] {
+            let given = Mutex<[String]>([])
+            let model = TalkModel { _, _, _ in .init(succeeded: false, reply: "Nothing moved.") }
+            model.thinking = ("Claude Code", { task, _, _ in
+                given.withLock { $0.append(task.words) }
+                for _ in 0..<400 { await Task.yield() }
+                return .init(succeeded: true, reply: "")
+            }, {})
+            model.open(app: "42", named: "Notes")
+            model.listen()
+            model.hear("Scroll up")
+            for _ in 0..<100 { await Task.yield() }
+            #expect(given.withLock { $0 } == ["Scroll up"])
+            model.submit(heard: final)
+            await model.finish()
+            #expect(given.withLock { $0 } == ["Scroll up"] + more)
+        }
+    }
+
     @Test func aScrollThatWentFarEnoughStaysThere() async {
         let kept = Kept()
         let model = model(kept, thinks: false)

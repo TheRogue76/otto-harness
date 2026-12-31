@@ -686,6 +686,11 @@ public final class TalkModel {
     private func think() {
         guard let thinking, let talk else { return }
         awaitsMore = false
+        if !talk.isFinished {
+            handedOn += talk.words
+            following = ""
+            self.talk?.isFinished = true
+        }
         let meanwhile = SaidMeanwhile(isSpeaking: isSpeaking)
         self.talk?.meanwhile = meanwhile
         phase = .thinking(thinking.name)

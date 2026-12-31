@@ -190,6 +190,23 @@ import Testing
         #expect(runs.made.withLock { $0.count } == 2)
     }
 
+    /// What can't be done in the app in front is said, and not taken to another app.
+    @Test func anAppWithoutAWindowIsNoCaseForTheThinker() async throws {
+        let problem = RPCError(code: RPCErrorCode.notFound, message: "Trailchat has no windows open.")
+        let outcome = try #require(TalkSession.Outcome(windowless: problem))
+        #expect(TalkSession.Outcome(windowless: RPCError(code: RPCErrorCode.notFound, message: "Nothing matches that.")) == nil)
+        let model = TalkModel(run: Runs().runner(outcome))
+        var asked = 0
+        model.thinking = ("Claude Code", { _, _, _ in
+            await MainActor.run { asked += 1 }
+            return .init(succeeded: true, reply: "")
+        }, {})
+        model.open(app: "42", named: "Trailchat")
+        await ask("scroll up", model)
+        #expect(model.phase == .failed("Trailchat has no windows open."))
+        #expect(asked == 0)
+    }
+
     @Test func theLinesThatMayComeForwardAreKnown() {
         for line in ["menu File > Save", "drag \"A\" to \"B\"", "key real cmd+s", "paste hello"] { #expect(TalkSession.mayComeForward(line), "\(line)") }
         for line in ["press \"Save\"", "scroll down", "set \"Name\" real", "launch", "look"] { #expect(!TalkSession.mayComeForward(line), "\(line)") }

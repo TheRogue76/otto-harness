@@ -99,6 +99,9 @@ struct ThinkingLoop {
         same before and it was done then. Go by the rest for what they mean: "the second one" is of what they were just \
         shown, "make that eleven" is about the text just written, "some more" after a step such as a scroll is that step once \
         more, and a text that you waited for goes where they were about to write it.
+        A request is for the app in front, whatever was done in others before: "scroll up" scrolls there. Go to another app only \
+        when they name it, or ask for something the app in front plainly has nothing to do with, as a flight in a chat. When it \
+        can't be done in the app in front, say so, and do it nowhere else.
         The user may call an app by another one's name, or mean something that is open already: judge by what is in the window and \
         by the open apps, not by the name alone. To answer a question about a web page, begin with read page, which gives all of its text at once, and end your \
         answer there to be shown it; in another app read the element that holds the document.
