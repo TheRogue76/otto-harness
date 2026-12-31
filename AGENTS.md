@@ -4,10 +4,11 @@ A harness that lets coding agents (Claude Code, Codex, pi and others) see and
 operate the apps of a Mac or a Linux desktop, iOS Simulators and Android
 devices: the counterpart of Claude's iOS Simulator tool.
 
-Status: the latest release is 3.0.0, of 26 December 2026
-([decisions](knowledge/plan/otto-3.md), [design](knowledge/design/api-3.md)):
-one small API of three verbs and one language of lines, in place of the 24 MCP
-tools and 44 commands of 2.x. What each release brought is in
+Status: the latest release is 3.1.0, of 1 January 2027: Otto also works for the
+person at the computer, who talks or types to it
+([decisions](knowledge/plan/otto-for-people.md), [design](knowledge/design/talk.md)).
+Its API is that of 3.0 ([decisions](knowledge/plan/otto-3.md),
+[design](knowledge/design/api-3.md)): three verbs and one language of lines. What each release brought is in
 [CHANGELOG.md](CHANGELOG.md), and the milestones are in the
 [roadmap](knowledge/plan/roadmap.md).
 

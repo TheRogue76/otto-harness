@@ -466,7 +466,7 @@ sending a browser's tabs to an address. The owner's decisions are in
 of the work are in [the 3.0 API](/design/api-3.md). It is released as soon
 as the work is done.
 
-# Otto for people (talking, a model loop, an app window) — planned
+# 3.1 (Otto for people: talking, a model loop, an app window) — done 2027-01-01
 
 Otto also serves the person at the computer: a request by voice or
 typing runs as lines with no model when Otto knows it, and otherwise

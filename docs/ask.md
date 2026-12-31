@@ -127,7 +127,7 @@ under **Speaking** on the page **Talk**:
   from the sherpa-onnx project on GitHub. They take about 680 MB on the disk, and about 1.2 GB of memory
   while Otto listens and for 3 minutes after. Otto checks them before it uses them, and you can cancel
   at any time.
-- **If you spoke to Otto before 3.1.0-alpha.11**, it needs this download once more, for the better model. Until then
+- **If you spoke to an early alpha of 3.1**, it needs this download once more, for the better model. Until then
   the keys open the bar for typing, and it says what is missing. The old files are removed once the new
   ones are there.
 - **What it needs**: `pw-record` (package `pipewire-bin` on Debian and Ubuntu, `pipewire-utils` on
