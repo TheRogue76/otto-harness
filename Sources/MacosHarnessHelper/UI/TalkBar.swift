@@ -43,9 +43,6 @@ final class TalkBarController {
     private var shortcut: (keys: TalkShortcut, hotkey: Hotkey)?
     private let practising: Practising
     private var closing: Task<Void, Never>?
-    /// What a tester's Mac did each time the keys were held.
-    let diagnosis = Diagnosis()
-    private var press: (begun: ContinuousClock.Instant, kept: Diagnosis.Press)?
     private let hold: HoldToSpeak
     private let bursts = WordBursts()
 
@@ -69,7 +66,6 @@ final class TalkBarController {
         model.apps = { await InstalledApps.shared.known() }
         model.hasCards = true
         model.front = { practising.page == nil ? Self.appInFront() : (nil, nil) }
-        model.ended = { [diagnosis] in diagnosis.add(Diagnosis.Request(heard: $0.words, steps: $0.steps, told: $0.outcome)) }
         InstalledApps.shared.refresh()
         hosting = NSHostingView(rootView: TalkBarView(model: model, settings: settings, place: place))
         panel = TalkPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -82,7 +78,6 @@ final class TalkBarController {
         panel.contentView = hosting
         panel.title = "Ask \(HarnessProduct.displayName)"
         panel.onCancel = { [weak self] in self?.close() }
-        hold.noted = { [weak self] in self?.keep($0, of: $1) }
         watchSettings()
         watchThinker()
         watchPhase()
@@ -208,8 +203,6 @@ final class TalkBarController {
             if panel.isVisible, case .choosing = model.phase { panel.makeKeyAndOrderFront(nil) } else { toggle() }
         }
         SpeechInput.expectNames()
-        press = (ContinuousClock.now, Diagnosis.Press(at: Date()))
-        DispatchQueue.main.async { [weak self] in self?.time { $0.barShown = $1 } }
         hold.press(speech, from: settings.talkMicrophone)
         closesOnPress = wasOpen
     }
@@ -302,12 +295,6 @@ final class TalkBarController {
     private var escape: [Any] = []
     private static let escapeKey: UInt16 = 53
 
-    /// Notes a time of the press, in seconds from its start.
-    private func time(_ note: (inout Diagnosis.Press, Double) -> Void) {
-        guard let begun = press?.begun else { return }
-        note(&press!.kept, (ContinuousClock.now - begun) / .seconds(1))
-    }
-
     /// How long a microphone may take before the bar says that it's being turned on, and how long it may give nothing.
     private static let slowStart: Duration = .milliseconds(700)
     private static let silence: Duration = .seconds(5)
@@ -330,20 +317,6 @@ final class TalkBarController {
         RealInput.shortcutIsHeld.withLock { $0 = false }
         guard hold.letGo() else { return }
         if closesOnPress { close() } else if comesForward { toggle() }
-    }
-
-    /// Keeps the times of the press for a tester's report.
-    private func keep(_ moment: HoldToSpeak.Moment, of speech: any Listening) {
-        switch moment {
-        case .firstWord: return time { $0.firstWord = $1 }
-        case .letGo: return time { $0.heldFor = $1 }
-        case .ended(let words): time { ($0.ended, $0.words) = ($1, words) }
-        case .failed(let why): time { ($0.ended, $0.failure) = ($1, why) }
-        }
-        guard var kept = press?.kept else { return }
-        if let state = (speech as? SpeechListener)?.state { (kept.microphone, kept.peak, kept.events) = (state.device, state.peak, state.events) }
-        diagnosis.add(kept)
-        press = nil
     }
 
     /// Plays a recording to the bar as if the keys were held while it lasts, for checking it in the test app; says why

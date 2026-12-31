@@ -29,13 +29,9 @@ final class PermissionsModel {
 
 /// The pages of the app's window.
 enum WindowPage: String, CaseIterable {
-    case home, agents, talk, rules, journal, settings, diagnosis
+    case home, agents, talk, rules, journal, settings
 
-    var title: String { self == .diagnosis ? "Tester's checks" : rawValue.capitalized }
-
-    /// The pages this version has: the checks are for testers, so only alphas, betas and the dev build
-    /// have them.
-    @MainActor static var shown: [WindowPage] { allCases.filter { $0 != .diagnosis || Diagnosis.isOffered } }
+    var title: String { rawValue.capitalized }
 }
 
 /// Which page the window shows, or which step of the setup for talking.

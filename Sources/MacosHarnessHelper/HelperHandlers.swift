@@ -326,18 +326,6 @@ enum HelperHandlers {
                 default: break
                 }
                 return SpikeMethod.Result(report: await "\(SpeechFiles.shared.standing)")
-            case "speech-pauses":
-                let seconds = params.arguments.last.flatMap(Double.init) ?? 10
-                return SpikeMethod.Result(report: await SpeechInput.pauses(in: URL(fileURLWithPath: params.arguments.first ?? ""), for: seconds))
-            case "speech-trial":
-                let given = params.arguments
-                let file = given.dropFirst().first.map { URL(fileURLWithPath: $0) }
-                let source: SpeechInput.Source = switch (given.first, file) {
-                case ("file", let file?): .file(file)
-                case ("cut", let file?): .cut(file, after: given.dropFirst(2).first.flatMap(Double.init) ?? 1)
-                default: .nothing
-                }
-                return SpikeMethod.Result(report: await SpeechInput.trial(source, for: given.last.flatMap(Double.init) ?? 2))
             case "paired-demo":
                 await pairing.addDemoPairing()
                 return SpikeMethod.Result(report: "paired a made-up Demo Agent; revoke it from the panel's settings")
