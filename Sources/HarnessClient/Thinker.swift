@@ -183,16 +183,18 @@ struct ThinkingLoop {
         func window() -> String {
             guard let app else { return "No app is in front that you can work in: begin with app <name>." }
             let name = app == start ? startingName.map { "\($0), the app in front" } ?? self.name(app) : self.name(app)
-            return "Window of \(name): \(listing)"
+            let isMissing = listing.hasPrefix("!") && listing.contains(" no windows")
+            return "Window of \(name): \(listing)" + (isMissing ? "\nSo nothing can be scrolled, pressed or typed in it now: for that, tell them so with say, then done. A question or a search for the web goes to a browser." : "")
         }
         var said = Told()
         var message = history.told(before: number).map { "What was said and done before, all of it over:\n\($0)\n\n" } ?? ""
         if !openApps.isEmpty { message += "Open apps: \(openApps.joined(separator: ", "))\n" }
         message += "\(window())\n"
         message += Self.sentences
-        if isPieceByPiece { message += Self.pieces }
-        if history.wasAwaited(number) { message += "You were waiting for what they say now, so it is for you.\n" }
+        let isAwaited = history.wasAwaited(number)
+        if isPieceByPiece, !isAwaited { message += Self.pieces }
         message += "The user says now: \(words)"
+        if isAwaited { message += "\nThis is what you were waiting for: the text to write as it stands, or the answer to what you asked." }
         message += "\n\(Self.standing(meanwhile))"
         if !done.isEmpty { message += "\nAlready done of it:\n\(done.joined(separator: "\n"))" }
         if bringForward == nil {
@@ -384,13 +386,19 @@ struct ThinkingLoop {
         return "\(reply.prefix(mostRead)) (cut here, \(reply.count - mostRead) characters are left: read one element, or find a text)"
     }
 
-    /// A line without the marks a model may put around it: a code fence, a bullet or a reply's mark.
+    /// The words that only a thinker has a use for.
+    private static let forItAlone: Set = ["app", "ask", "say", "item", "earlier"]
+
+    /// A line without the marks a model may put around it: a code fence, a bullet, a reply's mark or a colon after its word.
     /// `#17` is read as the ref `w17` when the listing has that and no identifier 17.
     static func cleaned(_ written: String, listing: String = "") -> String {
         var line = written.trimmingCharacters(in: .whitespacesAndNewlines)
         if line.hasPrefix("```") { return "" }
         for mark in ["= ", "- ", "> "] where line.hasPrefix(mark) { line.removeFirst(mark.count) }
         if line.count > 1, line.hasPrefix("`"), line.hasSuffix("`") { line = String(line.dropFirst().dropLast()) }
+        if let slip = line.firstMatch(of: /^(?<word>[a-z-]+): /), forItAlone.contains(String(slip.word)) || Lines.commandWords.contains(String(slip.word)) {
+            line.replaceSubrange(slip.range, with: "\(slip.word) ")
+        }
         if let slip = line.firstMatch(of: #/^(?<word>[a-z-]+)\ \#(?<number>\d+)(?=\s|$)/#), !listing.contains(#/\#\d+\b/#),
            let ref = listing.firstMatch(of: #/(?:^|\|\s)(?<letters>[a-z]+)\d+\s/#) {
             line.replaceSubrange(slip.range, with: "\(slip.word) \(ref.letters)\(slip.number)")

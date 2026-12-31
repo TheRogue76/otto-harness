@@ -248,6 +248,10 @@ and what the thinker told, asked or waited for, since Otto was started.
   answers the next part begins another conversation.
 - **An answer with something to tell ends the conversation**, so that it is shown and not lost under the next one. It
   stays in sight for as long as it takes to read (`TalkModel.told`).
+- **A request is for the app in front.** With the history the thinker went back to the app that was used before as soon as the one
+  in front had no window it could work in. It is told so beside the window now. Of the requests Otto knows, one that fails since
+  the app has no window, or since a scroll is at its end, is told to the user and doesn't go to the thinker; one that
+  names something that isn't found still does.
 - **What they say is new, also when it was said and done before.** Told never to do anything of the history again, the thinker did
   nothing at a second “scroll down”.
 - **What is said while Otto does something by itself waits**, for the fraction of

@@ -8,6 +8,8 @@ is in [Asking in plain words](ask.md).
 - **Otto does by itself what it knows**, with no AI: scrolling, tabs, opening apps, pressing something by its
   name. It does so when you hold the keys or type, and only when it knows all of that part. Anything else
   goes to the AI you picked, as a whole, and so does everything you say while it's always listening.
+- **A request is for the app in front of you**, whatever you did in others before. Your AI goes to another one when you name it,
+  or when what you ask plainly needs one. When the app in front can't do it, you are told so.
 - **There is one history.** What you said, what was done and in which app, and what your AI told you is kept as
   long as Otto runs, by Otto itself. Your AI gets it with every request.
 - **You can go on talking while your AI works.** It doesn't stop for that. It hears what you said with its next answer.

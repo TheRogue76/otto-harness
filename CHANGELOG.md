@@ -19,6 +19,8 @@ beta](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-beta.1).
   cat video” starts at “open Safari”. A text you dictate is still written as a whole.
 - **Saying the same thing again does it again.** Your AI could take a second “scroll down” for the one that was done already, and
   do nothing.
+- **A request stays with the app in front of you.** When a simple one such as “scroll up” couldn't be done there, your AI got it
+  and could go back to the app you used before. Now Otto tells you why it can't be done.
 - **On the Mac, holding the keys catches your first words sooner.**
 
 ## 3.1.0-beta.2
