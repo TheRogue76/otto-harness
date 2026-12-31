@@ -1,9 +1,12 @@
 # Changelog
 
-## 3.1.0-alpha.12
+## 3.1.0-beta.1
 
-The twelfth early version of 3.1: **you and your AI can now talk about what just happened, and you can go on talking while it
-works.** If you have an earlier alpha, update on the Mac with:
+**Otto works for you now, not only for your agents.** Hold ⌃Space on the Mac or Ctrl+Alt+Space on Linux, say what you want,
+and it's done in the app in front. This is the first beta of 3.1: all that 3.1 brings is in it, and what is left is finding
+out where it goes wrong.
+
+**If you have an alpha**, update on the Mac with:
 
 ```bash
 brew update
@@ -14,8 +17,35 @@ open -a Otto
 If Homebrew says the tap isn't trusted, run `brew trust therogue76/tap` first. On Linux, install the package
 below over the one you have, or run `install.sh` from the tarball again, then `systemctl --user restart
 otto.service`. If you come from alpha 10 or older, speaking needs a new download: open Otto, go to **Talk** and press
-**Download**. See what a request goes through in [How talking to Otto
-works](https://github.com/TheRogue76/otto-harness/blob/main/docs/how-talking-works.md).
+**Download**.
+
+**If you're on 3.0**, remove it first on the Mac with `brew uninstall --cask otto-harness`; your settings and permissions
+stay. Then:
+
+```bash
+brew trust therogue76/tap
+brew install --cask therogue76/tap/otto-harness@rc
+```
+
+Open Otto and press **Set up** beside **Talk to Otto**. Everything 3.0 does for agents works as before.
+
+### What 3.1 brings
+
+- **A bar to talk or type to**, in any app, on the Mac and on GNOME, KDE Plasma and Sway. Your voice becomes text on your
+  computer and never leaves it. Speaking on the Mac needs Apple silicon.
+- **Otto does simple things by itself**, such as scrolling, tabs and opening apps. The rest is worked out by the AI you pick:
+  your own Claude Code or OpenCode, a company's model with your key, or a model on your computer. It starts as none.
+- **Always listening**, if you turn it on: say one thing after another without holding a key.
+- **`otto ask`** does a request in plain words from the terminal, with no AI.
+- **A window for Otto**, with its agents, rules, journal and settings, and a short setup for talking to it.
+- **Ask me before**: have Otto ask you before a step that sends, deletes, pays or signs in, or before every step. Off until
+  you turn it on.
+- **Dry run**, passwords blacked out in pictures, and `point`, which shows you where something is.
+
+[Asking in plain words](https://github.com/TheRogue76/otto-harness/blob/main/docs/ask.md) is the guide, and [How talking to
+Otto works](https://github.com/TheRogue76/otto-harness/blob/main/docs/how-talking-works.md) shows what a request goes through.
+
+### New since alpha 11
 
 - **Otto and your AI share one history now.** What you said, what was done and in which app, and what your AI told you is kept
   as long as Otto runs, and your AI gets it with every request. “Now write this” waits for the text and knows where it goes,
@@ -31,6 +61,15 @@ works](https://github.com/TheRogue76/otto-harness/blob/main/docs/how-talking-wor
 - **Escape stops the work first**, and the listening when pressed again.
 - **Every request is a new conversation for your AI**, so it works the same with Claude Code, OpenCode, an API key or a model
   of your own.
+
+### Good to know
+
+- Otto understands English only.
+- While it's always listening, it may act on something you say to somebody else that sounds like a request, such as “let's go
+  back”.
+- The history is gone when Otto quits.
+- On Linux, if you press the keys within half a second of your AI typing something, the bar opens without listening. Press
+  them again.
 
 ## 3.1.0-alpha.11
 
