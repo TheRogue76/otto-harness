@@ -165,6 +165,7 @@ enum ATSPI {
     /// Every element of an app: from its cache in one call, or by walking the tree when it
     /// has no cache; its plain windows as `PlainWindows` marks them.
     static func items(of bus: String, on connection: DBusConnection, below start: String = root, limit: Int = 20_000) async throws -> [ATSPIItem] {
+        if let pid = UnlistedWindows.pid(of: bus) { return try await UnlistedWindows.items(of: pid) }
         do {
             let reply = try await connection.call(bus, "/org/a11y/atspi/cache", "org.a11y.atspi.Cache", "GetItems", timeout: timeout)
             let items = (reply.first?.elements ?? []).compactMap(item(fromCache:))
@@ -265,6 +266,7 @@ enum ATSPI {
     static func walk(
         _ bus: String, on connection: DBusConnection, from start: String, limit: Int, depth: Int = .max, breadth: Int = .max
     ) async throws -> [ATSPIItem] {
+        if let pid = UnlistedWindows.pid(of: bus) { return start == root ? try await UnlistedWindows.items(of: pid) : [] }
         var items: [ATSPIItem] = []
         var level: [(path: String, parent: String, index: Int)] = [(start, "", 0)]
         var levels = 0

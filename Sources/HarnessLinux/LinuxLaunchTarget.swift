@@ -17,7 +17,7 @@ struct LaunchTarget {
     /// another runs, that is an error rather than a launch in the other.
     static func find(_ query: String, context: ActionContext) async throws -> LaunchTarget {
         for _ in 0..<5 {
-            guard var app = try? pick(query, from: await ATSPI.apps(on: ATSPIBus.shared.connection())), let pid = app.pid else { break }
+            guard var app = await running(query), let pid = app.pid else { break }
             if app.name.isEmpty { app.name = LinuxDepartures.shared.past(pid)?.app.name ?? LinuxProcesses().program(of: pid).map { ($0 as NSString).lastPathComponent } ?? "" }
             LinuxDepartures.shared.remember(LinuxDesktop.ref(of: app))
             guard try await LinuxDepartures.shared.hasLeft(pid, context: context) else { return LaunchTarget(running: app, query: query) }
@@ -38,6 +38,13 @@ struct LaunchTarget {
             )
         }
         return LaunchTarget(query: past.app.bundleIdentifier ?? past.app.name, command: past.command)
+    }
+
+    /// The running app `query` means, on the accessibility bus or with a window that the compositor alone tells of.
+    private static func running(_ query: String) async -> ATSPIApp? {
+        guard let apps = try? await ATSPI.apps(on: ATSPIBus.shared.connection()) else { return nil }
+        if let app = try? pick(query, from: apps) { return app }
+        return try? pick(query, from: await UnlistedWindows.apps(besides: apps))
     }
 
     /// The running app of `apps` that `query` means: a process ID, a name, or the path of the program

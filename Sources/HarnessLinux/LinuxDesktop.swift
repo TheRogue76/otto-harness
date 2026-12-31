@@ -53,7 +53,8 @@ public enum LinuxDesktop {
         let connection = try await ATSPIBus.shared.connection()
         let apps = try await ATSPI.apps(on: connection)
         let windows = await topLevels(of: apps, on: connection)
-        let listed = zip(apps, windows).compactMap { app, windows -> AppsMethod.App? in
+        let placed = (try? await Compositors.current()?.windows()) ?? []
+        let listed = UnlistedWindows.completed(zip(apps, windows).map { ($0, $1) }, with: placed, isWhole: true).compactMap { app, windows -> AppsMethod.App? in
             guard let pid = app.pid, params.includeBackground || !windows.isEmpty else { return nil }
             return AppsMethod.App(
                 name: displayName(app), bundleIdentifier: appID(app) ?? InstalledApps.shared.identities(of: pid).first?.id, pid: pid,
@@ -67,11 +68,11 @@ public enum LinuxDesktop {
     public static func windows(_ params: WindowsMethod.Params) async throws -> WindowsMethod.Result {
         let connection = try await ATSPIBus.shared.connection()
         var apps = try await ATSPI.apps(on: connection)
-        if let query = params.app { apps = [try pick(query, from: apps)] }
+        if let query = params.app { apps = [try await pick(query, from: apps, orUnlisted: true)] }
         let windows = await topLevels(of: apps, on: connection)
         let placements = (try? await Compositors.current()?.windows()) ?? []
         var infos: [WindowInfo] = []
-        for (app, items) in zip(apps, windows) {
+        for (app, items) in UnlistedWindows.completed(zip(apps, windows).map { ($0, $1) }, with: placements, isWhole: params.app == nil) {
             for item in items {
                 let placed = Compositors.match(placements, pid: app.pid, title: item.name)
                 let box = placed == nil ? await box(of: item.path, bus: app.bus, on: connection) : nil
@@ -272,9 +273,13 @@ public enum LinuxDesktop {
     /// they stay due.
     static func place(_ target: Target, isTelling: Bool = true) async throws -> Place {
         let connection = try await ATSPIBus.shared.connection()
-        let app = try pick(target.app, from: try await ATSPI.apps(on: connection))
-        let items = try await ATSPI.items(of: app.bus, on: connection)
-        let windows = items.filter { $0.parent == ATSPI.root && windowRoles.contains($0.role) }
+        var found = try await pick(target.app, from: try await ATSPI.apps(on: connection), orUnlisted: true)
+        var all = try await ATSPI.items(of: found.bus, on: connection)
+        if !all.contains(where: AppWindows.isWindow), let other = await UnlistedWindows.app(insteadOf: found, on: connection) {
+            (found, all) = (other, try await ATSPI.items(of: other.bus, on: connection))
+        }
+        let (app, items) = (found, all)
+        let windows = items.filter(AppWindows.isWindow)
         let ref = ref(of: app)
         let window: ATSPIItem
         if let id = target.window {
@@ -350,6 +355,17 @@ public enum LinuxDesktop {
     static func pick(_ query: String, from apps: [ATSPIApp], installed: InstalledApps = .shared) throws -> ATSPIApp {
         let found = try match(query, in: apps, installed: installed)
         return apps.first { $0.pid != nil && $0.pid == found.pid } ?? found
+    }
+
+    /// The app a query names among `apps`, or one that isn't on the accessibility bus but has a window.
+    static func pick(_ query: String, from apps: [ATSPIApp], orUnlisted: Bool) async throws -> ATSPIApp {
+        do {
+            return try pick(query, from: apps)
+        } catch let error as RPCError where orUnlisted && error.code == RPCErrorCode.notFound {
+            let others = await UnlistedWindows.apps(besides: apps)
+            guard !others.isEmpty, let found = try? pick(query, from: others) else { throw error }
+            return found
+        }
     }
 
     private static func match(_ query: String, in apps: [ATSPIApp], installed: InstalledApps) throws -> ATSPIApp {

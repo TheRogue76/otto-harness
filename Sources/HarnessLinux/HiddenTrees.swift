@@ -85,6 +85,7 @@ enum HiddenTrees {
         _ app: ATSPIApp, window: ATSPIItem, items: [ATSPIItem], on connection: DBusConnection,
         environment: [String: String] = ProcessInfo.processInfo.environment
     ) async -> (items: [ATSPIItem]?, finding: Finding) {
+        guard UnlistedWindows.pid(of: app.bus) == nil else { return (nil, .bare) }
         let id = LinuxDesktop.windowID(bus: app.bus, path: window.path)
         guard items.count < threshold || app.pid.map(isChromium(pid:)) == true, isBare(window, in: items) else {
             watch.withLock { $0.saw(window: id, of: app.bus) }
@@ -131,9 +132,10 @@ enum HiddenTrees {
         return "\(name) gives accessibility nothing of its window, also when asked.\(asked) To act in it \(instead), or ask the user whether it may be quit and started again with launch, which adds \(flag)."
     }
 
-    /// What is said each time a window of a Chromium app is read that has nothing in it; nil for any
-    /// other window.
+    /// What is said each time a window is read that the compositor alone tells of, or one of a Chromium app that has nothing
+    /// in it; nil for any other window.
     static func unseen(in place: LinuxDesktop.Place) -> Notice? {
+        if UnlistedWindows.pid(of: place.app.bus) != nil { return UnlistedWindows.notice(of: place.ref.name) }
         guard let pid = place.app.pid, isEmpty(place.window, in: place.items), isChromium(pid: pid) else { return nil }
         let hasGiven = watch.withLock { $0.hasGiven(place.app.bus) } || givesTree(LinuxProcesses().arguments(of: pid))
         return Notice(kind: "treeHidden", message: missing(of: place.ref.name, isBrowser: LinuxBrowser.engine(of: pid) != nil, hasGiven: hasGiven))

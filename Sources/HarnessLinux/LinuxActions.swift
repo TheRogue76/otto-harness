@@ -33,7 +33,7 @@ extension LinuxDesktop {
         let isAddressBar = putsText && AddressBar.holds(item, in: place.window.path, of: place.items, pid: place.ref.pid)
         if isAddressBar, !item.interfaces.contains(Element.editableText) { throw AddressBar.refusal(of: params.value ?? "", name: name) }
         if putsText { _ = try ActionService.required(params.value, params.action == .type ? "type needs text" : "set needs a value") }
-        if params.action == .type, !context.backgroundOnly, needsKeyboard(item, for: RequestCaller.owner) { return try await realKeys(params, context: context) }
+        if params.action == .type, !context.backgroundOnly, needsKeyboard(item, for: RequestCaller.owner) || UnlistedWindows.pid(of: place.app.bus) != nil { return try await realKeys(params, context: context) }
         if params.action == .point { try await checkPointing(at: element, in: place) }
         try await context.ask(before: asked(params, located))
         let changes = await watch(place)
@@ -338,12 +338,14 @@ extension LinuxDesktop {
         try await context.claim(WindowClaims.key(window: place.info.id), place: "\(place.ref.name)'s window “\(place.info.title)”")
     }
 
-    /// The element a selector names, or the focused one when there's no selector and that's allowed.
+    /// The element a selector names, or the focused one when there's no selector and that's allowed; the window when it is one
+    /// that nothing is known of what is in it.
     static func element(_ selector: ElementSelector?, in place: Place, tree: RawNode, allowFocused: Bool) async throws -> RawNode {
         if let selector, !selector.isEmpty { return try await resolve(selector, in: place, tree: tree) }
         guard allowFocused else {
             throw RPCError(code: RPCErrorCode.invalidParams, message: "Say which element: a ref, a label in double quotes or an identifier.")
         }
+        if UnlistedWindows.pid(of: place.app.bus) != nil { return tree }
         func first(_ node: RawNode, _ matches: (RawNode) -> Bool) -> RawNode? {
             if matches(node) { return node }
             for child in node.children {

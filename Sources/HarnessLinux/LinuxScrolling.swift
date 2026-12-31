@@ -36,6 +36,8 @@ extension LinuxDesktop {
         /// The scroll bar that says how far a pane is scrolled.
         var bar: ATSPIItem?
         var parts: [Part]
+        /// Elements from all over the area, in view or not, whose places tell whether there is more of it.
+        var samples: [String] = []
         var place: Place
 
         /// How many parts are looked at, over and over.
@@ -63,10 +65,17 @@ extension LinuxDesktop {
                 if moved == true { return .moved }
                 guard ContinuousClock.now < deadline else {
                     guard moved == false, await isAsItWas() else { return .unknown }
-                    return area.scrolls(way) == false || area.isAtEnd(way) == true ? .atEnd : area.scrolls(way) == true ? .taken : .unknown
+                    guard area.scrolls(way) == false || area.isAtEnd(way) == true else { return area.scrolls(way) == true ? .taken : .unknown }
+                    return await hasMore() ? .taken : .atEnd
                 }
                 try? await Task.sleep(for: .milliseconds(20))
             }
+        }
+
+        /// Whether elements of the area lie further along the way than what shows of it.
+        private func hasMore() async -> Bool {
+            guard !samples.isEmpty else { return false }
+            return area.isPassed(by: Array(await frames(of: samples, in: place).values), along: way)
         }
 
         /// Whether the area shows what it showed outside its boxes; one that changed by itself says nothing of the scroll.
@@ -136,10 +145,11 @@ extension LinuxDesktop {
         /// The child to move a page by: not a box that scrolls by itself, which an app takes for the thing to scroll.
         private func mover() async -> String? {
             let children = ATSPI.children(of: place.items), items = Dictionary(place.items.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
+            let sizes = ScrollArea.sizes(children)
             for mover in area.movers(way) {
                 if mover.isWhole { return mover.path }
                 guard let outer = await extents(of: mover.path, in: place) else { continue }
-                let inner = await frames(of: ScrollArea.ends(of: (children[mover.path] ?? []).compactMap { items[$0] }), in: place)
+                let inner = await frames(of: ScrollArea.ends(of: (children[mover.path] ?? []).compactMap { items[$0] }, sizes: sizes), in: place)
                 if ScrollArea(path: mover.path, isInPage: true, frame: outer, visible: outer, content: inner.values.reduce(outer) { $0.union($1) }).scrolls(way) != true { return mover.path }
             }
             return nil
@@ -180,7 +190,8 @@ extension LinuxDesktop {
         return WindowScroll(
             way: way, area: area, boxes: boxes, points: ScrollArea.points(in: reach, avoiding: boxes),
             bar: area.isInPage ? nil : LinuxLists.verticalBar(of: area.path, in: place.items),
-            parts: WindowScroll.parts(of: area, outside: boxes, in: tree), place: place
+            parts: WindowScroll.parts(of: area, outside: boxes, in: tree),
+            samples: area.isInPage ? ScrollArea.samples(of: area.path, outside: map.inner(than: area, along: way), in: place.items) : [], place: place
         )
     }
 

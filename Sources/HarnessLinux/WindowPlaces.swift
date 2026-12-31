@@ -169,6 +169,7 @@ extension LinuxDesktop {
     static func box(
         of path: String, bus: String, coordinates: UInt32 = WindowPlaces.window, on connection: DBusConnection
     ) async -> CGRect? {
+        if let pid = UnlistedWindows.pid(of: bus) { return await UnlistedWindows.box(of: path, pid: pid) }
         let box = try? await connection.call(
             bus, path, "org.a11y.atspi.Component", "GetExtents", [.uint32(coordinates)], timeout: ATSPI.timeout
         ).first?.fields?.compactMap(\.int)

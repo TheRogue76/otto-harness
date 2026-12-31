@@ -50,6 +50,44 @@ struct ScrollAreaTests {
         #expect(map.boxes(in: outer, along: down) == [small, CGRect(x: 10, y: 700, width: 50, height: 20)])
     }
 
+    private func item(_ path: String, in parent: String, _ index: Int = 0, isHidden: Bool = false) -> ATSPIItem {
+        ATSPIItem(
+            path: path, parent: parent, index: index, childCount: 0, interfaces: [], name: "", role: 39, description: "",
+            states: ATSPIStates(bits: isHidden ? 0 : 1 << ATSPIState.visible.rawValue), children: nil
+        )
+    }
+
+    /// A page with a link, two bars, a long middle part of `rows` rows, a box of its own and two more bars.
+    private func barredPage(rows: Int) -> [ATSPIItem] {
+        let parts = ["link", "bar", "menu", "middle", "box", "cookies", "chat"].enumerated().map { item($1, in: "page", $0) }
+        return [item("page", in: ATSPI.root)] + parts + (0..<rows).map { item("row\($0)", in: "middle", $0) } + (0..<9).map { item("line\($0)", in: "box", $0) }
+    }
+
+    @Test func thePartThatHoldsTheMostTellsOfThePageToo() {
+        let items = barredPage(rows: 60), children = ATSPI.children(of: items)
+        let sizes = ScrollArea.sizes(children), parts = items.filter { $0.parent == "page" }
+        #expect(sizes["middle"] == 60 && sizes["page"] == 76)
+        #expect(ScrollArea.ends(of: parts, sizes: sizes) == ["link", "bar", "cookies", "chat", "middle"])
+        #expect(ScrollArea.ends(of: parts) == ["link", "bar", "cookies", "chat"])
+        #expect(ScrollArea.ends(of: Array(parts.prefix(3)), sizes: sizes) == ["link", "bar", "menu"])
+    }
+
+    @Test func samplesAreFromAllOverThePageAndNotFromItsBoxes() {
+        let samples = ScrollArea.samples(of: "page", outside: ["box"], in: barredPage(rows: 200) + [item("gone", in: "page", 9, isHidden: true)], most: 10)
+        #expect(samples.count == 10 && samples.first == "link" && samples.last == "chat")
+        #expect(samples.filter { $0.hasPrefix("row") }.count >= 7)
+        #expect(!samples.contains { $0.hasPrefix("line") || $0 == "gone" })
+        #expect(ScrollArea.samples(of: "page", outside: ["middle", "box"], in: barredPage(rows: 200)) == ["link", "bar", "menu", "cookies", "chat"])
+    }
+
+    @Test func whatLiesPastTheEdgeShowsThatThereIsMore() {
+        let row = CGRect(x: 0, y: 900, width: 300, height: 20), shown = CGRect(x: 0, y: 300, width: 300, height: 20)
+        let whole = area("page", page, content: page)
+        #expect(whole.isPassed(by: [shown, row, row], along: down))
+        #expect(!whole.isPassed(by: [shown, row, row], along: up))
+        #expect(!whole.isPassed(by: [shown, row, CGRect(x: 0, y: 950, width: 1, height: 1)], along: down))
+    }
+
     @Test func anEndIsToldByWhereTheContentIs() {
         let top = area("page", page, content: long(page, above: 0)), bottom = area("page", page, content: long(page, below: 0))
         #expect([top.isAtEnd(up), top.isAtEnd(down), bottom.isAtEnd(up), bottom.isAtEnd(down)] == [true, false, false, true])

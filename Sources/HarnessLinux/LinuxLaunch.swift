@@ -77,21 +77,28 @@ extension LinuxApps {
         do {
             pid = try Spawn.app(
                 command.executable, arguments: command.arguments + extra + items + params.arguments,
-                environment: ProcessInfo.processInfo.environment.merging(params.environment) { _, new in new }
+                environment: UnlistedWindows.launchEnvironment(params.environment)
             ).pid
         } catch {
             throw RPCError(code: RPCErrorCode.failed, message: "Couldn't start \(command.executable): \(error.localizedDescription)")
         }
         let deadline = started.addingTimeInterval(params.timeout > 0 ? params.timeout : 10)
+        var shown: Date?
         while Date() < deadline {
             try await Task.sleep(for: .milliseconds(200))
             try await context.throwIfStopped()
             let query = isAlive(pid) ? String(pid) : query
-            if let app = try? await runningApp(query), let windows = try? await windows(of: app), !windows.isEmpty, await hasContent(String(app.pid)) {
+            if let app = try? await runningApp(query), let windows = try? await windows(of: app), !windows.isEmpty {
+                let since = shown ?? Date()
+                shown = since
+                let hasContent = await hasContent(String(app.pid))
+                let isLate = Date().timeIntervalSince(since) > UnlistedWindows.launchPatience
+                guard hasContent || isLate else { continue }
+                if !hasContent, !(await UnlistedWindows.isUnlisted(app.pid)) { continue }
                 LinuxDepartures.shared.remember(app)
                 let launched = LaunchMethod.Result(
                     app: app, windows: windows, alreadyRunning: false, milliseconds: milliseconds(since: started),
-                    notices: [treeNotice].compactMap(\.self) + notApplied(params, isRunning: false)
+                    notices: [treeNotice, hasContent ? nil : UnlistedWindows.notice(of: app.name)].compactMap(\.self) + notApplied(params, isRunning: false)
                 )
                 settle(launched, owner: context.owner)
                 return launched

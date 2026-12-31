@@ -52,7 +52,9 @@ public enum LinuxApps {
 
     /// The running app a name, a pid or the path of its program means, as a reference.
     static func runningApp(_ query: String) async throws -> AppRef {
-        try LinuxDesktop.ref(of: LaunchTarget.pick(query, from: await ATSPI.apps(on: ATSPIBus.shared.connection())))
+        let apps = try await ATSPI.apps(on: ATSPIBus.shared.connection())
+        if let app = try? LaunchTarget.pick(query, from: apps) { return LinuxDesktop.ref(of: app) }
+        return try LinuxDesktop.ref(of: LaunchTarget.pick(query, from: await UnlistedWindows.apps(besides: apps)))
     }
 
     /// Whether the app's windows have something in them: GTK shows a window before its contents
