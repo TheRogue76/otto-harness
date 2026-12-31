@@ -1,5 +1,30 @@
 # Changelog
 
+## 3.1.0-beta.3
+
+**Otto keeps up when you talk without stopping.** The second beta waited for the end of a sentence, and people who talk fluently
+hardly end one. Update on the Mac with:
+
+```bash
+brew update
+brew upgrade --cask otto-harness@rc
+open -a Otto
+```
+
+On Linux, install the package below over the one you have, or run `install.sh` from the tarball again, then
+`systemctl --user restart otto.service`. What 3.1 brings is in [the notes of the first
+beta](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-beta.1).
+
+- **What you say is done part by part**, at a comma as well as at the end of a sentence. “Open Safari, go to YouTube, and find a
+  cat video” starts at “open Safari”. A text you dictate is still written as a whole.
+- **Saying the same thing again does it again.** Your AI could take a second “scroll down” for the one that was done already, and
+  do nothing.
+- **A request stays with the app in front of you.** When a simple one such as “scroll up” couldn't be done there, your AI got it
+  and could go back to the app you used before. Now Otto tells you why it can't be done.
+- **On Linux, Otto works in Telegram and other Qt apps whose windows it didn't see.** Everything there ended with “has no windows
+  open”.
+- **On the Mac, holding the keys catches your first words sooner.**
+
 ## 3.1.0-beta.2
 
 **Otto keeps going while you talk.** The first beta stopped for every word and waited until you were quiet, which made it feel
