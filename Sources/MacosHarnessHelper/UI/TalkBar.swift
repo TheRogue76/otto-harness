@@ -155,7 +155,7 @@ final class TalkBarController {
     /// can't.
     func demonstrate(_ request: String) -> String {
         let front = NSWorkspace.shared.frontmostApplication
-        guard ["Harness Fixture", "Safari"].contains(front?.localizedName) || front?.processIdentifier == getpid() else { return "the bar is only tried in Harness Fixture, which isn't in front" }
+        guard ["Harness Fixture", "Ridge", "Safari"].contains(front?.localizedName) || front?.processIdentifier == getpid() else { return "the bar is only tried in Harness Fixture, which isn't in front" }
         let named = SpokenRequest.understood(request)?.app
         let asksWhich = named.map { KnownApp.matching($0, in: InstalledApps.shared.all).count > 1 } ?? false
         guard named == nil || named == "Safari" || asksWhich else { return "the bar is only tried in Harness Fixture and Safari; that request names another app" }
@@ -322,7 +322,7 @@ final class TalkBarController {
     /// Plays a recording to the bar as if the keys were held while it lasts, for checking it in the test app; says why
     /// when it can't.
     func demonstrate(recording path: String) -> String {
-        guard practice != nil || NSWorkspace.shared.frontmostApplication?.localizedName == "Harness Fixture" else {
+        guard practice != nil || ["Harness Fixture", "Ridge"].contains(NSWorkspace.shared.frontmostApplication?.localizedName) else {
             return "the bar is only tried in Harness Fixture, which isn't in front"
         }
         guard let speech = SpeechInput.make() else { return "there is no speech model" }
@@ -340,7 +340,7 @@ final class TalkBarController {
     /// and stops after `seconds`; says why when it can't.
     func demonstrateAlways(recording path: String, for seconds: Double) -> String {
         let front = NSWorkspace.shared.frontmostApplication
-        guard front?.localizedName == "Harness Fixture" || front?.processIdentifier == getpid() else {
+        guard ["Harness Fixture", "Ridge"].contains(front?.localizedName) || front?.processIdentifier == getpid() else {
             return "the bar is only tried in Harness Fixture and Otto's own window, neither of which is in front"
         }
         startAlways(playing: URL(fileURLWithPath: path))

@@ -2,6 +2,7 @@
 
 ## 2027-01-01
 
+* **Update**: [The home page](/design/home-page.md): a section on talking to Otto, and how its film is made.
 * **Update**: [Roadmap](/plan/roadmap.md): 3.1, Otto for people, is released.
 
 ## 2026-12-31

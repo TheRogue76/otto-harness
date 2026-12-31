@@ -45,6 +45,12 @@ h1 { flex: 1 1 min(680px, 100%); font-size: clamp(44px, 6vw, 76px); line-height:
 .stage text { font: 500 25px var(--mono); fill: var(--paper); white-space: pre; }
 .stage .cursor { fill: var(--orange); }
 
+.talk { display: grid; grid-template-columns: 5fr 8fr; gap: 64px; align-items: center; }
+.talk video { width: 100%; }
+.talk .keys span { background: #fff; box-shadow: 0 8px 0 #c4c4c4; }
+.talk .keys .space { flex: 0 1 300px; aspect-ratio: auto; }
+.agents-do { padding-top: 0; }
+
 .verbs { margin-top: 32px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
 .verbs article { border-radius: 28px; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; background: #fff; }
 .verbs article > div { padding: 30px 30px 24px; }
@@ -79,7 +85,7 @@ ul { padding: 0; list-style: none; display: grid; gap: 10px; font-size: 21px; li
 .foot { border-top: 3px solid var(--ink); padding-block: 20px 40px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 32px; font-size: 17px; font-weight: 500; }
 
 @media (max-width: 1000px) {
-  .verbs, .ways, .pair { grid-template-columns: 1fr; }
+  .verbs, .ways, .pair, .talk { grid-template-columns: 1fr; }
   .pair { gap: 56px; }
 }
 @media (min-width: 640px) and (max-width: 1000px) {
@@ -90,6 +96,6 @@ ul { padding: 0; list-style: none; display: grid; gap: 10px; font-size: 21px; li
 @media (max-width: 600px) {
   .bar { min-height: 76px; flex-wrap: nowrap; }
   .bar nav { flex-wrap: nowrap; gap: 0 20px; }
-  .bar nav a:nth-child(-n + 2) { display: none; }
+  .bar nav a:nth-child(-n + 3) { display: none; }
   h1 { font-size: clamp(34px, 10.6vw, 44px); }
 }

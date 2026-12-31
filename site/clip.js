@@ -1,4 +1,4 @@
-/** Plays the recordings in Otto's claws together, and types on its face the line that causes each step. */
+/** Plays the recordings in Otto's claws together, types on its face the line that causes each step, and plays the spoken request while it shows. */
 {
   const mac = document.getElementById('mac');
   const phone = document.getElementById('phone');
@@ -30,7 +30,19 @@
     requestAnimationFrame(draw);
   };
 
+  const spoken = document.getElementById('spoken');
+  let isInView = false;
+  const speak = () => {
+    if (still.matches || !isInView) spoken.pause();
+    else spoken.play().catch(() => {});
+  };
+  new IntersectionObserver(([entry]) => {
+    isInView = entry.isIntersecting;
+    speak();
+  }, { threshold: 0.3 }).observe(spoken);
+
   still.addEventListener('change', play);
+  still.addEventListener('change', speak);
   play();
   draw();
 }
