@@ -5,6 +5,7 @@ import Foundation
 import HarnessCore
 import HarnessDBus
 import HarnessProtocol
+import Synchronization
 
 extension LinuxDesktop {
     /// A scroll that names no element: what of the window it is meant for, where the mouse goes for it, and what shows
@@ -39,6 +40,29 @@ extension LinuxDesktop {
         /// Elements from all over the area, in view or not, whose places tell whether there is more of it.
         var samples: [String] = []
         var place: Place
+
+        /// Where a page was last asked to have its content. For up to a second Chrome says of a page that has scrolled where it was
+        /// before.
+        struct Asked {
+            var target: CGPoint
+            var way: ScrollArea.Way
+            var at: ContinuousClock.Instant
+
+            static let lasts: Duration = .milliseconds(1500)
+
+            /// Where to have the content go that is said to be at `origin`: on from where `last` asked for it when that was
+            /// just now, the same way, and further along.
+            static func target(from origin: CGPoint, by way: ScrollArea.Way, after last: Asked?, now: ContinuousClock.Instant) -> CGPoint {
+                var from = origin
+                if let last, now - last.at < lasts, last.way.isUpright == way.isUpright, (last.way.distance > 0) == (way.distance > 0) {
+                    let ahead = way.isUpright ? last.target.y - origin.y : last.target.x - origin.x
+                    if ahead != 0, (ahead > 0) == (way.distance > 0) { from = last.target }
+                }
+                return CGPoint(x: from.x + way.dx, y: from.y + way.dy)
+            }
+        }
+
+        private static let asked = Mutex<[String: Asked]>([:])
 
         /// How many parts are looked at, over and over.
         private static let probes = 6
@@ -132,11 +156,17 @@ extension LinuxDesktop {
                 guard let mover = await mover(),
                       let box = await box(of: mover, bus: place.app.bus, coordinates: WindowPlaces.window, on: place.connection) else { return nil }
                 willSend()
-                let to = [DBusValue.uint32(WindowPlaces.window), .int32(Int32(bounded: box.minX + way.dx)), .int32(Int32(bounded: box.minY + way.dy))]
+                let key = "\(place.app.bus) \(mover)", now = ContinuousClock.now
+                let target = Asked.target(from: box.origin, by: way, after: Self.asked.withLock { $0[key] }, now: now)
+                let to = [DBusValue.uint32(WindowPlaces.window), .int32(Int32(bounded: target.x)), .int32(Int32(bounded: target.y))]
                 let done = try? await place.connection.call(
                     place.app.bus, mover, "org.a11y.atspi.Component", "ScrollToPoint", to, timeout: ATSPI.timeout
                 ).first?.bool
                 guard done == true else { return nil }
+                Self.asked.withLock { asked in
+                    asked = asked.filter { now - $0.value.at < Asked.lasts }
+                    asked[key] = Asked(target: target, way: way, at: now)
+                }
             }
             let outcome = await outcome(from: start)
             return outcome == .taken ? nil : outcome
