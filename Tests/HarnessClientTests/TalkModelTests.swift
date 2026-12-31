@@ -41,6 +41,13 @@ import Testing
         await ask("open Safari", model)
         #expect(runs.made.withLock { $0 } == ["Safari: launch"])
         await ask("scroll down", model)
+        #expect(runs.made.withLock { $0.last } == "Safari: scroll down")
+    }
+
+    @Test func withNoAppInFrontItSaysSo() async {
+        let model = TalkModel(run: Runs().runner(worked))
+        model.open(app: nil, named: nil)
+        await ask("scroll down", model)
         #expect(model.phase == .failed("No app is in front to do it in."))
     }
 
@@ -105,7 +112,7 @@ import Testing
         let model = TalkModel(run: runs.runner(worked))
         model.thinking = ("Claude Code", { task, step, _ in
             step("press w3")
-            return .init(succeeded: true, reply: "\(task.words.now.words) in \(task.app)" + (task.inBackground ? ", behind" : ""))
+            return .init(succeeded: true, reply: "\(task.words) in \(task.app)" + (task.inBackground ? ", behind" : ""))
         }, {})
         model.open(app: "42", named: "Notes")
         await ask("find me a flight", model)
@@ -177,7 +184,7 @@ import Testing
         model.open(app: "42", named: "Notes")
         await ask("press the blue one", model)
         #expect(model.phase == .failed("Nothing matches that."))
-        model.thinking = ("Claude Code", { task, _, _ in .init(succeeded: true, reply: task.words.now.words) }, {})
+        model.thinking = ("Claude Code", { task, _, _ in .init(succeeded: true, reply: task.words) }, {})
         await ask("press the blue one", model)
         #expect(model.phase == .answered("press the blue one"))
         #expect(runs.made.withLock { $0.count } == 2)

@@ -10,25 +10,16 @@ public struct SpokenRequest: Equatable, Sendable {
     public var lines: [String]
     /// Whether the user asked for it to be done in the background.
     public var inBackground = false
-    /// Whether the user is still speaking and nothing follows it yet, so that a name it gives may go on.
-    var mayGoOn = false
+    /// Whether it types what was said, which may have been meant as more than a text.
+    var isDictated = false
 
     init(_ lines: String..., app: String? = nil) {
         self.lines = lines
         self.app = app
     }
 
-    /// Whether it puts a value somewhere, which may go on for as long as the user speaks.
-    var takesValue: Bool {
-        guard lines.count == 1, lines[0].hasPrefix("set ") else { return false }
-        return !lines[0].hasSuffix(" on") && !lines[0].hasSuffix(" off")
-    }
-
-    /// The name of what it presses, selects or switches; nil when it does something else.
-    var label: String? {
-        guard lines.count == 1, let match = lines[0].wholeMatch(of: /(?:press|select|click twice|click right|hover|scroll-to|set) "(?<label>[^"\\]+)"(?: on| off)?/) else { return nil }
-        return String(match.label)
-    }
+    /// Whether all it does is scroll.
+    var scrolls: Bool { !lines.isEmpty && lines.allSatisfy { $0.hasPrefix("scroll ") } }
 
     /// Whether `text` says only to do things in the background.
     static func isBackgroundAlone(_ text: String) -> Bool {
@@ -73,7 +64,10 @@ public struct SpokenRequest: Equatable, Sendable {
         let said = plain(text)
         guard !said.isEmpty, !said.contains(where: \.isNewline) else { return nil }
         let bare = withoutEnd(said)
-        if let typed = typing(said) { return typed }
+        if var typed = typing(said) {
+            typed.isDictated = true
+            return typed
+        }
         if let known = fixed[bare.lowercased()] { return known }
         let forms: [(String) -> SpokenRequest?] = [scrolling, keys, menu, setting, address, apps, pressing]
         for form in forms {

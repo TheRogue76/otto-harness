@@ -8,13 +8,12 @@ import Testing
 private final class ScriptedThinker: Thinker {
     let name = "Scripted"
     let takesPictures: Bool
-    let remembers: Int
     private let state: Mutex<(answers: [String], asked: [String], pictures: [String?])>
     var asked: [String] { state.withLock { $0.asked } }
     var pictures: [String?] { state.withLock { $0.pictures } }
 
-    init(_ answers: [String], takesPictures: Bool = false, remembers: Int = 0) {
-        (self.takesPictures, self.remembers) = (takesPictures, remembers)
+    init(_ answers: [String], takesPictures: Bool = false) {
+        self.takesPictures = takesPictures
         state = Mutex((answers, [], []))
     }
 
@@ -67,7 +66,7 @@ private final class Window {
 
     func work(_ request: String, _ thinker: any Thinker, inBackground: Bool = false, steps: (String) -> Void = { _ in }) throws -> TalkSession.Outcome {
         try withoutActuallyEscaping(steps) { steps in
-            try ThinkingLoop(openApps: openApps, run: run, bringForward: inBackground ? nil : { self.forward.append($0) }, isCancelled: { false }, step: steps).work(LiveWords(request, isFinished: true), app: "42", with: thinker)
+            try ThinkingLoop(openApps: openApps, run: run, bringForward: inBackground ? nil : { self.forward.append($0) }, isCancelled: { false }, step: steps).work(request, app: "42", with: thinker)
         }
     }
 }
@@ -76,11 +75,11 @@ private final class Window {
     @Test func theLinesOfAnAnswerRunInOrder() throws {
         let (window, thinker) = (Window(), ScriptedThinker(["press w3\npress w3\ndone"]))
         var steps: [String] = []
-        #expect(try window.work("press it twice", thinker) { steps.append($0) } == .init(succeeded: true, reply: ""))
+        #expect(try window.work("press it twice", thinker) { steps.append($0) }.succeeded)
         #expect(window.ran == ["42: press w3", "42: press w3"])
         #expect(steps == ["press w3", "press w3"])
         #expect(thinker.asked.count == 1)
-        #expect(thinker.asked[0].hasPrefix("Request: press it twice\nWindow of the app in front: w1 window"))
+        #expect(thinker.asked[0].hasPrefix("The user says now: press it twice\nWindow of the app in front: w1 window"))
     }
 
     @Test func doneWithSomethingNewOpenIsLookedAtOnce() throws {
@@ -112,33 +111,64 @@ private final class Window {
         let (window, thinker) = (Window(), ScriptedThinker(["done"]))
         window.openApps = ["Safari", "Notes"]
         _ = try ThinkingLoop(openApps: window.openApps, run: window.run, isCancelled: { false }, step: { _ in })
-            .work(LiveWords("open Safari, no, Notes", isFinished: true), done: ["open Safari: open Safari -> launched"], app: "a.safari", with: thinker)
-        #expect(thinker.asked[0].hasPrefix("Request: open Safari, no, Notes\nAlready done for it:\nopen Safari: open Safari -> launched\nOpen apps: Safari, Notes\nWindow of a.safari: "))
+            .work("open Safari, no, Notes", done: ["open Safari: open Safari -> launched"], app: "a.safari", with: thinker)
+        #expect(thinker.asked[0].hasPrefix("The user says now: open Safari, no, Notes\nAlready done of it:\nopen Safari: open Safari -> launched\nOpen apps: Safari, Notes\nWindow of a.safari: "))
     }
 
     @Test func theAppInFrontIsNamedAndOthersToo() throws {
         let (window, thinker) = (Window(), ScriptedThinker(["app Safari\nlook", "done"]))
         _ = try ThinkingLoop(openApps: ["Firefox"], startingName: "Firefox", run: window.run, isCancelled: { false }, step: { _ in })
-            .work(LiveWords("in Chrome, open the first one", isFinished: true), app: "42", with: thinker)
+            .work("in Chrome, open the first one", app: "42", with: thinker)
         #expect(thinker.asked[0].contains("\nWindow of Firefox, the app in front: w1 window"))
         #expect(thinker.asked[1].contains("\nWindow of Safari: w1 window"))
     }
 
-    @Test func theThinkerIsToldOfEarlierRequests() throws {
-        let (window, thinker) = (Window(), ScriptedThinker(["done"]))
-        var loop = ThinkingLoop(run: window.run, isCancelled: { false }, step: { _ in })
-        loop.earlier = [
-            EarlierRequest(words: "scroll up", steps: ["scroll up"], outcome: ""),
-            EarlierRequest(words: "find cat videos", steps: ["app Safari", "go example.com"], outcome: "Here are some."),
-        ]
-        _ = try loop.work(LiveWords("open the second one", isFinished: true), app: "42", with: thinker)
-        #expect(thinker.asked[0].hasPrefix("""
-            Request: open the second one
-            Earlier requests, all ended:
-            “scroll up”; done: scroll up
-            “find cat videos”; done: app Safari, go example.com; told the user: Here are some.
-            Window of
+    @Test func theThinkerIsToldAllThatWasSaidAndDone() throws {
+        let (window, thinker) = (Window(), ScriptedThinker(["press w3\nsay It is 1.\ndone", "ask Which one?", "listen", "done"]))
+        let history = TalkHistory()
+        let loop = ThinkingLoop(history: history, startingName: "Notes", run: window.run, isCancelled: { false }, step: { _ in })
+        func ask(_ words: String) throws -> TalkSession.Outcome { try loop.work(words, number: history.said(words, in: "Notes"), app: "42", with: thinker) }
+        history.said("Scroll up.", in: "Notes")
+        history.ottoDid("scroll up", in: "Notes", reply: "scrolled")
+        #expect(try ask("Add one.").reply == "It is 1.")
+        #expect(thinker.asked[0].contains("“Scroll up.”\nOtto did by itself, in Notes: scroll up -> scrolled\n\nThe user says now: Add one.\nWindow of"))
+        let asked = try ask("Press it.")
+        #expect(asked.awaitsMore && asked.reply == "Which one?")
+        #expect(try ask("Now write this.").awaitsMore)
+        _ = try ask("Hello.")
+        #expect(thinker.asked[3].contains("""
+            The user said, with Notes in front: “Add one.”
+            You did, in Notes: press w3 -> = done
+            You told the user: It is 1.
+            The user said, with Notes in front: “Press it.”
+            You asked the user: Which one?
+            The user said, with Notes in front: “Now write this.”
+            You waited for what the user says next.
+
+            The user says now: Hello.
             """))
+        #expect(!thinker.asked[3].contains("“Hello.”"))
+    }
+
+    @Test func onlyTheNewestIsToldAndTheRestCanBeLookedUp() throws {
+        let (window, thinker) = (Window(), ScriptedThinker(["earlier trail 7", "done"]))
+        let history = TalkHistory()
+        for number in 0..<(TalkHistory.mostTold + 20) { history.said("trail \(number)", in: nil) }
+        _ = try ThinkingLoop(history: history, run: window.run, isCancelled: { false }, step: { _ in }).work("which was it?", app: "42", with: thinker)
+        #expect(thinker.asked[0].contains("(20 older ones are left out"))
+        #expect(!thinker.asked[0].contains("“trail 7”") && thinker.asked[0].contains("“trail 20”"))
+        #expect(thinker.asked[1].contains("The user said: “trail 7”"))
+        #expect(history.find("nothing like it") == nil)
+        let long = TalkHistory()
+        for _ in 0..<20 { long.said(String(repeating: "a", count: 3_900), in: nil) }
+        #expect((long.told(before: .max)?.count ?? .max) < TalkHistory.mostCharacters + 1_000)
+    }
+
+    @Test func whatIsNotMeantForItIsLeftAlone() throws {
+        let window = Window()
+        let outcome = try window.work("are you coming to lunch?", ScriptedThinker(["ignore\npress w3"]))
+        #expect(outcome.wasIgnored && outcome.succeeded)
+        #expect(window.ran.isEmpty)
     }
 
     /// The lines that were run.
@@ -170,7 +200,7 @@ private final class Window {
         let ran = Ran()
         let thinker = ScriptedThinker(["click 40,20\nlook", "done"], takesPictures: true)
         let loop = ThinkingLoop(run: pictured("w1 window \"Trails\" | w2 group", ran), isCancelled: { false }, step: { _ in })
-        #expect(try loop.work(LiveWords("open the first one", isFinished: true), app: "42", with: thinker).succeeded)
+        #expect(try loop.work("open the first one", app: "42", with: thinker).succeeded)
         #expect(thinker.pictures == ["UE5H", "UE5H"])
         #expect(ran.lines == ["see", "click 40,20", "see"])
     }
@@ -179,7 +209,7 @@ private final class Window {
         let ran = Ran()
         let thinker = ScriptedThinker(["see\npress w2", "click 40,20\ndone"], takesPictures: true)
         let loop = ThinkingLoop(run: pictured(Self.full, ran), isCancelled: { false }, step: { _ in })
-        #expect(try loop.work(LiveWords("click the cat", isFinished: true), app: "42", with: thinker).succeeded)
+        #expect(try loop.work("click the cat", app: "42", with: thinker).succeeded)
         #expect(thinker.pictures == [nil, "UE5H"])
         #expect(ran.lines == ["see", "click 40,20"])
     }
@@ -188,7 +218,7 @@ private final class Window {
         let ran = Ran()
         let thinker = ScriptedThinker(["done"])
         let loop = ThinkingLoop(run: pictured("w1 window \"Trails\"", ran), isCancelled: { false }, step: { _ in })
-        _ = try loop.work(LiveWords("open the first one", isFinished: true), app: "42", with: thinker)
+        _ = try loop.work("open the first one", app: "42", with: thinker)
         #expect(thinker.pictures == [nil])
         #expect(ran.lines.isEmpty)
     }
@@ -198,13 +228,6 @@ private final class Window {
         #expect(ModelThinker.image("UE5H", isAnthropic: false)["image_url"]?["url"]?.stringValue == "data:image/png;base64,UE5H")
         #expect(ModelThinker.problem(status: 400, body: Data(), name: "x").mayBePicture)
         #expect(!ModelThinker.problem(status: 401, body: Data(), name: "x").mayBePicture)
-    }
-
-    @Test func whatTheThinkerDidItselfIsNotToldTwice() {
-        let done = [("one", false), ("two", true), ("three", false), ("four", true)].map { EarlierRequest(words: $0.0, steps: [], outcome: "", wasThought: $0.1) }
-        #expect(TalkSession.untold(done, to: ScriptedThinker([])).map(\.words) == ["one", "two", "three", "four"])
-        #expect(TalkSession.untold(done, to: ScriptedThinker([], remembers: 1)).map(\.words) == ["one", "two", "three"])
-        #expect(TalkSession.untold(done, to: ScriptedThinker([], remembers: 9)).map(\.words) == ["one", "three"])
     }
 
     @Test func aPageThatIsReadIsPassedOnWhole() {
@@ -224,20 +247,47 @@ private final class Window {
         #expect(window.count == 0)
     }
 
-    @Test func wordsThatFollowArePassedOn() throws {
-        let (window, thinker) = (Window(), ScriptedThinker(["press w3\nlisten", "press w3\ndone", "done"]))
-        let words = LiveWords("add one and", isFinished: false)
-        var loop = ThinkingLoop(run: window.run, isCancelled: { false }, step: { _ in })
-        loop.bringForward = { _ in }
-        let more = Thread {
-            Thread.sleep(forTimeInterval: 0.05)
-            words.update("add one and one more", isFinished: true)
+    /// Works out “add two” while the user says `words` after the first line has run; an empty text for only a noise.
+    private func interrupted(by words: String, _ thinker: ScriptedThinker, _ window: Window) throws -> TalkSession.Outcome {
+        let meanwhile = SaidMeanwhile()
+        let run: ([String], String) -> [AnswerPiece] = { lines, app in
+            let isFirst = lines != ["look"] && window.ran.isEmpty
+            let pieces = window.run(lines, app)
+            if isFirst {
+                meanwhile.begin()
+                Thread { Thread.sleep(forTimeInterval: 0.05); meanwhile.end(with: words) }.start()
+            }
+            return pieces
         }
-        more.start()
-        #expect(try loop.work(words, app: "42", with: thinker).succeeded)
+        return try ThinkingLoop(run: run, isCancelled: { false }, step: { _ in }).work("add two", meanwhile: meanwhile, app: "42", with: thinker)
+    }
+
+    @Test func whatIsSaidMeanwhileComesBeforeTheNextStep() throws {
+        let (window, thinker) = (Window(), ScriptedThinker(["press w3\npress w3\ndone", "set w4 Ada\ndone"]))
+        #expect(try interrupted(by: "No, one is enough. Put Ada in.", thinker, window).succeeded)
+        #expect(window.count == 1 && window.name == "Ada")
+        #expect(thinker.asked[1].contains("Not done, of your answer:\npress w3\ndone\nWhile you were at it, the user said: No, one is enough. Put Ada in.\nWindow of"))
+    }
+
+    @Test func aNoiseOnlyHoldsItUp() throws {
+        let (window, thinker) = (Window(), ScriptedThinker(["press w3\npress w3\ndone"]))
+        #expect(try interrupted(by: "", thinker, window).succeeded)
         #expect(window.count == 2)
-        #expect(thinker.asked[0].contains("The user is still speaking."))
-        #expect(thinker.asked[1].contains("All they said: add one and one more\nThey have finished."))
+        #expect(thinker.asked.count == 1)
+    }
+
+    @Test func whatIsSaidMeanwhileToSomebodyElseEndsNothing() throws {
+        let (window, thinker) = (Window(), ScriptedThinker(["press w3\npress w3\ndone", "ignore\npress w3\ndone"]))
+        #expect(try interrupted(by: "I'll call you back.", thinker, window).succeeded)
+        #expect(window.count == 2)
+    }
+
+    @Test func aRequestThatHasEndedTakesNoMoreWords() {
+        let meanwhile = SaidMeanwhile()
+        #expect(meanwhile.begin() && meanwhile.end(with: "one") && meanwhile.hold() && !meanwhile.close())
+        #expect(meanwhile.take() == ["one"])
+        #expect(meanwhile.close())
+        #expect(!meanwhile.begin() && !meanwhile.end(with: "two"))
     }
 
     @Test func aLongerAnswerHasPoints() throws {
@@ -247,8 +297,8 @@ private final class Window {
     }
 
     @Test func whatIsSaidIsTheReply() throws {
-        #expect(try Window().work("what is the count?", ScriptedThinker(["say \"It is 0.\"\ndone"])) == .init(succeeded: true, reply: "It is 0."))
-        #expect(try Window().work("what is the count?", ScriptedThinker(["say It is 0."])) == .init(succeeded: true, reply: "It is 0."))
+        #expect(try Window().work("what is the count?", ScriptedThinker(["say \"It is 0.\"\ndone"])).reply == "It is 0.")
+        #expect(try Window().work("what is the count?", ScriptedThinker(["say It is 0."])).reply == "It is 0.")
     }
 
     @Test func linesCanGoToAnotherApp() throws {
@@ -256,6 +306,8 @@ private final class Window {
         #expect(try window.work("add one in Notes", ScriptedThinker(["app Notes\npress w3\ndone"])).succeeded)
         #expect(window.ran == ["Notes: launch", "Notes: press w3"])
         #expect(window.forward == ["Notes"])
+        #expect(try window.work("add one in Notes", ScriptedThinker(["app Notes\ndone"])).app == "Notes")
+        window.forward = ["Notes"]
         let behind = ScriptedThinker(["app Notes\npress w3\ndone"])
         #expect(try window.work("add one in Notes", behind, inBackground: true).succeeded)
         #expect(window.forward == ["Notes"])

@@ -2,7 +2,8 @@ import Foundation
 import HarnessProtocol
 
 /// The user's own Claude Code, started as they installed it and signed in as they are, and kept
-/// running between requests. It gets none of its tools, settings or servers: it only writes lines.
+/// running between requests, each of which is a new conversation. It gets none of its tools, settings or
+/// servers: it only writes lines.
 public final class CodingAgentThinker: Thinker, @unchecked Sendable {
     public let name = "Claude Code"
     private let program: URL
@@ -16,12 +17,12 @@ public final class CodingAgentThinker: Thinker, @unchecked Sendable {
         var process: Process
         var input: FileHandle
         var output: LineReader
-        var requests = 0
+        /// Whether it still has the last request in its conversation.
+        var isUsed = false
     }
 
-    /// How many requests one process answers before a new one takes over, since each is kept in
-    /// its conversation.
-    private static let requestsKept = 20
+    /// Held while something is asked, so that nothing else is meanwhile.
+    private let asking = NSLock()
 
     /// Where the program may be, since an app doesn't have the shell's list of folders.
     public static func find(home: String = HarnessPaths.homeDirectory) -> URL? {
@@ -44,12 +45,14 @@ public final class CodingAgentThinker: Thinker, @unchecked Sendable {
     static func arguments(model: String) -> [String] {
         [
             "--print", "--input-format", "stream-json", "--output-format", "stream-json", "--include-partial-messages", "--verbose",
-            "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands", "--no-session-persistence",
+            "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence",
             "--system-prompt", ThinkingLoop.instructions, "--model", model,
         ]
     }
 
-    public func prepare() { _ = try? started() }
+    public func prepare() {
+        asking.withLock { _ = try? forgotten() }
+    }
 
     public func cancel() {
         let stopped = lock.withLock {
@@ -61,23 +64,46 @@ public final class CodingAgentThinker: Thinker, @unchecked Sendable {
 
     public let takesPictures = true
 
-    public var remembers: Int {
-        lock.withLock { running.map { $0.process.isRunning && $0.requests < Self.requestsKept ? $0.requests : 0 } ?? 0 }
+    public func ask(_ message: String, picture: String?, startsAnew: Bool, hear: (String) throws -> Void) throws {
+        asking.lock()
+        defer { asking.unlock() }
+        let agent = try startsAnew ? forgotten() : started()
+        lock.withLock { running?.isUsed = true }
+        try send([.object(["type": .string("text"), "text": .string(message)])] + (picture.map { [ModelThinker.image($0, isAnthropic: true)] } ?? []), to: agent)
+        _ = try listen(to: agent, hear: hear)
     }
 
-    public func ask(_ message: String, picture: String?, startsAnew: Bool, hear: (String) throws -> Void) throws {
-        if startsAnew, lock.withLock({ (running?.requests ?? 0) >= Self.requestsKept }) { cancel() }
+    /// The program with an empty conversation: the one that runs once it has cleared its own, which takes less long
+    /// than starting another.
+    private func forgotten() throws -> Running {
         let agent = try started()
-        if startsAnew { lock.withLock { running?.requests += 1 } }
-        let content: JSONValue = .array([.object(["type": .string("text"), "text": .string(message)])] + (picture.map { [ModelThinker.image($0, isAnthropic: true)] } ?? []))
-        let sent: JSONValue = .object(["type": .string("user"), "message": .object(["role": .string("user"), "content": content])])
+        guard agent.isUsed else { return agent }
+        do {
+            try send([.object(["type": .string("text"), "text": .string("/clear")])], to: agent)
+            guard try listen(to: agent, hear: { _ in }) else { throw ThinkerProblem("Claude Code didn't clear its conversation.") }
+            lock.withLock { running?.isUsed = false }
+            return agent
+        } catch {
+            cancel()
+            return try started()
+        }
+    }
+
+    private func send(_ content: [JSONValue], to agent: Running) throws {
+        let sent: JSONValue = .object(["type": .string("user"), "message": .object(["role": .string("user"), "content": .array(content)])])
         try agent.input.write(contentsOf: try JSONEncoder().encode(sent) + Data("\n".utf8))
+    }
+
+    /// Passes on the text of an answer as it comes, until its end, and tells whether the conversation was cleared.
+    private func listen(to agent: Running, hear: (String) throws -> Void) throws -> Bool {
+        var wasCleared = false
         while let line = agent.output.next() {
             guard let event = try? JSONDecoder().decode(JSONValue.self, from: line) else { continue }
             if let text = Self.text(in: event) { try hear(text) }
+            if event["type"]?.stringValue == "conversation_reset" { wasCleared = true }
             if event["type"]?.stringValue == "result" {
                 if case .bool(true)? = event["is_error"] { throw ThinkerProblem("Claude Code: \(event["result"]?.stringValue ?? "it couldn't answer")") }
-                return
+                return wasCleared
             }
         }
         cancel()

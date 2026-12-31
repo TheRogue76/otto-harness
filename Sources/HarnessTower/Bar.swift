@@ -117,6 +117,7 @@ final class Bar {
         }
         model.apps = { apps.all }
         model.hasCards = true
+        model.goesOn = { await client.say(.working, opening: current.id) }
         hold = HoldToSpeak(model)
         var closeCard: () -> Void = {}
         view = unsafe BarView(app: app, model: model) { closeCard() }
@@ -163,6 +164,7 @@ final class Bar {
         if result.stops { model.stop() }
         if result.closes { close() }
         if result.stopsListening { stopListening() }
+        if result.escapes == true, listener != nil { escape() }
         if let opening = result.opening { open(opening, isPressed: result.press != nil, isAside: result.listens != nil) }
         if let listens = result.listens { listen(always: listens) }
         if let press = result.press { listen(press) }
@@ -204,11 +206,10 @@ final class Bar {
         }
     }
 
-    /// Listens while the keys are down. Another press while a request is being done closes the bar, as ever.
+    /// Listens while the keys are down, also while a request is being done.
     private func listen(_ press: TowerBarMethod.Press) {
         guard isShown, !isHiding else { return }
         self.press = press
-        guard !model.isWorking else { return press.wasOpen ? close() : () }
         closing?.cancel()
         view.pill.canListen = true
         let speech = SpeechListener(keeper, folder: press.folder)
@@ -275,8 +276,8 @@ final class Bar {
         if reason == nil, model.card == nil { hide() }
     }
 
-    /// What Escape does while the bar has the keyboard.
-    private func escape() { listener == nil ? close() : stopListening() }
+    /// What Escape does: while the bar always listens it stops what is being done first.
+    private func escape() { listener == nil ? close() : model.isWorking ? model.stop() : stopListening() }
 
     private func closeCard() {
         model.closeCard()

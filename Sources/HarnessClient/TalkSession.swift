@@ -13,8 +13,13 @@ public final class TalkSession: @unchecked Sendable {
         public var points: [String] = []
         /// Whether nothing was done because nothing in the window has the name that was given.
         public var foundNothing = false
-        /// Whether nothing was done yet because the name that was given may not be all of it.
-        public var mayMeanMore = false
+        /// Whether it ended with waiting for what the user says next.
+        public var awaitsMore = false
+        /// Whether what was said wasn't meant for an app.
+        public var wasIgnored = false
+        /// The app it ended in, which is then in front, and what that is called.
+        public var app: String?
+        public var appName: String?
         /// Whether nothing else is to be tried: the user was asked first and didn't agree, or what was to scroll is at its
         /// end.
         public var wasDeclined = false
@@ -146,24 +151,17 @@ public final class TalkSession: @unchecked Sendable {
         guard let thinker = thinking.withLock({ self.thinker }) else { return Outcome(succeeded: false, reply: "Nothing is set up to work that out.") }
         let user = inBackground ? front() : nil
         let loop = ThinkingLoop(
-            openApps: apps().filter(\.isRunning).map(\.name), earlier: Self.untold(task.earlier, to: thinker), isPieceByPiece: task.isPieceByPiece, startingName: task.appName, find: { try Self.find($0, in: self.apps()) }, run: { inBackground ? self.answersBehind($0, in: $1, user: user, isCancelled: isCancelled) : self.answers($0, in: $1, isCancelled: isCancelled) },
+            openApps: apps().filter(\.isRunning).map(\.name), history: task.history, isPieceByPiece: task.isPieceByPiece, called: { id in self.apps().first { $0.id == id }?.name }, startingName: task.appName, find: { try Self.find($0, in: self.apps()) }, run: { inBackground ? self.answersBehind($0, in: $1, user: user, isCancelled: isCancelled) : self.answers($0, in: $1, isCancelled: isCancelled) },
             bringForward: inBackground ? nil : { self.bringForward($0) }, isCancelled: isCancelled, step: step
         )
+        defer { DispatchQueue.global(qos: .utility).async { thinker.prepare() } }
         do {
-            return try loop.work(task.words, done: task.done, app: app, with: thinker)
+            return try loop.work(task.words, meanwhile: task.meanwhile, done: task.done, number: task.number, app: app, with: thinker)
         } catch {
-            return Outcome(succeeded: false, reply: isCancelled() ? "Stopped." : error.localizedDescription)
+            guard !isCancelled() else { return Outcome(succeeded: false, reply: "Stopped.") }
+            task.history.ended(error.localizedDescription)
+            return Outcome(succeeded: false, reply: error.localizedDescription)
         }
-    }
-
-    /// The earlier requests that `thinker` doesn't have in its own conversation.
-    static func untold(_ earlier: [EarlierRequest], to thinker: any Thinker) -> [EarlierRequest] {
-        var known = thinker.remembers
-        return earlier.reversed().filter { request in
-            guard request.wasThought, known > 0 else { return true }
-            known -= 1
-            return false
-        }.reversed()
     }
 
     /// Whether the first line's reply is that nothing has the name it gives.
@@ -173,17 +171,11 @@ public final class TalkSession: @unchecked Sendable {
     }
 
     /// Runs a request's lines in `app`, bringing one it opens to the front unless it is to be done in
-    /// the background, no more of them once `isCancelled` says so. While the user may still be saying a
-    /// name, it only acts when what was said is a whole one in the window that no longer one begins with.
+    /// the background, no more of them once `isCancelled` says so.
     public func run(_ request: SpokenRequest, app: String, isCancelled: @escaping @Sendable () -> Bool) -> Outcome {
         lock.lock()
         defer { lock.unlock() }
         let target = request.app ?? app
-        if request.mayGoOn, let label = request.label, !NearLabel.isWhole(label, in: answers(["find \"\(label)\""], in: target).first?.text ?? "") {
-            var outcome = Outcome(succeeded: false, reply: "")
-            outcome.mayMeanMore = true
-            return outcome
-        }
         var pieces = request.inBackground
             ? answersBehind(request.lines, in: target, user: front(), isCancelled: isCancelled) : answers(request.lines, in: target, isCancelled: isCancelled)
         if let line = request.lines.first, Self.foundNothing(pieces),

@@ -10,6 +10,8 @@ public final class OpenCodeThinker: Thinker, @unchecked Sendable {
     private let model: String
     private let directory: URL
     private let lock = NSLock()
+    /// Held while something is asked, so that nothing else is meanwhile.
+    private let asking = NSLock()
     private var running: Running?
 
     private struct Running {
@@ -55,7 +57,9 @@ public final class OpenCodeThinker: Thinker, @unchecked Sendable {
         return .object(nothing.merging(["share": .string("disabled"), "default_agent": .string("otto"), "agent": .object(["otto": .object(agent)])]) { $1 })
     }
 
-    public func prepare() { _ = try? started() }
+    public func prepare() {
+        asking.withLock { _ = try? started() }
+    }
 
     public func cancel() {
         let stopped = lock.withLock {
@@ -70,6 +74,8 @@ public final class OpenCodeThinker: Thinker, @unchecked Sendable {
     private var passesPictures = true
 
     public func ask(_ message: String, picture: String?, startsAnew: Bool, hear: (String) throws -> Void) throws {
+        asking.lock()
+        defer { asking.unlock() }
         let agent = try started()
         if startsAnew || agent.session == nil { try openSession(agent) }
         guard let session = lock.withLock({ running?.session }) else { throw stopped }

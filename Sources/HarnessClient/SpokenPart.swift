@@ -19,9 +19,23 @@ struct SpokenPart: Equatable {
     /// Whether it has ended: something follows it, or the user has finished.
     var isClosed: Bool
 
-    /// The first part of `words`; nil when there is none, or when it has to wait for more: a text to
-    /// type for the end of all that is said, a value for the end of its part, and quitting for the name of
-    /// an app, without which it would quit the one in front.
+    /// The parts of all that was said, when Otto knows each of them and none is a text to type; nil otherwise.
+    static func known(in words: ArraySlice<String>, after last: SpokenRequest?) -> [SpokenPart]? {
+        var (rest, last, parts) = (words, last, [SpokenPart]())
+        while let part = first(of: rest, isFinished: true, after: last) {
+            switch part.meaning {
+            case .unknown: return nil
+            case .known(let request) where request.isDictated: return nil
+            case .known(let request): last = request
+            case .background: break
+            }
+            parts.append(part)
+            rest = rest.dropFirst(part.count)
+        }
+        return parts
+    }
+
+    /// The first part of `words`; nil when there is none, or when it is a text to type that may go on.
     static func first(of words: ArraySlice<String>, isFinished: Bool, after last: SpokenRequest?) -> SpokenPart? {
         let start = words.prefix { joins($0) || bare($0).isEmpty }.count
         let rest = Array(words.dropFirst(start))
@@ -47,7 +61,6 @@ struct SpokenPart: Equatable {
             return SpokenPart(meaning: meaning, text: text, count: start + end + next, isClosed: true)
         }
         if let meaning = meaning(of: whole, after: last) {
-            if case .known(let request) = meaning, request.takesValue || quitsFront(meaning), !isFinished { return nil }
             return SpokenPart(meaning: meaning, text: whole, count: words.count, isClosed: isFinished)
         }
         return SpokenPart(meaning: .unknown, text: whole, count: words.count, isClosed: isFinished || ends(in: rest).contains { joins(rest[$0]) || rest.count - $0 >= leastAfterStop })

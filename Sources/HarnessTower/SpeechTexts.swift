@@ -81,7 +81,7 @@ enum SpeechTexts {
     static func always(isOn: Bool, keys: String?, isHeadset: Bool, escapeWaits: Bool = false) -> String {
         let keys = keys ?? "the shortcut"
         guard isOn else { return "Off, the microphone is on only while you hold \(keys)." }
-        return "Press \(keys) to start and again to stop. The microphone stays on in between, and all you say that isn’t a simple request goes to your AI."
+        return "Press \(keys) to start and again to stop. The microphone stays on in between, and all you say goes to your AI."
             + (isHeadset ? " Your Bluetooth headset plays music in call quality meanwhile." : " With a Bluetooth headset, music plays in call quality meanwhile.")
             + (escapeWaits ? " Escape stops it too once you have logged out and back in." : "")
     }

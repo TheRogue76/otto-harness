@@ -339,7 +339,7 @@ final class TalkBar {
             self.opening += 1
             (self.isUp, self.isListening) = (true, true)
             let (id, front, keys) = (self.opening, self.front, await LinuxShortcuts.shared.keys(of: .ask))
-            let catches = await EscapeKey.shared.take { Task { @MainActor in self.stopListening() } }
+            let catches = await EscapeKey.shared.take { Task { @MainActor in self.tell { $0.escapes = true } } }
             guard self.isListening else { return await EscapeKey.shared.release() }
             self.tell {
                 ($0.closes, $0.stopsListening) = (false, false)

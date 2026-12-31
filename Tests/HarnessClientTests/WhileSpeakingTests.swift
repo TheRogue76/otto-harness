@@ -30,15 +30,10 @@ private func parts(_ said: String, isFinished: Bool = true) -> [String] {
         #expect(SpokenRequest.understood("two pages", after: SpokenRequest("next tab")) == nil)
     }
 
-    /// Alone it quits the app in front, so it is only that once it is clear that no name follows.
-    @Test func quittingWaitsForTheNameOfTheApp() {
-        for said in ["quit", "Quit.", "scroll down and quit", "close this app"] {
-            #expect(parts(said, isFinished: false) == (said.hasPrefix("scroll") ? ["scroll down"] : []), "\(said)")
-        }
-        #expect(parts("quit Trails", isFinished: false) == ["Trails: quit"])
-        #expect(parts("quit and open Mail", isFinished: false) == ["quit", "Mail: launch"])
-        #expect(parts("Quit.") == ["quit"])
-        #expect(parts("Quit. Trails") == ["? Quit. Trails"])
+    @Test func onlyWhatIsKnownThroughoutIsKnown() {
+        func isKnown(_ said: String) -> Bool { SpokenPart.known(in: said.split(separator: " ").map(String.init)[...], after: nil) != nil }
+        for said in ["Open Safari and scroll down.", "Next tab.", "Open Safari in the background.", "Close this tab.", "scroll down two pages"] { #expect(isKnown(said), "\(said)") }
+        for said in ["Open Chrome. No, Safari.", "Close this tab and no wait not this one", "Write an email to Sam saying I'll be late.", "Type hello.", "Now write this."] { #expect(!isKnown(said), "\(said)") }
     }
 
     @Test(arguments: [
@@ -61,12 +56,9 @@ private func parts(_ said: String, isFinished: Bool = true) -> [String] {
         #expect(parts("Open Safari. Reload.") == ["Safari: launch", "reload"])
     }
 
-    @Test func aTextAndAValueWaitForTheirEnd() {
+    @Test func aTextWaitsForItsEnd() {
         #expect(parts("type hello", isFinished: false).isEmpty)
         #expect(parts("open Notes and type hello and", isFinished: false) == ["Notes: launch"])
-        #expect(parts("set the name to Ada", isFinished: false).isEmpty)
-        #expect(parts("set the name to Ada and scroll down", isFinished: false) == [#"set "name" "Ada""#, "scroll down"])
-        #expect(parts("open Safari", isFinished: false) == ["Safari: launch"])
     }
 }
 
@@ -92,14 +84,10 @@ private func parts(_ said: String, isFinished: Bool = true) -> [String] {
         }
         model.apps = { Self.apps }
         if thinks {
-            model.thinking = ("Claude Code", { task, _, isCancelled in
+            model.thinking = ("Claude Code", { task, _, _ in
                 kept.tasks.withLock { $0.append(task) }
-                var heard = task.words.now
-                while !heard.isFinished, !isCancelled() {
-                    await Task.yield()
-                    heard = task.words.now
-                }
-                return .init(succeeded: true, reply: heard.words)
+                task.history.told(task.words)
+                return .init(succeeded: true, reply: task.words)
             }, {})
         }
         model.open(app: "42", named: "Notes")
@@ -113,22 +101,23 @@ private func parts(_ said: String, isFinished: Bool = true) -> [String] {
         for _ in 0..<50 { await Task.yield() }
     }
 
-    @Test func aPartIsDoneBeforeTheRestIsSaid() async {
+    @Test func onlyAScrollIsBegunBeforeTheEnd() async {
         let kept = Kept()
         let model = model(kept)
-        model.hear("Open Chrome")
+        model.hear("Scroll down and")
         await settle(kept, until: 1)
-        #expect(kept.lines == ["a.chrome: launch"])
-        #expect(model.phase == .listening("Open Chrome"))
-        model.hear("Open Chrome and scroll down and")
-        await settle(kept, until: 2)
-        #expect(kept.lines == ["a.chrome: launch", "a.chrome: scroll down"])
-        model.submit(heard: "Open Chrome and scroll down and new tab.")
+        #expect(kept.lines == ["42: scroll down"])
+        model.hear("Scroll down and close this tab and")
+        for _ in 0..<50 { await Task.yield() }
+        #expect(kept.lines.count == 1)
+        #expect(model.phase == .listening("Scroll down and close this tab and"))
+        model.submit(heard: "Scroll down and close this tab and open Chrome.")
         await model.finish()
         #expect(kept.lines.count == 3)
+        #expect(kept.lines.last == "a.chrome: launch")
         #expect(kept.tasks.withLock { $0.isEmpty })
         guard case .done(let steps, _) = model.phase else { Issue.record("\(model.phase)"); return }
-        #expect(steps.first == "open Google Chrome")
+        #expect(steps.last == "open Google Chrome")
     }
 
     @Test func aScrollThatHasBegunGoesTheRestOfTheWay() async {
@@ -143,58 +132,6 @@ private func parts(_ said: String, isFinished: Bool = true) -> [String] {
         guard case .done = model.phase else { Issue.record("\(model.phase)"); return }
     }
 
-    /// A model in whose window “send” may be the start of “send later”.
-    private func modelWithLongerName(_ kept: Kept) -> TalkModel {
-        let model = TalkModel { request, _, _ in
-            if request.mayGoOn, request.label?.lowercased() == "send" {
-                kept.ran.withLock { $0.append("waits") }
-                var outcome = TalkSession.Outcome(succeeded: false, reply: "")
-                outcome.mayMeanMore = true
-                return outcome
-            }
-            kept.ran.withLock { $0.append(request.lines.joined(separator: ", ")) }
-            return .init(succeeded: true, reply: "pressed")
-        }
-        model.open(app: "42", named: "Notes")
-        model.listen()
-        return model
-    }
-
-    @Test(arguments: [
-        ("Press send later.", #"press "send later""#), ("Press send.", #"press "send""#),
-    ])
-    func aNameThatMayGoOnWaitsForItsEnd(said: String, line: String) async {
-        let kept = Kept()
-        let model = modelWithLongerName(kept)
-        model.hear("Press send")
-        await settle(kept, until: 1)
-        #expect(kept.lines == ["waits"])
-        #expect(model.phase == .listening("Press send"))
-        model.submit(heard: said)
-        await model.finish()
-        #expect(kept.lines == ["waits", line])
-        guard case .done(let steps, _) = model.phase else { Issue.record("\(model.phase)"); return }
-        #expect(steps == [line])
-    }
-
-    @Test func aNameIsWholeOnceSomethingFollowsIt() async {
-        let kept = Kept()
-        let model = modelWithLongerName(kept)
-        model.hear("Press send and scroll")
-        await settle(kept, until: 1)
-        #expect(kept.lines.first == #"press "send""#)
-    }
-
-    @Test func releasingTheKeysWhileItLooksStillPresses() async {
-        let kept = Kept()
-        let model = modelWithLongerName(kept)
-        model.hear("Press send")
-        model.submit(heard: "Press send.")
-        await model.finish()
-        #expect(kept.lines.last == #"press "send""#)
-        guard case .done = model.phase else { Issue.record("\(model.phase)"); return }
-    }
-
     @Test func aScrollThatWentFarEnoughStaysThere() async {
         let kept = Kept()
         let model = model(kept, thinks: false)
@@ -206,41 +143,116 @@ private func parts(_ said: String, isFinished: Bool = true) -> [String] {
         guard case .done = model.phase else { Issue.record("\(model.phase)"); return }
     }
 
-    @Test func theThinkerGetsAllThatWasSaidAndDoneAndHearsTheRest() async {
+    /// What Otto doesn't know all of, it does none of.
+    @Test func theThinkerGetsAllOfIt() async {
         let kept = Kept()
         let model = model(kept)
-        model.hear("Open Chrome")
-        await settle(kept, until: 1)
         model.hear("Open Chrome. No,")
-        model.hear("Open Chrome. No, Safari and find")
         for _ in 0..<50 { await Task.yield() }
-        let task = kept.tasks.withLock { $0.first }
-        #expect(task?.done == ["Open Chrome: open Google Chrome -> launched"])
-        #expect(task?.app == "a.chrome")
         model.submit(heard: "Open Chrome. No, Safari and find me a flight.")
         await model.finish()
         #expect(model.phase == .answered("Open Chrome. No, Safari and find me a flight."))
-        #expect(kept.lines == ["a.chrome: launch"])
+        #expect(kept.lines.isEmpty)
+        #expect(kept.tasks.withLock { $0.map(\.app) } == ["42"])
+    }
+
+    @Test func aTextIsForTheThinker() async {
+        let kept = Kept()
+        let model = model(kept)
+        model.submit(heard: "Write an email to Sam saying I'll be late.")
+        await model.finish()
+        #expect(kept.lines.isEmpty)
         #expect(kept.tasks.withLock { $0.count } == 1)
     }
 
-    @Test func aRequestKnowsTheOnesBeforeIt() async {
+    @Test func allThatWasSaidAndDoneIsInTheHistory() async {
         let kept = Kept()
         let model = model(kept)
         model.submit(heard: "Scroll up.")
         await model.finish()
-        model.listen()
-        model.submit(heard: "Find a video about cats.")
-        await model.finish()
-        for said in ["Open the second one.", "Is it long?", "Who made it?"] {
+        for said in ["Find a video about cats.", "Open Chrome.", "Is it long?"] {
             model.listen()
             model.submit(heard: said)
             await model.finish()
         }
-        let tasks = kept.tasks.withLock { $0 }
-        #expect(tasks.first?.earlier == [EarlierRequest(words: "Scroll up.", steps: ["scroll up"], outcome: "")])
-        #expect(tasks[1].earlier.last == EarlierRequest(words: "Find a video about cats.", steps: [], outcome: "Find a video about cats.", wasThought: true))
-        #expect(tasks.last?.earlier.map(\.words) == ["Find a video about cats.", "Open the second one.", "Is it long?"])
+        let task = kept.tasks.withLock { $0.last }
+        let told = task.flatMap { $0.history.told(before: $0.number) }?.split(separator: "\n").filter { !$0.hasPrefix("[") }.joined(separator: "\n")
+        #expect(told == """
+            The user said, with Notes in front: “Scroll up.”
+            Otto did by itself, in Notes: scroll up -> launched
+            The user said, with Notes in front: “Find a video about cats.”
+            You told the user: Find a video about cats.
+            The user said, with Notes in front: “Open Chrome.”
+            Otto did by itself, in Google Chrome: open Google Chrome -> launched
+            """)
+        #expect(task?.app == "a.chrome" && task?.appName == "Google Chrome")
+    }
+
+    @Test func whatTheThinkerWaitsForGoesToIt() async {
+        let kept = Kept()
+        let model = model(kept)
+        model.thinking = ("Claude Code", { task, _, _ in
+            kept.tasks.withLock { $0.append(task) }
+            var outcome = TalkSession.Outcome(succeeded: true, reply: "")
+            outcome.awaitsMore = task.words == "Now write this."
+            return outcome
+        }, {})
+        model.submit(heard: "Now write this.")
+        await model.finish()
+        #expect(model.phase == .answered("Go on."))
+        for _ in 0..<2 {
+            model.listen()
+            model.submit(heard: "Scroll down.")
+            await model.finish()
+        }
+        #expect(kept.tasks.withLock { $0.map(\.words) } == ["Now write this.", "Scroll down."])
+        #expect(kept.lines == ["42: scroll down"])
+    }
+
+    /// Holds the thinker until what is said meanwhile has come, and answers with it.
+    private func modelThatIsAsked(_ kept: Kept) -> TalkModel {
+        let model = model(kept)
+        model.thinking = ("Claude Code", { task, _, isCancelled in
+            kept.tasks.withLock { $0.append(task) }
+            while !isCancelled() {
+                let more = task.meanwhile.take()
+                if !more.isEmpty { return .init(succeeded: true, reply: more.joined(separator: " ")) }
+                await Task.yield()
+            }
+            return .init(succeeded: false, reply: "Stopped.")
+        }, {})
+        return model
+    }
+
+    @Test func whatIsSaidWhileItWorksGoesToWhatWorks() async {
+        let kept = Kept()
+        let model = modelThatIsAsked(kept)
+        model.submit(heard: "Archive the newsletters.")
+        for _ in 0..<50 { await Task.yield() }
+        #expect(model.phase == .thinking("Claude Code"))
+        model.listen()
+        #expect(model.isWorking)
+        model.hear("Keep the")
+        #expect(model.phase == .listening("Keep the"))
+        model.submit(heard: "Keep the last one.")
+        await model.finish()
+        #expect(model.phase == .answered("Keep the last one."))
+        #expect(kept.tasks.withLock { $0.count } == 1)
+    }
+
+    @Test func aPressWithNothingSaidLeavesItAtWork() async {
+        let kept = Kept()
+        let model = modelThatIsAsked(kept)
+        model.submit(heard: "Archive the newsletters.")
+        model.listen()
+        model.submit(heard: "")
+        #expect(model.phase == .thinking("Claude Code"))
+        model.listen()
+        model.stopListening(because: "The microphone is gone.")
+        #expect(model.phase == .thinking("Claude Code"))
+        model.stop()
+        #expect(model.phase == .failed("Stopped."))
+        await model.finish()
     }
 
     @Test(arguments: ["More.", "Some more.", "Scroll more.", "Even more.", "Further."])
@@ -258,11 +270,8 @@ private func parts(_ said: String, isFinished: Bool = true) -> [String] {
 
     @Test func whichOneCanBeAnsweredInTheSameBreath() async {
         let kept = Kept()
-        let model = model(kept)
-        model.hear("Open Trails")
-        for _ in 0..<50 { await Task.yield() }
-        guard case .choosing = model.phase else { Issue.record("\(model.phase)"); return }
-        model.submit(heard: "Open Trails Dev.")
+        let model = model(kept, thinks: false)
+        model.submit(heard: "Open Trails. The dev one.")
         await model.finish()
         #expect(kept.lines == ["a.dev: launch"])
     }
@@ -284,44 +293,28 @@ private func parts(_ said: String, isFinished: Bool = true) -> [String] {
         #expect(kept.lines == ["a.dev: launch"])
     }
 
-    @Test func theBackgroundSaidLastPutsTheUsersAppBack() async {
+    @Test func theBackgroundSaidLastCounts() async {
         let kept = Kept()
         let model = model(kept)
-        model.hear("Open Chrome")
-        await settle(kept, until: 1)
         model.submit(heard: "Open Chrome in the background.")
         await model.finish()
-        #expect(kept.lines == ["a.chrome: launch", "42: window activate"])
-    }
-
-    @Test func aWordCutOffWaitsForItsRest() async {
-        let kept = Kept()
-        let model = model(kept, missing: #"press "sign""#)
-        model.hear("Open Chrom")
-        for _ in 0..<50 { await Task.yield() }
-        #expect(kept.lines.isEmpty)
-        model.hear("Open Chrome, press sign")
-        await settle(kept, until: 2)
-        #expect(kept.tasks.withLock { $0.isEmpty })
-        model.submit(heard: "Open Chrome, press sign in.")
-        await model.finish()
-        #expect(kept.lines == ["a.chrome: launch", #"a.chrome: press "sign""#, #"a.chrome: press "sign in""#])
+        #expect(kept.lines == ["a.chrome: launch behind"])
     }
 
     @Test func wordsHeardOtherwiseLaterAreForTheThinker() async {
         let kept = Kept()
         let model = model(kept)
-        model.hear("Open Chrome")
+        model.hear("Scroll down")
         await settle(kept, until: 1)
-        model.submit(heard: "Open Safari.")
+        model.submit(heard: "Scroll up.")
         await model.finish()
-        #expect(kept.lines == ["a.chrome: launch"])
-        #expect(kept.tasks.withLock { $0.first?.words.now.words } == "Open Safari.")
+        #expect(kept.lines == ["42: scroll down"])
+        #expect(kept.tasks.withLock { $0.first?.done } == ["Scroll down: scroll down -> launched"])
     }
 
-    @Test func aTypedTextWaitsForTheEnd() async {
+    @Test func withoutAThinkerATextIsTypedAtTheEnd() async {
         let kept = Kept()
-        let model = model(kept)
+        let model = model(kept, thinks: false)
         model.hear("type I'll be late")
         for _ in 0..<50 { await Task.yield() }
         #expect(kept.lines.isEmpty)
@@ -358,14 +351,14 @@ private func parts(_ said: String, isFinished: Bool = true) -> [String] {
     @Test func stoppingWhileSpeakingEndsIt() async {
         let kept = Kept()
         let model = model(kept)
-        model.hear("find me a flight, and")
-        for _ in 0..<50 { await Task.yield() }
+        model.hear("scroll down and find me a flight, and")
         model.stop()
-        #expect(model.phase == .failed("Stopped."))
-        model.hear("find me a flight, and open Chrome")
-        model.submit(heard: "find me a flight, and open Chrome")
         await model.finish()
-        #expect(kept.lines.isEmpty)
+        #expect(model.phase == .failed("Stopped."))
+        model.hear("scroll down and find me a flight, and open Chrome")
+        model.submit(heard: "scroll down and find me a flight, and open Chrome")
+        await model.finish()
+        #expect(kept.tasks.withLock { $0.isEmpty })
         #expect(model.phase == .failed("Stopped."))
     }
 }
