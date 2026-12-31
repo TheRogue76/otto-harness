@@ -68,9 +68,11 @@ final class Bar {
     private var isAlone = false
     /// The phase as last taken in.
     private var seen: TalkModel.Phase?
+    /// Whether something was being done then.
+    private var wasWorking = false
 
     /// The names that may come up in what is said now.
-    private var names: [String] { ExpectedNames.picked(apps: apps.all, front: listener == nil ? model.appName : front.now.name, labels: labels) }
+    private var names: [String] { ExpectedNames.picked(apps: apps.all, front: front.now.name, labels: labels) }
 
     /// How long the bar stays once a request is done.
     private static let lingers: Duration = .seconds(1.6)
@@ -117,7 +119,7 @@ final class Bar {
         }
         model.apps = { apps.all }
         model.hasCards = true
-        model.finishedSpeaking = { Task { await client.say(.working, opening: current.id) } }
+        model.front = { front.now }
         hold = HoldToSpeak(model)
         var closeCard: () -> Void = {}
         view = unsafe BarView(app: app, model: model) { closeCard() }
@@ -216,25 +218,25 @@ final class Bar {
         self.speech = speech
         hold.press(speech, from: press.microphone, already: .milliseconds(press.ago))
         speech.expect(names)
+        guard press.isAside else { return }
+        labels = []
+        Task { [front] in await front.look(.speaks) }
     }
 
-    /// The keys came up. A short press leaves the bar for typing, or closes it when it was open.
+    /// The keys came up. A short press leaves the bar for typing, closes it when it was open, or gives it the keyboard
+    /// when it was only beside the app. After speaking, the app has the keyboard for what is still being done.
     private func letGo() {
-        if hold.letGo(), press?.wasOpen == true { close() }
-        press = nil
+        defer { press = nil }
+        guard hold.letGo() else { return model.isWorking ? say(.working) : () }
+        if press?.wasOpen == true { close() } else if press?.isAside == true { say(.needsFocus) }
     }
 
     /// Listens to one request after another until `stopListening`.
     private func listen(always wanted: TowerBarMethod.Listening) {
         guard isShown, !isHiding, listener == nil else { return }
         hold.cancel()
-        model.front = { [front] in front.now }
         model.listenAlways()
-        guard model.isAlwaysListening else {
-            model.front = nil
-            return say(.stoppedListening)
-        }
-        front.isFollowed = true
+        guard model.isAlwaysListening else { return say(.stoppedListening) }
         view.pill.stopHint = SpeechTexts.stops(wanted.keys)
         view.pill.canListen = true
         let listener = AlwaysListener(keeper, folder: wanted.folder, outlets: .init(
@@ -267,11 +269,9 @@ final class Bar {
         guard let listener else { return }
         self.listener = nil
         listener.stop()
-        front.isFollowed = false
         view.pill.isAside = reason != nil
         isAlone = reason == nil
         model.stopAlwaysListening(because: reason)
-        model.front = nil
         say(.stoppedListening)
         if reason == nil, model.card == nil { hide() }
     }
@@ -326,6 +326,7 @@ final class Bar {
         view.pill.takesKeys = true
         (isShown, isHiding) = (true, false)
         view.show(isAside: isAside)
+        if model.isWorking { say(.working) }
         if let request = opening.request {
             model.text = request
             model.submit()
@@ -394,16 +395,18 @@ final class Bar {
     }
 
     /// Shows what the model says, asks for the keyboard when there is something to put right, and closes
-    /// the bar once a request is done.
+    /// the bar once a request is done, but neither while the user speaks.
     private func changed() {
         draw()
+        if wasWorking, !model.isWorking, isShown { say(.rests) }
+        wasWorking = model.isWorking
         guard isShown, model.phase != seen else { return }
         seen = model.phase
         closing?.cancel()
         if listener != nil { return goOnListening() }
         switch model.phase {
         case .waiting, .listening, .working, .thinking: break
-        case .failed, .unknown, .choosing: if !view.pill.isAside { say(.needsFocus) }
+        case .failed, .unknown, .choosing: if !view.pill.isAside { afterSpeaking { $0.say(.needsFocus) } }
         case .done: linger("") { $0.leave() }
         case .answered(let said): linger(said) { $0.leave() }
         }
@@ -420,9 +423,16 @@ final class Bar {
 
     /// Does what follows once what was `said` has been there for long enough to be read.
     private func linger(_ said: String, _ then: @escaping @MainActor (Bar) -> Void) {
+        afterSpeaking(at: .now + Self.lingers + .milliseconds(60 * said.count), then)
+    }
+
+    /// Does what follows at `time`, or once the user has finished speaking when that is later, unless something else
+    /// happens first.
+    private func afterSpeaking(at time: ContinuousClock.Instant = .now, _ then: @escaping @MainActor (Bar) -> Void) {
         closing?.cancel()
         closing = Task { [weak self] in
-            try? await Task.sleep(for: Self.lingers + .milliseconds(60 * said.count))
+            try? await Task.sleep(until: time, clock: .continuous)
+            while !Task.isCancelled, self?.hold.isBusy == true { try? await Task.sleep(for: .milliseconds(50)) }
             if !Task.isCancelled, let self { then(self) }
         }
     }
@@ -435,12 +445,10 @@ final class Bar {
     }
 }
 
-/// The app the user is in, as the helper last told, for what is said while the bar always listens.
+/// The app the user is in, as the helper last told.
 @MainActor
 private final class FrontApp {
     var now: (app: String?, name: String?) = (nil, nil)
-    /// Whether requests go on being done in whatever app is in front.
-    var isFollowed = false
     /// Whether the helper has told what the window shows since it was last asked.
     var hasLabels = false
     private let client: BarClient
@@ -458,7 +466,5 @@ private final class FrontApp {
     }
 
     /// Asks once something has been done, which may have brought another app to the front.
-    func lookAgain() async {
-        if isFollowed { await look(.looks) }
-    }
+    func lookAgain() async { await look(.looks) }
 }

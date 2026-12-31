@@ -39,6 +39,9 @@ final class HoldToSpeak {
     /// Whether the keys are down, as far as is known.
     var isDown: Bool { speech != nil }
 
+    /// Whether the user speaks, or their last words are still to come.
+    var isBusy: Bool { isDown || isFinishing }
+
     /// Starts listening, now that the keys are down, which they have been for `already`. Nothing happens
     /// while the last words of a request are still to come.
     func press(_ speech: any Listening, from microphone: String, already: Duration = .zero) {

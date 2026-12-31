@@ -54,6 +54,8 @@ final class TalkBar {
     /// The opening that is shown, or was last.
     private var opening = 0
     private var isUp = false
+    /// Whether a request is being done, as far as the bar has told.
+    private var isWorking = false
     private var front: BarWindow.Front?
     /// The window in front before the panel opened, for its button.
     private var beforePanel: BarWindow.Front?
@@ -130,7 +132,7 @@ final class TalkBar {
     private func ended() {
         pass = nil
         dropWaiting()
-        isUp = false
+        (isUp, isWorking) = (false, false)
         stoppedListening()
         letInputThrough()
         deliver(TowerBarMethod.Result())
@@ -306,7 +308,8 @@ final class TalkBar {
 
     /// Takes in that the keys of the shortcut went down: opens the bar, or closes it when it has the focus,
     /// and has it listen while they are held if the user speaks to it. Where it is to listen all the time, one
-    /// press starts that and the next one stops it. Keys an agent sent just now don't turn on the microphone.
+    /// press starts that and the next one stops it. Keys an agent sent just now don't turn on the microphone, and
+    /// don't take the keyboard while a request is being done.
     func pressed(at time: Double? = nil) async throws {
         if practises(.pressed) { return }
         let press = presses.press(at: time ?? BarPresses.now)
@@ -314,6 +317,7 @@ final class TalkBar {
         if let lacks = lacksForSpeech { return try await toggle(lacks: lacks) }
         let listens = settings.talkVoice && !OwnUI.keyboard.hasTyped(within: .milliseconds(500))
         if listens, settings.talkAlways { return try await listen() }
+        if !listens, settings.talkVoice, isUp, isWorking { return }
         try await toggle(press: listens ? press : nil)
     }
 
@@ -392,10 +396,10 @@ final class TalkBar {
     }
 
     /// What the bar is told of a press; nil once its keys are up.
-    private func told(of press: Int?, wasOpen: Bool) -> TowerBarMethod.Press? {
+    private func told(of press: Int?, wasOpen: Bool, isAside: Bool = false) -> TowerBarMethod.Press? {
         guard let press, let ago = presses.held(press), let folder = speechFolder else { return nil }
         toldPress = press
-        return .init(number: press, ago: ago, wasOpen: wasOpen, microphone: settings.talkMicrophone, folder: folder)
+        return .init(number: press, ago: ago, wasOpen: wasOpen, isAside: isAside, microphone: settings.talkMicrophone, folder: folder)
     }
 
     /// Opens the bar over the window the user is in, or closes it when it has the focus, as a short press of
@@ -441,6 +445,10 @@ final class TalkBar {
             let press = told(of: press, wasOpen: true)
             return tell { press == nil ? ($0.closes = true) : ($0.press = press) }
         }
+        if press != nil, isUp, isWorking {
+            guard let press = told(of: press, wasOpen: false, isAside: true) else { return }
+            return tell { $0.press = press }
+        }
         guard await isReady() else { throw RPCError(code: RPCErrorCode.failed, message: "The bar didn't start.") }
         await prepare(window)
         let id = try await prepareOpening(window, fromPanel: fromPanel)
@@ -475,7 +483,7 @@ final class TalkBar {
             throw error
         }
         opening += 1
-        isUp = true
+        (isUp, isWorking) = (true, false)
         return opening
     }
 
@@ -497,13 +505,16 @@ final class TalkBar {
         switch params.event {
         case .gotFocus: await inTurn { await self.gotFocus() }
         case .lostFocus: await inTurn { await self.lostFocus() }
-        case .working: await inTurn { await self.giveFocusBack() }
+        case .working:
+            isWorking = true
+            await inTurn { await self.giveFocusBack() }
+        case .rests: isWorking = false
         case .needsFocus:
-            helper.questions.refuse(onlyPersons: true)
+            if !isWorking { helper.questions.refuse(onlyPersons: true) }
             await inTurn { await self.takeFocus() }
         case .stopped: await HeldKeys.shared.drop()
         case .closed:
-            isUp = false
+            (isUp, isWorking) = (false, false)
             await HeldKeys.shared.drop()
             stoppedListening()
             helper.questions.refuse(onlyPersons: true)

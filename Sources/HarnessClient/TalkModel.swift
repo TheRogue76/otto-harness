@@ -119,8 +119,6 @@ public final class TalkModel {
     public private(set) var card: LongAnswer?
     /// Told each request that has ended, with what was heard, done and answered.
     @ObservationIgnored public var ended: (@MainActor (EndedRequest) -> Void)?
-    /// Is told when the user has finished speaking while something is being done.
-    @ObservationIgnored public var finishedSpeaking: (@MainActor () -> Void)?
     /// Whether the bar can show a card; without one, all of a longer answer goes into its text.
     @ObservationIgnored public var hasCards = false
     /// The app in front and what it is called, asked for each request that is spoken; nothing for one that is to stay
@@ -307,7 +305,6 @@ public final class TalkModel {
         let (sound, wasUsedUp, before) = (sound, isUsedUp, handedOn)
         forget()
         if !isAlwaysListening { stopHearing() }
-        defer { if isBusy { finishedSpeaking?() } }
         guard !wasUsedUp else { return settle() }
         let rest = rest(of: all, after: before)
         guard rest.isEmpty else { return handOn(rest) }
@@ -346,10 +343,7 @@ public final class TalkModel {
         guard isHearing else { return }
         stopHearing()
         forget()
-        if isTaken {
-            finishedSpeaking?()
-            return settle()
-        }
+        if isTaken { return settle() }
         guard let talk else { return }
         if isBusy { stop() }
         if let reason { return end(.failed(reason)) }

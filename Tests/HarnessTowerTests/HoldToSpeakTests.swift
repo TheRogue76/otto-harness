@@ -68,6 +68,18 @@ struct HoldToSpeakTests {
         #expect(ran.lines.isEmpty)
     }
 
+    @Test func theUserIsBusyUntilTheirLastWordsHaveCome() async {
+        #expect(!hold.isBusy)
+        hold.press(speech, from: "")
+        #expect(hold.isBusy)
+        await until { model.phase == .listening("") }
+        speech.last = .success("go back")
+        #expect(!hold.letGo())
+        #expect(!hold.isDown && hold.isBusy)
+        await until { !hold.isBusy }
+        #expect(!hold.isBusy)
+    }
+
     @Test func partsAreDoneWhileTheKeysAreStillDown() async {
         hold.press(speech, from: "")
         await until { model.phase == .listening("") }
@@ -208,11 +220,12 @@ struct HoldToSpeakTests {
     @Test func whyNothingCanRecordIsSaidAtOnce() async {
         speech.state = Microphone.State(failure: SoundInputs.missing)
         speech.last = .failure(SpeechProblem.noRecorder(SoundInputs.missing))
+        let hold = HoldToSpeak(model, times: .init(hold: .milliseconds(40), silence: .seconds(3)))
         let started = ContinuousClock.now
         hold.press(speech, from: "")
         await until { model.phase == .failed(SoundInputs.missing) }
         #expect(model.phase == .failed(SoundInputs.missing))
-        #expect(ContinuousClock.now - started < .milliseconds(190))
+        #expect(ContinuousClock.now - started < .seconds(2))
     }
 
     @Test func aProcessThatStopsIsSaid() async {
