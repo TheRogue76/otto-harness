@@ -279,12 +279,15 @@ public enum TowerBarMethod: RPCMethod {
         public var ago: Double
         /// Whether the bar was up and had the keyboard, so that a short press closes it.
         public var wasOpen: Bool
+        /// Whether a request was being done, which goes on: the bar listens where it is, without the keyboard.
+        public var isAside: Bool
         /// The microphone the user picked; empty for the desktop's own.
         public var microphone: String
         /// Where the files are that turn speech into text.
         public var folder: String
 
-        public init(number: Int, ago: Double, wasOpen: Bool, microphone: String, folder: String) {
+        public init(number: Int, ago: Double, wasOpen: Bool, isAside: Bool = false, microphone: String, folder: String) {
+            self.isAside = isAside
             self.number = number
             self.ago = ago
             self.wasOpen = wasOpen
@@ -364,6 +367,8 @@ public enum TowerBarSayMethod: RPCMethod {
     public enum Event: String, Codable, Sendable {
         /// A request is about to run: the window that was in front gets the focus back first.
         case working
+        /// Nothing is being done any more.
+        case rests
         /// There is something to put right, so the bar needs the focus again.
         case needsFocus
         case gotFocus, lostFocus
@@ -371,8 +376,8 @@ public enum TowerBarSayMethod: RPCMethod {
         case stopped
         /// Its window is gone.
         case closed
-        /// The user begins to say something while the bar always listens: tell which window they are in, and
-        /// then what it shows to be pressed.
+        /// The user begins to say something while the bar is only beside their window: tell which one they are in,
+        /// and then what it shows to be pressed.
         case speaks
         /// Tell which window the user is in now, for what is to be done next.
         case looks

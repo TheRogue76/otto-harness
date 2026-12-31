@@ -3,13 +3,14 @@
 What happens between your words and the apps, for each way a request can go. How to turn it on and use it
 is in [Asking in plain words](ask.md).
 
+- **Each sentence goes on as soon as you have said it**, while you go on speaking. You don't have to pause or let go of the
+  keys first; that only ends the last one.
 - **Otto does by itself what it knows**, with no AI: scrolling, tabs, opening apps, pressing something by its
-  name. It does so when you hold the keys or type, and only when it knows all of what you said. Anything else
+  name. It does so when you hold the keys or type, and only when it knows all of the sentence. Anything else
   goes to the AI you picked, as a whole, and so does everything you say while it's always listening.
 - **There is one history.** What you said, what was done and in which app, and what your AI told you is kept as
   long as Otto runs, by Otto itself. Your AI gets it with every request.
-- **You can go on talking while your AI works.** It takes no step while you speak, and then hears what you said
-  before it goes on.
+- **You can go on talking while your AI works.** It doesn't stop for that. It hears what you said with its next answer.
 - **Only your rules hold a step back**, and [they are off](security-model.md#asking-you-first) until you turn
   them on.
 
@@ -24,7 +25,7 @@ is in [Asking in plain words](ask.md).
 | | A picture of the window, when it lists fewer than eight things |
 | **Each round after that** | What each of its steps answered, with up to 30,000 characters of what it asked to read |
 | | The window again, as it is by then |
-| | What you said in the meantime, and which of its steps weren't done because of that |
+| | What you said in the meantime |
 | | Older entries of the history with some words in them, when it asked for them |
 | | A picture, when it asked for one or the window has next to nothing to read |
 
@@ -45,7 +46,7 @@ sequenceDiagram
     You->>Speech: “scroll down”
     Speech->>Otto: the words, as they come
     Note over Otto: Known. Your rules allow it.
-    Otto->>Apps: scrolls, while you still hold the keys. Anything else waits until you let go.
+    Otto->>Apps: scrolls, while you still hold the keys. Anything else starts once the sentence has ended.
     Apps-->>Otto: what changed
     You->>Speech: let go
     Speech->>Otto: finished
@@ -81,7 +82,7 @@ sequenceDiagram
 
 ## Speaking while it works
 
-“Archive all the newsletters.” And then: “No wait, keep the one from Trail News.” Hold the keys again to say it, or just say it
+“Archive all the newsletters. No wait, keep the one from Trail News.” Hold the keys again to say more, or just say it
 while it's always listening.
 
 ```mermaid
@@ -91,23 +92,23 @@ sequenceDiagram
     participant Otto
     participant AI as Your AI
     participant Apps
+    You->>Speech: “archive all the newsletters.”
+    Speech->>Otto: that sentence, as you begin the next
     Otto->>AI: first round
-    AI-->>Otto: archive this one, that one and the next
-    Otto->>Apps: archives the first
+    You->>Speech: “no wait, keep the one from Trail News.”
+    AI-->>Otto: archive this one and that one, then look
+    Otto->>Apps: archives both, while you speak
     Apps-->>Otto: what changed
-    You->>Speech: “no wait, …”
-    Speech->>Otto: somebody speaks
-    Note over Otto: Takes no new step
-    You->>Speech: “… keep the one from Trail News”
-    Speech->>Otto: finished
-    Otto->>AI: next round: what was done, what wasn't, what you said
+    Speech->>Otto: that sentence
+    Otto->>AI: next round: what was done, the window now, what you said
     Note over AI: A correction, something more to do, or not for me?
-    AI-->>Otto: archive the others, done
+    AI-->>Otto: put one back, archive the others, done
     Otto->>Apps: runs each step
     Otto-->>You: done
 ```
 
-If it was only a noise, Otto goes on where it was.
+A correction can come after the step it was about. Then your AI puts that right if it can. For steps that can't be taken back,
+turn on [Ask me before](security-model.md#asking-you-first). What you say just as a request ends becomes the next one.
 
 ## A text you announce
 

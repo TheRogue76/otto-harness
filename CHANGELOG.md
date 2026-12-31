@@ -1,5 +1,31 @@
 # Changelog
 
+## 3.1.0-beta.2
+
+**Otto keeps going while you talk.** The first beta stopped for every word and waited until you were quiet, which made it feel
+dead. Update on the Mac with:
+
+```bash
+brew update
+brew upgrade --cask otto-harness@rc
+open -a Otto
+```
+
+On Linux, install the package below over the one you have, or run `install.sh` from the tarball again, then
+`systemctl --user restart otto.service`. What 3.1 brings is in [the notes of the first
+beta](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-beta.1).
+
+- **Each sentence is done as soon as you have said it**, while you go on speaking, both when you hold the keys and while it's
+  always listening. You no longer have to pause.
+- **Nothing you say stops the work.** Your AI hears it with its next answer: a correction, something more to do, or nothing that
+  concerns it. A correction can come after the step it was about; your AI then puts it right if it can. For steps you can't take
+  back, such as sending and deleting, turn on **Ask me before** under **Rules**.
+- **An answer stays in the bar long enough to read**, also when Otto is at the next thing already.
+- **On the Mac, going to an address in Safari works while its page is busy**, as with a video. Otto could take the tab for another
+  one and load nothing.
+- **“Open Safari” works with Otto's own window in front again.** Everything your AI was to do then ended with “No app is in
+  front to do it in”, as it did right after opening Otto.
+
 ## 3.1.0-beta.1
 
 **Otto works for you now, not only for your agents.** Hold ⌃Space on the Mac or Ctrl+Alt+Space on Linux, say what you want,

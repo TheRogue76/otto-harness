@@ -30,6 +30,31 @@ private func parts(_ said: String, isFinished: Bool = true) -> [String] {
         #expect(SpokenRequest.understood("two pages", after: SpokenRequest("next tab")) == nil)
     }
 
+    @Test func aSentenceEndsOnceTheNextHasBegun() {
+        func count(_ said: String) -> Int { SpokenPart.sentences(in: said.split(separator: " ").map(String.init)[...]) }
+        #expect(count("Open Safari. Go") == 0)
+        #expect(count("Open Safari. Go to") == 2)
+        #expect(count("Open Safari. Go to example.com. Then find") == 5)
+        #expect(count("Open Safari, go to example.com and find a map") == 0)
+        #expect(count("Is Dr. Keller in") == 0)
+        #expect(count("“Is it?” she asked") == 2)
+        let later = "One two. Three four. Five six".split(separator: " ").map(String.init).dropFirst(2)
+        #expect(SpokenPart.sentences(in: later) == 2)
+    }
+
+    @Test func thePlaceIsFoundWhereTheWordsChanged() {
+        func rest(_ all: String, _ before: String) -> String {
+            SpokenPart.rest(of: all.split(separator: " ").map(String.init), after: before.split(separator: " ").map(String.init)).joined(separator: " ")
+        }
+        #expect(rest("Go on", "") == "Go on")
+        #expect(rest("Open YouTube. Then find", "Open you tube.") == "Then find")
+        #expect(rest("Press it 3 times. Go back", "Press it three times.") == "Go back")
+        #expect(rest("Open Safari.", "Open Safari.") == "")
+        #expect(rest("Open", "Open Safari.") == "")
+        #expect(rest("Yes. Yes. Yes. No", "Yes. Yes.") == "Yes. No")
+        #expect(rest("Set the colour to grey. Then close it. And open the map", "Set the color to gray. Then clothes it.") == "And open the map")
+    }
+
     @Test func onlyWhatIsKnownThroughoutIsKnown() {
         func isKnown(_ said: String) -> Bool { SpokenPart.known(in: said.split(separator: " ").map(String.init)[...], after: nil) != nil }
         for said in ["Open Safari and scroll down.", "Next tab.", "Open Safari in the background.", "Close this tab.", "scroll down two pages"] { #expect(isKnown(said), "\(said)") }
@@ -101,7 +126,23 @@ private func parts(_ said: String, isFinished: Bool = true) -> [String] {
         for _ in 0..<50 { await Task.yield() }
     }
 
-    @Test func onlyAScrollIsBegunBeforeTheEnd() async {
+    @Test func eachSentenceIsDoneWhileTheKeysAreStillHeld() async {
+        let kept = Kept()
+        let model = model(kept)
+        model.hear("Open Chrome. New")
+        for _ in 0..<50 { await Task.yield() }
+        #expect(kept.lines.isEmpty)
+        model.hear("Open Chrome. New tab. Find me")
+        await settle(kept, until: 1)
+        #expect(kept.lines.first == "a.chrome: launch")
+        await settle(kept, until: 2)
+        #expect(kept.lines.count == 2)
+        model.submit(heard: "Open Chrome. New tab. Find me a flight.")
+        await model.finish()
+        #expect(kept.tasks.withLock { $0.map(\.words) } == ["Find me a flight."])
+    }
+
+    @Test func onlyAScrollIsBegunBeforeASentenceEnds() async {
         let kept = Kept()
         let model = model(kept)
         model.hear("Scroll down and")
@@ -274,6 +315,20 @@ private func parts(_ said: String, isFinished: Bool = true) -> [String] {
         model.submit(heard: "Open Trails. The dev one.")
         await model.finish()
         #expect(kept.lines == ["a.dev: launch"])
+    }
+
+    /// With a question of Otto's still open, what is no answer to it goes on.
+    @Test func whoeverTalksOnIsNotHeldUpByAQuestion() async {
+        let kept = Kept()
+        let model = model(kept)
+        model.hear("Open Trails. Find me a")
+        for _ in 0..<200 { await Task.yield() }
+        guard case .choosing = model.phase else { Issue.record("\(model.phase)"); return }
+        model.submit(heard: "Open Trails. Find me a flight.")
+        await model.finish()
+        #expect(kept.tasks.withLock { $0.map(\.words) } == ["Find me a flight."])
+        let task = kept.tasks.withLock { $0.last }
+        #expect(task?.history.told(before: .max)?.contains("Otto asked the user: Which one do you mean: Trails, Trails Dev?") == true)
     }
 
     @Test func aQuestionLeftOpenIsAnsweredNext() async {

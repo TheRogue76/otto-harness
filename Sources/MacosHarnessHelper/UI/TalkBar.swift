@@ -249,7 +249,7 @@ final class TalkBarController {
         guard model.isAlwaysListening else { return }
         let id = settings.talkMicrophone
         SpeechInput.expectNames()
-        let listener = AlwaysListener { [weak self] in $0 ? self?.model.voiceCame() : self?.model.voiceWent() } heard: { [weak self] in self?.heard($0) } paused: { [weak self] in
+        let listener = AlwaysListener { [weak self] in self?.heard($0) } paused: { [weak self] in
             self?.settling?.cancel()
             self?.model.submit(heard: $0)
         }
@@ -431,8 +431,9 @@ final class TalkBarController {
     /// Plays a recording of several requests to the bar as if it always listened, for checking it in the test app,
     /// and stops after `seconds`; says why when it can't.
     func demonstrateAlways(recording path: String, for seconds: Double) -> String {
-        guard NSWorkspace.shared.frontmostApplication?.localizedName == "Harness Fixture" else {
-            return "the bar is only tried in Harness Fixture, which isn't in front"
+        let front = NSWorkspace.shared.frontmostApplication
+        guard front?.localizedName == "Harness Fixture" || front?.processIdentifier == getpid() else {
+            return "the bar is only tried in Harness Fixture and Otto's own window, neither of which is in front"
         }
         startAlways(playing: URL(fileURLWithPath: path))
         Task { [weak self] in
@@ -472,7 +473,7 @@ final class TalkBarController {
 
     private func watchPhase() {
         withObservationTracking {
-            _ = (model.phase, model.steps, model.sound, model.tooEarly, model.card, model.isAlwaysListening)
+            _ = (model.phase, model.steps, model.sound, model.tooEarly, model.card, model.told, model.isAlwaysListening)
         } onChange: { [weak self] in
             Task { @MainActor in
                 self?.phaseChanged()
@@ -490,6 +491,7 @@ final class TalkBarController {
         switch model.phase {
         case .waiting: break
         case .listening, .working, .thinking:
+            closing?.cancel()
             guard panel.isKeyWindow else { return }
             panel.orderOut(nil)
             panel.orderFrontRegardless()
@@ -500,6 +502,7 @@ final class TalkBarController {
             closing?.cancel()
             closing = Task { [weak self] in
                 try? await Task.sleep(for: lingers)
+                while !Task.isCancelled, self?.speech != nil { try? await Task.sleep(for: Self.lingers) }
                 if !Task.isCancelled, self?.model.card == nil { self?.panel.orderOut(nil) }
             }
         }
@@ -637,6 +640,7 @@ struct TalkBarView: View {
                 field
                 note("\(HarnessProduct.displayName) doesn't know that one. It knows ones like \(SpokenRequest.examples.prefix(4).joined(separator: ", ")).")
             }
+            if let told = model.told, model.phase != .answered(told) { Text(told).fixedSize(horizontal: false, vertical: true) }
         }
         .font(.system(size: 14))
         .foregroundStyle(Self.text)

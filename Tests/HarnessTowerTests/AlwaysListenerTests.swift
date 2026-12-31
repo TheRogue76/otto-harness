@@ -13,7 +13,6 @@ struct AlwaysListenerTests {
         var paused: [String] = []
         var sounds: [TalkSound] = []
         var asked = 0
-        var (spoke, noises) = (0, 0)
         var failure: String?
     }
 
@@ -47,7 +46,7 @@ struct AlwaysListenerTests {
 
     private func listener(_ keeper: SpeechKeeper, _ program: String, _ told: Told, times: AlwaysListener.Times = .init(), devices: @escaping @Sendable () -> [MicrophoneDevice] = { [Self.desk] }) -> AlwaysListener {
         AlwaysListener(keeper, folder: "", times: times, outlets: .init(
-            names: { told.asked += 1; return [] }, speaks: { told.spoke += 1 }, wordless: { told.noises += 1 }, heard: { told.heard.append($0) }, paused: { told.paused.append($0) },
+            names: { told.asked += 1; return [] }, heard: { told.heard.append($0) }, paused: { told.paused.append($0) },
             stands: { told.sounds.append($0) }, ended: { told.failure = $0.localizedDescription }
         )) { wanted, hear in
             Microphone(wanted, stays: true, read: { SoundInputs(devices: devices(), usual: devices().first, recorder: .pulseAudio(program)) }, hear: hear)
@@ -97,35 +96,6 @@ struct AlwaysListenerTests {
         await until { !told.paused.isEmpty }
         #expect(told.paused.first == "open notes")
         speak(tools, false)
-        listener.stop()
-        keeper.end()
-    }
-
-    @Test func aNoiseWithoutWordsIsNoLongerTakenForAVoice() async throws {
-        let tools = try ToolFolder()
-        let told = Told()
-        let keeper = try keeper(tools, #"{"loads": 0.05, "requests": [{"heard": [], "final": ""}, {"heard": [{"at": 0.1, "words": "go back"}], "final": "Go back."}]}"#)
-        var times = AlwaysListener.Times()
-        times.wordless = .milliseconds(500)
-        let listener = listener(keeper, try recorder(tools), told, times: times)
-        listener.start(from: "")
-        await until { told.sounds.last == .arrived }
-        try await Task.sleep(for: .milliseconds(1_200))
-        speak(tools, true)
-        await until { told.noises > 0 }
-        let spoke = told.spoke
-        #expect(spoke > 3)
-        try await Task.sleep(for: .milliseconds(400))
-        #expect(told.spoke == spoke)
-        #expect(told.noises == 1)
-        speak(tools, false)
-        await until { !told.paused.isEmpty }
-        speak(tools, true)
-        try await Task.sleep(for: .milliseconds(900))
-        speak(tools, false)
-        await until { told.paused.count > 1 }
-        #expect(told.paused == ["", "Go back."])
-        #expect(told.spoke > spoke + 3 && told.noises == 1)
         listener.stop()
         keeper.end()
     }

@@ -4,7 +4,7 @@ title: Talking to Otto on Linux
 description: How the Mac's talk bar, speech, question card and window come to Linux, and in what order.
 tags: [design, linux, voice, talk]
 status: draft
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-31T17:21:34Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-31T18:55:58Z }
 stale_after: 2027-06-27T00:00:00Z
 sources:
   - id: portal
@@ -71,6 +71,10 @@ sources:
   - id: loops
     resource: "A stand-in for the AI that takes a step every 0.6 s, by accessibility and by real keys in turn, with the shortcut held or requests played into a virtual microphone meanwhile, 7 s of made noise and Escape pressed four times, in private desktops with Sway, KWin 6.6.7 and GNOME Shell 50.1, 31 December 2026"
     title: Speaking and Escape while the AI works, tried
+    author: claude-code/claude-opus-5-6
+  - id: talks
+    resource: "25 s of joined recordings of one computer voice without a pause, heard by the engine from a virtual microphone, and scripted words, while a stand-in for the AI takes a step every 0.6 s, in private desktops with Sway, KWin 6.6.7 and GNOME Shell 50.1, debug build, 31 December 2026"
+    title: Long talk and presses while the AI works, tried
     author: claude-code/claude-opus-5-6
   - id: phrases
     resource: "Recordings of computer voices, 31 commands and 54 other requests in up to 6 voices, clean, quiet, as from a headset, noisy, after a wait and cut short, 52 made noises, and 45 s of requests joined, all through the built speech process with 4 threads on one desktop processor of 2024 with 8 cores, debug build, 28 December 2026"
@@ -557,22 +561,31 @@ the microphone on: the helper knows which it sent in the last half second.
 
 ## Speaking while the AI works
 
-Holding the keys during a request opens the bar again, which gives it the
-keyboard and keeps real input out until the keys come up.
+Holding the keys while a request is being done has the bar listen where it is.
+It isn't opened again, so the user's window keeps the keyboard and real input
+isn't kept out. The bar tells the helper when a request begins and when nothing is
+being done any more (`working`, `rests`), and the helper decides by that.
 
-- **No step reached the app while the keys were down**, on Sway, KWin and GNOME.
-  Afterwards the user's window had the keyboard again before the AI's next
-  step. With nothing said the AI went on as before.[^loops]
-- **A real key at the moment of the press fails**, and the AI is told that the
-  user has the bar open. It tries again.
-- **A request may end just as the keys go down.** The bar goes a while after a
-  request, and that is called off whenever what it shows changes, or it would go while the user
-  speaks. Tried with ends from 0.4 s before the press to 0.2 s
-  after it.[^loops]
-- **Within 0.5 s of a real key of the AI's the bar opens but doesn't listen.** An
-  agent must not turn on the microphone by pressing the shortcut, and the
+- **Steps go on during 25 s of speech without a pause**, on Sway, KWin and
+  GNOME: about one every 0.6 s with a stand-in for the AI that takes that long for
+  each, with the keys held from the start, held on top of a request, and while the bar always
+  listens. The AI got the sentences with its next message.[^talks]
+- **Only a step with real keys or the mouse waits for the keys to come up**, on
+  KWin and GNOME, where the held modifiers would get into it, and the bar says
+  so. On Sway it doesn't have to.[^talks]
+- **The first press still gives the bar the keyboard**, for typing. The user's window gets
+  it back when the first sentence begins to be done, also with the keys still down.
+- **A short press gives the bar the keyboard**, so that Escape or the next press can
+  stop what is being done. Until then real keys are kept out and other steps go on.
+- **The bar goes, or takes the keyboard to have something put right, only once
+  the user has finished speaking**, their last words included.
+- **Within 0.5 s of a real key of the AI's a press does nothing** while it
+  works. An agent must not turn on the microphone by pressing the shortcut, and the
   check counts every key an agent sends, not only the shortcut's. The user has
   to press again. Not solved.
+- **After a long talk the AI gets all of it once more**, marked as heard better, when the
+  engine writes an earlier word otherwise in the end, which it did in all
+  nine talks of 25 s. They were short sentences joined, so ordinary talk may differ.[^talks]
 
 ## Always listening
 
@@ -613,11 +626,6 @@ starts and ends it, and `AlwaysListener` in the bar's process owns the pause.
   the listening, and only the one after that reaches the app.[^loops] The helper
   also drops what waits for the user to let go of keys, or that step would
   still run.
-- **A voice without words is taken for a noise after 3 s**, and the AI goes on. What
-  is loud holds its next step at once, before there are words, and a
-  machine in the room would hold it for as long as it runs. The count starts
-  once the engine is loaded and has finished the words before. 7 s of made noise
-  held the AI for 3.3 s on each desktop.[^loops]
 - **The bar never gets the keyboard**: 540 letters typed without a break while it
   opened, did three requests, showed a card and closed, and 1,332 while it was
   opened and closed 12 times, all reached the app, on each desktop.[^always]
@@ -727,6 +735,7 @@ The speech process alone, fed at the speed of speech, now gives the first words 
 [^autoswitch]: WirePlumber 0.5.13, how a headset's microphone is turned on
 [^always]: Always listening, tried
 [^loops]: Speaking and Escape while the AI works, tried
+[^talks]: Long talk and presses while the AI works, tried
 [^gate]: The level check, measured
 [^phrases]: Whole phrases, measured
 [^claude]: How Claude Code is installed

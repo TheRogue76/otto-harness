@@ -50,8 +50,8 @@ public final class TalkHistory: Sendable {
     /// Keeps what the user was told by the thinker.
     func told(_ words: String) { add("You told the user: \(words.prefix(Self.mostOfWords))") }
 
-    /// Keeps what the thinker asked the user.
-    func asked(_ question: String) { add("You asked the user: \(question.prefix(Self.mostOfWords))", awaitsMore: true) }
+    /// Keeps what the thinker, or Otto by itself, asked the user.
+    func asked(_ question: String, by who: String = "You") { add("\(who) asked the user: \(question.prefix(Self.mostOfWords))", awaitsMore: who == "You") }
 
     /// Keeps that the thinker left it at waiting for more.
     func waited() { add("You waited for what the user says next.", awaitsMore: true) }

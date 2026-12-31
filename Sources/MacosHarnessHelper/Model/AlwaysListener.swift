@@ -41,13 +41,6 @@ final class AlwaysListener {
     private var ending: Task<Void, Never>?
     private var endings = 0
 
-    /// For how many looks in a row somebody has been speaking, and whether that was told.
-    private var loud = 0
-    private var isVoiceTold = false
-    /// Since when there could have been words for what sounds like a voice.
-    private var voiced = ContinuousClock.now
-
-    private let voice: @MainActor (Bool) -> Void
     private let heard: @MainActor (String) -> Void
     private let paused: @MainActor (String) -> Void
 
@@ -57,10 +50,9 @@ final class AlwaysListener {
     private static let stillness: Duration = .milliseconds(1_800)
 
     /// Passes on the words heard since the last pause to `heard` each time they change, and all of them to
-    /// `paused` at the next one. `voice` is told that somebody speaks before there are words, and when it was quiet
-    /// again without any.
-    init(voice: @escaping @MainActor (Bool) -> Void = { _ in }, heard: @escaping @MainActor (String) -> Void, paused: @escaping @MainActor (String) -> Void) {
-        (self.voice, self.heard, self.paused) = (voice, heard, paused)
+    /// `paused` at the next one.
+    init(heard: @escaping @MainActor (String) -> Void, paused: @escaping @MainActor (String) -> Void) {
+        (self.heard, self.paused) = (heard, paused)
     }
 
     /// What has come from the microphone so far; nil for a recording.
@@ -94,32 +86,9 @@ final class AlwaysListener {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(40))
                 guard !Task.isCancelled, let self else { return }
-                self.tellVoice()
                 self.dropSilence()
                 if self.hasPaused { self.endRequest() }
             }
-        }
-    }
-
-    /// How many looks in a row have to find somebody speaking, so that a click isn't taken for it.
-    private static let looks = 3
-    /// How long a voice is taken for one without any words, before it must be a noise.
-    private static let wordless: Duration = .seconds(3)
-
-    /// Tells that somebody speaks as long as they do, and once when that came to nothing or must be a noise.
-    private func tellVoice() {
-        let quiet = pause.withLock { $0.quiet }
-        loud = quiet < 0.1 ? loud + 1 : 0
-        if quiet > Self.quiet || !words.isEmpty || ending != nil || current?.feed?.isBeingHeard != true { voiced = .now }
-        if ContinuousClock.now - voiced > Self.wordless {
-            if isVoiceTold { voice(false) }
-            isVoiceTold = false
-        } else if loud >= Self.looks {
-            isVoiceTold = true
-            voice(true)
-        } else if isVoiceTold, quiet > Self.quiet, current?.feed?.hasUnheardVoice == false {
-            isVoiceTold = false
-            if words.isEmpty, ending == nil { voice(false) }
         }
     }
 
