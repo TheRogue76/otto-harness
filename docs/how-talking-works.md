@@ -3,11 +3,13 @@
 What happens between your words and the apps, for each way a request can go. How to turn it on and use it
 is in [Asking in plain words](ask.md).
 
-- **Each sentence goes on as soon as you have said it**, while you go on speaking. You don't have to pause or let go of the
-  keys first; that only ends the last one.
+- **What you say goes on part by part**, while you go on speaking: at the end of a sentence, or at a comma. You don't have to
+  pause or let go of the keys first; that only ends the last part.
 - **Otto does by itself what it knows**, with no AI: scrolling, tabs, opening apps, pressing something by its
-  name. It does so when you hold the keys or type, and only when it knows all of the sentence. Anything else
+  name. It does so when you hold the keys or type, and only when it knows all of that part. Anything else
   goes to the AI you picked, as a whole, and so does everything you say while it's always listening.
+- **A request is for the app in front of you**, whatever you did in others before. Your AI goes to another one when you name it,
+  or when what you ask plainly needs one. When the app in front can't do it, you are told so.
 - **There is one history.** What you said, what was done and in which app, and what your AI told you is kept as
   long as Otto runs, by Otto itself. Your AI gets it with every request.
 - **You can go on talking while your AI works.** It doesn't stop for that. It hears what you said with its next answer.
@@ -29,7 +31,8 @@ is in [Asking in plain words](ask.md).
 | | Older entries of the history with some words in them, when it asked for them |
 | | A picture, when it asked for one or the window has next to nothing to read |
 
-It answers with steps, one to a line, and Otto runs each as it comes. Every request is a new conversation for it, so it
+It answers with steps, one to a line, and Otto runs each as it comes. As long as you go on speaking it stays one conversation,
+so a text you dictate is written once it's complete. After that the next request is a new one, which
 knows what the history says and nothing else, whichever AI you use. With an AI that takes no pictures, none is sent.
 The history is gone when Otto quits.
 

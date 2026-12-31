@@ -45,8 +45,8 @@ press Return, and it's done in the app in front, which stays in front. An app yo
 request.
 
 **To speak** (on Apple silicon), press **Download** beside **Speech model** under **Talk** once, about
-630 MB, then hold ⌃Space and say it. Each sentence is done as soon as you have said it, while you go on speaking, and letting
-go ends the last one. Otto never waits for you to be quiet: hold the keys again while your AI is at work and say more, and it
+630 MB, then hold ⌃Space and say it. Each part is done as soon as you have said it, at a comma or the end of a sentence, while
+you go on speaking, and letting go ends the last one. Otto never waits for you to be quiet: hold the keys again while your AI is at work and say more, and it
 goes by that with its next step, whether it is a correction or something more to do. A correction can come too late for a step
 that is done, so turn on [Ask me before](security-model.md#asking-you-first) for those you can't take back. What you say becomes text on your Mac, with a speech model
 that runs there, and is never sent anywhere. The model is Parakeet Ultra by Moondream, made from NVIDIA's

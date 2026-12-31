@@ -31,15 +31,19 @@ private func parts(_ said: String, isFinished: Bool = true) -> [String] {
     }
 
     @Test func aSentenceEndsOnceTheNextHasBegun() {
-        func count(_ said: String) -> Int { SpokenPart.sentences(in: said.split(separator: " ").map(String.init)[...]) }
+        func count(_ said: String) -> Int { SpokenPart.handable(in: said.split(separator: " ").map(String.init)[...], after: nil) }
         #expect(count("Open Safari. Go") == 0)
         #expect(count("Open Safari. Go to") == 2)
         #expect(count("Open Safari. Go to example.com. Then find") == 5)
-        #expect(count("Open Safari, go to example.com and find a map") == 0)
+        #expect(count("Open Safari, go to") == 2)
+        #expect(count("Press the button twice, then turn") == 4)
+        #expect(count("No wait, keep that one") == 0)
+        #expect(count("Dear Marta, thank you for the offer") == 0)
+        #expect(count("Open Safari and go to example.com") == 0)
         #expect(count("Is Dr. Keller in") == 0)
         #expect(count("“Is it?” she asked") == 2)
         let later = "One two. Three four. Five six".split(separator: " ").map(String.init).dropFirst(2)
-        #expect(SpokenPart.sentences(in: later) == 2)
+        #expect(SpokenPart.handable(in: later, after: nil) == 2)
     }
 
     @Test func thePlaceIsFoundWhereTheWordsChanged() {
@@ -171,6 +175,27 @@ private func parts(_ said: String, isFinished: Bool = true) -> [String] {
         await model.finish()
         #expect(kept.lines.map { $0.split(separator: ":").last } == [" scroll down", " scroll down 900"])
         guard case .done = model.phase else { Issue.record("\(model.phase)"); return }
+    }
+
+    /// A scroll that fails while the keys are still held is worked out once, and what follows goes with it.
+    @Test func whatFailsBeforeTheEndIsGivenOnce() async {
+        for (final, more) in [("Scroll up.", []), ("Scroll up, and then find me a flight.", ["and then find me a flight."])] {
+            let given = Mutex<[String]>([])
+            let model = TalkModel { _, _, _ in .init(succeeded: false, reply: "Nothing moved.") }
+            model.thinking = ("Claude Code", { task, _, _ in
+                given.withLock { $0.append(task.words) }
+                for _ in 0..<400 { await Task.yield() }
+                return .init(succeeded: true, reply: "")
+            }, {})
+            model.open(app: "42", named: "Notes")
+            model.listen()
+            model.hear("Scroll up")
+            for _ in 0..<100 { await Task.yield() }
+            #expect(given.withLock { $0 } == ["Scroll up"])
+            model.submit(heard: final)
+            await model.finish()
+            #expect(given.withLock { $0 } == ["Scroll up"] + more)
+        }
     }
 
     @Test func aScrollThatWentFarEnoughStaysThere() async {

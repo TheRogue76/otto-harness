@@ -249,17 +249,30 @@ and what the thinker told, asked or waited for, since Otto was started.
   business. Otto has no word that means one of these.
 - **The lines of an answer are all run first**, so a correction can come after a step it was about. Asking again after each
   line would slow down whoever talks about something else.
-- **What comes as a request ends is the next request** (`SaidMeanwhile.close`), so that its answer isn't lost under another.
-  The answer stays in sight for as long as it takes to read (`TalkModel.told`).
+- **One stretch of talk is one conversation.** When an answer ends a part with nothing to tell the user, the loop waits for what
+  they go on to say (`SaidMeanwhile.next`) and passes it on there. Each part as a conversation of its own lost half of a
+  dictated letter: the thinker waited at a comma and the next one knew nothing of it, or took “if that helps” for small talk.
+  It is told each time whether they are still speaking; without that it waited for more after the last word too. After 80
+  answers the next part begins another conversation.
+- **An answer with something to tell ends the conversation**, so that it is shown and not lost under the next one. It
+  stays in sight for as long as it takes to read (`TalkModel.told`).
+- **A request is for the app in front.** With the history the thinker went back to the app that was used before as soon as the one
+  in front had no window it could work in. It is told so beside the window now. Of the requests Otto knows, one that fails since
+  the app has no window, or since a scroll is at its end, is told to the user and doesn't go to the thinker; one that
+  names something that isn't found still does.
+- **What they say is new, also when it was said and done before.** Told never to do anything of the history again, the thinker did
+  nothing at a second “scroll down”.
 - **What is said while Otto does something by itself waits**, for the fraction of
   a second that takes.
 
 # While the user is still speaking
 
-- **A sentence ends at a full stop, question mark or exclamation mark with two more words after it**
-  (`SpokenPart.sentences`), since the recognizer puts stops in and takes them back. A pause or letting go of the keys ends the
-  last one. Within a sentence nothing is done, so that “close this tab, no wait, not this one” is taken as a whole; only a
-  scroll begins at once.
+- **A part ends at a full stop, a question or exclamation mark, or a comma, with two more words after it**
+  (`SpokenPart.handable`), since the recognizer puts marks in and takes them back. A pause or letting go of the keys ends the
+  last one. Commas count because Parakeet writes them between requests that are said in one go: “press it twice, then turn on
+  the switch, and scroll down” was one sentence of seven seconds, and nothing happened before its end. A part that ends at a comma
+  has three words at least or is known to Otto, so “no wait,” goes on with what follows. “Close this tab, no wait, not this one”
+  closes it, which is accepted: the user's rules are the safeguard.
 - **Words may be heard otherwise later.** What is left after the sentences that were handed on is found by the last letters
   before it (`SpokenPart.rest`), and what was handed on isn't given again: the speech model rewrites some earlier word in most
   long talks, and a thinker that got all of it once more could do things twice.
