@@ -81,7 +81,10 @@ review with the owner yet.
 - **Agents can't click Otto's own windows.** A real click goes to whatever is
   on top, so before one Otto looks for a window of its own there that takes
   clicks (`OwnWindows`) and refuses. Its rings and ripples let clicks through
-  and don't count. This is what makes a yes on the question card the user's.
+  and don't count, but accessibility is still asked what is under them: the window
+  list alone leaves out what isn't at the usual level, such as a system dialog,
+  and a click would land on it. Under its own drawings Otto asks on the main
+  thread, for the reason below. This is what makes a yes on the question card the user's.
 - **Its own elements are read on the main thread.** Accessibility calls on an
   element of the calling process run the interface's code right there, on the
   calling thread. Off the main thread SwiftUI can throw there with its lock

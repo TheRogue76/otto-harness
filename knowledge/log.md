@@ -2,6 +2,7 @@
 
 ## 2026-12-31
 
+* **Update**: [Control Tower](/design/ui-control-tower.md): what is asked of accessibility under Otto's own drawings before a click.
 * **Creation**: [Windows that accessibility doesn't know of on Linux](/research/windows-without-accessibility-on-linux.md): why a Qt app from a snap has no window for Otto, and how Otto works in it all the same.
 * **Update**: [Actions](/design/actions.md): what is looked at on Linux before a page is said to be at its end.
 * **Update**: [Talking to Otto](/design/talk.md): Codex as a tool for OpenAI, how it is kept from its own tools and what Otto does about its ways; [on Linux](/design/talk-linux.md): when a tool's models are looked up.
