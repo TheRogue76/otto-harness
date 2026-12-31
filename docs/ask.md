@@ -45,10 +45,10 @@ press Return, and it's done in the app in front, which stays in front. An app yo
 request.
 
 **To speak** (on Apple silicon), press **Download** beside **Speech model** under **Talk** once, about
-630 MB, then hold ⌃Space, say it and let go. Scrolling begins while you still speak; everything else waits until you let
-go, so you can change your mind on the way, as in “open Chrome, no, Safari”. **While your AI is at work** you can hold the
-keys again and say more: it takes no step while you speak, and then goes by what you said, whether that is a correction or
-something more to do. What you say becomes text on your Mac, with a speech model
+630 MB, then hold ⌃Space and say it. Each sentence is done as soon as you have said it, while you go on speaking, and letting
+go ends the last one. Otto never waits for you to be quiet: hold the keys again while your AI is at work and say more, and it
+goes by that with its next step, whether it is a correction or something more to do. A correction can come too late for a step
+that is done, so turn on [Ask me before](security-model.md#asking-you-first) for those you can't take back. What you say becomes text on your Mac, with a speech model
 that runs there, and is never sent anywhere. The model is Parakeet Ultra by Moondream, made from NVIDIA's
 Parakeet, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), run by
 [FluidAudio](https://github.com/FluidInference/FluidAudio). The microphone is on only while you hold the keys; pick which one under **Talk**.
@@ -56,9 +56,9 @@ If Otto hears nothing, **Try it** there shows whether any sound comes. A Bluetoo
 moment to turn its microphone on: speak once the bar says “Speak now”.
 
 **To speak without holding the keys**, turn on **Always listening** under **Talk**. Press ⌃Space once and
-say one request after another. A short pause ends each, and it's for the app that is in front by then. Everything you say
-goes to the AI you picked, which leaves alone what isn't meant for it, though it can be wrong about that. While somebody in
-the room talks, Otto takes no new step. Escape stops what is being done, and pressed again it stops the listening, as
+say one thing after another, with or without pauses; each sentence is done as you go on. Everything you say
+goes to the AI you picked, which leaves alone what isn't meant for it, though it can be wrong about that. Escape stops what is
+being done, and pressed again it stops the listening, as
 ⌃Space does; Escape still reaches your app too. The bar stays on screen as long as the microphone is on. If you picked no
 AI, Otto does the requests it knows.
 
@@ -118,7 +118,7 @@ you can pick others than Ctrl+Alt+Space. You can leave at any step, and change e
 again while the request runs, and the bar closes by itself. Press the keys again or Esc to close it
 before; the stop shortcut stops a request. **Ask Otto** in the panel opens the bar too.
 
-**To speak**, hold the keys and say it. As on the Mac, only scrolling begins while you speak, and
+**To speak**, hold the keys and say it. As on the Mac, each sentence is done while you go on speaking, and
 you can speak again while your AI is at work. It is off until you download what hears you, in the first step of the setup or
 under **Speaking** on the page **Talk**:
 

@@ -145,6 +145,12 @@ struct ShownTabTests {
         ShownTab(tab: tab.map(element), page: page.map(element), title: title)
     }
 
+    /// Safari's window tells nothing for a moment while a page with a video is busy.
+    @Test func aWindowThatTellsNothingShowsNoOtherTab() {
+        #expect(tab("a", page: "1", "Trail video").change(to: tab(nil, page: nil, "")) == nil)
+        #expect(tab("a", page: "1", "Trail video").change(to: tab("b", page: "1", "")) != nil)
+    }
+
     @Test func aTabTheUserSwitchedToIsToldFromAPageThatChanged() {
         let begun = tab("a", page: "1", "Orders")
         #expect(begun.change(to: tab("a", page: "2", "Orders (2)")) == nil)

@@ -41,8 +41,8 @@ Built so far: [the requests Otto knows](#the-requests-otto-knows), as
 
 ```mermaid
 flowchart TD
-    you["You speak or type"] --> hold["Otto takes no new step until you have finished"]
-    hold --> who{"Always listening, or is the AI at work or waiting for you?"}
+    you["You speak or type"] --> sentence["Each sentence goes on as soon as it has ended"]
+    sentence --> who{"Always listening, or is the AI at work or waiting for you?"}
     who -- yes --> brain["The thinking you chose, in a new conversation"]
     who -- no --> known{"Does Otto know all of it?"}
     known -- no --> brain
@@ -50,7 +50,7 @@ flowchart TD
     lines -- "it didn't work" --> brain
     brain -- "lines, as a stream" --> run["Runs each"]
     run -- "what changed" --> brain
-    brain -. "you speak while it works" .-> hold
+    sentence -. "said while it works: with its next answer" .-> brain
     history[("The history: what was said, done and told")] --> brain
     lines --> history
     run --> history
@@ -232,27 +232,28 @@ and what the thinker told, asked or waited for, since Otto was started.
 
 # While something is being worked out
 
-- **No step is taken while the user speaks.** `SaidMeanwhile` holds the
-  thread that runs the lines from the first sound of a voice while it always
-  listens (`voiceCame`), or from the moment the keys count as held. A noise lets it
-  go on where it was, with no new answer, and so does a voice that has had no words for 3 s.
-- **What was said takes the place of the rest of the answer.** The thinker is
-  told what was done, what wasn't and what the user said, and judges whether it
+- **It keeps going.** Nothing the user says holds a step back, and no pause is waited for. The first beta of 3.1 held every
+  step from the first sound of a voice until they were quiet, and asked the thinker anew; somebody who kept talking, or a video
+  that played, kept it from doing anything. What Otto may do is for the user's rules to say, also when a step turns out to be
+  the wrong one: “ask me before” is the safeguard, not the loop.
+- **What was said comes with the next message**, beside what the last answer's lines did. The thinker judges whether it
   is a correction, the rest of a sentence, more to do or nothing of its
   business. Otto has no word that means one of these.
-- **This is also what mends a pause in the middle of a sentence**: “send it …
-  to me first” is one request as long as the user goes on before the first line
-  of the answer, which takes about a second.
+- **The lines of an answer are all run first**, so a correction can come after a step it was about. Asking again after each
+  line would slow down whoever talks about something else.
+- **What comes as a request ends is the next request** (`SaidMeanwhile.close`), so that its answer isn't lost under another.
+  The answer stays in sight for as long as it takes to read (`TalkModel.told`).
 - **What is said while Otto does something by itself waits**, for the fraction of
   a second that takes.
-- **Nothing waits in a line.** A line was drawn first and tried: a correction
-  then came after all was done.
 
 # While the user is still speaking
 
-- **Only a scroll is begun before the user has finished.** Everything else may
-  turn out to be meant otherwise. Parts used to be done as they were said, which
-  closed the tab in “close this tab, no wait, not this one”.
+- **A sentence ends at a full stop, question mark or exclamation mark with two more words after it**
+  (`SpokenPart.sentences`), since the recognizer puts stops in and takes them back. A pause or letting go of the keys ends the
+  last one. Within a sentence nothing is done, so that “close this tab, no wait, not this one” is taken as a whole; only a
+  scroll begins at once.
+- **Words may be heard otherwise in the end.** What is left after the sentences that were handed on is found by its letters. When
+  they aren't in it any more, the thinker is given all of it once more, marked as heard better.
 - **Otto does all of a request or none of it.** `SpokenPart.known` takes what was
   said apart and gives nothing when a part is unknown; the thinker then gets the
   whole. With no thinker, what is known is done up to the first part that isn't.

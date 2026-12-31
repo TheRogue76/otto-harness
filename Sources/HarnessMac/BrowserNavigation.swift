@@ -48,7 +48,7 @@ public enum BrowserNavigation {
             try await makeWay(in: window, app: app, borrowing: kind == .chromium || params.newTab == true, context: context)
             window = try WindowService.resolve(Target(app: String(app.pid), window: window.info.id), app: app)
             try check(window, app: app)
-            if isUnnamed(params), let changed = begun.change(to: ShownTab(in: window.element)) { throw insist(changed) }
+            if isUnnamed(params), let changed = begun.change(to: await ShownTab.read(in: window.element)) { throw insist(changed) }
             var line = Line(
                 address: address, isNewTab: params.newTab == true, tab: params.tab, kind: kind, app: app, window: window, context: context,
                 had: WindowService.focusedWindowID(of: app), dialogs: BrowserDialogs(over: window, of: app)
@@ -185,8 +185,22 @@ struct ShownTab: Equatable {
         self.init(tab: parts.showing.map { ElementKey($0) }, page: parts.page.map { ElementKey($0) }, title: parts.title ?? parts.tabName ?? "")
     }
 
-    /// What changed when `now` is another tab than this one; nil for the same.
+    /// Whether the window told nothing, as Safari's does for a moment while its page is busy.
+    var isUnread: Bool { tab == nil && page == nil && title.isEmpty }
+
+    /// The tab `window` shows, asked again for a moment while it tells nothing.
+    static func read(in window: AXUIElement) async -> ShownTab {
+        var shown = ShownTab(in: window)
+        _ = await BrowserNavigation.waitUntil(within: .milliseconds(400)) {
+            if shown.isUnread { shown = ShownTab(in: window) }
+            return !shown.isUnread
+        }
+        return shown
+    }
+
+    /// What changed when `now` is another tab than this one; nil for the same, and when nothing could be read of it.
     func change(to now: ShownTab) -> String? {
+        guard !now.isUnread else { return nil }
         let isAnother = tab == nil && now.tab == nil ? page != now.page : tab != now.tab
         return isAnother ? "The tab showing is “\(now.title)” now, and was “\(title)” when the line began." : nil
     }
