@@ -7,13 +7,9 @@ import HarnessProtocol
 enum SpeechInput {
     /// Where the sound comes from.
     enum Source: Sendable {
-        case microphone(String, filtersNoise: Bool = false, isKept: Bool = false)
+        case microphone(String)
         /// A recording, played at the speed it was made.
         case file(URL)
-        /// A microphone that gives no sound at all.
-        case nothing
-        /// A recording that stops coming after some seconds, as when a headset drops out.
-        case cut(URL, after: Double)
         /// Handed on piece by piece, by what has the microphone.
         case handed
     }
@@ -27,48 +23,6 @@ enum SpeechInput {
     /// Has the speech model loaded, which takes a moment the first time.
     @MainActor static func warmUp() {
         if SpeechFiles.shared.isReady { Recognizer.shared.warmUp() }
-    }
-
-    /// Listens to `source` for `seconds` and says when each word came and how it ended, for finding out
-    /// what a kind of sound does.
-    @MainActor static func trial(_ source: Source, for seconds: Double) async -> String {
-        guard let speech = make() else { return "there is no speech model" }
-        expectNames()
-        let start = ContinuousClock.now
-        func time() -> String { ((ContinuousClock.now - start) / .seconds(1)).formatted(.number.precision(.fractionLength(2)).locale(Locale(identifier: "en_US"))) }
-        var lines: [String] = []
-        speech.start(from: source) { lines.append("\(time()) heard: \($0)") }
-        lines.append("\(time()) started")
-        try? await Task.sleep(for: .seconds(seconds))
-        lines.append("\(time()) let go")
-        let ending = Task { @MainActor in
-            do { return "ended with: \(try await speech.finish())" } catch { return "failed: \(error.localizedDescription)" }
-        }
-        let limit = Task {
-            try? await Task.sleep(for: .seconds(8))
-            if !Task.isCancelled { await MainActor.run { lines.append("\(time()) STILL LISTENING 8 s after letting go") }; await MainActor.run { speech.cancel() } }
-        }
-        let how = await ending.value
-        limit.cancel()
-        lines.append("\(time()) \(how)")
-        return lines.joined(separator: "\n")
-    }
-
-    /// Listens to a recording as when it always listens, and says what each pause gave, from when to when.
-    @MainActor static func pauses(in url: URL, for seconds: Double) async -> String {
-        expectNames()
-        let start = ContinuousClock.now
-        func time() -> String { ((ContinuousClock.now - start) / .seconds(1)).formatted(.number.precision(.fractionLength(2)).locale(Locale(identifier: "en_US"))) }
-        var lines: [String] = []
-        var first: String?
-        let listener = AlwaysListener { _ in first = first ?? time() } paused: {
-            lines.append("\(first ?? "-") to \(time()): \($0)")
-            first = nil
-        }
-        listener.start(playing: url)
-        try? await Task.sleep(for: .seconds(seconds))
-        listener.stop()
-        return lines.joined(separator: "\n")
     }
 
     /// Tells the speech model which names may come up: Otto's own and those of the apps, the open ones first.
@@ -230,16 +184,9 @@ final class SpeechListener: Listening {
     func start(from source: SpeechInput.Source, into feed: SoundFeed, heard: @escaping @MainActor (String) -> Void) {
         self.feed = feed
         switch source {
-        case .microphone(let id, let filtersNoise, let isKept):
-            let keeper = isKept ? SoundKeeper() : nil
-            recording = keeper?.url
-            microphone = Microphone(id, filtersNoise: filtersNoise) {
-                feed.take($0)
-                keeper?.take($0)
-            }
+        case .microphone(let id): microphone = Microphone(id) { feed.take($0) }
         case .file(let url): playing = Task.detached { try await Self.play(url) { feed.take($0) } }
-        case .nothing, .handed: break
-        case .cut(let url, let seconds): Task.detached { try? await Self.play(url, until: seconds) { feed.take($0) } }
+        case .handed: break
         }
         let request = request
         hearing = Task {
@@ -271,8 +218,6 @@ final class SpeechListener: Listening {
     var sound: TalkSound { watch?.sound(state) ?? .arrived }
     var isDead: Bool { state?.pieces == 0 }
     let hasGivenUp = false
-    /// The sound that was heard, as a file, where a tester's check keeps it.
-    private(set) var recording: URL?
 
     func finish() async throws -> String {
         if playing == nil {
@@ -310,10 +255,10 @@ final class SpeechListener: Listening {
     }
 
     /// Passes on a recording a tenth of a second at a time, as it would be said.
-    nonisolated static func play(_ url: URL, until end: Double = .infinity, take: (AVAudioPCMBuffer) -> Void) async throws {
+    nonisolated static func play(_ url: URL, take: (AVAudioPCMBuffer) -> Void) async throws {
         let file = try AVAudioFile(forReading: url)
         let piece = AVAudioFrameCount(file.processingFormat.sampleRate / 10)
-        while file.framePosition < file.length, Double(file.framePosition) / file.processingFormat.sampleRate < end, let sound = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: piece) {
+        while file.framePosition < file.length, let sound = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: piece) {
             try file.read(into: sound, frameCount: piece)
             take(sound)
             try await Task.sleep(for: .milliseconds(100))

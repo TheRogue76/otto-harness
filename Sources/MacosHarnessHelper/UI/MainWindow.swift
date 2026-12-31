@@ -56,7 +56,6 @@ struct MainWindowView: View {
         case .rules: RulesPage(models: models)
         case .journal: JournalPage(models: models)
         case .settings: SettingsPage(models: models)
-        case .diagnosis: DiagnosisPage(diagnosis: models.talk.diagnosis, settings: models.settings)
         }
     }
 
@@ -67,7 +66,7 @@ struct MainWindowView: View {
                 Text(models.title).font(.system(size: 18, weight: .semibold))
             }
             .padding(.horizontal, 4).padding(.top, 36).padding(.bottom, 14)
-            ForEach(WindowPage.shown, id: \.self) { page in
+            ForEach(WindowPage.allCases, id: \.self) { page in
                 Button { navigation.page = page } label: {
                     HStack {
                         Text(page.title).fontWeight(page == navigation.page ? .semibold : .regular)

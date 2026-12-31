@@ -65,18 +65,6 @@ public final class HoldToSpeak {
         }
     }
 
-    /// What happens while the keys are held, for a tester's report.
-    public enum Moment: Equatable, Sendable {
-        case firstWord
-        case letGo
-        /// All that was said has come, so many words of it.
-        case ended(words: Int)
-        case failed(String)
-    }
-
-    /// Is told what happens, with what listens.
-    public var noted: (Moment, any Listening) -> Void = { _, _ in }
-
     /// Whether a key such as Control is held; nil when that can't be told. A desktop may not say that a
     /// shortcut's keys came up, as Sway doesn't once another key was pressed meanwhile.
     public var isModifierHeld: () -> Bool? = { nil }
@@ -124,7 +112,6 @@ public final class HoldToSpeak {
 
     /// Takes the words heard so far, which count once the keys have been held for long enough.
     private func heard(_ words: String) {
-        if self.words.isEmpty, !words.isEmpty, let speech { noted(.firstWord, speech) }
         self.words = words
         guard isHeld else { return }
         bursts.take(words) { [weak self] in self?.model.hear($0) }
@@ -133,7 +120,6 @@ public final class HoldToSpeak {
     /// Takes in that no more words will come, which is said once the keys have been held for long enough.
     private func broke(_ error: any Error) {
         guard isHeld else { return failure = error }
-        if let speech { noted(.failed(error.localizedDescription), speech) }
         end()
         model.stopListening(because: error.localizedDescription)
     }
@@ -185,7 +171,6 @@ public final class HoldToSpeak {
     /// Has the rest of what was said turned into words and takes it. A microphone that wasn't on by then was let go of
     /// too early, unless Otto `gaveUp` on it.
     private func finish(_ speech: any Listening, gaveUp: Bool = false) {
-        noted(.letGo, speech)
         end()
         (isFinishing, finishing) = (true, speech)
         Task { [weak self] in
@@ -194,9 +179,7 @@ public final class HoldToSpeak {
             guard let self else { return }
             self.isFinishing = false
             switch said {
-            case .success(let all):
-                self.model.submit(heard: all)
-                self.noted(.ended(words: all.split(whereSeparator: \.isWhitespace).count), speech)
+            case .success(let all): self.model.submit(heard: all)
             case .failure(is CancellationError): break
             case .failure(let error):
                 if !gaveUp, case .awaited = self.model.sound {
@@ -205,7 +188,6 @@ public final class HoldToSpeak {
                     let isUnanswered = self.isAnswering && !speech.isDead && Self.isSilence(error)
                     self.model.stopListening(because: isUnanswered ? nil : error.localizedDescription)
                 }
-                self.noted(.failed(error.localizedDescription), speech)
             }
         }
     }

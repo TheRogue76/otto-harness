@@ -970,10 +970,17 @@ AT-SPI gives for the first and last children and for the one that holds the most
 and in GTK by the scroll bar.
 
 The first and last children alone aren't enough: a page may begin and end with bars that
-stay in place and have its long part between them. It then looked one screen
-tall, and a scroll that didn't land was reported as "at the end". So before Otto
+stay in place and have its long part between them. GitHub's repository pages do:
+their long part is a child in the middle, and an empty fixed box near the end was all that
+reached out. With the shortcut's keys held Otto asked Chrome to move that box, which moves
+nothing, and then said "it is at the end already" at the very top of the page. So before Otto
 says that, it also looks where up to 48 elements from all over the page are; two that lie
 further along show that there is more, and the scroll counts as not landed.
+
+For up to a second after a scroll Chrome tells accessibility the place the page had
+before. A second scroll sent then, with the keys held, asked for the place the page was at already, and was
+lost. So what was last asked for is remembered for 1.5 s, and a scroll the same way goes
+on from there.
 
 ## Keys the user holds, on Linux
 

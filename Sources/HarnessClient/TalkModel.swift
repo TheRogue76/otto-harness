@@ -29,16 +29,6 @@ public struct ThinkingTask: Sendable {
     public var isPieceByPiece = false
 }
 
-/// A request that has ended.
-public struct EndedRequest: Equatable, Sendable {
-    /// What the user said.
-    public var words: String
-    /// The lines that were run for it.
-    public var steps: [String]
-    /// What came of it, in the words the user was told.
-    public var outcome: String
-}
-
 /// An answer of more than one sentence: what sums it up, and its points.
 public struct LongAnswer: Equatable, Sendable {
     public var headline: String
@@ -117,8 +107,6 @@ public final class TalkModel {
     public private(set) var told: String?
     /// The last longer answer, which stays until the user closes it or another comes.
     public private(set) var card: LongAnswer?
-    /// Told each request that has ended, with what was heard, done and answered.
-    @ObservationIgnored public var ended: (@MainActor (EndedRequest) -> Void)?
     /// Whether the bar can show a card; without one, all of a longer answer goes into its text.
     @ObservationIgnored public var hasCards = false
     /// The app in front and what it is called, asked for each request that is spoken; nothing for one that is to stay
@@ -159,8 +147,6 @@ public final class TalkModel {
         var handledWords: [String] = []
         /// What was done for them, a line for each, as the thinker is told.
         var done: [String] = []
-        /// What was said while it was being worked out.
-        var added: [String] = []
         /// The number it has in the history, once all of it has been said.
         var number: Int?
         /// The app the next part is for, which one that was opened becomes, and what it is called.
@@ -371,10 +357,7 @@ public final class TalkModel {
     /// Hands on what was said: to what works out a request, which is told with its next answer, or as a request of its
     /// own, after what is being done.
     private func handOn(_ said: String) {
-        if let meanwhile = talk?.meanwhile, meanwhile.add(said, isSpeaking: isSpeaking) {
-            talk?.added.append(said)
-            return settle()
-        }
+        if let meanwhile = talk?.meanwhile, meanwhile.add(said, isSpeaking: isSpeaking) { return settle() }
         guard !isTaken else {
             queue.append(said)
             return settle()
@@ -440,21 +423,10 @@ public final class TalkModel {
         steps = []
     }
 
-    /// Tells of a request that ended, and keeps how one did that Otto was at by itself or that was stopped.
+    /// Keeps how a request ended that failed while Otto was at it by itself, or that was stopped.
     private func remember(_ talk: Talk, endedIn phase: Phase) {
-        guard !talk.words.isEmpty else { return }
-        let outcome: String
-        switch phase {
-        case .answered(let said): outcome = card.map { $0.headline == said ? $0.text : said } ?? said
-        case .failed(let why): outcome = why
-        case .unknown: outcome = "not understood"
-        case .done: outcome = ""
-        default: return
-        }
-        if case .failed = phase, talk.number != nil, talk.meanwhile == nil || talk.cancellation.isCancelled {
-            history.ended(talk.cancellation.isCancelled ? "the user stopped it" : outcome)
-        }
-        ended?(EndedRequest(words: ([talk.whole] + talk.added).joined(separator: " … "), steps: steps, outcome: outcome))
+        guard case .failed(let why) = phase, talk.number != nil else { return }
+        if talk.cancellation.isCancelled { history.ended("the user stopped it") } else if talk.meanwhile == nil { history.ended(why) }
     }
 
     private func end(_ phase: Phase) {
@@ -711,8 +683,6 @@ public final class TalkModel {
             let unheard = outcome.unheard + meanwhile.close()
             guard let self, !cancellation.isCancelled else { return }
             self.queue = unheard + self.queue
-            let added = self.talk?.added.dropLast(unheard.count) ?? []
-            self.talk?.added = Array(added)
             self.conclude(outcome, of: asked)
         }
     }

@@ -1,5 +1,27 @@
 # Changelog
 
+## 3.1.0-beta.4
+
+The last beta before 3.1.0, if nothing serious turns up. Update on the Mac with:
+
+```bash
+brew update
+brew upgrade --cask otto-harness@rc
+open -a Otto
+```
+
+On Linux, install the package below over the one you have, or run `install.sh` from the tarball again, then
+`systemctl --user restart otto.service`. What 3.1 brings is in [the notes of the first
+beta](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-beta.1).
+
+- **On Linux, Otto works in Qt apps installed as a snap**, such as Telegram. A snap keeps them from telling Otto of their window, so
+  everything there ended with “has no windows open”. Scrolling, typing, keys, clicks at a point and pictures work now; what is
+  in the window can only be listed when Otto started the app.
+- **On Linux, “at the end already” is only said at the end.** Pages with bars that stay in place could get it in their middle.
+- **On Linux, a scroll right after another isn't lost in Chrome** while you hold the keys.
+- **The tester's checks are gone from the Mac's window**, and with them the recordings they could keep. Thank you to everybody who sent
+  one.
+
 ## 3.1.0-beta.3
 
 **Otto keeps up when you talk without stopping.** The second beta waited for the end of a sentence, and people who talk fluently

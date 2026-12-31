@@ -362,9 +362,6 @@ realtime model hears the microphone all the time.
   on the sound itself, lifted the other voice too: at half the speaker's volume
   the request was understood without it and lost with it. Without any filter a
   second voice did no harm up to half the volume.
-- **What can't be reproduced here is checked by testers.** Pre-releases and the
-  dev build have a page that times each press, tries every microphone and saves
-  a report (`Diagnosis`). It is left out of releases by the version.
 
 # Always listening
 
