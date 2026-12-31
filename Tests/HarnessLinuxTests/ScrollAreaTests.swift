@@ -142,4 +142,19 @@ struct ScrollAreaTests {
         #expect(areas.map(\.path) == ["/web", "/box"])
         #expect(ScrollArea.Map(areas: areas).main(along: up)?.path == "/web")
     }
+
+    @Test func aScrollRightAfterAnotherGoesOnFromWhereThatOneWent() {
+        typealias Asked = LinuxDesktop.WindowScroll.Asked
+        let now = ContinuousClock.now, down = ScrollArea.Way(dx: 0, dy: -300), up = ScrollArea.Way(dx: 0, dy: 300)
+        let last = Asked(target: CGPoint(x: 12, y: -379), way: down, at: now)
+        func target(from y: Double, by way: ScrollArea.Way, after last: Asked?, later: Duration = .milliseconds(700)) -> Double {
+            Asked.target(from: CGPoint(x: 12, y: y), by: way, after: last, now: now + later).y
+        }
+        #expect(target(from: -79, by: down, after: nil) == -379)
+        #expect(target(from: -79, by: down, after: last) == -679)
+        #expect(target(from: -379, by: down, after: last) == -679)
+        #expect(target(from: -500, by: down, after: last) == -800)
+        #expect(target(from: -79, by: down, after: last, later: .seconds(2)) == -379)
+        #expect(target(from: -379, by: up, after: last) == -79)
+    }
 }
