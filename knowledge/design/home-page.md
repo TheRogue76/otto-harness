@@ -16,7 +16,7 @@ One page in `site/`, plain HTML, CSS and a short script, with no build step.
 It introduces Otto and shows more than it says: a line of text for each
 section, and pictures of real windows. It carries no numbers and no list of
 features; those are in the release notes and the guides. The version in the
-footer is changed by hand for a new major release.
+footer and on the link preview's picture is changed by hand.
 
 # The windows in Otto's claws
 
@@ -40,6 +40,14 @@ Its sources are in `fixtures/ridge/`: `Ridge.swift` for the Mac and the iPhone
 window with the dev helper's `spike screen` about 30 times a second; this
 shows only the named app and Otto's own marks, and works while the window is
 covered. `clips.py` makes the two films of the page from that.
+
+The film of talking to Otto (`media/talk.mp4`) shows a spoken request as it
+happened, at its real speed. `talkfilm.py` plays a recording of it to the bar
+(`spike talk-recording`, which takes Ridge as well as the fixture) and films
+Ridge and Otto's own windows; `talkcut.py` cuts the window and the bar out, since
+the dev build's own window may show behind them; `talkclip.py` puts them on the
+page's colour. The bar needs an AI picked in the dev build. Film with nothing
+else running: during a release build it was 18 pictures a second in place of 30.
 
 The menu bar panel was pictured from the dev build, whose name "Otto Dev" was
 cut to "Otto".
