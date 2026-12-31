@@ -1,5 +1,4 @@
 import ApplicationServices
-import CoreGraphics
 import Foundation
 
 /// Checks that a click at a point would land on the element it's meant for, so a press that has to

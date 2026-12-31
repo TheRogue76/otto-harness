@@ -1,5 +1,4 @@
 import AppKit
-import AVFoundation
 import HarnessClient
 import HarnessCore
 import HarnessHelperCore

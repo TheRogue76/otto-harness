@@ -1,6 +1,5 @@
 import AppKit
 import ApplicationServices
-import HarnessCore
 
 /// Helpers over the C accessibility API.
 public enum AX {

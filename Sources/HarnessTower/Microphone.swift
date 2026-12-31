@@ -1,5 +1,6 @@
 import Foundation
 import Glibc
+import HarnessClient
 import Synchronization
 
 /// The microphone while it is on: a program of the desktop's sound server that hands on what it records. It
@@ -24,6 +25,13 @@ final class Microphone: @unchecked Sendable {
         var isGone = false
         /// Whether it is given up, by itself.
         var hasEnded = false
+
+        /// Whether it can hear, as the bar is told.
+        var sound: TalkSound { isGettingReady ? .awaited(from: .headset) : pieces > 0 ? .arrived : .expected }
+        /// Whether no sound at all has come and none is on its way.
+        var isDead: Bool { pieces == 0 && !isGettingReady }
+        /// Whether it can't record, and never will.
+        var hasGivenUp: Bool { failure != nil || neverCameOn }
     }
 
     /// How often it is started before it is given up.

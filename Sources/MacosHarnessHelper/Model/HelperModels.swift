@@ -1,9 +1,7 @@
 import AppKit
 import Darwin
 import HarnessCore
-import HarnessHelperCore
 import HarnessMac
-import HarnessProtocol
 import Observation
 
 /// Live permission state, polled while some UI shows it.

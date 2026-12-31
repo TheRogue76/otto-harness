@@ -1,7 +1,5 @@
 import HarnessCore
 import HarnessHelperCore
-import HarnessMac
-import HarnessProtocol
 import SwiftUI
 
 /// Things the panel asks the app to do.

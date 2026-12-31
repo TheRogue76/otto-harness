@@ -1,6 +1,5 @@
 import Carbon
 import HarnessCore
-import HarnessHelperCore
 
 /// Runs an action when the user presses a shortcut, from any app.
 @MainActor

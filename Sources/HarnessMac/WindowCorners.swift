@@ -1,7 +1,6 @@
 import CoreGraphics
 import Foundation
 import ScreenCaptureKit
-import HarnessCore
 
 /// The corner radius of another app's window, measured from a capture of its top-left corner.
 public enum WindowCorners {

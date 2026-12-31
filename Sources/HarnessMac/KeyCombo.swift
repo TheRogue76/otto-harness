@@ -1,7 +1,6 @@
 import CoreGraphics
 import Foundation
 import HarnessCore
-import HarnessProtocol
 
 /// A key plus modifiers as macOS posts it: a key chord resolved to a virtual key code and event
 /// flags. Printable keys go where a keyboard layout types their character (with Shift added when

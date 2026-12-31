@@ -1,7 +1,6 @@
 import AppKit
 import ApplicationServices
 import Foundation
-import HarnessCore
 import HarnessProtocol
 
 /// The browsers Otto can send to an address.

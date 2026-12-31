@@ -1,43 +1,6 @@
 import Foundation
+import HarnessClient
 import HarnessProtocol
-
-/// Turns what is said into text, on this computer.
-@MainActor
-protocol Listening: AnyObject {
-    /// What has come from the microphone so far.
-    var state: Microphone.State { get }
-    /// Starts listening with the input called `microphone`, or the desktop's own when that is empty, passing on
-    /// all the words heard so far each time they change, and why listening ended when it does so by itself.
-    func start(from microphone: String, heard: @escaping @MainActor (String) -> Void, failed: @escaping @MainActor (any Error) -> Void)
-    /// Ends listening and gives all that was said, which is nothing when the microphone wasn't on yet.
-    func finish() async throws -> String
-    /// Ends listening and drops what was said.
-    func cancel()
-}
-
-/// Why nothing was understood.
-enum SpeechProblem: LocalizedError, Equatable {
-    /// The microphone gave no sound at all, or only silence.
-    case noSound(from: String)
-    /// The microphone that listened isn't connected any more.
-    case gone(String)
-    /// Nothing on this computer records.
-    case noRecorder(String)
-    case tooSlow
-    /// The process that listens has ended, with what it said of that.
-    case ended(String?)
-
-    var errorDescription: String? {
-        switch self {
-        case .noSound(let name): "No sound came from \(name.isEmpty ? "the microphone" : name). Pick another microphone under Talk in \(HarnessProduct.displayName)."
-        case .gone(let name): "\(name.isEmpty ? "The microphone" : name) isn't connected any more, so nobody is listening."
-        case .noRecorder(let why): why
-        case .tooSlow: "The words took too long to come. Try again."
-        case .ended(let why?): "What turns speech into text couldn't start: \(why)"
-        case .ended(nil): "What turns speech into text stopped working. Try again."
-        }
-    }
-}
 
 /// The process that turns sound into words, as the one that started it sees it.
 final class SpeechWorker: @unchecked Sendable {
@@ -202,6 +165,9 @@ final class SpeechListener: Listening {
     }
 
     var state: Microphone.State { microphone?.now ?? Microphone.State() }
+    var sound: TalkSound { state.sound }
+    var isDead: Bool { state.isDead }
+    var hasGivenUp: Bool { state.hasGivenUp }
 
     func start(from microphone: String, heard: @escaping @MainActor (String) -> Void, failed: @escaping @MainActor (any Error) -> Void) {
         do {

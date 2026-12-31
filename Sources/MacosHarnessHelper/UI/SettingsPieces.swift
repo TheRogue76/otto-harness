@@ -1,7 +1,5 @@
-import HarnessClient
 import HarnessCore
 import HarnessHelperCore
-import HarnessProtocol
 import SwiftUI
 
 /// A group of settings on a card, under its title, with a note below.

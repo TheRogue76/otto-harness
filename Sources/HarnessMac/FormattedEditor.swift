@@ -1,7 +1,6 @@
 import ApplicationServices
 import Foundation
 import HarnessCore
-import HarnessProtocol
 
 /// Text editors whose formatting a set would flatten.
 enum FormattedEditor {

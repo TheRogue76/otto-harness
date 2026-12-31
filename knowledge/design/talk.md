@@ -313,6 +313,10 @@ realtime model hears the microphone all the time.
 - **It starts apart from the interface** (`Microphone`), so the bar shows within
   10 ms. The built-in one gives its first sound after 0.2 s; a headset can take
   longer.
+- **Holding the keys is one class on both systems**, `HoldToSpeak` in `HarnessClient`: when a press counts as
+  speaking, what becomes of words heard before that, when a microphone is given up. What listens (`Listening`) only says
+  whether it can hear yet, since that is told differently: on the Mac by the first sample that isn't zero, on Linux by the
+  sound server.
 - **The bar says when it hears.** A Bluetooth headset has its microphone off
   while it plays sound, and what is said before it is on is lost. So with one
   the bar says that it's getting ready (`TalkSound`) until the first sample

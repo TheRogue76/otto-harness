@@ -1,7 +1,6 @@
 import AppKit
 import Foundation
 import HarnessCore
-import HarnessProtocol
 
 /// Apps on their way out: asked to quit, or gone though macOS still lists them. A launch waits for
 /// one to be gone and starts it afresh, instead of taking it for a running app.
