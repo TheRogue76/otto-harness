@@ -1,7 +1,6 @@
 import ApplicationServices
 import Foundation
 import HarnessCore
-import HarnessProtocol
 
 /// The parts of a browser's window around its page, found with few questions to the browser: what
 /// can't hold them (a sheet, a menu, a list of files) isn't looked into.

@@ -1,6 +1,5 @@
 import CoreGraphics
 import Foundation
-import HarnessCore
 import HarnessProtocol
 
 /// Whether the user's session is locked, when macOS shows no app windows and takes no input.

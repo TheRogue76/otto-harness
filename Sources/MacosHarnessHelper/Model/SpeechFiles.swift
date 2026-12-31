@@ -1,6 +1,6 @@
 import CryptoKit
 import Foundation
-import HarnessCore
+import HarnessClient
 import HarnessProtocol
 import Observation
 

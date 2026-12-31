@@ -3,7 +3,7 @@ type: Design
 title: "Otto live: one line per command, replies before the window settles"
 description: "History: a second, leaner way for a model to drive Otto beside the MCP tools and the CLI, where a host keeps one connection open, writes one short command per line and gets a one-line reply at once and later changes as they land; the owner's decisions, the measurements behind it, the nine build steps, how steps 1 to 9 work (the early reply, the hidden `otto live` command and its lines, focus and honest results, the live notice, pointer actions, pictures, the slim MCP profile, the guide and example loop, App Nap off for launched apps), and what each measured."
 tags: [design, live, protocol, settle, performance, local-models, experimental]
-status: draft
+status: deprecated
 generated: { by: claude-code/claude-fable-5-2, at: 2026-12-22T18:30:00Z }
 sources:
   - id: owner

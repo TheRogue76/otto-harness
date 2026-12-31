@@ -1,6 +1,5 @@
 import AppKit
 import Foundation
-import HarnessCore
 import HarnessProtocol
 
 /// The clipboard: read for agents, and borrowed to paste text, with what the user copied put back.

@@ -1,8 +1,6 @@
 import AppKit
 import HarnessCore
 import HarnessHelperCore
-import HarnessProtocol
-import Observation
 import SwiftUI
 
 /// What the window shows and changes.

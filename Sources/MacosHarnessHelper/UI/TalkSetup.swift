@@ -2,7 +2,6 @@ import AVFoundation
 import HarnessClient
 import HarnessCore
 import HarnessHelperCore
-import HarnessProtocol
 import Observation
 import SwiftUI
 

@@ -1,6 +1,5 @@
 import CoreGraphics
 import Foundation
-import HarnessCore
 
 /// Where a window is on screen and which normal windows are in front of it, from the window
 /// server's list.
