@@ -133,6 +133,8 @@ public final class TalkModel {
     @ObservationIgnored private var queue: [String] = []
     /// The words since the last pause, or since the keys went down, that were handed on.
     @ObservationIgnored private var handedOn: [String] = []
+    /// Whether the user is speaking: words have come since the last pause.
+    @ObservationIgnored private var isSpeaking = false
     /// What is being said, whose end hasn't come.
     @ObservationIgnored private var following = ""
     /// Whether the words up to the next pause have been used up: as an answer to a question, or by a request that
@@ -275,16 +277,17 @@ public final class TalkModel {
         if case .awaited = sound { sound = .arrived }
     }
 
-    /// Takes the words heard so far, and hands on each sentence that has ended. Once what they asked for has ended, more
+    /// Takes the words heard so far, and hands on each sentence that has ended, or part of one up to a comma. Once what they asked for has ended, more
     /// of them are nothing new.
     public func hear(_ heard: String) {
         guard isHearing, !heard.isEmpty else { return }
         soundCame()
         guard !isUsedUp else { return }
+        isSpeaking = true
         let words = heard.split(whereSeparator: \.isWhitespace).map(String.init)
         var rest = SpokenPart.rest(of: words, after: handedOn)
         guard handedOn.isEmpty || !rest.isEmpty else { return }
-        let count = talk?.open == nil ? SpokenPart.sentences(in: rest) : 0
+        let count = talk?.open == nil ? SpokenPart.handable(in: rest, after: last) : 0
         if count > 0 {
             handedOn += rest.prefix(count)
             following = ""
@@ -305,6 +308,7 @@ public final class TalkModel {
         let (sound, wasUsedUp, before) = (sound, isUsedUp, handedOn)
         forget()
         if !isAlwaysListening { stopHearing() }
+        defer { talk?.meanwhile?.pause() }
         guard !wasUsedUp else { return settle() }
         let rest = SpokenPart.rest(of: all.split(whereSeparator: \.isWhitespace).map(String.init), after: before).joined(separator: " ")
         guard rest.isEmpty else { return handOn(rest) }
@@ -331,6 +335,7 @@ public final class TalkModel {
         guard isHearing else { return }
         stopHearing()
         forget()
+        talk?.meanwhile?.pause()
         if isTaken { return settle() }
         guard let talk else { return }
         if isBusy { stop() }
@@ -344,7 +349,7 @@ public final class TalkModel {
     }
 
     /// Drops what was heard since the last pause.
-    private func forget() { (handedOn, following, isUsedUp) = ([], "", false) }
+    private func forget() { (handedOn, following, isUsedUp, isSpeaking) = ([], "", false, false) }
 
     /// Shows what is being done, or that it listens, once nothing is being said.
     private func settle() {
@@ -366,7 +371,7 @@ public final class TalkModel {
     /// Hands on what was said: to what works out a request, which is told with its next answer, or as a request of its
     /// own, after what is being done.
     private func handOn(_ said: String) {
-        if let meanwhile = talk?.meanwhile, meanwhile.add(said) {
+        if let meanwhile = talk?.meanwhile, meanwhile.add(said, isSpeaking: isSpeaking) {
             talk?.added.append(said)
             return settle()
         }
@@ -681,7 +686,7 @@ public final class TalkModel {
     private func think() {
         guard let thinking, let talk else { return }
         awaitsMore = false
-        let meanwhile = SaidMeanwhile()
+        let meanwhile = SaidMeanwhile(isSpeaking: isSpeaking)
         self.talk?.meanwhile = meanwhile
         phase = .thinking(thinking.name)
         let cancellation = talk.cancellation
@@ -698,7 +703,7 @@ public final class TalkModel {
         )
         task = Task { [weak self] in
             let outcome = await thinking.run(request, step) { cancellation.isCancelled }
-            let unheard = meanwhile.close()
+            let unheard = outcome.unheard + meanwhile.close()
             guard let self, !cancellation.isCancelled else { return }
             self.queue = unheard + self.queue
             let added = self.talk?.added.dropLast(unheard.count) ?? []
@@ -715,6 +720,7 @@ public final class TalkModel {
         if outcome.wasIgnored { return end(isAlwaysListening ? .listening("") : .waiting) }
         if outcome.awaitsMore {
             awaitsMore = !isAlwaysListening
+            if outcome.reply.isEmpty, asked.hasSuffix(",") { return end(isHearing ? .listening("") : .waiting) }
             return end(.answered(outcome.reply.isEmpty ? "Go on." : outcome.reply))
         }
         if outcome.succeeded, !outcome.points.isEmpty {

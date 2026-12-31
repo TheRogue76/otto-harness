@@ -17,6 +17,10 @@ public final class TalkSession: @unchecked Sendable {
         public var awaitsMore = false
         /// Whether what was said wasn't meant for an app.
         public var wasIgnored = false
+        /// What the user said last that it didn't come to.
+        var unheard: [String] = []
+        /// Whether there is nothing to tell the user.
+        var isSilent: Bool { succeeded && reply.isEmpty && points.isEmpty && !awaitsMore }
         /// The app it ended in, which is then in front, and what that is called.
         public var app: String?
         public var appName: String?

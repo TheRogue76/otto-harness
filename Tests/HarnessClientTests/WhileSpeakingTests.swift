@@ -31,15 +31,19 @@ private func parts(_ said: String, isFinished: Bool = true) -> [String] {
     }
 
     @Test func aSentenceEndsOnceTheNextHasBegun() {
-        func count(_ said: String) -> Int { SpokenPart.sentences(in: said.split(separator: " ").map(String.init)[...]) }
+        func count(_ said: String) -> Int { SpokenPart.handable(in: said.split(separator: " ").map(String.init)[...], after: nil) }
         #expect(count("Open Safari. Go") == 0)
         #expect(count("Open Safari. Go to") == 2)
         #expect(count("Open Safari. Go to example.com. Then find") == 5)
-        #expect(count("Open Safari, go to example.com and find a map") == 0)
+        #expect(count("Open Safari, go to") == 2)
+        #expect(count("Press the button twice, then turn") == 4)
+        #expect(count("No wait, keep that one") == 0)
+        #expect(count("Dear Marta, thank you for the offer") == 0)
+        #expect(count("Open Safari and go to example.com") == 0)
         #expect(count("Is Dr. Keller in") == 0)
         #expect(count("“Is it?” she asked") == 2)
         let later = "One two. Three four. Five six".split(separator: " ").map(String.init).dropFirst(2)
-        #expect(SpokenPart.sentences(in: later) == 2)
+        #expect(SpokenPart.handable(in: later, after: nil) == 2)
     }
 
     @Test func thePlaceIsFoundWhereTheWordsChanged() {

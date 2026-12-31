@@ -80,7 +80,7 @@ private final class Window {
         #expect(steps == ["press w3", "press w3"])
         #expect(thinker.asked.count == 1)
         #expect(thinker.asked[0].hasPrefix("Window of the app in front: w1 window"))
-        #expect(thinker.asked[0].hasSuffix("\nThe user says now: press it twice"))
+        #expect(thinker.asked[0].hasSuffix("\nThe user says now: press it twice\nThey have finished."))
     }
 
     @Test func doneWithSomethingNewOpenIsLookedAtOnce() throws {
@@ -114,7 +114,7 @@ private final class Window {
         _ = try ThinkingLoop(openApps: window.openApps, run: window.run, isCancelled: { false }, step: { _ in })
             .work("open Safari, no, Notes", done: ["open Safari: open Safari -> launched"], app: "a.safari", with: thinker)
         #expect(thinker.asked[0].hasPrefix("Open apps: Safari, Notes\nWindow of a.safari: "))
-        #expect(thinker.asked[0].contains("\nThe user says now: open Safari, no, Notes\nAlready done of it:\nopen Safari: open Safari -> launched"))
+        #expect(thinker.asked[0].contains("\nThe user says now: open Safari, no, Notes\nThey have finished.\nAlready done of it:\nopen Safari: open Safari -> launched"))
     }
 
     @Test func theAppInFrontIsNamedAndOthersToo() throws {
@@ -280,11 +280,43 @@ private final class Window {
         #expect(thinker.asked[1].contains("\nMeanwhile the user said: Put Ada in too.\nGo on"))
     }
 
-    @Test func whatIsSaidAsARequestEndsIsLeftForTheNext() throws {
-        let (window, thinker) = (Window(), ScriptedThinker(["press w3\npress w3\ndone"]))
+    /// Works out `first`, which ends at a comma, while the user goes on with `more`.
+    private func goingOn(_ first: String, _ more: [String], _ thinker: ScriptedThinker, _ window: Window) throws -> TalkSession.Outcome {
+        let meanwhile = SaidMeanwhile(isSpeaking: true)
+        Thread {
+            for words in more {
+                Thread.sleep(forTimeInterval: 0.03)
+                meanwhile.add(words, isSpeaking: true)
+            }
+            Thread.sleep(forTimeInterval: 0.03)
+            meanwhile.pause()
+        }.start()
+        return try ThinkingLoop(run: window.run, isCancelled: { false }, step: { _ in }).work(first, meanwhile: meanwhile, app: "42", with: thinker)
+    }
+
+    @Test func aSentenceThatGoesOnStaysOneRequest() throws {
+        let (window, thinker) = (Window(), ScriptedThinker(["listen", "listen", "set w4 Ada\ndone"]))
+        #expect(try goingOn("Put the name Ada,", ["or no,", "just Ada in."], thinker, window).succeeded)
+        #expect(window.name == "Ada")
+        #expect(thinker.asked.last?.contains("The user went on. All of it now: Put the name Ada, or no, just Ada in.\n") == true)
+    }
+
+    @Test func whoeverPausesInTheMiddleIsWaitedForAsBefore() throws {
+        let outcome = try goingOn("Now write this,", [], ScriptedThinker(["listen"]), Window())
+        #expect(outcome.awaitsMore)
+    }
+
+    @Test func whatIsSaidAsARequestEndsGoesOnInTheSameConversation() throws {
+        let (window, thinker) = (Window(), ScriptedThinker(["press w3\npress w3\ndone", "set w4 Ada\ndone"]))
+        let (outcome, unheard) = try interrupted(by: "Then put Ada in.", thinker, window)
+        #expect(outcome.succeeded && unheard.isEmpty && window.count == 2 && window.name == "Ada")
+        #expect(thinker.asked[1].hasSuffix("\nThe user went on: Then put Ada in.\nThey have finished."))
+    }
+
+    @Test func anAnswerIsShownBeforeWhatComesAfterIt() throws {
+        let (window, thinker) = (Window(), ScriptedThinker(["press w3\nsay It is 1.\ndone"]))
         let (outcome, unheard) = try interrupted(by: "Then close it.", thinker, window)
-        #expect(outcome.succeeded && window.count == 2)
-        #expect(unheard == ["Then close it."])
+        #expect(outcome.reply == "It is 1." && unheard == ["Then close it."])
         #expect(thinker.asked.count == 1)
     }
 

@@ -2,6 +2,7 @@
 
 ## 2026-12-31
 
+* **Update**: [Talking to Otto](/design/talk.md): parts end at commas too, one stretch of talk is one conversation, and what is said again is done again.
 * **Update**: [Talking to Otto](/design/talk.md): holding the keys to speak is one class on both systems.
 * **Update**: [Otto live](/design/live.md): marked as deprecated; what holds now is in the notes it links.
 * **Update**: [Talking to Otto](/design/talk.md): requests that begin with no app in front.

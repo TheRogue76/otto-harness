@@ -56,6 +56,8 @@ struct ThinkingLoop {
 
     /// The most answers asked for in one request, which a long one on the web can need.
     static let mostTurns = 40
+    /// The most answers in one conversation, however long the user goes on speaking; what they say after that begins another.
+    static let mostTurnsOfATalk = 80
     /// How many answers with the same lines in a row mean that it is getting nowhere.
     static let sameTurns = 3
     /// How much of a line's reply it is shown, and of what it asked to read.
@@ -93,7 +95,8 @@ struct ThinkingLoop {
         the field for messages of that app; send it only when they say so. "Write this" and "type this" are about what they say \
         next, so listen for it, unless they say that they mean something from before.
         You are told what was said and done before this request, the oldest first, each step with what it answered. All of that is \
-        over: never do any of it over again, but go by it for what the user means now: "the second one" is of what they were just \
+        over, and nothing in it is left to do. What the user says now is new, and they want it done now, also when they said the \
+        same before and it was done then. Go by the rest for what they mean: "the second one" is of what they were just \
         shown, "make that eleven" is about the text just written, "some more" after a step such as a scroll is that step once \
         more, and a text that you waited for goes where they were about to write it.
         The user may call an app by another one's name, or mean something that is open already: judge by what is in the window and \
@@ -124,8 +127,10 @@ struct ThinkingLoop {
 
     /// What is said with a request that was spoken.
     private static let sentences = """
-        You get what the user says a sentence at a time, while they go on speaking, so it may go on from the one before, as the \
-        next sentence of a text they dictate does.\n
+        You get what the user says in parts, while they go on speaking, so this may go on from the one before, as the next \
+        sentence of a text they dictate does. When it ends with a comma they are in the middle of a sentence. Then don't wait \
+        for its end: do at once each thing in it that can be done, such as a press, an app to open or a switch to set, then done. \
+        Only a text to write or a list isn't complete yet: write listen, and you are given all of it once there is more.\n
         """
 
     /// What is said with one that was heard without a key being held.
@@ -185,6 +190,7 @@ struct ThinkingLoop {
         if isPieceByPiece { message += Self.pieces }
         if history.wasAwaited(number) { message += "You were waiting for what they say now, so it is for you.\n" }
         message += "The user says now: \(words)"
+        message += "\n\(Self.standing(meanwhile))"
         if !done.isEmpty { message += "\nAlready done of it:\n\(done.joined(separator: "\n"))" }
         if bringForward == nil {
             message += "\nDone in the background, as the user goes on with something else: start other apps with app as usual, and keep to lines that leave the user's front window, mouse and clipboard alone where there is a choice. Where there is none, use the others."
@@ -193,17 +199,20 @@ struct ThinkingLoop {
         var checkedOpen = false
         var recent: [[String]] = []
         var wasSpokenTo = false
-        func ended(_ outcome: TalkSession.Outcome) -> TalkSession.Outcome {
-            guard bringForward != nil else { return outcome }
+        func ended(_ outcome: TalkSession.Outcome, unheard: [String]) -> TalkSession.Outcome {
             var outcome = outcome
+            outcome.unheard = unheard
+            guard bringForward != nil else { return outcome }
             (outcome.app, outcome.appName) = (app, app.flatMap(called) ?? (app == start ? startingName : nil))
             return outcome
         }
-        for turn in 0..<Self.mostTurns {
+        var (turns, talkTurns, isFirst, unfinished) = (0, 0, true, [words])
+        while turns < Self.mostTurns {
+            (turns, talkTurns) = (turns + 1, talkTurns + 1)
             var now = Turn()
             now.goesOn = wasSpokenTo
             var unread = ""
-            try thinker.ask(message, picture: picture, startsAnew: turn == 0) { text in
+            try thinker.ask(message, picture: picture, startsAnew: isFirst) { text in
                 unread += text
                 while let end = unread.firstIndex(where: \.isNewline) {
                     let line = String(unread[..<end])
@@ -217,11 +226,25 @@ struct ThinkingLoop {
                 history.ended(declined.reply)
                 return declined
             }
+            isFirst = false
             let checksOpen = now.isDone && now.opened && !checkedOpen
             let isIdle = !now.hasEnded && now.replies.isEmpty
             if !now.failed, !checksOpen, let outcome = outcome(of: now, said, isIdle: isIdle, by: thinker.name) {
-                note(outcome, now)
-                return ended(outcome)
+                let more = now.listens || outcome.isSilent ? meanwhile.next() : []
+                guard !more.isEmpty, talkTurns < Self.mostTurnsOfATalk else {
+                    note(outcome, now)
+                    return ended(outcome, unheard: more)
+                }
+                if isCancelled() { return .init(succeeded: false, reply: "Stopped.") }
+                if now.ignores { note(outcome, now) }
+                for words in more { history.said(words, in: nil, meanwhile: true) }
+                unfinished = (now.listens ? unfinished : []) + more
+                (turns, wasSpokenTo, recent, checkedOpen) = (0, false, [], false)
+                listing = look(app)
+                picture = Self.isBare(listing) ? see(app, with: thinker) : nil
+                let replies = now.replies.isEmpty ? "" : "Replies:\n\(now.replies.joined(separator: "\n"))\n"
+                message = "\(replies)\(window())\nThe user went on\(now.listens ? ". All of it now" : ""): \(unfinished.joined(separator: " "))\n\(Self.standing(meanwhile))"
+                continue
             }
             let more = meanwhile.take()
             wasSpokenTo = !more.isEmpty
@@ -244,6 +267,9 @@ struct ThinkingLoop {
         history.ended(left)
         return .init(succeeded: false, reply: left)
     }
+
+    /// Whether the user has finished, for the thinker.
+    private static func standing(_ meanwhile: SaidMeanwhile) -> String { meanwhile.goesOn ? "They are still speaking." : "They have finished." }
 
     /// What an answer that ended the request comes to; nil when it goes on.
     private func outcome(of turn: Turn, _ told: Told, isIdle: Bool, by name: String) -> TalkSession.Outcome? {
