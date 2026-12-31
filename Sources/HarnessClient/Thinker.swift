@@ -396,7 +396,7 @@ struct ThinkingLoop {
         if line.hasPrefix("```") { return "" }
         for mark in ["= ", "- ", "> "] where line.hasPrefix(mark) { line.removeFirst(mark.count) }
         if line.count > 1, line.hasPrefix("`"), line.hasSuffix("`") { line = String(line.dropFirst().dropLast()) }
-        if let slip = line.firstMatch(of: /^(?<word>[a-z-]+): /), forItAlone.contains(String(slip.word)) || Lines.commandWords.contains(String(slip.word)) {
+        if let slip = line.firstMatch(of: #/^(?<word>[a-z-]+):\ /#), forItAlone.contains(String(slip.word)) || Lines.commandWords.contains(String(slip.word)) {
             line.replaceSubrange(slip.range, with: "\(slip.word) ")
         }
         if let slip = line.firstMatch(of: #/^(?<word>[a-z-]+)\ \#(?<number>\d+)(?=\s|$)/#), !listing.contains(#/\#\d+\b/#),
