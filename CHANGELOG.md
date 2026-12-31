@@ -1,5 +1,72 @@
 # Changelog
 
+## 3.1.0
+
+**Otto works for you now, not only for your agents.** Hold ⌃Space on the Mac or Ctrl+Alt+Space on Linux, say what you want, and
+it's done in the app in front. What your agents use works as in 3.0. Update on the Mac with:
+
+```bash
+brew update
+brew upgrade --cask otto-harness
+open -a Otto
+```
+
+If you have a beta, use `otto-harness@rc` in the second line. If Homebrew says the tap isn't trusted, run `brew trust
+therogue76/tap` first. On Linux, install the package below over the one you have, or run `install.sh` from the tarball again, then
+`systemctl --user restart otto.service`. To talk to Otto, open it and press **Set up** beside **Talk to Otto**.
+
+### Talk to Otto
+
+- **A bar to talk or type to**, in any app, on the Mac and on GNOME, KDE Plasma and Sway. Your voice becomes text on your
+  computer and never leaves it. That needs a download once, about 630 MB on the Mac and 480 MB on Linux, and Apple silicon on
+  the Mac.
+- **It works while you talk.** “Open Safari, go to YouTube, and find a cat video” starts at “open Safari”. Speak again while
+  it's at work to correct it or to add something. Escape stops it.
+- **Otto does simple things by itself**, such as scrolling, tabs and opening apps. The rest is worked out by the AI you pick:
+  Claude Code, Codex or OpenCode as you are signed in, a company's model with your key, or a model on your computer. It starts as none.
+- **It remembers what you did.** “Make that eleven” changes what was just written, and “open the second one” goes on from a search.
+  The history is gone when Otto quits.
+- **Always listening**, if you turn it on: press the shortcut once and say one thing after another. All you say then goes to
+  your AI.
+- **Ask about what you see.** Your AI can read the page or look at the window, answers on a card, and can put a ring around the
+  button you're looking for.
+- **`otto ask`** does a request in plain words from the terminal, with no AI: `otto ask -a Safari scroll down`.
+
+[Asking in plain words](https://github.com/TheRogue76/otto-harness/blob/v3.1.0/docs/ask.md) is the guide, and [How talking to
+Otto works](https://github.com/TheRogue76/otto-harness/blob/v3.1.0/docs/how-talking-works.md) shows what a request goes through.
+
+### You decide what it may do
+
+- **A window for Otto**, with its agents, rules, journal and settings. On Linux it's in your app menu too.
+- **Ask me before**: have Otto ask you before a step that sends, deletes, pays or signs in, or before every step. Off until
+  you turn it on.
+- **Dry run**: `otto do --dry-run`, or a switch under **Rules**, says what would be done and does nothing.
+- **Passwords are blacked out in pictures.**
+- **Agents can't operate Otto's own windows.**
+
+### For agents
+
+- **`point "Export" "It's this button"`** shows the user where something is.
+- **`scroll down` needs no element**, and `tab next` and `tab previous` go through a browser's tabs.
+- **Long scrolls take under a second.** 100,000 points took 9.
+
+### Better on Linux
+
+- **Otto works in Qt apps whose windows it didn't see**, such as Telegram, also as a snap, and in the Chrome you already have open.
+- **Scrolls go as far as they say**, in GTK, Qt, Chrome, Electron and Firefox.
+- **`type` works in web pages, and `go` in Chrome on GNOME and KDE.**
+- **The shortcuts and the tray icon come back by themselves** when the desktop restarts them.
+
+### Good to know
+
+- Otto understands English only.
+- It asks nothing before it acts unless you turn on **Ask me before**.
+- While it's always listening, it may act on something you say to somebody else that sounds like a request, such as “let's go
+  back”.
+- Codex needs version 0.179.0 or newer, and hasn't been tried with a real account yet. Tell us how it goes.
+- On Linux, if you press the keys within half a second of your AI typing something, the bar opens without listening. Press
+  them again.
+
 ## 3.1.0-beta.4
 
 The last beta before 3.1.0, if nothing serious turns up. Update on the Mac with:

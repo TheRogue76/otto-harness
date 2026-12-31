@@ -101,6 +101,13 @@ commands directly. The first time each agent uses Otto, you're asked to allow it
   everything agents asked for. It makes no network
   connections, unless you pick an AI for [the talk bar](docs/ask.md).
 
+## Talk to it yourself
+
+Otto also works for you. Hold **⌃Space** on the Mac or **Ctrl+Alt+Space** on Linux and say what you want, or press it and type:
+it's done in the app in front, while you go on talking. Your voice becomes text on your computer. Simple requests need no AI;
+for the rest, pick your own: Claude Code, Codex, OpenCode, an API key or a local model. Open Otto and press **Set up** beside
+**Talk to Otto**, or read [Asking in plain words](docs/ask.md).
+
 ## Guides
 
 - [Getting started](docs/getting-started.md): install, permissions, pairing, a first

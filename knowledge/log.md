@@ -1,5 +1,9 @@
 # Knowledge log
 
+## 2027-01-01
+
+* **Update**: [Roadmap](/plan/roadmap.md): 3.1, Otto for people, is released.
+
 ## 2026-12-31
 
 * **Creation**: [Windows that accessibility doesn't know of on Linux](/research/windows-without-accessibility-on-linux.md): why a Qt app from a snap has no window for Otto, and how Otto works in it all the same.
