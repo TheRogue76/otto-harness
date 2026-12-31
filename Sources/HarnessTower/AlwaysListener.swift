@@ -18,12 +18,18 @@ final class AlwaysListener {
         var slow: Duration = .milliseconds(500)
         /// How long the last words of a request may take once the engine is loaded, and how long that may take.
         var (lastWords, loading): (Duration, Duration) = (.seconds(10), .seconds(20))
+        /// How long a voice is taken for one without any words, once the engine is loaded.
+        var wordless: Duration = .seconds(3)
     }
 
     /// What becomes of what is heard.
     struct Outlets {
         /// Asks for the names that may come up in what the user begins to say.
         var names: @MainActor () async -> [String]
+        /// Is told as long as somebody speaks, before there are words.
+        var speaks: @MainActor () -> Void = {}
+        /// Is told once that what sounded like a voice has no words.
+        var wordless: @MainActor () -> Void = {}
         /// Gets the words heard since the last pause, each time they change.
         var heard: @MainActor (String) -> Void
         /// Gets all of them at the next one.
@@ -41,6 +47,9 @@ final class AlwaysListener {
         /// The sound that waits for the names; nil once the names have been told.
         var held: Data? = Data()
         var words = ""
+        /// Since when there could have been words, and whether it is taken for a noise.
+        var began = ContinuousClock.now
+        var isNoise = false
         var changed = ContinuousClock.now
         /// When it was ended.
         var ended: ContinuousClock.Instant?
@@ -114,10 +123,25 @@ final class AlwaysListener {
     private func take(_ step: SoundGate.Step) {
         guard isOn else { return }
         switch step {
-        case .begins(let sound): begin(with: sound)
-        case .goesOn(let sound): pass(sound)
+        case .begins(let sound):
+            outlets.speaks()
+            begin(with: sound)
+        case .goesOn(let sound):
+            noteVoice()
+            pass(sound)
         case .pauses: finish()
         }
+    }
+
+    /// Tells that somebody goes on speaking, or once that it must be a noise, when no words have come of it.
+    private func noteVoice() {
+        guard var request = current else { return }
+        if worker?.isReady != true || !ending.isEmpty { request.began = .now }
+        let isNoise = request.words.isEmpty && .now - request.began > times.wordless
+        if isNoise, !request.isNoise { outlets.wordless() }
+        request.isNoise = isNoise
+        current = request
+        if !isNoise { outlets.speaks() }
     }
 
     /// Has the engine start on what is being said, once it has the names for it.

@@ -3,10 +3,13 @@
 What happens between your words and the apps, for each way a request can go. How to turn it on and use it
 is in [Asking in plain words](ask.md).
 
-- **There is one way it acts.** Each part of what you say is done as soon as you have said it. Letting go of
-  the keys only says that you have finished.
-- **Otto does what it knows by itself**, with no AI: scrolling, tabs, opening apps, pressing something by its
-  name. From the first part it doesn't know, the AI you picked gets all of it and does the rest too.
+- **Otto does by itself what it knows**, with no AI: scrolling, tabs, opening apps, pressing something by its
+  name. It does so when you hold the keys or type, and only when it knows all of what you said. Anything else
+  goes to the AI you picked, as a whole, and so does everything you say while it's always listening.
+- **There is one history.** What you said, what was done and in which app, and what your AI told you is kept as
+  long as Otto runs, by Otto itself. Your AI gets it with every request.
+- **You can go on talking while your AI works.** It takes no step while you speak, and then hears what you said
+  before it goes on.
 - **Only your rules hold a step back**, and [they are off](security-model.md#asking-you-first) until you turn
   them on.
 
@@ -14,20 +17,20 @@ is in [Asking in plain words](ask.md).
 
 | When | What is passed along |
 |---|---|
-| **First round** | What you said so far, and whether you are still speaking |
-| | What Otto already did for it, and what came of that |
+| **First round** | What was said, done and told before, the newest 300 entries of the history |
 | | The names of the open apps, and which one is in front |
 | | The list of what is in its window |
-| | Your last three requests of the past ten minutes, with what was done and what you were told |
+| | What you said now, and what Otto already did of it |
 | | A picture of the window, when it lists fewer than eight things |
 | **Each round after that** | What each of its steps answered, with up to 30,000 characters of what it asked to read |
 | | The window again, as it is by then |
-| | What you said in the meantime |
+| | What you said in the meantime, and which of its steps weren't done because of that |
+| | Older entries of the history with some words in them, when it asked for them |
 | | A picture, when it asked for one or the window has next to nothing to read |
 
-It answers with steps, one to a line, and Otto runs each as it comes. Claude Code also keeps up to 20 requests
-in its own conversation, so what it did itself isn't listed for it again. With an AI that takes no pictures,
-none is sent.
+It answers with steps, one to a line, and Otto runs each as it comes. Every request is a new conversation for it, so it
+knows what the history says and nothing else, whichever AI you use. With an AI that takes no pictures, none is sent.
+The history is gone when Otto quits.
 
 ## A request Otto knows
 
@@ -42,16 +45,17 @@ sequenceDiagram
     You->>Speech: “scroll down”
     Speech->>Otto: the words, as they come
     Note over Otto: Known. Your rules allow it.
-    Otto->>Apps: scrolls, while you still hold the keys
+    Otto->>Apps: scrolls, while you still hold the keys. Anything else waits until you let go.
     Apps-->>Otto: what changed
     You->>Speech: let go
     Speech->>Otto: finished
     Otto-->>You: done
 ```
 
-## Known first, then your AI
+## Something for your AI
 
-“Open Chrome, go to YouTube and find a cat video.”
+“Open Chrome, no, Safari, and find a cat video.” Otto knows how to open Chrome, but not all of this, so it does none of it by
+itself. It has no code for a change of mind either: your AI works that out.
 
 ```mermaid
 sequenceDiagram
@@ -60,35 +64,25 @@ sequenceDiagram
     participant Otto
     participant AI as Your AI
     participant Apps
-    You->>Speech: “open Chrome,”
-    Speech->>Otto: that part
-    Otto->>Apps: opens Chrome at once
-    Apps-->>Otto: opened
-    You->>Speech: “go to YouTube and …”
-    Speech->>Otto: that part
-    Note over Otto: Not one it knows
-    Otto->>AI: first round: all you said, what was done, the window
-    AI-->>Otto: go to YouTube, then listen for the rest
-    Otto->>Apps: goes there
-    Apps-->>Otto: what changed
-    You->>Speech: “… find a cat video”
-    Speech->>Otto: more words
+    You->>Speech: “open Chrome, no, Safari, and find a cat video”
     You->>Speech: let go
     Speech->>Otto: finished
+    Note over Otto: Not all of it is known
+    Otto->>AI: first round: the history, the window, what you said
     loop Until it says done
-        Otto->>AI: next round: the answers, the window now, more words
         AI-->>Otto: steps, one by one
         Otto->>Apps: runs each, if your rules allow it
         Apps-->>Otto: what changed
+        Otto->>AI: next round: the answers, the window now
     end
     AI-->>Otto: the answer, done
     Otto-->>You: the answer
 ```
 
-## A change of mind
+## Speaking while it works
 
-“Open Chrome … no, Safari.” Otto has no code for this. Your AI sees what you said and what was done, and puts it
-right.
+“Archive all the newsletters.” And then: “No wait, keep the one from Trail News.” Hold the keys again to say it, or just say it
+while it's always listening.
 
 ```mermaid
 sequenceDiagram
@@ -97,18 +91,43 @@ sequenceDiagram
     participant Otto
     participant AI as Your AI
     participant Apps
-    You->>Speech: “open Chrome”
-    Speech->>Otto: that part
-    Otto->>Apps: opens Chrome at once
-    Apps-->>Otto: opened, or that it was open already
-    You->>Speech: “no, Safari”
-    Speech->>Otto: that part
-    Note over Otto: Not one it knows
-    Otto->>AI: first round: all you said, and what came of Chrome
-    Note over AI: You meant Safari
-    AI-->>Otto: close the one, open the other, done
-    Otto->>Apps: runs each step
+    Otto->>AI: first round
+    AI-->>Otto: archive this one, that one and the next
+    Otto->>Apps: archives the first
     Apps-->>Otto: what changed
+    You->>Speech: “no wait, …”
+    Speech->>Otto: somebody speaks
+    Note over Otto: Takes no new step
+    You->>Speech: “… keep the one from Trail News”
+    Speech->>Otto: finished
+    Otto->>AI: next round: what was done, what wasn't, what you said
+    Note over AI: A correction, something more to do, or not for me?
+    AI-->>Otto: archive the others, done
+    Otto->>Apps: runs each step
+    Otto-->>You: done
+```
+
+If it was only a noise, Otto goes on where it was.
+
+## A text you announce
+
+“Okay, now write this.” Then: “The meeting is moved to Friday.”
+
+```mermaid
+sequenceDiagram
+    actor You
+    participant Otto
+    participant AI as Your AI
+    participant Apps
+    You->>Otto: “okay, now write this”
+    Otto->>AI: first round
+    AI-->>Otto: listen
+    Otto-->>You: Go on.
+    You->>Otto: “the meeting is moved to Friday”
+    Note over Otto: Your AI waits for this, so it gets it even if Otto knows it
+    Otto->>AI: first round, with the history: it was waiting for a text, in this app
+    AI-->>Otto: type it, done
+    Otto->>Apps: types it
     Otto-->>You: done
 ```
 
@@ -165,34 +184,26 @@ sequenceDiagram
 
 ## Names
 
-A name may go on, as in “press save … as”, or be misheard.
+A name may be misheard.
 
 ```mermaid
 sequenceDiagram
     actor You
-    participant Speech
     participant Otto
     participant AI as Your AI
     participant Apps
-    You->>Speech: “press save”
-    Speech->>Otto: that part
-    Otto->>Apps: what is there by that name?
-    Apps-->>Otto: what was found
-    alt Only Save
-        Otto->>Apps: presses Save at once
-    else Save and Save As
-        Note over Otto: Waits for more, or for you to let go
-        You->>Speech: “as”
-        Speech->>Otto: more words
-        Otto->>Apps: presses Save As
-    else Only something that sounds alike, once you have finished
+    You->>Otto: “press save”
+    Otto->>Apps: presses what has that name
+    alt There is one
+        Apps-->>Otto: what changed
+    else Only something that sounds alike
         Otto->>Apps: presses that
-    else Nothing, once you have finished
+        Apps-->>Otto: what changed
+    else Nothing
         Otto->>AI: first round
         AI-->>Otto: steps, done
         Otto->>Apps: runs each step
     end
-    Apps-->>Otto: what changed
     Otto-->>You: done
 ```
 
@@ -227,7 +238,7 @@ sequenceDiagram
     You->>Speech: “open the second one”, after a search
     Speech->>Otto: the request
     Note over Otto: Not one it knows
-    Otto->>AI: first round, with your last three requests
+    Otto->>AI: first round, with the history
     AI-->>Otto: steps, done
     Otto->>Apps: opens it
     Apps-->>Otto: what changed
@@ -257,27 +268,26 @@ sequenceDiagram
     You->>Otto: press the keys once
     Otto->>Speech: turns the microphone on
     You->>Speech: “scroll down”
-    Speech->>Otto: that part
-    Otto->>Apps: scrolls at once
-    Apps-->>Otto: what changed
     Speech->>Otto: a short pause: the request has ended
-    Otto-->>You: done, still listening
-    You->>Speech: a question
-    Speech->>Otto: the question, then the pause
     Otto->>AI: first round
-    You->>Speech: “next tab”, meanwhile
-    Speech->>Otto: the next request
-    Note over Otto: Waits its turn
-    AI-->>Otto: the answer, done
-    Otto-->>You: the answer
-    Otto->>Apps: next tab
-    Apps-->>Otto: what changed
+    AI-->>Otto: scroll down, done
+    Otto->>Apps: scrolls
     Otto-->>You: done, still listening
-    You->>Otto: press the keys again, or Escape
-    Otto->>Speech: turns the microphone off
+    You->>Speech: “are you coming to lunch?”, to somebody else
+    Speech->>Otto: the words, then the pause
+    Otto->>AI: first round
+    AI-->>Otto: ignore
+    Note over Otto: Goes on listening
+    You->>Otto: Escape
+    alt Something is being done
+        Otto-->>You: stopped, still listening
+    else Nothing is
+        Otto->>Speech: turns the microphone off
+    end
 ```
 
-“Stop”, said by itself, ends what is being done and drops what waits. The listening goes on.
+Your AI leaves no question open here, or the next “yes” said to somebody else would answer it. It says what it lacks, and
+you say it if you like. If you picked no AI, Otto does the requests it knows.
 
 ## A Bluetooth headset
 

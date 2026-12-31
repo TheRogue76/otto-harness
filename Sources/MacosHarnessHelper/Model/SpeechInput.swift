@@ -149,6 +149,8 @@ final class SoundFeed: @unchecked Sendable {
     var hasVoice: Bool { lock.withLock { voicedEnd > dropped } }
     /// Whether somebody has spoken whom the speech model hasn't worked through yet, as while it is being loaded.
     var hasUnheardVoice: Bool { lock.withLock { voicedEnd > workedEnd } }
+    /// Whether the speech model has worked through any of it, which it does once it is loaded.
+    var isBeingHeard: Bool { lock.withLock { workedEnd > 0 } }
     /// All that is kept.
     var samples: [Float] { lock.withLock { kept } }
     /// Where the sound ends, counted from the first sample that came.

@@ -70,6 +70,7 @@ final class TalkBarController {
         }
         model.apps = { await InstalledApps.shared.known() }
         model.hasCards = true
+        model.front = { practising.page == nil ? Self.appInFront() : (nil, nil) }
         model.ended = { [diagnosis] in diagnosis.add(Diagnosis.Request(heard: $0.words, steps: $0.steps, told: $0.outcome)) }
         InstalledApps.shared.refresh()
         hosting = NSHostingView(rootView: TalkBarView(model: model, settings: settings, place: place))
@@ -195,14 +196,15 @@ final class TalkBarController {
     var isShortcutTaken: Bool { shortcut?.hotkey.isRegistered == false }
 
     /// Opens the bar or closes it, and when the user speaks to it starts listening, which holding
-    /// the shortcut goes on with.
+    /// the shortcut goes on with, also while a request is being done.
     private func pressed() {
         RealInput.shortcutIsHeld.withLock { $0 = true }
         if settings.talkVoice, practice == nil, !model.isWorking, SpeechFiles.isOffered, !SpeechFiles.shared.isReady { return askForSpeechModel() }
         if model.isAlwaysListening || settings.talkVoice && settings.talkAlways && practice == nil && SpeechInput.isOffered { return toggleAlways() }
-        guard settings.talkVoice || practice != nil, !model.isWorking, let speech = SpeechInput.make() else { return toggle() }
+        guard settings.talkVoice || practice != nil, let speech = SpeechInput.make() else { return toggle() }
         let wasOpen = panel.isVisible && panel.isKeyWindow
-        if !wasOpen {
+        comesForward = model.isWorking && !wasOpen
+        if !wasOpen, !comesForward {
             if panel.isVisible, case .choosing = model.phase { panel.makeKeyAndOrderFront(nil) } else { toggle() }
         }
         self.speech = speech
@@ -243,12 +245,11 @@ final class TalkBarController {
         place.isAlone = false
         let front = Self.appInFront()
         model.open(app: front.app, named: front.name)
-        model.front = Self.appInFront
         model.listenAlways()
         guard model.isAlwaysListening else { return }
         let id = settings.talkMicrophone
         SpeechInput.expectNames()
-        let listener = AlwaysListener { [weak self] in self?.heard($0) } paused: { [weak self] in
+        let listener = AlwaysListener { [weak self] in $0 ? self?.model.voiceCame() : self?.model.voiceWent() } heard: { [weak self] in self?.heard($0) } paused: { [weak self] in
             self?.settling?.cancel()
             self?.model.submit(heard: $0)
         }
@@ -263,10 +264,10 @@ final class TalkBarController {
         }
         escape = [
             NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
-                if event.keyCode == Self.escapeKey { Task { @MainActor in self?.stopAlways() } }
+                if event.keyCode == Self.escapeKey { Task { @MainActor in self?.escaped() } }
             },
             NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-                if event.keyCode == Self.escapeKey { self?.stopAlways() }
+                if event.keyCode == Self.escapeKey { self?.escaped() }
                 return event
             },
         ].compactMap { $0 }
@@ -276,6 +277,9 @@ final class TalkBarController {
         let session = session
         DispatchQueue.global(qos: .userInitiated).async { session.prepare() }
     }
+
+    /// Stops what is being done, or the listening when nothing is.
+    private func escaped() { model.isWorking ? model.stop() : stopAlways() }
 
     /// Stops listening to one request after another, and says why when there is a reason.
     private func stopAlways(because reason: String? = nil) {
@@ -287,7 +291,6 @@ final class TalkBarController {
         always?.stop()
         always = nil
         model.stopAlwaysListening(because: reason)
-        model.front = nil
         place.isAlone = reason == nil
         if reason == nil, model.card == nil { panel.orderOut(nil) }
     }
@@ -346,8 +349,10 @@ final class TalkBarController {
     /// How long a microphone may give nothing while the user speaks.
     private static let silence: Duration = .seconds(5)
 
-    /// Whether a short press should close the bar, which was open already.
+    /// Whether a short press should close the bar, which was open already, or bring it forward, since it was left
+    /// where it is in case the user speaks to what is being done.
     private var closesOnPress = false
+    private var comesForward = false
     /// Whether the shortcut has been held long enough to be speaking.
     private var isHeld = false
     private var settling: Task<Void, Never>?
@@ -377,7 +382,7 @@ final class TalkBarController {
         guard isHeld else {
             settling?.cancel()
             speech.cancel()
-            if closesOnPress { close() }
+            if closesOnPress { close() } else if comesForward { toggle() }
             return
         }
         finish(speech)

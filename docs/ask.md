@@ -45,11 +45,10 @@ press Return, and it's done in the app in front, which stays in front. An app yo
 request.
 
 **To speak** (on Apple silicon), press **Download** beside **Speech model** under **Talk** once, about
-630 MB, then hold ⌃Space and say it. Otto acts while you speak: in “open
-Chrome, go to YouTube and find a cat video”, Chrome opens about a second after you start, and letting
-go only says that you have finished. You can change your mind on the way, as in “open Chrome, no,
-Safari”. When a name may go on, it waits: with both **Send** and **Send Later** on screen, “press send”
-is only done once you say something else after it or let go. What you say becomes text on your Mac, with a speech model
+630 MB, then hold ⌃Space, say it and let go. Scrolling begins while you still speak; everything else waits until you let
+go, so you can change your mind on the way, as in “open Chrome, no, Safari”. **While your AI is at work** you can hold the
+keys again and say more: it takes no step while you speak, and then goes by what you said, whether that is a correction or
+something more to do. What you say becomes text on your Mac, with a speech model
 that runs there, and is never sent anywhere. The model is Parakeet Ultra by Moondream, made from NVIDIA's
 Parakeet, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), run by
 [FluidAudio](https://github.com/FluidInference/FluidAudio). The microphone is on only while you hold the keys; pick which one under **Talk**.
@@ -57,11 +56,13 @@ If Otto hears nothing, **Try it** there shows whether any sound comes. A Bluetoo
 moment to turn its microphone on: speak once the bar says “Speak now”.
 
 **To speak without holding the keys**, turn on **Always listening** under **Talk**. Press ⌃Space once and
-say one request after another. Each is done as you say it, for the app that is in front by then, and a
-short pause ends it. What you say while Otto is still busy is done after that; “stop” ends what it's
-doing. Press ⌃Space again or Escape to stop listening; Escape still reaches your app too. The bar stays on
-screen as long as the microphone is on. All you say that isn't a simple request goes to the AI you
-picked, if you did.
+say one request after another. A short pause ends each, and it's for the app that is in front by then. Everything you say
+goes to the AI you picked, which leaves alone what isn't meant for it, though it can be wrong about that. While somebody in
+the room talks, Otto takes no new step. Escape stops what is being done, and pressed again it stops the listening, as
+⌃Space does; Escape still reaches your app too. The bar stays on screen as long as the microphone is on. If you picked no
+AI, Otto does the requests it knows.
+
+**To dictate**, say “now write this”, and then the text.
 
 **Answers** of a sentence show in the bar. A longer one comes on a card with **Copy**, which stays until
 you close it, and when the answer is about something on screen, Otto points at it.
@@ -80,7 +81,7 @@ you close it, and when the answer is about something on screen, Otto points at i
   can only write steps. With a key, Otto shows the provider's own list of models; the key stays in
   your keychain. A server outside your network has to be https.
 
-  Whoever you pick gets your request, what was already done for it, the names of the apps that are
+  Whoever you pick gets your request, what you said and what was done before it, the names of the apps that are
   open and the text of the window in front, and writes lines that Otto runs as they come. Where a window
   has little text to read, or when the AI asks for it, it gets a picture of that window too. Each way a
   request can go is drawn in [How talking to Otto works](how-talking-works.md). The bar
@@ -94,8 +95,8 @@ you close it, and when the answer is about something on screen, Otto points at i
   step that only works in front, such as a menu command, comes forward for a moment and your app is
   put back.
 - **Go on from what you asked before**: `again` repeats the last request, and `more` or `a little more`
-  scrolls on. The AI you picked is told your last three requests with what came of them, for ten
-  minutes, so “open the second one” works after a search.
+  scrolls on. The AI you picked is told what you said, what was done and what it told you since Otto was started, so “make that
+  eleven”, “open the second one” and “what did I have you write this morning?” work.
 - What you ask is your own doing: it needs no pairing, stopping the agents doesn't stop it, and it
   doesn't wait for an agent that is working in the same window. The policy file applies to it, and
   the journal lists it under “You”, without what you type into apps.
@@ -117,8 +118,8 @@ you can pick others than Ctrl+Alt+Space. You can leave at any step, and change e
 again while the request runs, and the bar closes by itself. Press the keys again or Esc to close it
 before; the stop shortcut stops a request. **Ask Otto** in the panel opens the bar too.
 
-**To speak**, hold the keys and say it. As on the Mac, Otto acts while you speak, and letting go says
-that you have finished. It is off until you download what hears you, in the first step of the setup or
+**To speak**, hold the keys and say it. As on the Mac, only scrolling begins while you speak, and
+you can speak again while your AI is at work. It is off until you download what hears you, in the first step of the setup or
 under **Speaking** on the page **Talk**:
 
 - **What is downloaded**: a speech engine (sherpa-onnx) and the speech model Parakeet Ultra, about 480 MB
@@ -154,7 +155,7 @@ under **Speaking** on the page **Talk**:
 and say one request after another; press them again to stop. It works as on the Mac, described above, and you
 go on working in your app meanwhile: the bar never takes the keyboard. Three things to know:
 
-- **Escape stops it too, and your app doesn't get that one press.** Otto takes Escape only while it listens,
+- **Escape works here too, and your app doesn't get that one press.** Otto takes Escape only while it listens,
   and no other key. With Shift, Ctrl or Alt it still reaches your app. On GNOME this needs the Otto extension
   that comes with this version, which counts after you log out and in; until then, use the shortcut. On
   Sway, Escape stays yours in binding modes of your own, such as `resize`.

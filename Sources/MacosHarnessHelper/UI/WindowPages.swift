@@ -188,7 +188,7 @@ struct TalkPage: View {
                         SettingRow(
                             title: "Always listening",
                             detail: settings.talkAlways
-                                ? "Press \(keys) to start and again to stop. The microphone stays on in between, and all you say that isn't a simple request goes to your AI. With a Bluetooth headset, music plays in call quality meanwhile."
+                                ? "Press \(keys) to start and again to stop. The microphone stays on in between, and all you say goes to your AI. With a Bluetooth headset, music plays in call quality meanwhile."
                                 : "Off, the microphone is on only while you hold \(keys).",
                             isOn: $settings.talkAlways
                         )

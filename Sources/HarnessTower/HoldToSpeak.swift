@@ -40,9 +40,9 @@ final class HoldToSpeak {
     var isDown: Bool { speech != nil }
 
     /// Starts listening, now that the keys are down, which they have been for `already`. Nothing happens
-    /// while a request is being done or its last words are still to come.
+    /// while the last words of a request are still to come.
     func press(_ speech: any Listening, from microphone: String, already: Duration = .zero) {
-        guard self.speech == nil, !isFinishing, !model.isWorking else { return }
+        guard self.speech == nil, !isFinishing else { return }
         self.speech = speech
         (isHeld, words, failure) = (false, "", nil)
         speech.start(from: microphone, heard: { [weak self] in self?.heard($0) }, failed: { [weak self, weak speech] in

@@ -332,11 +332,14 @@ public enum TowerBarMethod: RPCMethod {
         public var listens: Listening?
         /// Stop that again.
         public var stopsListening: Bool
+        /// Do what Escape does while it listens to one request after another.
+        public var escapes: Bool?
 
         public init(
             opening: Opening? = nil, placed: Int? = nil, closes: Bool = false, stops: Bool = false, thinker: Thinker? = nil, apps: [App]? = nil,
-            press: Press? = nil, released: Int? = nil, labels: [String]? = nil, listens: Listening? = nil, stopsListening: Bool = false, awaitsKeys: Bool? = nil
+            press: Press? = nil, released: Int? = nil, labels: [String]? = nil, listens: Listening? = nil, stopsListening: Bool = false, awaitsKeys: Bool? = nil, escapes: Bool? = nil
         ) {
+            self.escapes = escapes
             self.awaitsKeys = awaitsKeys
             self.labels = labels
             self.listens = listens

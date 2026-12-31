@@ -1,5 +1,10 @@
 # Knowledge log
 
+## 2026-12-31
+
+* **Update**: [Talking to Otto on Linux](/design/talk-linux.md): speaking while the AI works, what Escape does there, when a voice without words counts as noise, and when a press doesn't listen.
+* **Update**: [Talking to Otto](/design/talk.md): one history kept by Otto, a new conversation for every request, what happens to words said while something is worked out, only scrolling before the end, and what was learned about the wording.
+
 ## 2026-12-28
 
 * **Creation**: [SwiftPM fetches every pinned package](/research/swiftpm-fetches-every-pin.md): why Linux builds fetched the Mac's speech library, and how CI keeps it out.
