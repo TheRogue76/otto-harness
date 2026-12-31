@@ -18,6 +18,7 @@ beta](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-beta.1).
   everything there ended with “has no windows open”. Scrolling, typing, keys, clicks at a point and pictures work now; what is
   in the window can only be listed when Otto started the app.
 - **On Linux, “at the end already” is only said at the end.** Pages with bars that stay in place could get it in their middle.
+- **On Linux, a scroll right after another isn't lost in Chrome** while you hold the keys.
 - **The tester's checks are gone from the Mac's window**, and with them the recordings they could keep. Thank you to everybody who sent
   one.
 
