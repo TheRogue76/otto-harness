@@ -774,7 +774,7 @@ final class TalkBar {
         let (address, model) = (Self.trimmed(pick.address), Self.trimmed(pick.model))
         switch kind {
         case .none: break
-        case .claudeCode, .openCode: settings.talkToolModel = model
+        case .claudeCode, .openCode, .codex: settings.talkToolModel = model
         case .model:
             _ = try ModelThinker(address: address, key: "", model: model)
             settings.talkModel = (address, model)

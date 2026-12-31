@@ -73,7 +73,8 @@ you close it, and when the answer is about something on screen, Otto points at i
   | Provider | With your own tool | With an API key |
   |---|---|---|
   | Claude | Claude Code | yes |
-  | OpenAI, Gemini | | yes |
+  | OpenAI | Codex, 0.179.0 or newer | yes |
+  | Gemini | | yes |
   | OpenRouter, DeepSeek | OpenCode | yes |
   | Local model | | Ollama, LM Studio or any server that speaks OpenAI's form |
 
@@ -189,8 +190,8 @@ agent that tries is refused.
 - **It asks nothing before it acts** unless you turn on [Ask me before](security-model.md#asking-you-first)
   on the page **Rules**. The question then comes on a card below the bar.
 - **For other requests**, pick one of the providers in the table above under **Your AI** on the page
-  **Talk**; it starts as **No AI**. Open one to use your own Claude Code or OpenCode, or to type an API
-  key and pick a model. The note below the list says who gets what.
+  **Talk**; it starts as **No AI**. Open one to use your own Claude Code, Codex or OpenCode, or to
+  type an API key and pick a model. The note below the list says who gets what.
 - **A key is kept in your desktop's keyring** (GNOME Keyring, KWallet or another Secret Service), and
   nowhere else. It is stored once the provider has taken it, sent only to the address you typed it for,
   and gone with **Forget the key**. If the keyring is locked, your desktop asks for its password when

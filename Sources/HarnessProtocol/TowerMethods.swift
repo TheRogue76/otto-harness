@@ -453,7 +453,7 @@ public enum TowerTalkMethod: RPCMethod {
 
         /// What the user picked to work out the requests Otto doesn't know.
         public struct Pick: Codable, Sendable, Equatable {
-            /// How it is reached: `none`, `claudeCode`, `openCode` or `model`.
+            /// How it is reached: `none`, `claudeCode`, `openCode`, `codex` or `model`.
             public var thinker: String
             /// The provider, by its name in the settings; nil for none.
             public var provider: String?

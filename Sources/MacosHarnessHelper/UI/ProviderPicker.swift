@@ -43,6 +43,7 @@ struct ProviderPicker: View {
         case .none: return nil
         case .claudeCode: return .claude
         case .openCode: return picked?.tool == .openCode ? picked : .openRouter
+        case .codex: return .openAI
         case .model: return .at(settings.talkModel.address)
         }
     }
@@ -54,6 +55,7 @@ struct ProviderPicker: View {
         case .none: return "Nothing leaves this Mac."
         case .claudeCode: return "Claude Code \(what)"
         case .openCode: return "OpenCode, and the model it uses, \(what)"
+        case .codex: return "Codex \(what)"
         case .model:
             let provider = AIProvider.at(settings.talkModel.address)
             return provider == .local ? "Your server \(what)" : "\(provider.name) \(what)"
@@ -154,7 +156,13 @@ private struct ToolFields: View {
     @State private var program: URL?
     @State private var models: [String]?
 
-    private var kind: TalkThinkerKind { tool == .claudeCode ? .claudeCode : .openCode }
+    private var kind: TalkThinkerKind {
+        switch tool {
+        case .claudeCode: .claudeCode
+        case .openCode: .openCode
+        case .codex: .codex
+        }
+    }
     private var isInUse: Bool { settings.talkThinker == kind && ProviderPicker.current(settings) == provider }
 
     var body: some View {
@@ -169,19 +177,19 @@ private struct ToolFields: View {
                     Text("Not on this Mac. Install \(tool.name) and sign in, then come back.").foregroundStyle(Theme.textMuted)
                 }
             }
-            if tool == .openCode, program != nil {
+            if tool.hasModels, program != nil {
                 if let models, provider == .deepSeek, models.isEmpty {
                     Text("OpenCode has no DeepSeek model yet. Sign in to one there first.").foregroundStyle(Theme.accentText)
                 } else {
-                    ModelChooser(models: models ?? [], chosen: isInUse ? settings.talkToolModel : nil, usual: provider == .openRouter ? "The model OpenCode uses" : nil, choose: use)
+                    ModelChooser(models: models ?? [], chosen: isInUse ? settings.talkToolModel : nil, usual: provider.usualModel, choose: use)
                 }
             }
         }
         .font(.system(size: 13))
         .task {
             program = tool.find()
-            guard tool == .openCode, let program else { return }
-            let all = await Task.detached { (try? OpenCodeThinker.models(of: program)) ?? [] }.value
+            guard tool.hasModels, let program else { return }
+            let all = await Task.detached { [tool] in (try? tool.models(of: program)) ?? [] }.value
             models = provider.own(all)
         }
     }

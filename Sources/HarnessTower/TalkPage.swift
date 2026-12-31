@@ -10,7 +10,7 @@ final class ToolFinder {
     func find(_ tool: AIProvider.Tool) -> URL? {
         if programs.map({ Date().timeIntervalSince($0.asked) > 3 }) ?? true {
             var found: [AIProvider.Tool: URL] = [:]
-            for tool in [AIProvider.Tool.claudeCode, .openCode] { found[tool] = tool.find() }
+            for tool in AIProvider.Tool.allCases { found[tool] = tool.find() }
             programs = (found, Date())
         }
         return programs?.found[tool]

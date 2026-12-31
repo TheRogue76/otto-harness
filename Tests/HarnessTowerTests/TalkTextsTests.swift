@@ -57,6 +57,7 @@ struct TalkTextsTests {
         #expect(TalkTexts.current(talk("openCode", provider: "deepSeek")) == .deepSeek)
         #expect(TalkTexts.current(talk("openCode")) == .openRouter)
         #expect(TalkTexts.current(talk("openCode", provider: "claude")) == .openRouter)
+        #expect(TalkTexts.current(talk("codex")) == .openAI)
         #expect(TalkTexts.current(talk("model", address: "https://api.openai.com/v1")) == .openAI)
         #expect(TalkTexts.current(talk("model", address: "http://localhost:11434/v1")) == .local)
     }
@@ -67,6 +68,8 @@ struct TalkTextsTests {
         #expect(!TalkTexts.isInUse(.claude, .tool, key))
         #expect(TalkTexts.isInUse(.claude, .tool, talk("claudeCode")))
         #expect(!TalkTexts.isInUse(.openRouter, .tool, talk("openCode", provider: "deepSeek")))
+        #expect(TalkTexts.isInUse(.openAI, .tool, talk("codex", provider: "openAI")))
+        #expect(!TalkTexts.isInUse(.openAI, .key, talk("codex", provider: "openAI")))
     }
 
     @Test func theNoteSaysWhoGetsWhat() {
@@ -74,6 +77,7 @@ struct TalkTextsTests {
         #expect(TalkTexts.note(talk()) { _ in true } == "Nothing leaves this computer.")
         #expect(TalkTexts.note(talk("claudeCode")) { _ in true } == "Claude Code \(what)")
         #expect(TalkTexts.note(talk("openCode")) { _ in true } == "OpenCode, and the model it uses, \(what)")
+        #expect(TalkTexts.note(talk("codex", provider: "openAI")) { _ in true } == "Codex \(what)")
         #expect(TalkTexts.note(talk("model", address: "https://api.openai.com/v1")) { _ in false } == "OpenAI \(what)")
         #expect(TalkTexts.note(talk("model", address: "http://localhost:1234/v1")) { _ in false } == "Your server \(what)")
     }
@@ -84,7 +88,8 @@ struct TalkTextsTests {
 
     @Test func withoutAKeyringTheWaysThatNeedNoneAreOffered() {
         #expect(TalkTexts.withoutKeyring(.claude, "No keyring.") == "No keyring. Use Claude Code, or a local model that needs no key.")
-        #expect(TalkTexts.withoutKeyring(.openAI, "No keyring.") == "No keyring. Use one of the tools, or a local model that needs no key.")
+        #expect(TalkTexts.withoutKeyring(.openAI, "No keyring.") == "No keyring. Use Codex, or a local model that needs no key.")
+        #expect(TalkTexts.withoutKeyring(.gemini, "No keyring.") == "No keyring. Use one of the tools, or a local model that needs no key.")
         #expect(TalkTexts.withoutKeyring(.local, "No keyring.") == "No keyring. A server that needs no key works all the same.")
     }
 
