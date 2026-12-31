@@ -431,8 +431,9 @@ final class TalkBarController {
     /// Plays a recording of several requests to the bar as if it always listened, for checking it in the test app,
     /// and stops after `seconds`; says why when it can't.
     func demonstrateAlways(recording path: String, for seconds: Double) -> String {
-        guard NSWorkspace.shared.frontmostApplication?.localizedName == "Harness Fixture" else {
-            return "the bar is only tried in Harness Fixture, which isn't in front"
+        let front = NSWorkspace.shared.frontmostApplication
+        guard front?.localizedName == "Harness Fixture" || front?.processIdentifier == getpid() else {
+            return "the bar is only tried in Harness Fixture and Otto's own window, neither of which is in front"
         }
         startAlways(playing: URL(fileURLWithPath: path))
         Task { [weak self] in

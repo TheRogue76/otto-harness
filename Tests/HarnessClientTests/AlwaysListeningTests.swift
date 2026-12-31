@@ -18,7 +18,7 @@ import Testing
 
     private static let apps = [KnownApp(name: "Safari", id: "a.safari"), KnownApp(name: "Trails", id: "a.trails"), KnownApp(name: "Trails Dev", id: "a.dev")]
 
-    private func model(_ kept: Kept, points: [String] = [], thinks: Bool = true) -> TalkModel {
+    private func model(_ kept: Kept, points: [String] = [], thinks: Bool = true, app: String? = "42") -> TalkModel {
         let model = TalkModel { request, app, _ in
             let line = "\(app): " + request.lines.joined(separator: ", ")
             kept.ran.withLock { $0.append(line) }
@@ -26,7 +26,7 @@ import Testing
         }
         model.apps = { Self.apps }
         if thinks { model.thinking = ("Claude Code", { task, _, isCancelled in
-            kept.thought.withLock { $0.append("\(task.app): \(task.words)") }
+            kept.thought.withLock { $0.append("\(task.app ?? "nowhere"): \(task.words)") }
             while !kept.mayAnswer.withLock({ $0 }), !isCancelled() { await Task.yield() }
             if isCancelled() { return .init(succeeded: false, reply: "Stopped.") }
             for more in task.meanwhile.take() { kept.added.withLock { $0.append(more) } }
@@ -35,7 +35,7 @@ import Testing
             outcome.points = points
             return outcome
         }, {}) }
-        model.open(app: "42", named: "Notes")
+        model.open(app: app, named: app == nil ? nil : "Notes")
         model.listenAlways()
         return model
     }
@@ -86,6 +86,17 @@ import Testing
             await settle()
         }
         #expect(kept.requests == ["42: Scroll down.", "43: Scroll down."])
+    }
+
+    @Test func withNoAppInFrontItIsWorkedOutToo() async {
+        let kept = Kept()
+        kept.mayAnswer.withLock { $0 = true }
+        let model = model(kept, app: nil)
+        model.front = { (nil, nil) }
+        model.submit(heard: "Open Safari.")
+        await settle { kept.requests.count == 1 }
+        #expect(kept.requests == ["nowhere: Open Safari."])
+        #expect(model.phase == .answered("It has two."))
     }
 
     @Test func whatIsSaidWhileOneIsBeingDoneGoesToIt() async {

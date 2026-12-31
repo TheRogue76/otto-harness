@@ -1,5 +1,22 @@
 # Changelog
 
+## 3.1.0-beta.2
+
+A fix for the first beta. Update on the Mac with:
+
+```bash
+brew update
+brew upgrade --cask otto-harness@rc
+open -a Otto
+```
+
+On Linux, install the package below over the one you have, or run `install.sh` from the tarball again, then
+`systemctl --user restart otto.service`. What 3.1 brings is in [the notes of the first
+beta](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-beta.1).
+
+- **“Open Safari” works with Otto's own window in front again.** Everything your AI was to do then ended with “No app is in
+  front to do it in”, as it did right after opening Otto.
+
 ## 3.1.0-beta.1
 
 **Otto works for you now, not only for your agents.** Hold ⌃Space on the Mac or Ctrl+Alt+Space on Linux, say what you want,

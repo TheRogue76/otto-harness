@@ -112,7 +112,7 @@ import Testing
         let model = TalkModel(run: runs.runner(worked))
         model.thinking = ("Claude Code", { task, step, _ in
             step("press w3")
-            return .init(succeeded: true, reply: "\(task.words) in \(task.app)" + (task.inBackground ? ", behind" : ""))
+            return .init(succeeded: true, reply: "\(task.words) in \(task.app ?? "")" + (task.inBackground ? ", behind" : ""))
         }, {})
         model.open(app: "42", named: "Notes")
         await ask("find me a flight", model)

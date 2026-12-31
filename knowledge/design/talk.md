@@ -267,6 +267,8 @@ and what the thinker told, asked or waited for, since Otto was started.
   later: those go to the thinker too.
 - **The next part is for the app that was opened**, not the one the user was
   in, and so is the next request.
+- **A request can begin with no app in front**, as when Otto's own window is: the thinker is
+  told so, and begins with `app`. Lines without one fail with that as the reason.
 - **After `listen` or `ask` the next request goes to the thinker**, whatever it
   is, and only that one.
 

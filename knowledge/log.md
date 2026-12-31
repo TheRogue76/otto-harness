@@ -2,6 +2,7 @@
 
 ## 2026-12-31
 
+* **Update**: [Talking to Otto](/design/talk.md): requests that begin with no app in front.
 * **Update**: [Talking to Otto on Linux](/design/talk-linux.md): speaking while the AI works, what Escape does there, when a voice without words counts as noise, and when a press doesn't listen.
 * **Update**: [Talking to Otto](/design/talk.md): one history kept by Otto, a new conversation for every request, what happens to words said while something is worked out, only scrolling before the end, and what was learned about the wording.
 

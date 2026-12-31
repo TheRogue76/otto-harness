@@ -166,15 +166,19 @@ struct ThinkingLoop {
     ///
     /// `done` is what was already done of it, a line for each, and `number` its place in the history. No
     /// line is run while the user speaks again; what they say `meanwhile` is passed on in place of the rest.
-    func work(_ words: String, meanwhile: SaidMeanwhile = SaidMeanwhile(), done: [String] = [], number: Int = .max, app: String, with thinker: any Thinker) throws -> TalkSession.Outcome {
+    func work(_ words: String, meanwhile: SaidMeanwhile = SaidMeanwhile(), done: [String] = [], number: Int = .max, app: String?, with thinker: any Thinker) throws -> TalkSession.Outcome {
         let start = app
-        func name(_ app: String) -> String { app == start ? startingName.map { "\($0), the app in front" } ?? self.name(app) : self.name(app) }
         var app = app
-        var said = Told()
         var listing = look(app)
+        func window() -> String {
+            guard let app else { return "No app is in front that you can work in: begin with app <name>." }
+            let name = app == start ? startingName.map { "\($0), the app in front" } ?? self.name(app) : self.name(app)
+            return "Window of \(name): \(listing)"
+        }
+        var said = Told()
         var message = history.told(before: number).map { "What was said and done before, all of it over:\n\($0)\n\n" } ?? ""
         if !openApps.isEmpty { message += "Open apps: \(openApps.joined(separator: ", "))\n" }
-        message += "Window of \(name(app)): \(listing)\n"
+        message += "\(window())\n"
         if isPieceByPiece { message += Self.pieces }
         if history.wasAwaited(number) { message += "You were waiting for what they say now, so it is for you.\n" }
         message += "The user says now: \(words)"
@@ -190,7 +194,7 @@ struct ThinkingLoop {
             guard meanwhile.close() else { return nil }
             guard bringForward != nil else { return outcome }
             var outcome = outcome
-            (outcome.app, outcome.appName) = (app, called(app) ?? (app == start ? startingName : nil))
+            (outcome.app, outcome.appName) = (app, app.flatMap(called) ?? (app == start ? startingName : nil))
             return outcome
         }
         for turn in 0..<Self.mostTurns {
@@ -229,11 +233,11 @@ struct ThinkingLoop {
             let replies = now.replies.isEmpty ? "" : "Replies:\n\(now.replies.joined(separator: "\n"))\n"
             if more.isEmpty {
                 let why = checksOpen ? "Something opened. Go on if the request isn't finished; otherwise write done." : "Go on with the request, or write done."
-                message = "\(replies)Window of \(name(app)): \(listing)\n\(why)"
+                message = "\(replies)\(window())\n\(why)"
             } else {
                 if let question = now.question { history.asked(question) }
                 message = replies + (now.left.isEmpty ? "" : "Not done, of your answer:\n\(now.left.joined(separator: "\n"))\n")
-                    + "Window of \(name(app)): \(listing)\nWhile you were at it, the user said: \(more.joined(separator: "\n"))\nGo on only as they want it now, or write done."
+                    + "\(window())\nWhile you were at it, the user said: \(more.joined(separator: "\n"))\nGo on only as they want it now, or write done."
             }
         }
         guard !isCancelled() else { return .init(succeeded: false, reply: "Stopped.") }
@@ -288,7 +292,7 @@ struct ThinkingLoop {
 
     /// Does one line of an answer, once the user doesn't speak; none after one that failed, after its end, or once the
     /// user has said something.
-    private func take(_ written: String, seeing listing: String, _ turn: inout Turn, _ app: inout String, _ said: inout Told, _ meanwhile: SaidMeanwhile) {
+    private func take(_ written: String, seeing listing: String, _ turn: inout Turn, _ app: inout String?, _ said: inout Told, _ meanwhile: SaidMeanwhile) {
         let line = Self.cleaned(written, listing: listing)
         guard !line.isEmpty, !turn.hasEnded, !isCancelled() else { return }
         guard !meanwhile.hold() else { return turn.left.append(line) }
@@ -315,21 +319,27 @@ struct ThinkingLoop {
         case "app":
             let named = Lines.unquoted(rest)
             guard !named.isEmpty else { return }
+            let found: String
             do {
-                app = try find(named)
+                found = try find(named)
             } catch {
                 turn.failed = true
                 turn.replies.append("\(line) -> ! \((error as? LineProblem)?.message ?? error.localizedDescription)")
                 return
             }
-            perform("launch", as: line, &turn, app)
-            if !turn.failed { bringForward?(app) }
+            app = found
+            perform("launch", as: line, &turn, found)
+            if !turn.failed { bringForward?(found) }
         case let word where Lines.commandWords.contains(word): perform(line, as: line, &turn, app)
         default: turn.replies.append("\(line.prefix(60)) -> not a command, so it was skipped")
         }
     }
 
-    private func perform(_ line: String, as written: String, _ turn: inout Turn, _ app: String) {
+    private func perform(_ line: String, as written: String, _ turn: inout Turn, _ app: String?) {
+        guard let app else {
+            turn.failed = true
+            return turn.replies.append("\(written) -> ! no app is in front: begin with app <name>")
+        }
         step(written)
         turn.lines.append(written)
         for piece in run([line], app) {
@@ -376,13 +386,14 @@ struct ThinkingLoop {
     private static let fewest = 8
 
     /// A picture of the window, for a thinker that takes them; nil where none can be had.
-    private func see(_ app: String, with thinker: any Thinker) -> String? {
-        guard thinker.takesPictures, !isCancelled() else { return nil }
+    private func see(_ app: String?, with thinker: any Thinker) -> String? {
+        guard let app, thinker.takesPictures, !isCancelled() else { return nil }
         return run(["see"], app).first { $0.picture != nil }?.picture?.pngBase64
     }
 
-    private func look(_ app: String) -> String {
-        run(["look"], app).map { $0.text.hasPrefix("= ") ? String($0.text.dropFirst(2)) : $0.text }.joined(separator: "\n")
+    private func look(_ app: String?) -> String {
+        guard let app else { return "" }
+        return run(["look"], app).map { $0.text.hasPrefix("= ") ? String($0.text.dropFirst(2)) : $0.text }.joined(separator: "\n")
     }
 
     /// How an app is named to the thinker: not by its process, which means nothing to it.

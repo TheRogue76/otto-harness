@@ -168,6 +168,16 @@ private final class Window {
         #expect((long.told(before: .max)?.count ?? .max) < TalkHistory.mostCharacters + 1_000)
     }
 
+    @Test func itCanStartWithNoAppInFront() throws {
+        let (window, thinker) = (Window(), ScriptedThinker(["press w3", "app Notes\npress w3\ndone"]))
+        let outcome = try ThinkingLoop(run: window.run, bringForward: { window.forward.append($0) }, isCancelled: { false }, step: { _ in }).work("open Notes and add one", app: nil, with: thinker)
+        #expect(outcome.succeeded && outcome.app == "Notes")
+        #expect(window.ran == ["Notes: launch", "Notes: press w3"])
+        #expect(thinker.asked[0].hasPrefix("No app is in front that you can work in"))
+        #expect(thinker.asked[1].contains("press w3 -> ! no app is in front"))
+        #expect(thinker.pictures == [nil, nil])
+    }
+
     @Test func whatIsNotMeantForItIsLeftAlone() throws {
         let window = Window()
         let outcome = try window.work("are you coming to lunch?", ScriptedThinker(["ignore\npress w3"]))

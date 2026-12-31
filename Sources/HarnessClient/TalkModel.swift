@@ -20,8 +20,8 @@ public struct ThinkingTask: Sendable {
     /// All that was said and done before, and the number this request has in it.
     public var history: TalkHistory
     public var number: Int
-    /// The app it starts in.
-    public var app: String
+    /// The app it starts in; nil when none is in front that Otto can work in, as when that is its own window.
+    public var app: String?
     /// What the user calls that app, when it is known.
     public var appName: String?
     public var inBackground = false
@@ -678,7 +678,6 @@ public final class TalkModel {
     /// Has it worked out, with what is said in the meantime.
     private func think() {
         guard let thinking, let talk else { return }
-        guard let app = talk.app else { return end(.failed("No app is in front to do it in.")) }
         awaitsMore = false
         let meanwhile = SaidMeanwhile()
         self.talk?.meanwhile = meanwhile
@@ -692,7 +691,7 @@ public final class TalkModel {
         }
         let asked = talk.whole
         let request = ThinkingTask(
-            words: asked, meanwhile: meanwhile, done: talk.done, history: history, number: talk.number ?? .max, app: app, appName: talk.appName, inBackground: talk.inBackground || SpokenRequest.background(asked).inBackground,
+            words: asked, meanwhile: meanwhile, done: talk.done, history: history, number: talk.number ?? .max, app: talk.app, appName: talk.appName, inBackground: talk.inBackground || SpokenRequest.background(asked).inBackground,
             isPieceByPiece: isAlwaysListening
         )
         task = Task { [weak self] in
