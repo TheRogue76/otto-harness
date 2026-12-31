@@ -4,7 +4,7 @@ title: Talking to Otto on Linux
 description: How the Mac's talk bar, speech, question card and window come to Linux, and in what order.
 tags: [design, linux, voice, talk]
 status: draft
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-28T01:39:06Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-31T17:21:34Z }
 stale_after: 2027-06-27T00:00:00Z
 sources:
   - id: portal
@@ -67,6 +67,10 @@ sources:
   - id: always
     resource: "Requests spoken one after another into a virtual microphone fed with recordings, letters typed in another app with a virtual keyboard meanwhile, a stand-in for the AI, and 15 minutes with a request now and then, in private desktops with Sway, KWin 6.6.7 and GNOME Shell 50.1, debug build, 27 December 2026"
     title: Always listening, tried
+    author: claude-code/claude-opus-5-6
+  - id: loops
+    resource: "A stand-in for the AI that takes a step every 0.6 s, by accessibility and by real keys in turn, with the shortcut held or requests played into a virtual microphone meanwhile, 7 s of made noise and Escape pressed four times, in private desktops with Sway, KWin 6.6.7 and GNOME Shell 50.1, 31 December 2026"
+    title: Speaking and Escape while the AI works, tried
     author: claude-code/claude-opus-5-6
   - id: phrases
     resource: "Recordings of computer voices, 31 commands and 54 other requests in up to 6 voices, clean, quiet, as from a headset, noisy, after a wait and cut short, 52 made noises, and 45 s of requests joined, all through the built speech process with 4 threads on one desktop processor of 2024 with 8 cores, debug build, 28 December 2026"
@@ -551,6 +555,25 @@ the microphone on: the helper knows which it sent in the last half second.
   them at the helper as the bar does. Before the desktop has given Otto the
   shortcut, the window takes them itself, as long as it has the keyboard.
 
+## Speaking while the AI works
+
+Holding the keys during a request opens the bar again, which gives it the
+keyboard and keeps real input out until the keys come up.
+
+- **No step reached the app while the keys were down**, on Sway, KWin and GNOME.
+  Afterwards the user's window had the keyboard again before the AI's next
+  step. With nothing said the AI went on as before.[^loops]
+- **A real key at the moment of the press fails**, and the AI is told that the
+  user has the bar open. It tries again.
+- **A request may end just as the keys go down.** The bar goes a while after a
+  request, and that is called off whenever what it shows changes, or it would go while the user
+  speaks. Tried with ends from 0.4 s before the press to 0.2 s
+  after it.[^loops]
+- **Within 0.5 s of a real key of the AI's the bar opens but doesn't listen.** An
+  agent must not turn on the microphone by pressing the shortcut, and the
+  check counts every key an agent sends, not only the shortcut's. The user has
+  to press again. Not solved.
+
 ## Always listening
 
 What it does is in [talking to Otto](/design/talk.md#always-listening). A press
@@ -586,6 +609,15 @@ starts and ends it, and `AlwaysListener` in the bar's process owns the pause.
   listening ends, and also when the helper is killed while it listens, which was
   tried on each. While Otto itself presses Escape for a request, the key is let
   through.
+- **Escape stays taken after it has stopped the work**, so the next press stops
+  the listening, and only the one after that reaches the app.[^loops] The helper
+  also drops what waits for the user to let go of keys, or that step would
+  still run.
+- **A voice without words is taken for a noise after 3 s**, and the AI goes on. What
+  is loud holds its next step at once, before there are words, and a
+  machine in the room would hold it for as long as it runs. The count starts
+  once the engine is loaded and has finished the words before. 7 s of made noise
+  held the AI for 3.3 s on each desktop.[^loops]
 - **The bar never gets the keyboard**: 540 letters typed without a break while it
   opened, did three requests, showed a card and closed, and 1,332 while it was
   opened and closed 12 times, all reached the app, on each desktop.[^always]
@@ -694,6 +726,7 @@ The speech process alone, fed at the speed of speech, now gives the first words 
 [^headset]: The stand-in for a headset
 [^autoswitch]: WirePlumber 0.5.13, how a headset's microphone is turned on
 [^always]: Always listening, tried
+[^loops]: Speaking and Escape while the AI works, tried
 [^gate]: The level check, measured
 [^phrases]: Whole phrases, measured
 [^claude]: How Claude Code is installed
