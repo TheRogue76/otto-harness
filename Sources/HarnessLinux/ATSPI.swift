@@ -105,32 +105,74 @@ enum ATSPI {
     static func apps(on connection: DBusConnection, timeout: Duration = timeout) async throws -> [ATSPIApp] {
         let children = try await connection.call("org.a11y.atspi.Registry", root, accessible, "GetChildren", timeout: timeout)
         let buses = (children.first?.elements ?? []).compactMap { $0.fields?.first?.string }
-        return await withTaskGroup(of: (Int, ATSPIApp).self) { group in
+        let found = await withTaskGroup(of: (Int, ATSPIApp).self) { group in
             for (index, bus) in buses.enumerated() {
                 group.addTask {
                     async let name = try? connection.property(bus, root, accessible, "Name", timeout: timeout).string
-                    async let pid = try? connection.call(
-                        "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetConnectionUnixProcessID",
-                        [.string(bus)], timeout: timeout
-                    ).first?.int
-                    return (index, ATSPIApp(bus: bus, name: await name ?? "", pid: await pid.map { Int32(truncatingIfNeeded: $0) }))
+                    async let pid = pid(of: bus, on: connection, timeout: timeout)
+                    return (index, ATSPIApp(bus: bus, name: await name ?? "", pid: await pid))
                 }
             }
             var apps: [(Int, ATSPIApp)] = []
             for await app in group { apps.append(app) }
             return apps.sorted { $0.0 < $1.0 }.map(\.1).filter { $0.pid.map(LinuxApps.isAlive) ?? true }
         }
+        return await withoutDoubles(found, on: connection)
+    }
+
+    /// The process of the app on `bus`.
+    static func pid(of bus: String, on connection: DBusConnection, timeout: Duration = timeout) async -> Int32? {
+        let reply = try? await connection.call(
+            "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetConnectionUnixProcessID", [.string(bus)], timeout: timeout
+        )
+        return reply?.first?.int.map { Int32(truncatingIfNeeded: $0) }
+    }
+
+    /// What an app's entry on the bus has to show, the least first.
+    enum Showing: Int, Comparable {
+        case nothing, something, window, activeWindow, modalWindow
+
+        init(_ items: [ATSPIItem]) {
+            let windows = items.filter { AppWindows.isWindow($0) && $0.states.contains(.showing) }
+            self = windows.contains { $0.states.contains(.modal) } ? .modalWindow
+                : windows.contains { $0.states.contains(.active) } ? .activeWindow : !windows.isEmpty ? .window
+                : items.contains { $0.parent == root } ? .something : .nothing
+        }
+
+        static func < (a: Showing, b: Showing) -> Bool { a.rawValue < b.rawValue }
+    }
+
+    /// `apps` with one that is on the bus more than once, as a Qt app with a GTK theme is, by the entry that shows a
+    /// dialog or its windows first, and without its empty ones.
+    private static func withoutDoubles(_ apps: [ATSPIApp], on connection: DBusConnection) async -> [ATSPIApp] {
+        let doubles = Dictionary(grouping: apps.filter { $0.pid != nil }, by: \.pid).values.filter { $0.count > 1 }.flatMap(\.self)
+        guard !doubles.isEmpty else { return apps }
+        let showing = zip(doubles, await LinuxDesktop.topLevels(of: doubles, on: connection, windowsOnly: false)).map { ($0.bus, Showing($1)) }
+        return ordered(apps, showing: Dictionary(showing, uniquingKeysWith: { first, _ in first }))
+    }
+
+    /// `apps` with the entries of one process, in the places they have, by what each is `showing`, most first; those that
+    /// show nothing are left out beside one that does.
+    static func ordered(_ apps: [ATSPIApp], showing: [String: Showing]) -> [ATSPIApp] {
+        var entries = Dictionary(grouping: apps.filter { $0.pid != nil }, by: \.pid).mapValues { doubles in
+            let all = doubles.enumerated().map { (index: $0, app: $1, showing: showing[$1.bus] ?? .nothing) }
+            let sorted = all.sorted { ($1.showing, $0.index) < ($0.showing, $1.index) }
+            return sorted.filter { $0.showing != .nothing || sorted[0].showing == .nothing }.map(\.app)[...]
+        }
+        return apps.compactMap { $0.pid == nil ? $0 : entries[$0.pid]?.popFirst() }
     }
 
     /// Every element of an app: from its cache in one call, or by walking the tree when it
-    /// has no cache.
+    /// has no cache; its plain windows as `PlainWindows` marks them.
     static func items(of bus: String, on connection: DBusConnection, below start: String = root, limit: Int = 20_000) async throws -> [ATSPIItem] {
         do {
             let reply = try await connection.call(bus, "/org/a11y/atspi/cache", "org.a11y.atspi.Cache", "GetItems", timeout: timeout)
             let items = (reply.first?.elements ?? []).compactMap(item(fromCache:))
             let gaps = incomplete(items)
-            if !items.isEmpty, gaps.isEmpty { return items }
-            if !items.isEmpty, gaps.count <= 40 { return await filled(items, gaps: gaps, bus: bus, on: connection, limit: limit) }
+            if !items.isEmpty, gaps.isEmpty { return await PlainWindows.marked(items, bus: bus, on: connection) }
+            if !items.isEmpty, gaps.count <= 40 {
+                return await PlainWindows.marked(filled(items, gaps: gaps, bus: bus, on: connection, limit: limit), bus: bus, on: connection)
+            }
         } catch DBusError.failed {
         }
         return try await walk(bus, on: connection, from: start, limit: limit)
@@ -218,7 +260,8 @@ enum ATSPI {
     }
 
     /// Walks the tree a level at a time, asking about every element of a level at once, down to
-    /// `depth` levels and into no more than the first `breadth` children of an element.
+    /// `depth` levels and into no more than the first `breadth` children of an element; from the root, with the app's plain
+    /// windows as `PlainWindows` marks them.
     static func walk(
         _ bus: String, on connection: DBusConnection, from start: String, limit: Int, depth: Int = .max, breadth: Int = .max
     ) async throws -> [ATSPIItem] {
@@ -242,7 +285,7 @@ enum ATSPI {
                 (item.children ?? []).prefix(breadth).enumerated().map { (path: $1, parent: item.path, index: $0) }
             }
         }
-        return items
+        return start == root ? await PlainWindows.marked(items, bus: bus, on: connection) : items
     }
 
     static func describe(_ path: String, parent: String, index: Int, bus: String, on connection: DBusConnection) async -> ATSPIItem? {

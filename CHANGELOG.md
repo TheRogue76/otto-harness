@@ -21,6 +21,10 @@ beta](https://github.com/TheRogue76/otto-harness/releases/tag/v3.1.0-beta.1).
   do nothing.
 - **A request stays with the app in front of you.** When a simple one such as “scroll up” couldn't be done there, your AI got it
   and could go back to the app you used before. Now Otto tells you why it can't be done.
+- **Codex can be your AI**, signed in as you are, under **OpenAI** on the page **Talk**. It needs Codex 0.179.0 or newer, the
+  first that can be kept from using its own tools. It hasn't been tried with a real account yet, so tell us how it goes.
+- **On Linux, Otto works in Telegram and other Qt apps whose windows it didn't see.** Everything there ended with “has no windows
+  open”.
 - **On the Mac, holding the keys catches your first words sooner.**
 
 ## 3.1.0-beta.2
