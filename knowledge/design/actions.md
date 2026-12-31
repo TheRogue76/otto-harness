@@ -966,7 +966,14 @@ said.
 A chat is why: a list of messages with long code boxes in its middle took 8 of
 13 scrolls into a box, and each was reported as done.[^heldlinux] What scrolls
 is told on the web by content that reaches out of an element's frame, which
-AT-SPI gives for the first and last children, and in GTK by the scroll bar.
+AT-SPI gives for the first and last children and for the one that holds the most,
+and in GTK by the scroll bar.
+
+The first and last children alone aren't enough: a page may begin and end with bars that
+stay in place and have its long part between them. It then looked one screen
+tall, and a scroll that didn't land was reported as "at the end". So before Otto
+says that, it also looks where up to 48 elements from all over the page are; two that lie
+further along show that there is more, and the scroll counts as not landed.
 
 ## Keys the user holds, on Linux
 

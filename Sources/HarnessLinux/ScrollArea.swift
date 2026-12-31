@@ -55,6 +55,16 @@ struct ScrollArea: Equatable {
         return way.distance > 0 ? inner.low >= outer.low - 1 : inner.high <= outer.high + 1
     }
 
+    /// Whether at least two of `frames`, of elements in it, lie past its edge along `way`. One alone may be a thing a page
+    /// keeps out of sight, such as a link for screen readers.
+    func isPassed(by frames: [CGRect], along way: Way) -> Bool {
+        let outer = way.limits(frame)
+        return frames.filter { frame in
+            guard frame.width > 2, frame.height > 2, !LinuxLists.isUntold(frame) else { return false }
+            return way.distance > 0 ? way.limits(frame).low < outer.low - 2 : way.limits(frame).high > outer.high + 2
+        }.count > 1
+    }
+
     /// Where a scroll bar and elements of an area stand at a moment.
     struct Standing: Equatable {
         var position: Double?
@@ -92,6 +102,11 @@ struct ScrollArea: Equatable {
             var main = (open.isEmpty ? areas : open).reduce(nil as ScrollArea?) { $1.visible.area > $0?.visible.area ?? 0 ? $1 : $0 }
             while let outer = main, let inner = known.first(where: { $0.fills(outer) }) { main = inner }
             return main
+        }
+
+        /// The areas other than `main` that may scroll along `way` themselves.
+        func inner(than main: ScrollArea, along way: Way) -> Set<String> {
+            Set(areas.filter { $0.path != main.path && $0.scrolls(way) != false && !$0.visible.contains(main.visible) }.map(\.path))
         }
 
         /// What in `main` takes the wheel instead of it: smaller boxes that scroll along `way`, and controls.
@@ -133,17 +148,46 @@ struct ScrollArea: Equatable {
     }
 
     /// The children whose places tell how far a container's content reaches: the first two and the last two that aren't
-    /// hidden.
-    static func ends(of children: [ATSPIItem]) -> [String] {
+    /// hidden, and the one that holds the most, as `sizes` has it; pages often have bars that stay put around that one.
+    static func ends(of children: [ATSPIItem], sizes: [String: Int] = [:]) -> [String] {
         let shown = children.filter { $0.states.contains(.visible) || $0.states.contains(.showing) }.map(\.path)
-        return shown.count <= 4 ? shown : Array(shown.prefix(2) + shown.suffix(2))
+        guard shown.count > 4 else { return shown }
+        let ends = Array(shown.prefix(2) + shown.suffix(2))
+        guard let fullest = shown.max(by: { sizes[$0] ?? 0 < sizes[$1] ?? 0 }), sizes[fullest] ?? 0 > 0, !ends.contains(fullest) else { return ends }
+        return ends + [fullest]
+    }
+
+    /// How many elements are below each of those that have children.
+    static func sizes(_ children: [String: [String]]) -> [String: Int] {
+        var order: [String] = [], queue = Array(children.keys.filter { $0 == ATSPI.root }), seen: Set<String> = [ATSPI.root]
+        while let next = queue.popLast() {
+            order.append(next)
+            queue += (children[next] ?? []).filter { seen.insert($0).inserted }
+        }
+        var sizes: [String: Int] = [:]
+        for path in order.reversed() { sizes[path] = (children[path] ?? []).reduce(0) { $0 + 1 + (sizes[$1] ?? 0) } }
+        return sizes
+    }
+
+    /// Up to `most` elements from all over the one at `path`, in the page's order, without what is in those `outside`.
+    static func samples(of path: String, outside: Set<String>, in items: [ATSPIItem], most: Int = 48) -> [String] {
+        let children = ATSPI.children(of: items)
+        let hidden = Set(items.filter { !$0.states.contains(.visible) && !$0.states.contains(.showing) }.map(\.path))
+        var found: [String] = [], queue = [path], seen: Set<String> = [path]
+        while let next = queue.popLast() {
+            let below = (children[next] ?? []).filter { !outside.contains($0) && !hidden.contains($0) && seen.insert($0).inserted }
+            if below.isEmpty, next != path { found.append(next) }
+            queue += below.reversed()
+        }
+        guard found.count > most else { return found }
+        return (0..<most).map { found[$0 * (found.count - 1) / (most - 1)] }
     }
 
     /// The containers of `tree` that may scroll, each with the children that tell, for at most `limit` in web pages; and
     /// the controls a wheel changes.
     static func candidates(in tree: RawNode, items: [ATSPIItem], limit: Int = 400) -> (containers: [Candidate], controls: [CGRect]) {
         let byPath = Dictionary(items.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
-        let children = ATSPI.children(of: items)
+        let children = ATSPI.children(of: items), sizes = sizes(children)
         var found: [Candidate] = [], controls: [CGRect] = []
         func visit(_ node: RawNode, clip: CGRect, isInPage: Bool) {
             guard let frame = node.frame, let path = (node.key?.base as? ATSPIKey)?.path else {
@@ -152,7 +196,7 @@ struct ScrollArea: Equatable {
             let isInPage = isInPage || node.role == "AXWebArea"
             var clip = clip
             if node.role == "AXScrollArea" || (isInPage && !node.children.isEmpty && found.count < limit), let part = frame.visiblePart(in: clip) {
-                let ends = isInPage ? ends(of: (children[path] ?? []).compactMap { byPath[$0] }) : []
+                let ends = isInPage ? ends(of: (children[path] ?? []).compactMap { byPath[$0] }, sizes: sizes) : []
                 found.append(Candidate(path: path, isInPage: isInPage, isPage: node.role == "AXWebArea", frame: frame, visible: part, ends: ends))
                 if ["AXScrollArea", "AXWebArea"].contains(node.role) { clip = part }
             } else if ["AXSlider", "AXIncrementor", "AXPopUpButton", "AXComboBox"].contains(node.role) {
