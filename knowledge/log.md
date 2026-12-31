@@ -2,6 +2,8 @@
 
 ## 2026-12-31
 
+* **Creation**: [Windows that accessibility doesn't know of on Linux](/research/windows-without-accessibility-on-linux.md): why a Qt app from a snap has no window for Otto, and how Otto works in it all the same.
+* **Update**: [Actions](/design/actions.md): what is looked at on Linux before a page is said to be at its end.
 * **Update**: [Talking to Otto](/design/talk.md): Codex as a tool for OpenAI, how it is kept from its own tools and what Otto does about its ways; [on Linux](/design/talk-linux.md): when a tool's models are looked up.
 * **Creation**: [Qt windows that call themselves fillers, and apps on the bus twice](/research/qt-windows-on-linux.md): why Otto found no window in some Qt apps, and which entry stands for an app that is on the bus twice.
 * **Update**: [Talking to Otto](/design/talk.md): parts end at commas too, one stretch of talk is one conversation, and what is said again is done again.

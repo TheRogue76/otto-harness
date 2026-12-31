@@ -14,7 +14,7 @@ public enum AppLookup {
         if let pid = Int32(query), LinuxApps.isAlive(pid) { return pid }
         guard !query.isEmpty, Target.androidDevice(in: query) == nil, let connection = try? await ATSPIBus.shared.connection(),
               let apps = try? await ATSPI.apps(on: connection, timeout: timeout) else { return nil }
-        if let app = try? LinuxDesktop.pick(query, from: apps) { return app.pid }
+        if let app = try? await LinuxDesktop.pick(query, from: apps, orUnlisted: true) { return app.pid }
         guard let program = LinuxApps.command(for: query)?.executable else { return nil }
         return pid(running: program, among: apps.compactMap(\.pid)) { LinuxProcesses().snapshot(of: $0)?.path }
     }
@@ -24,7 +24,8 @@ public enum AppLookup {
     public static func names(for query: String) async -> [String?] {
         let query = query.trimmingCharacters(in: .whitespaces)
         let apps = await (try? ATSPI.apps(on: ATSPIBus.shared.connection())) ?? []
-        return names(for: query, among: apps)
+        let isKnown = (try? LaunchTarget.pick(query, from: apps)) != nil
+        return names(for: query, among: isKnown ? apps : apps + (await UnlistedWindows.apps(besides: apps)))
     }
 
     static func names(

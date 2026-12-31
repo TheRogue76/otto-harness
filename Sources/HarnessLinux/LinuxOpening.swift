@@ -276,7 +276,11 @@ struct LinuxOpening {
     private func openWindows() async throws -> [LaunchWindow] {
         let connection = try await ATSPIBus.shared.connection()
         let items = await LinuxDesktop.topLevels(of: [app], on: connection)[0]
-        return LaunchWindow.windows(items, bus: app.bus)
+        guard items.isEmpty, let placed = try? await Compositors.current()?.windows(),
+              let own = UnlistedWindows.completed([(app: app, windows: items)], with: placed, isWhole: false).first else {
+            return LaunchWindow.windows(items, bus: app.bus)
+        }
+        return LaunchWindow.windows(own.windows, bus: own.app.bus)
     }
 
     /// A browser's windows, waited for while several are open and none is active: up to a second for

@@ -87,6 +87,10 @@ Some things differ from the Mac:
   yourself the first time an agent reads or acts in it. The tree then stays on until you quit the
   app, which uses more memory with it and takes longer over very long pages. An app that gives none
   even so can still be worked in from pictures (`see`, then `click <x>,<y>`).
+- **Some apps show accessibility no window at all**, such as Qt apps from a snap that you started
+  yourself. Otto can still scroll, type and send keys there, and an agent can work from pictures, but what is
+  in the window can't be listed. Quit the app and let Otto start it with `launch`, which tells Qt apps to show their
+  contents.
 - **Addresses and files for a running browser** open in the window you used last. Another one
   can't be chosen without bringing it forward first. Browsers from snap or Flatpak can't be
   given any.
