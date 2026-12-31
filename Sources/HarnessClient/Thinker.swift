@@ -104,11 +104,10 @@ struct ThinkingLoop {
         didn't work, try another way and not the same line again.
         Some parts of a request may already have been done for you: those are listed, and aren't to be done again. The user may \
         change their mind, as in "open Chrome, no, Safari": what they said last is what they want.
-        The user may also speak while you are at it. Then the rest of your answer isn't carried out, and you are told what they \
-        said, what was done and what wasn't. It may be the rest of a sentence that a pause cut off, or a correction: go by all of \
-        it together, and put right what was already done otherwise. They may want you to leave it: then write done at once. It may be something \
-        more to do: do it after what you are at. Or \
-        it may have nothing to do with you: then go on with what wasn't done.
+        The user goes on speaking while you are at it, and you are told with the next message what they said meanwhile. It may be \
+        the rest of what they were saying, or a correction: go by all of it together, and put right what was already done \
+        otherwise. They may want you to leave it: then write done at once. It may be something more to do: do it after what you \
+        are at. Or it may have nothing to do with you: then go on with what you were doing.
         Do what was asked and nothing more, then write done. For example, with w4 switch "Wi-Fi" off and w9 button "Edit Name…" \
         in the window, the request "Turn Wi-Fi on and call it Home" is answered first with these three lines, since the \
         field isn't there yet:
@@ -123,12 +122,17 @@ struct ThinkingLoop {
         A text that goes on from what is there already begins with a space, so type has two spaces after it then.
         """
 
-    /// What is said with a request that a pause may have cut off.
+    /// What is said with a request that was spoken.
+    private static let sentences = """
+        You get what the user says a sentence at a time, while they go on speaking, so it may go on from the one before, as the \
+        next sentence of a text they dictate does.\n
+        """
+
+    /// What is said with one that was heard without a key being held.
     private static let pieces = """
         The user speaks without holding a key. You also hear what they say to others and what others say: when what is said now \
-        isn't plainly for an app or for you, write ignore and nothing else. A pause cuts what they say into requests, so it may \
-        go on from the one before, as the next sentence of a text they dictate does. A yes, a no \
-        or a thanks alone is no request. Never write ask: when you lack something, say what it is, then done.\n
+        isn't plainly for an app or for you, write ignore and nothing else. A yes, a no or a thanks alone is no request. Never \
+        write ask: when you lack something, say what it is, then done.\n
         """
 
     /// What the user is told in the end.
@@ -151,8 +155,6 @@ struct ThinkingLoop {
         var opened = false
         /// Whether it answers what the user said meanwhile, so that there is something to go on with.
         var goesOn = false
-        /// Its lines that weren't run, since the user said something.
-        var left: [String] = []
         /// The last picture it asked for.
         var picture: String?
         /// What it comes to when the user was asked before a line and didn't agree.
@@ -164,8 +166,8 @@ struct ThinkingLoop {
     /// Works out what the user said in `app`, showing the window again when the thinker asks, when a line
     /// failed, and when it said it was done with something new open.
     ///
-    /// `done` is what was already done of it, a line for each, and `number` its place in the history. No
-    /// line is run while the user speaks again; what they say `meanwhile` is passed on in place of the rest.
+    /// `done` is what was already done of it, a line for each, and `number` its place in the history. What the
+    /// user says `meanwhile` is passed on with the next message, and is left there once the request has ended.
     func work(_ words: String, meanwhile: SaidMeanwhile = SaidMeanwhile(), done: [String] = [], number: Int = .max, app: String?, with thinker: any Thinker) throws -> TalkSession.Outcome {
         let start = app
         var app = app
@@ -179,6 +181,7 @@ struct ThinkingLoop {
         var message = history.told(before: number).map { "What was said and done before, all of it over:\n\($0)\n\n" } ?? ""
         if !openApps.isEmpty { message += "Open apps: \(openApps.joined(separator: ", "))\n" }
         message += "\(window())\n"
+        message += Self.sentences
         if isPieceByPiece { message += Self.pieces }
         if history.wasAwaited(number) { message += "You were waiting for what they say now, so it is for you.\n" }
         message += "The user says now: \(words)"
@@ -190,8 +193,7 @@ struct ThinkingLoop {
         var checkedOpen = false
         var recent: [[String]] = []
         var wasSpokenTo = false
-        func ends(_ outcome: TalkSession.Outcome) -> TalkSession.Outcome? {
-            guard meanwhile.close() else { return nil }
+        func ended(_ outcome: TalkSession.Outcome) -> TalkSession.Outcome {
             guard bringForward != nil else { return outcome }
             var outcome = outcome
             (outcome.app, outcome.appName) = (app, app.flatMap(called) ?? (app == start ? startingName : nil))
@@ -206,10 +208,10 @@ struct ThinkingLoop {
                 while let end = unread.firstIndex(where: \.isNewline) {
                     let line = String(unread[..<end])
                     unread.removeSubrange(...end)
-                    take(line, seeing: listing, &now, &app, &said, meanwhile)
+                    take(line, seeing: listing, &now, &app, &said)
                 }
             }
-            take(unread, seeing: listing, &now, &app, &said, meanwhile)
+            take(unread, seeing: listing, &now, &app, &said)
             if isCancelled() { return .init(succeeded: false, reply: "Stopped.") }
             if let declined = now.declined {
                 history.ended(declined.reply)
@@ -217,11 +219,10 @@ struct ThinkingLoop {
             }
             let checksOpen = now.isDone && now.opened && !checkedOpen
             let isIdle = !now.hasEnded && now.replies.isEmpty
-            if !meanwhile.hold(), !now.failed, !checksOpen, let outcome = outcome(of: now, said, isIdle: isIdle, by: thinker.name), let last = ends(outcome) {
-                note(last, now)
-                return last
+            if !now.failed, !checksOpen, let outcome = outcome(of: now, said, isIdle: isIdle, by: thinker.name) {
+                note(outcome, now)
+                return ended(outcome)
             }
-            if isCancelled() { return .init(succeeded: false, reply: "Stopped.") }
             let more = meanwhile.take()
             wasSpokenTo = !more.isEmpty
             for words in more { history.said(words, in: nil, meanwhile: true) }
@@ -235,13 +236,10 @@ struct ThinkingLoop {
                 let why = checksOpen ? "Something opened. Go on if the request isn't finished; otherwise write done." : "Go on with the request, or write done."
                 message = "\(replies)\(window())\n\(why)"
             } else {
-                if let question = now.question { history.asked(question) }
-                message = replies + (now.left.isEmpty ? "" : "Not done, of your answer:\n\(now.left.joined(separator: "\n"))\n")
-                    + "\(window())\nWhile you were at it, the user said: \(more.joined(separator: "\n"))\nGo on only as they want it now, or write done."
+                message = "\(replies)\(window())\nMeanwhile the user said: \(more.joined(separator: "\n"))\nGo on as they want it now, or write done."
             }
         }
         guard !isCancelled() else { return .init(succeeded: false, reply: "Stopped.") }
-        meanwhile.cancel()
         let left = try standing(message, with: thinker) ?? "\(thinker.name) got stuck, so it was left where it is."
         history.ended(left)
         return .init(succeeded: false, reply: left)
@@ -290,13 +288,10 @@ struct ThinkingLoop {
         return said.map { Lines.unquoted($0.dropFirst(4).trimmingCharacters(in: .whitespaces)) }
     }
 
-    /// Does one line of an answer, once the user doesn't speak; none after one that failed, after its end, or once the
-    /// user has said something.
-    private func take(_ written: String, seeing listing: String, _ turn: inout Turn, _ app: inout String?, _ said: inout Told, _ meanwhile: SaidMeanwhile) {
+    /// Does one line of an answer; none after one that failed, or after its end.
+    private func take(_ written: String, seeing listing: String, _ turn: inout Turn, _ app: inout String?, _ said: inout Told) {
         let line = Self.cleaned(written, listing: listing)
         guard !line.isEmpty, !turn.hasEnded, !isCancelled() else { return }
-        guard !meanwhile.hold() else { return turn.left.append(line) }
-        guard !isCancelled() else { return }
         let word = line.prefix { !$0.isWhitespace }.lowercased()
         let rest = line.dropFirst(word.count).trimmingCharacters(in: .whitespaces)
         switch word {

@@ -66,6 +66,15 @@ struct SpokenPart: Equatable {
         return SpokenPart(meaning: .unknown, text: whole, count: words.count, isClosed: isFinished || ends(in: rest).contains { joins(rest[$0]) || rest.count - $0 >= leastAfterStop })
     }
 
+    /// How many of `words` make up the sentences that have ended while the user goes on speaking; 0 for none.
+    static func sentences(in words: ArraySlice<String>) -> Int {
+        let ended = words.indices.dropLast(leastAfterStop).last { index in
+            let word = words[index].trimmingCharacters(in: CharacterSet(charactersIn: "\"”’')"))
+            return word.last.map { ".!?".contains($0) } == true && !["mr.", "mrs.", "ms.", "dr.", "st.", "vs."].contains(word.lowercased())
+        }
+        return ended.map { $0 - words.startIndex + 1 } ?? 0
+    }
+
     /// How many words have to follow a comma or a full stop while the user still speaks. The recognizer puts them in as
     /// it goes and takes them back, as in “press save. As”.
     private static let leastAfterStop = 2

@@ -30,6 +30,18 @@ private func parts(_ said: String, isFinished: Bool = true) -> [String] {
         #expect(SpokenRequest.understood("two pages", after: SpokenRequest("next tab")) == nil)
     }
 
+    @Test func aSentenceEndsOnceTheNextHasBegun() {
+        func count(_ said: String) -> Int { SpokenPart.sentences(in: said.split(separator: " ").map(String.init)[...]) }
+        #expect(count("Open Safari. Go") == 0)
+        #expect(count("Open Safari. Go to") == 2)
+        #expect(count("Open Safari. Go to example.com. Then find") == 5)
+        #expect(count("Open Safari, go to example.com and find a map") == 0)
+        #expect(count("Is Dr. Keller in") == 0)
+        #expect(count("“Is it?” she asked") == 2)
+        let later = "One two. Three four. Five six".split(separator: " ").map(String.init).dropFirst(2)
+        #expect(SpokenPart.sentences(in: later) == 2)
+    }
+
     @Test func onlyWhatIsKnownThroughoutIsKnown() {
         func isKnown(_ said: String) -> Bool { SpokenPart.known(in: said.split(separator: " ").map(String.init)[...], after: nil) != nil }
         for said in ["Open Safari and scroll down.", "Next tab.", "Open Safari in the background.", "Close this tab.", "scroll down two pages"] { #expect(isKnown(said), "\(said)") }
@@ -101,7 +113,23 @@ private func parts(_ said: String, isFinished: Bool = true) -> [String] {
         for _ in 0..<50 { await Task.yield() }
     }
 
-    @Test func onlyAScrollIsBegunBeforeTheEnd() async {
+    @Test func eachSentenceIsDoneWhileTheKeysAreStillHeld() async {
+        let kept = Kept()
+        let model = model(kept)
+        model.hear("Open Chrome. New")
+        for _ in 0..<50 { await Task.yield() }
+        #expect(kept.lines.isEmpty)
+        model.hear("Open Chrome. New tab. Find me")
+        await settle(kept, until: 1)
+        #expect(kept.lines.first == "a.chrome: launch")
+        await settle(kept, until: 2)
+        #expect(kept.lines.count == 2)
+        model.submit(heard: "Open Chrome. New tab. Find me a flight.")
+        await model.finish()
+        #expect(kept.tasks.withLock { $0.map(\.words) } == ["Find me a flight."])
+    }
+
+    @Test func onlyAScrollIsBegunBeforeASentenceEnds() async {
         let kept = Kept()
         let model = model(kept)
         model.hear("Scroll down and")

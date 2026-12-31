@@ -261,48 +261,46 @@ private final class Window {
         #expect(window.count == 0)
     }
 
-    /// Works out “add two” while the user says `words` after the first line has run; an empty text for only a noise.
-    private func interrupted(by words: String, _ thinker: ScriptedThinker, _ window: Window) throws -> TalkSession.Outcome {
+    /// Works out “add two” while the user says `words` after the first line has run.
+    private func interrupted(by words: String, _ thinker: ScriptedThinker, _ window: Window) throws -> (outcome: TalkSession.Outcome, unheard: [String]) {
         let meanwhile = SaidMeanwhile()
         let run: ([String], String) -> [AnswerPiece] = { lines, app in
-            let isFirst = lines != ["look"] && window.ran.isEmpty
-            let pieces = window.run(lines, app)
-            if isFirst {
-                meanwhile.begin()
-                Thread { Thread.sleep(forTimeInterval: 0.05); meanwhile.end(with: words) }.start()
-            }
-            return pieces
+            if lines != ["look"], window.ran.isEmpty { meanwhile.add(words) }
+            return window.run(lines, app)
         }
-        return try ThinkingLoop(run: run, isCancelled: { false }, step: { _ in }).work("add two", meanwhile: meanwhile, app: "42", with: thinker)
+        let outcome = try ThinkingLoop(run: run, isCancelled: { false }, step: { _ in }).work("add two", meanwhile: meanwhile, app: "42", with: thinker)
+        return (outcome, meanwhile.close())
     }
 
-    @Test func whatIsSaidMeanwhileComesBeforeTheNextStep() throws {
-        let (window, thinker) = (Window(), ScriptedThinker(["press w3\npress w3\ndone", "set w4 Ada\ndone"]))
-        #expect(try interrupted(by: "No, one is enough. Put Ada in.", thinker, window).succeeded)
-        #expect(window.count == 1 && window.name == "Ada")
-        #expect(thinker.asked[1].contains("Not done, of your answer:\npress w3\ndone\nWindow of"))
-        #expect(thinker.asked[1].contains("\nWhile you were at it, the user said: No, one is enough. Put Ada in.\nGo on"))
+    @Test func whatIsSaidMeanwhileComesWithTheNextMessageAndStopsNothing() throws {
+        let (window, thinker) = (Window(), ScriptedThinker(["press w3\npress w3\nlook", "set w4 Ada\ndone"]))
+        let (outcome, unheard) = try interrupted(by: "Put Ada in too.", thinker, window)
+        #expect(outcome.succeeded && unheard.isEmpty)
+        #expect(window.count == 2 && window.name == "Ada")
+        #expect(thinker.asked[1].contains("\nMeanwhile the user said: Put Ada in too.\nGo on"))
     }
 
-    @Test func aNoiseOnlyHoldsItUp() throws {
+    @Test func whatIsSaidAsARequestEndsIsLeftForTheNext() throws {
         let (window, thinker) = (Window(), ScriptedThinker(["press w3\npress w3\ndone"]))
-        #expect(try interrupted(by: "", thinker, window).succeeded)
-        #expect(window.count == 2)
+        let (outcome, unheard) = try interrupted(by: "Then close it.", thinker, window)
+        #expect(outcome.succeeded && window.count == 2)
+        #expect(unheard == ["Then close it."])
         #expect(thinker.asked.count == 1)
     }
 
     @Test func whatIsSaidMeanwhileToSomebodyElseEndsNothing() throws {
-        let (window, thinker) = (Window(), ScriptedThinker(["press w3\npress w3\ndone", "ignore\npress w3\ndone"]))
-        #expect(try interrupted(by: "I'll call you back.", thinker, window).succeeded)
+        let (window, thinker) = (Window(), ScriptedThinker(["press w3\nlook", "ignore\npress w3\ndone"]))
+        #expect(try interrupted(by: "I'll call you back.", thinker, window).outcome.succeeded)
         #expect(window.count == 2)
     }
 
     @Test func aRequestThatHasEndedTakesNoMoreWords() {
         let meanwhile = SaidMeanwhile()
-        #expect(meanwhile.begin() && meanwhile.end(with: "one") && meanwhile.hold() && !meanwhile.close())
+        #expect(meanwhile.add("one"))
         #expect(meanwhile.take() == ["one"])
-        #expect(meanwhile.close())
-        #expect(!meanwhile.begin() && !meanwhile.end(with: "two"))
+        #expect(meanwhile.add("two"))
+        #expect(meanwhile.close() == ["two"])
+        #expect(!meanwhile.add("three") && meanwhile.close().isEmpty)
     }
 
     @Test func aLongerAnswerHasPoints() throws {

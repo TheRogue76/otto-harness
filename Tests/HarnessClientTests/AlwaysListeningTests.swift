@@ -13,6 +13,9 @@ import Testing
         let added = Mutex<[String]>([])
         let mayAnswer = Mutex(false)
         var lines: [String] { ran.withLock { $0 } }
+        /// All that reached the thinker, as a request or while it was at one.
+        var all: [String] { order.withLock { $0 } }
+        let order = Mutex<[String]>([])
         var requests: [String] { thought.withLock { $0 } }
     }
 
@@ -27,9 +30,13 @@ import Testing
         model.apps = { Self.apps }
         if thinks { model.thinking = ("Claude Code", { task, _, isCancelled in
             kept.thought.withLock { $0.append("\(task.app ?? "nowhere"): \(task.words)") }
+            kept.order.withLock { $0.append(task.words) }
             while !kept.mayAnswer.withLock({ $0 }), !isCancelled() { await Task.yield() }
             if isCancelled() { return .init(succeeded: false, reply: "Stopped.") }
-            for more in task.meanwhile.take() { kept.added.withLock { $0.append(more) } }
+            for more in task.meanwhile.take() {
+                kept.added.withLock { $0.append(more) }
+                kept.order.withLock { $0.append(more) }
+            }
             var outcome = TalkSession.Outcome(succeeded: true, reply: task.words.contains("lunch") ? "" : "It has two.")
             outcome.wasIgnored = task.words.contains("lunch")
             outcome.points = points
@@ -116,37 +123,70 @@ import Testing
         #expect(kept.added.withLock { $0 } == ["And who wrote them?", "Scroll down."])
     }
 
-    @Test func aVoiceHoldsWhatIsBeingWorkedOutBeforeThereAreWords() async {
+    /// Somebody who doesn't pause at all is still listened to, a sentence at a time.
+    @Test func eachSentenceGoesOnWhileTheUserKeepsTalking() async {
+        let kept = Kept()
+        kept.mayAnswer.withLock { $0 = true }
+        let model = model(kept)
+        var said = ""
+        for (index, sentence) in ["Open Safari.", "Go to example.com.", "Find the trail map.", "Then open the first one."].enumerated() {
+            for word in sentence.split(separator: " ") {
+                said += (said.isEmpty ? "" : " ") + word
+                model.hear(said)
+                await settle()
+            }
+            #expect(kept.all.count == index, "\(kept.all)")
+        }
+        model.submit(heard: said)
+        await settle { kept.all.count == 4 }
+        #expect(kept.all == ["Open Safari.", "Go to example.com.", "Find the trail map.", "Then open the first one."])
+    }
+
+    @Test func wordsHeardOtherwiseInTheEndAreGivenAgainAsAWhole() async {
+        let kept = Kept()
+        kept.mayAnswer.withLock { $0 = true }
+        let model = model(kept)
+        model.hear("Open Tales. And go")
+        await settle { kept.all.count == 1 }
+        model.submit(heard: "Open Trails. And go back.")
+        await settle { kept.all.count == 2 }
+        #expect(kept.all == ["Open Tales.", "(all of it, heard better now) Open Trails. And go back."])
+        model.hear("Open you tube. Then find")
+        await settle { kept.all.count == 3 }
+        model.submit(heard: "Open YouTube. Then find a cat.")
+        await settle { kept.all.count == 4 }
+        #expect(kept.all.last == "Then find a cat.")
+    }
+
+    @Test func whatComesTooLateForOneRequestIsTheNext() async {
         let kept = Kept()
         let model = TalkModel { _, _, _ in .init(succeeded: true, reply: "") }
-        let steps = Mutex<[SaidMeanwhile]>([])
-        model.thinking = ("Claude Code", { task, _, isCancelled in
-            steps.withLock { $0.append(task.meanwhile) }
-            while !kept.mayAnswer.withLock({ $0 }), !isCancelled() { await Task.yield() }
-            return .init(succeeded: true, reply: "")
+        model.thinking = ("Claude Code", { task, _, _ in
+            kept.thought.withLock { $0.append(task.words) }
+            while !kept.mayAnswer.withLock({ $0 }) { await Task.yield() }
+            return .init(succeeded: true, reply: "Answer to \(task.words)")
         }, {})
         model.open(app: "42", named: "Notes")
         model.listenAlways()
-        model.voiceCame()
-        model.submit(heard: "Send it.")
-        await settle { steps.withLock { $0.count } == 1 }
-        let meanwhile = steps.withLock { $0[0] }
-        #expect(!meanwhile.hold())
-        model.voiceCame()
-        #expect(meanwhile.isHeldUp)
-        model.voiceWent()
-        #expect(!meanwhile.isHeldUp)
-        #expect(model.phase == .thinking("Claude Code"))
-        model.hear("Ha ha")
-        #expect(meanwhile.isHeldUp)
-        model.voiceWent()
-        #expect(!meanwhile.isHeldUp)
-        #expect(model.phase == .thinking("Claude Code"))
-        model.voiceCame()
-        model.submit(heard: "To me first.")
-        #expect(meanwhile.take() == ["To me first."])
+        model.submit(heard: "What is one?")
+        await settle { kept.requests.count == 1 }
+        model.submit(heard: "What is two?")
         kept.mayAnswer.withLock { $0 = true }
-        await settle()
+        await settle { kept.requests.count == 2 }
+        await settle { model.phase == .answered("Answer to What is two?") }
+        #expect(kept.requests == ["What is one?", "What is two?"])
+        #expect(model.told == "Answer to What is two?")
+    }
+
+    @Test func anAnswerStaysInSightWhileTheNextIsBeingDone() async {
+        let kept = Kept()
+        kept.mayAnswer.withLock { $0 = true }
+        let model = model(kept)
+        model.submit(heard: "How many comments does it have?")
+        await settle { model.phase == .answered("It has two.") }
+        model.hear("And who")
+        #expect(model.phase == .listening("And who"))
+        #expect(model.told == "It has two.")
     }
 
     @Test func whatIsNotMeantForItLeavesTheBarAsItWas() async {

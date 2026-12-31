@@ -54,6 +54,7 @@ final class BarPill {
     private let stop: Widget
     private let close: Widget
     private let steps = Gtk.box(vertical: true, spacing: 8)
+    private let told = Gtk.label("", wrap: true)
     private let note = Gtk.label("", classes: ["bar-note"], wrap: true)
     private var drawn: Drawn?
     /// Whether what is typed goes in the field. While the bar isn't the one to have the user's keys, what
@@ -124,8 +125,9 @@ final class BarPill {
         Gtk.name(close, "Close")
         Self.keepNarrow(line)
         Self.keepNarrow(note)
+        Self.keepNarrow(told)
         Gtk.append(status, spinner, microphone, dot, check, line, hint, seconds, stop, close)
-        Gtk.append(widget, heading, choices, field, status, steps, note)
+        Gtk.append(widget, heading, choices, field, status, steps, told, note)
     }
 
     /// Lets a label have the room there is without making what it is in wider.
@@ -186,6 +188,9 @@ final class BarPill {
             }
             showSteps()
         }
+        let isToRead = model.told != nil && model.phase != .answered(model.told ?? "")
+        set(told, isToRead ? model.told ?? "" : "")
+        unsafe gtk_widget_set_visible(told.pointer, isToRead ? 1 : 0)
         let now = Drawn(phase: shown, sound: model.sound, tooEarly: model.tooEarly, isAlways: model.isAlwaysListening, isAside: isAside, hasCard: model.card != nil, stopHint: stopHint, awaitsKeys: awaitsKeys)
         guard now != drawn else { return false }
         defer { drawn = now }

@@ -117,7 +117,7 @@ final class Bar {
         }
         model.apps = { apps.all }
         model.hasCards = true
-        model.goesOn = { await client.say(.working, opening: current.id) }
+        model.finishedSpeaking = { Task { await client.say(.working, opening: current.id) } }
         hold = HoldToSpeak(model)
         var closeCard: () -> Void = {}
         view = unsafe BarView(app: app, model: model) { closeCard() }
@@ -239,8 +239,6 @@ final class Bar {
         view.pill.canListen = true
         let listener = AlwaysListener(keeper, folder: wanted.folder, outlets: .init(
             names: { [weak self] in await self?.namesNow() ?? [] },
-            speaks: { [weak self] in self?.model.voiceCame() },
-            wordless: { [weak self] in self?.model.voiceWent() },
             heard: { [weak self] in self?.model.hear($0) },
             paused: { [weak self] in self?.model.submit(heard: $0) },
             stands: { [weak self] in self?.take($0) },
@@ -386,7 +384,7 @@ final class Bar {
 
     private func watch() {
         withObservationTracking {
-            _ = (model.phase, model.sound, model.tooEarly, model.steps, model.appName, model.text, model.card, model.isAlwaysListening)
+            _ = (model.phase, model.sound, model.tooEarly, model.steps, model.appName, model.text, model.card, model.told, model.isAlwaysListening)
         } onChange: { [weak self] in
             Task { @MainActor in
                 self?.changed()
