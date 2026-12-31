@@ -47,20 +47,6 @@ enum OwnWindows {
         return cover
     }
 
-    /// The element of another app that accessibility finds at `point`, and that app, where `cover` is
-    /// what of this process's is there; nil when it finds none or one of this process's own.
-    static func othersElement(at point: CGPoint, under cover: Cover) -> (element: AXUIElement, pid: pid_t)? {
-        func find() -> (AXUIElement, pid_t)? {
-            var hit: AXUIElement?
-            var pid: pid_t = 0
-            guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &hit) == .success,
-                  let hit, AXUIElementGetPid(hit, &pid) == .success, pid != getpid() else { return nil }
-            return (hit, pid)
-        }
-        if cover == .none || Thread.isMainThread { return find() }
-        return DispatchQueue.main.sync(execute: find)
-    }
-
     private static func onMain<T: Sendable>(_ body: @MainActor () -> T) -> T {
         if Thread.isMainThread { return MainActor.assumeIsolated(body) }
         return DispatchQueue.main.sync { MainActor.assumeIsolated(body) }

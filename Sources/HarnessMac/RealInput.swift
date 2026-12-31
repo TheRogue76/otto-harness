@@ -503,7 +503,10 @@ final class RealInputSession {
             )
         }
         if menuExtra, Self.inMenuBar(point) { return }
-        if let (_, pid) = OwnWindows.othersElement(at: point, under: own) {
+        var hit: AXUIElement?
+        var pid: pid_t = 0
+        if own == .none, AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &hit) == .success,
+           let hit, AXUIElementGetPid(hit, &pid) == .success, pid != getpid() {
             if pid == app.pid { return }
             let name = NSRunningApplication(processIdentifier: pid)?.localizedName ?? "another app"
             throw RPCError(code: RPCErrorCode.failed, message: "(\(Int(bounded: point.x)), \(Int(bounded: point.y))) is covered by \(name), so nothing was \(verb).")
@@ -583,7 +586,10 @@ final class RealInputSession {
     static func windowHit(at point: CGPoint) -> WindowHit? {
         let own = OwnWindows.cover(at: point)
         if own == .window { return WindowHit(pid: getpid(), appName: HarnessProduct.displayName, windowID: 0) }
-        if let (hit, pid) = OwnWindows.othersElement(at: point, under: own),
+        var hit: AXUIElement?
+        var pid: pid_t = 0
+        if own == .none, AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &hit) == .success,
+           let hit, AXUIElementGetPid(hit, &pid) == .success, pid != getpid(),
            let window = topLevelWindow(of: hit), let id = WindowService.windowID(of: window) {
             let name = NSRunningApplication(processIdentifier: pid)?.localizedName ?? "another app"
             return WindowHit(pid: pid, appName: name, windowID: id)
